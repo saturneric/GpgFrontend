@@ -41,6 +41,14 @@ auto FileNameCaseSensitivity() -> Qt::CaseSensitivity {
 #endif
 }
 
+auto RefusesWindowsUnsafeNames() -> bool {
+#ifdef Q_OS_WINDOWS
+  return true;
+#else
+  return false;
+#endif
+}
+
 auto CaseFoldedPath(const QString &path) -> QString {
 #ifdef Q_OS_WINDOWS
   return path.toLower();
@@ -55,6 +63,19 @@ auto OwnerOnlyPermissionsAreEnforced() -> bool {
 #else
   return true;
 #endif
+}
+
+auto AvailableSessionStorageRungs() -> SessionStorageRungs {
+  SessionStorageRungs rungs;
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+  rungs.memory = true;
+  rungs.fscrypt = true;
+  rungs.shared_temp_folder = true;
+#endif
+#ifdef Q_OS_WINDOWS
+  rungs.efs = true;
+#endif
+  return rungs;
 }
 
 // The answers where the platform has no such thing; the real ones are in

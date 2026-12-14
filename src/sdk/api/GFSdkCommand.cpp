@@ -69,6 +69,7 @@ auto GFCommandInvoke(GFSDKContext* ctx, const char* id, uint32_t flags,
                      GFBufferRef args_cbor, GFBufferRef* blobs,
                      size_t blob_count, GFCommandDoneFn done, void* user,
                      uint64_t* out_call_id) -> int {
+  gf_sdk_api::ZeroOut(out_call_id);
   if (ctx == nullptr || ctx->host == nullptr ||
       !GF_SDK_GROUP_HAS(ctx->host, command)) {
     ReleaseTransferred(ctx, args_cbor, blobs, blob_count);
@@ -117,6 +118,7 @@ auto GFCommandList(GFSDKContext* ctx, const char* prefix, GFStringListRef* out)
 
 auto GFCommandQueryState(GFSDKContext* ctx, const char* id,
                          uint32_t* out_bits) -> int {
+  gf_sdk_api::ZeroOut(out_bits);
   GF_SDK_REQUIRE(ctx, command, "GFCommandQueryState", GF_CMD_E_UNAVAILABLE);
   return g->query_state(hctx, id, out_bits);
 }

@@ -35,11 +35,12 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/model/DataObject.h"
 #include "core/model/GpgImportInformation.h"
-#include "core/thread/Task.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/IOUtils.h"
+#include "core/utils/MemoryUtils.h"
 #include "crypto/BiometricUnlock.h"
 #include "model/KeyActionsController.h"
 #include "shell/present/KeyImportStatus.h"
@@ -47,9 +48,6 @@
 namespace GpgFrontend::Mobile {
 
 namespace {
-
-/// The import status bit of a key with its secret part (GPGME_IMPORT_SECRET).
-constexpr int kImportSecretBit = 16;
 
 /// The result for a backup that brought no keys in: what it was, and the
 /// words to show.
@@ -100,39 +98,54 @@ void KeyImportController::importFile(const QUrl& url) {
       return {.problem = kUnreadable};
     }
     GFBuffer block(bytes);
-    bytes.fill('\0');
+    WipeByteArray(bytes);
     return {.block = block};
   });
 }
+
+namespace {
+
+/// The shell's grade of a whole import, by the name the pages read.
+auto ImportOutcomeName(Shell::KeyImportOutcome outcome) -> QString {
+  switch (outcome) {
+    case Shell::KeyImportOutcome::kSomeNotImported:
+      return QStringLiteral("some_not_imported");
+    case Shell::KeyImportOutcome::kCheckLimitReached:
+      return QStringLiteral("check_limit_reached");
+    case Shell::KeyImportOutcome::kChanged:
+      return QStringLiteral("changed");
+    case Shell::KeyImportOutcome::kNothingNew:
+      return QStringLiteral("nothing_new");
+  }
+  return {};
+}
+
+}  // namespace
 
 auto KeyImportController::DescribeImport(const GpgImportInformation& info)
     -> std::pair<QVariantMap, bool> {
   QStringList fingerprints;
   // A key already here that the import added to: a user ID, a
   // subkey, a signature (a revocation is one), as the desktop's
-  // import report counts it. A secret part comes in its own count
-  // (secretImported): its status bit is set for one already here
-  // too.
+  // import report counts it.
   int updated = 0;
-  int new_secret = 0;
   for (const auto& key : info.imported_keys) {
     fingerprints << key.fpr;
     const auto change = Shell::KeyImportChangeOf(key.import_status);
     if (change == Shell::KeyImportChange::kUpdated) ++updated;
-    if (change == Shell::KeyImportChange::kNewKey &&
-        (key.import_status & kImportSecretBit) != 0) {
-      ++new_secret;
-    }
   }
-  // The secret part of a key already here, its public part
-  // unchanged: what restoring a backup over the public key does.
-  const int secret_added = std::max(0, info.secret_imported - new_secret);
+  const int secret_added = Shell::SecretPartsAddedOf(info);
   const QVariantMap result = {
       {QStringLiteral("considered"), info.considered},
       {QStringLiteral("imported"), info.imported},
       {QStringLiteral("updated"), updated},
       {QStringLiteral("unchanged"), info.unchanged},
       {QStringLiteral("notImported"), info.not_imported},
+      {QStringLiteral("checkLimitReached"), info.check_limit_reached},
+      // Graded as the desktop's import report grades it: keys that did not
+      // get in are said first, whatever else did.
+      {QStringLiteral("outcome"),
+       ImportOutcomeName(Shell::KeyImportOutcomeOf(info))},
       {QStringLiteral("secretImported"), info.secret_imported},
       {QStringLiteral("secretAdded"), secret_added},
       {QStringLiteral("fingerprints"), fingerprints},
@@ -155,24 +168,34 @@ void KeyImportController::run(std::function<Read()> read) {
   const auto channel = UsableDefaultChannelHandle();
   QPointer<KeyImportController> self(this);
 
-  auto* task = new Thread::Task(
-      [channel, read = std::move(read)](const DataObjectPtr& data) -> int {
+  // Under the database's engine lease from the first byte read: a reload
+  // cannot reclaim it under the import, and one already replaced is refused
+  // before anything runs (and nothing is said to be imported).
+  auto read_as = std::make_shared<int>(0);
+  RunGpgOperaAsync(
+      channel,
+      [channel, read = std::move(read),
+       read_as](const DataObjectPtr& data) -> GFError {
         const auto [block, problem] = read();
         // Not read: why, for the person (a file that could not be opened is
         // not one that holds no key).
-        if (!block) return problem;
+        if (!block) {
+          *read_as = problem;
+          return {};
+        }
         // An encrypted backup is opened with its code, asked for first.
         if (const auto backup = Shell::ReadKeyBackup(*block)) {
           data->Swap({*backup, *block});
-          return kKeyBackup;
+          *read_as = kKeyBackup;
+          return {};
         }
         auto info =
             KeyImportExportOperation::GetInstance(channel).ImportKey(*block);
         data->Swap({info});
-        return 0;
+        return {};
       },
-      "mobile_key_import", TransferParams(),
-      [self, channel](int rtn, const DataObjectPtr& data) {
+      [self, channel, read_as](const GFError&, const DataObjectPtr& data) {
+        const int rtn = *read_as;
         if (self == nullptr) {
           KeyActionsController::CountRunning(-1);
           return;
@@ -202,11 +225,8 @@ void KeyImportController::run(std::function<Read()> read) {
           }
         }
         self->finish(result, imported);
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "mobile_key_import", GetOpSupportRequirements<ImportKeyOpTag>());
 }
 
 void KeyImportController::ask_backup_code(int channel,
@@ -255,16 +275,23 @@ void KeyImportController::open_backup(int channel,
                                       const GFBuffer& data,
                                       const GFBuffer& code, int tries) {
   QPointer<KeyImportController> self(this);
-  auto* task = new Thread::Task(
-      [channel, backup, data, code](const DataObjectPtr& out) -> int {
+  // Under the database's engine lease, as the import that found the backup.
+  RunGpgOperaAsync(
+      channel,
+      [channel, backup, data, code](const DataObjectPtr& out) -> GFError {
         auto opened = Shell::ImportKeyBackup(channel, backup, data, code);
         out->Swap({opened});
-        return 0;
+        return {};
       },
-      "mobile_key_backup_import", TransferParams(),
-      [self, channel, backup, data, tries](int, const DataObjectPtr& out) {
+      [self, channel, backup, data, tries](const GFError& err,
+                                           const DataObjectPtr& out) {
         if (self == nullptr) {
           KeyActionsController::CountRunning(-1);
+          return;
+        }
+        // Refused: not a wrong code, so not asked for again.
+        if (!err.Ok()) {
+          self->finish({}, false);
           return;
         }
         Shell::KeyBackupImport opened{.problem =
@@ -293,11 +320,8 @@ void KeyImportController::open_backup(int channel,
             break;
         }
         self->finish(BackupProblemResult(opened.problem), false);
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "mobile_key_backup_import", GetOpSupportRequirements<ImportKeyOpTag>());
 }
 
 void KeyImportController::finish(const QVariantMap& result, bool imported) {

@@ -37,6 +37,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <algorithm>
 
 #include "RpgpCoreTestRfc9580.h"
 #include "core/utils/RustUtils.h"
@@ -65,7 +66,46 @@ auto FirstBlockPackets(const QJsonObject& document) -> QJsonArray {
       .toArray();
 }
 
+/// Counts the critical messages logged while it lives.
+struct CriticalMessages {
+  static inline QList<QString> lines;
+  static inline QtMessageHandler previous = nullptr;
+
+  static void Handler(QtMsgType type, const QMessageLogContext& context,
+                      const QString& message) {
+    if (type == QtCriticalMsg) lines.append(message);
+    if (previous != nullptr) previous(type, context, message);
+  }
+
+  CriticalMessages() {
+    lines.clear();
+    previous = qInstallMessageHandler(&Handler);
+  }
+  ~CriticalMessages() { qInstallMessageHandler(previous); }
+  CriticalMessages(const CriticalMessages&) = delete;
+  auto operator=(const CriticalMessages&) -> CriticalMessages& = delete;
+};
+
 }  // namespace
+
+// A module sniffing every mail and text for recipients filled the log with an
+// error for each one that was not encrypted to a key.
+TEST_F(RpgpCoreTest, SniffingWhatHasNoRecipientsIsNotAnError) {
+  const CriticalMessages captured;
+
+  EXPECT_TRUE(SniffRecipientKeyIds(GFBuffer(QString("plain text"))).isEmpty());
+  EXPECT_TRUE(SniffRecipientKeyIds(LoadRfc9580Vector("sig_good_detached.sig"))
+                  .isEmpty());
+
+  EXPECT_TRUE(std::none_of(
+      CriticalMessages::lines.cbegin(), CriticalMessages::lines.cend(),
+      [](const QString& line) { return line.contains("get_recipients"); }));
+
+  // An encrypted message still names its recipients.
+  EXPECT_FALSE(
+      SniffRecipientKeyIds(LoadRfc9580Vector("enc_multi_recipient.pgp"))
+          .isEmpty());
+}
 
 TEST_F(RpgpCoreTest, InspectDetachedSignatureReportsOneSignaturePacket) {
   auto document = InspectVector("sig_good_detached.sig");

@@ -109,12 +109,13 @@ auto GFAppKeyProtectionLevel(GFSDKContext* ctx) -> int {
 /**
  * @brief PURE. No context, no host, no boundary crossed.
  *
- * A faithful copy of the host's own ordering, quirks included: a leading "v"
- * is dropped, only the components both versions have are compared
- * numerically, and a version with MORE components then sorts after one with
- * fewer, so "2.1.0" is greater than "2.1". Modules already depend on this
- * ordering; changing it while moving it would change update prompts, which is
- * not what a refactor is for.
+ * The ordering the host used when this moved into the SDK, quirks included:
+ * a leading "v" is dropped, only the components both versions have are
+ * compared numerically, and a version with MORE components then sorts after
+ * one with fewer, so "2.1.0" is greater than "2.1". The host's own comparison
+ * (GpgFrontend::GFCompareSoftwareVersion) has since changed and differs from
+ * this one. Modules depend on this ordering; changing it would change their
+ * update prompts.
  */
 auto GFCompareSoftwareVersion(const char* current, const char* latest) -> int {
   const auto strip = [](const char* s) {

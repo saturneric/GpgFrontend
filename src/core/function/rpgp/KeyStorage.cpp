@@ -34,7 +34,9 @@
 #include "core/GFCoreRust.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
 
@@ -104,17 +106,16 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
 }
 }  // namespace
 
-auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey> {
+auto GetGFKeysFromKeyBlock(const GFBuffer& buffer, size_t* skipped)
+    -> QList<GFKey> {
   size_t out_meta_count = 0;
   Rust::GfrKeyMetadataC* out_meta_array = nullptr;
   // Read in place: the block may be a secret key, and a QByteArray copy of
   // it was freed without being wiped.
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(buffer.Data()),
-      static_cast<uintptr_t>(buffer.Size())};
+  const auto key_block_buffer = AsRustBuffer(buffer);
 
   auto err = Rust::gfr_crypto_extract_metadata(
-      key_block_buffer, &out_meta_array, &out_meta_count);
+      key_block_buffer, &out_meta_array, &out_meta_count, skipped);
   if (err != Rust::GfrStatus::Success) {
     LOG_E() << "gfr_crypto_extract_metadata error: " << static_cast<int>(err);
     return {};  // Return an empty container on error
@@ -165,19 +166,6 @@ auto SaveGFKeyToDatabase(GFKeyDatabase& key_db, const GFKey& key) -> bool {
   return true;
 }
 
-auto CreateOrUpdateGFKeyInDatabase(int channel, const GFKey& key) -> bool {
-  auto key_db = OpenPGPContext::GetInstance(channel).KeyDatabase();
-  if (key_db == nullptr) {
-    LOG_E() << "key database is not initialized";
-    return false;
-  }
-
-  if (!SaveGFKeyToDatabase(*key_db, key)) return false;
-
-  GpgKeyRepository::GetInstance(channel).FlushKeyCache();
-  return true;
-}
-
 auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
                               const GFKeyBlocks& before) -> bool {
   if (in_buffer.Empty()) {
@@ -191,7 +179,7 @@ auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
     return false;
   }
 
-  auto key_db = OpenPGPContext::GetInstance(channel).KeyDatabase();
+  auto key_db = RpgpKeyDatabase(OpenPGPContext::GetInstance(channel));
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -219,7 +207,8 @@ auto ReplaceKeyInDatabaseRpgp(int channel, const GFBuffer& in_buffer,
     return saved;
   });
 
-  GpgKeyRepository::GetInstance(channel).FlushKeyCache();
+  // The key cache is marked stale by the operation that made the edit
+  // (MarkingKeysStale()), as for every engine.
   return ok;
 }
 
@@ -406,7 +395,7 @@ auto FlushKeyCacheRpgpImpl(
     OpenPGPContext& ctx, const QSharedPointer<GpgKeyPtrList>& keys_cache,
     const QSharedPointer<QMap<QString, GpgAbstractKeyPtr>>& keys_search_cache)
     -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -422,22 +411,7 @@ auto FlushKeyCacheRpgpImpl(
     }
 
     keys_cache->push_back(key);
-    keys_search_cache->insert(key->Fingerprint(), key);
-    keys_search_cache->insert(key->ID(), key);
-
-    for (const auto& s_key : key->SubKeys()) {
-      if (s_key.ID() == key->ID()) continue;
-
-      // don't add adsk key or it will cause bugs
-      if (s_key.IsADSK()) continue;
-
-      // subkeys should be weaker than primary key
-      if (keys_search_cache->contains(s_key.ID())) continue;
-
-      auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
-      keys_search_cache->insert(s_key.ID(), p_s_key);
-      keys_search_cache->insert(s_key.Fingerprint(), p_s_key);
-    }
+    IndexKeyForSearch(*keys_search_cache, key);
   }
 
   return true;
@@ -445,7 +419,7 @@ auto FlushKeyCacheRpgpImpl(
 
 auto GetKeyPtrRpgpImpl(OpenPGPContext& ctx, const QString& key_id, bool secret)
     -> GpgKeyPtr {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "cannot get key database for channel: " << ctx.GetChannel();
     return nullptr;
@@ -501,7 +475,7 @@ auto GetKeyVersionRpgpImpl(OpenPGPContext& ctx, const QString& fpr) -> int {
 }
 
 auto FlushKeyDatabaseRpgpImpl(OpenPGPContext& ctx) -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;

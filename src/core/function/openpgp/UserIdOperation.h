@@ -34,6 +34,17 @@
 namespace GpgFrontend {
 
 /**
+ * @brief Whether a new User ID may be made of @p name and @p comment: a name
+ * is required, and neither may hold what would break the "Name (comment)
+ * <email>" form. The rule for every engine, adding a User ID or generating a
+ * key.
+ *
+ * @return OK, or kINVALID_VALUE
+ */
+auto GF_CORE_EXPORT CheckUserIdComponents(const QString& name,
+                                          const QString& comment) -> GFError;
+
+/**
  * @brief Singleton for user ID (UID) management operations on OpenPGP keys.
  *
  * Provides adding, deleting, revoking, and setting the primary UID on a key.

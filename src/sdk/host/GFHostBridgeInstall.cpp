@@ -34,7 +34,8 @@
 
 /**
  * @file GFHostBridgeInstall.cpp
- * @brief Hand gf_core the SDK entry points it needs, at load time.
+ * @brief Hand gf_core the SDK entry points it needs, from one explicit call
+ *        at startup.
  *
  * gf_sdk links gf_core, so it may call into it freely. gf_core must not call
  * back, or the two libraries become mutually dependent and neither a MinGW

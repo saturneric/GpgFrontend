@@ -28,14 +28,22 @@
 
 #include "PassphraseService.h"
 
+#include <mutex>
 #include <utility>
 
 #include "core/function/CoreSignalStation.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #include "core/model/GpgPassphraseContext.h"
 #include "core/typedef/GpgTypedef.h"
+#if GF_ENGINE_GNUPG
+#include "core/function/gpg/GpgAdvancedOperator.h"
+#include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/OpenPGPContext.h"
+#include "core/utils/GpgUtils.h"
+#endif
 
 namespace GpgFrontend {
 
@@ -457,6 +465,51 @@ void AnswerPassphraseRequest(
   }
   emit CoreSignalStation::GetInstance()
       -> SignalUserInputPassphraseReady(context);
+}
+
+namespace {
+
+std::mutex g_holders_mutex;
+QHash<QString, std::function<void()>> g_holders;
+
+}  // namespace
+
+void SetPassphraseHolder(const QString& name, std::function<void()> forget) {
+  const std::lock_guard<std::mutex> lock(g_holders_mutex);
+  if (forget) {
+    g_holders.insert(name, std::move(forget));
+  } else {
+    g_holders.remove(name);
+  }
+}
+
+auto ForgetCachedPassphrases() -> bool {
+  ClearRpgpPasswordCache();
+
+  bool told = true;
+#if GF_ENGINE_GNUPG
+  for (const auto& info : GetGpgKeyDatabaseInfos()) {
+    // The key databases in use only: a replaced one's channels are going.
+    const auto lease = TryAcquireEngineLease(info.channel);
+    if (!lease) continue;
+    if (OpenPGPContext::GetInstance(info.channel).Engine() !=
+        OpenPGPEngine::kGNUPG) {
+      continue;
+    }
+    told = GpgAdvancedOperator::GetInstance(info.channel)
+               .ClearGpgPasswordCache() &&
+           told;
+  }
+#endif
+
+  // Called outside the lock, so a holder may set or remove holders.
+  QList<std::function<void()>> holders;
+  {
+    const std::lock_guard<std::mutex> lock(g_holders_mutex);
+    holders = g_holders.values();
+  }
+  for (const auto& forget : holders) forget();
+  return told;
 }
 
 }  // namespace GpgFrontend

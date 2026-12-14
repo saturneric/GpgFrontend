@@ -50,6 +50,7 @@
 #endif
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyDatabaseFolderLock.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/openpgp/PassphraseService.h"
@@ -396,16 +397,16 @@ auto InitGpgME() -> bool {
     return false;
   }
 
-#ifdef Q_OS_WINDOWS
-  auto w32spawn_dir =
-      GlobalSettingStation::GetInstance().GetAppDir() + "/../gnupg/bin";
-  if (gpgme_set_global_flag("w32-inst-dir",
+  // The GnuPG the package ships, where it ships one.
+  if (const auto w32spawn_dir = Platform::BundledGnuPGDir(
+          GlobalSettingStation::GetInstance().GetAppDir());
+      !w32spawn_dir.isEmpty() &&
+      gpgme_set_global_flag("w32-inst-dir",
                             w32spawn_dir.toUtf8().constData()) != 0) {
     LOG_E() << "gpgme_set_global_flag() with argument 'w32spawn_dir' failed, "
                "abort...";
     return false;
   }
-#endif
 
   if (CheckGpgError(
           gpgme_set_locale(nullptr, LC_CTYPE, setlocale(LC_CTYPE, nullptr))) !=
@@ -559,7 +560,7 @@ auto StoredKeyDatabaseRuntimeOptions() -> KeyDatabaseRuntimeOptions {
       SettingItems::kForbidAllGnuPGConnection.Read(settings) ||
       qApp->property("GFGnuPGOfflineMode").toBool();
   options.auto_import_missing_key =
-      SettingItems::kAutoImportMissingKey.Read(settings);
+      SettingItems::kFetchMissingKeys.Read(settings);
   options.default_engine =
       SettingItems::kDefaultEngine.Read(settings).toUpper();
   options.gnupg_supported = GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG);
@@ -604,8 +605,9 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
   progress.Report(CoreInitStage::kCORE, 0.6,
                   CoreInitStep::kCHECKING_RUST_ENGINE);
   if (HasRustSupport()) {
-    GpgFrontend::Rust::gfr_rust_hello();
+    // The logger first: the greeting is logged.
     GpgFrontend::Rust::gfr_init_logger();
+    GpgFrontend::Rust::gfr_rust_hello();
     LOG_I() << "Rust support detected, rPGP engine is available.";
     LOG_I() << "rPGP engine version: " << RustEngineVersion();
 
@@ -613,11 +615,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     // gpg-agent: a 10-minute sliding idle window capped by a 2-hour absolute
     // maximum. A ttl of 0 leaves the engine's built-in defaults untouched.
     auto settings = GetSettings();
-    auto cache_ttl =
-        static_cast<quint64>(SettingItems::kPasswordCacheTtl.Read(settings));
-    auto cache_max_ttl =
-        static_cast<quint64>(SettingItems::kPasswordCacheMaxTtl.Read(settings));
-    SetRpgpPasswordCacheTtl(cache_ttl, cache_max_ttl);
+    ApplyRpgpPasswordCacheSettings(settings);
 
     // RFC 9106 section 4 parameter choice for the Argon2id S2K used when
     // encrypting with a passphrase. The first recommendation (2 GiB) is the
@@ -787,7 +785,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     RegisterChannelHandle(handle, key_db.id, false);
     DescribeChannelHandle(handle, key_db.name, key_db.path, key_db.backend_type,
                           index);
-    Module::RemoveRTValue("core", QString("gpgme.ctx.list.%1").arg(handle));
+    Module::RemoveRTValue("core", Module::GRTKeyDatabaseListKey(handle));
   };
 
   const auto chosen_choice = engine_of(chosen_index);
@@ -889,8 +887,8 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
             RegisterChannelHandle(channel_index, key_db.id, false);
             DescribeChannelHandle(channel_index, key_db.name, key_db.path,
                                   key_db.backend_type, i);
-            Module::RemoveRTValue(
-                "core", QString("gpgme.ctx.list.%1").arg(channel_index));
+            Module::RemoveRTValue("core",
+                                  Module::GRTKeyDatabaseListKey(channel_index));
           };
 
           // Same check for both engines: guarding only GnuPG here meant a
@@ -1182,7 +1180,7 @@ auto StoredKeyDatabaseConfigurationDigest() -> QByteArray {
   hash.addData(QByteArray::number(
       SettingItems::kForbidAllGnuPGConnection.Read(settings) ? 1 : 0));
   hash.addData(QByteArray::number(
-      SettingItems::kAutoImportMissingKey.Read(settings) ? 1 : 0));
+      SettingItems::kFetchMissingKeys.Read(settings) ? 1 : 0));
   hash.addData(SettingItems::kDefaultEngine.Read(settings).toUpper().toUtf8());
   return hash.result();
 }
@@ -1218,7 +1216,8 @@ void RevertKeyDatabaseMoveHere(const KeyDatabaseMove& move) {
             << move.old_stored_path;
     item.name = move.old_name;
     item.path = move.old_stored_path;
-    so.Store(list.ToJson());
+    const auto lock = LockKeyDatabaseListWrites();
+    if (so.Store(list.ToJson())) so.Commit();
     return;
   }
 }
@@ -1521,8 +1520,9 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
     referenced.append(move.from);
     referenced.append(move.to);
   }
+  // Inside it, or holding it, counts too: the removal takes either along.
   for (const auto& other : referenced) {
-    if (!other.isEmpty() && IsSameKeyDatabaseLocation(other, canonical)) {
+    if (!other.isEmpty() && KeyDatabaseLocationsOverlap(other, canonical)) {
       return refuse(QCoreApplication::tr(
           "The current configuration still refers to this folder."));
     }
@@ -1531,7 +1531,18 @@ auto DeleteRecycledKeyDatabase(const QString& app_data_path,
   const auto reservation = ReserveKeyDatabaseLocationForDeletion(canonical);
   if (reservation == nullptr) {
     return refuse(QCoreApplication::tr(
-        "The folder is still in use. Try again in a moment."));
+        "The folder is still in use, here or in another GpgFrontend window. "
+        "Close it there and try again."));
+  }
+  // The same question for every other GpgFrontend process: a profile may
+  // refer to this folder from outside. Held until the folder is gone, so no
+  // other process starts to open it halfway through.
+  const auto elsewhere = KeyDatabaseFolderLock::HoldForDeletion(
+      KeyDatabasePhysicalLocation(canonical));
+  if (elsewhere.status == KeyDatabaseFolderLockStatus::kBUSY) {
+    return refuse(QCoreApplication::tr(
+        "The folder is still in use, here or in another GpgFrontend window. "
+        "Close it there and try again."));
   }
 
   LOG_I() << "deleting key database folder permanently:" << canonical;
@@ -1693,7 +1704,10 @@ auto RestoreKeyDatabaseConfiguration(
   }
 
   LOG_W() << "putting the key database configuration back as it was";
-  so.Store(restored.ToJson());
+  {
+    const auto lock = LockKeyDatabaseListWrites();
+    if (!so.Store(restored.ToJson()) || !so.Commit()) return false;
+  }
 
   auto settings = GetSettings();
   if (SettingItems::kDefaultEngine.Read(settings) !=

@@ -82,13 +82,24 @@ class GF_CORE_EXPORT KeyImportExportOperation
    * @param secret if true, include secret key material
    * @param ascii if true, produce ASCII-armored output
    * @param shortest if true, export the minimal representation
-   * @param ssh_mode if true, export in OpenSSH format (GnuPG only)
    * @return tuple of (GFError, GFBuffer containing the exported key data)
    */
   [[nodiscard]] auto ExportKey(const GpgAbstractKeyPtr& key, bool secret,
-                               bool ascii, bool shortest,
-                               bool ssh_mode = false) const
+                               bool ascii, bool shortest) const
       -> std::tuple<GFError, GFBuffer>;
+
+  /**
+   * @brief Export a public key as one OpenSSH public key line (async).
+   *
+   * Only the GnuPG engine writes this format: ask
+   * IsOpSupported<ExportKeyAsOpenSSHFormatOpTag>() before offering it.
+   *
+   * @param key key to export
+   * @param cb callback invoked on completion with (GFError, DataObjectPtr
+   * holding one GFBuffer, empty when no subkey of the key fits the format)
+   */
+  void ExportKeyAsOpenSSH(const GpgAbstractKeyPtr& key,
+                          const GFOperationCallback& cb) const;
 
   /**
    * @brief Export secret subkeys of one key without its primary secret.
@@ -113,12 +124,10 @@ class GF_CORE_EXPORT KeyImportExportOperation
    * @param secret if true, include secret key material
    * @param ascii if true, produce ASCII-armored output
    * @param shortest if true, export minimal representations
-   * @param ssh_mode if true, export in OpenSSH format
    * @param cb callback invoked on completion with (GFError, DataObjectPtr)
    */
   void ExportKeys(const GpgAbstractKeyPtrList& keys, bool secret, bool ascii,
-                  bool shortest, bool ssh_mode,
-                  const GFOperationCallback& cb) const;
+                  bool shortest, const GFOperationCallback& cb) const;
 
   /**
    * @brief Export all key material (public and optionally secret) for a list of

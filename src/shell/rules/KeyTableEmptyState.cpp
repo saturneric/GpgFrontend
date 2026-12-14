@@ -26,17 +26,25 @@
  *
  */
 
-#pragma once
+#include "shell/rules/KeyTableEmptyState.h"
 
-#include "ui/struct/settings_object/KeyGenSO.h"
+namespace GpgFrontend::Shell {
 
-namespace GpgFrontend::UI {
+auto ClassifyKeyTableEmptyState(int visible_rows, int source_rows,
+                                bool has_search_keyword,
+                                bool has_category_filter)
+    -> KeyTableEmptyReason {
+  if (visible_rows > 0) return KeyTableEmptyReason::kNotEmpty;
 
-// Loading and storing them, migration included: the shell's as well
-// (shell/rules/KeyGenProfile.h).
-using GpgFrontend::KeyGenSettingsFromStored;
-using GpgFrontend::LoadKeyGenSettings;
-using GpgFrontend::StoreKeyGenExpertMode;
-using GpgFrontend::StoreKeyGenSettings;
+  // An empty keyring outranks everything else: telling someone their search
+  // found nothing is useless when they have no keys to search in the first
+  // place, and generating one is the only thing that helps.
+  if (source_rows <= 0) return KeyTableEmptyReason::kKeyringEmpty;
 
-}  // namespace GpgFrontend::UI
+  if (has_search_keyword) return KeyTableEmptyReason::kNoSearchMatch;
+  if (has_category_filter) return KeyTableEmptyReason::kCategoryEmpty;
+
+  return KeyTableEmptyReason::kFilteredOut;
+}
+
+}  // namespace GpgFrontend::Shell

@@ -31,10 +31,11 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
 #include "ui/function/KeyDatabaseRefresh.h"
-#include "ui/function/KeyGenSettings.h"
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/ChoiceTile.h"
@@ -48,19 +49,6 @@ namespace GpgFrontend::UI {
 namespace {
 
 auto StepIndex(KeyGenerateStep step) -> int { return static_cast<int>(step); }
-
-/// A line under a field that says what is wrong with it, or nothing.
-auto MakeProblemLabel(QWidget* parent) -> QLabel* {
-  auto* label = CreateDetailLabel({}, parent);
-  SetLabelTextColor(label, WarningColor(label->palette()));
-  label->hide();
-  return label;
-}
-
-void ShowProblem(QLabel* label, const QString& problem) {
-  label->setText(problem);
-  label->setVisible(!problem.isEmpty());
-}
 
 auto BoldLabel(const QString& text, QWidget* parent) -> QLabel* {
   auto* label = new QLabel(text, parent);
@@ -158,19 +146,13 @@ void KeyGenerateWizard::build_identity_page() {
   comment_edit_->setObjectName(u"commentEdit"_s);
   comment_edit_->setPlaceholderText(tr("optional: Work"));
 
-  name_problem_ = MakeProblemLabel(page);
-  email_problem_ = MakeProblemLabel(page);
-  comment_problem_ = MakeProblemLabel(page);
+  name_problem_ = CreateFieldProblemLabel(page);
+  email_problem_ = CreateFieldProblemLabel(page);
+  comment_problem_ = CreateFieldProblemLabel(page);
 
   const auto field = [page](QLineEdit* edit, QLabel* problem) {
-    auto* cell = new QWidget(page);
-    auto* cell_layout = new QVBoxLayout(cell);
-    cell_layout->setContentsMargins(0, 0, 0, 0);
-    cell_layout->setSpacing(2);
     edit->setClearButtonEnabled(true);
-    cell_layout->addWidget(edit);
-    cell_layout->addWidget(problem);
-    return cell;
+    return FieldWithProblem(edit, problem, page);
   };
 
   auto* form = new QFormLayout();
@@ -303,7 +285,7 @@ void KeyGenerateWizard::build_key_type_page() {
 
   // Under the tiles, where the choice is seen; a tile's profile may be an
   // Ed25519 one on an engine without Ed448.
-  curve_warning_ = MakeProblemLabel(page);
+  curve_warning_ = CreateFieldProblemLabel(page);
   curve_warning_->setText(Curve256Warning());
   curve_warning_->hide();
   layout->addWidget(curve_warning_);
@@ -532,7 +514,7 @@ void KeyGenerateWizard::build_protection_page() {
   passphrase_twice_->setVisible(false);
   protection_layout->addWidget(passphrase_twice_);
 
-  passphrase_warning_ = MakeProblemLabel(protection);
+  passphrase_warning_ = CreateFieldProblemLabel(protection);
   // The words the phone shows too (same context, so the translations stay).
   passphrase_warning_->setText(Shell::NoPassphraseKeyWarning());
   protection_layout->addWidget(passphrase_warning_);
@@ -590,10 +572,11 @@ void KeyGenerateWizard::refresh_identity_problems() {
       name_edit_->text(), email_edit_->text(), comment_edit_->text());
   // An empty name is not yet a mistake: it is only one once Continue is
   // refused, and that says so itself.
-  ShowProblem(name_problem_,
-              name_edit_->text().trimmed().isEmpty() ? QString() : check.name);
-  ShowProblem(email_problem_, check.email);
-  ShowProblem(comment_problem_, check.comment);
+  ShowFieldProblem(name_problem_, name_edit_->text().trimmed().isEmpty()
+                                      ? QString()
+                                      : check.name);
+  ShowFieldProblem(email_problem_, check.email);
+  ShowFieldProblem(comment_problem_, check.comment);
 }
 
 void KeyGenerateWizard::fill_from_pattern() {
@@ -637,7 +620,8 @@ void KeyGenerateWizard::apply_profile(int index) {
   subkey_editor_->SetInfo(subkey_info_);
   primary_editor_->Refresh();
 
-  key_info_->SetKeyVersion(0);
+  // ApplyKeyGenProfile() has set the format the profile keeps, or the one its
+  // algorithms need; sync_key_format() only fills in the default.
   sync_key_format();
   sync_passphrase();
   sync_curve_warning();
@@ -689,13 +673,10 @@ void KeyGenerateWizard::sync_key_format() {
   if (!format_choice_) return;
 
   // Post-quantum algorithms are only defined for the v6 format, so one of
-  // them pins it; otherwise the interoperable v4 stays until changed.
+  // them pins it; otherwise the format chosen, or the interoperable v4, stays
+  // until changed.
   const auto required = RequiredKeyVersion(*key_info_, subkey_info_);
-  if (required != 0) {
-    key_info_->SetKeyVersion(required);
-  } else if (key_info_->GetKeyVersion() == 0) {
-    key_info_->SetKeyVersion(4);
-  }
+  ApplyDefaultKeyVersion(*key_info_, subkey_info_);
 
   const QSignalBlocker blocker(format_combo_);
   format_combo_->setCurrentIndex(
@@ -767,7 +748,9 @@ auto KeyGenerateWizard::generate() -> bool {
       RunKeyGeneration(this, channel_, key_info_, subkey_info_);
   if (!fingerprint) return false;
 
-  // Closed first, so the notice is not left over a wizard about to vanish.
+  // Closed first, so the notice is not left over a wizard about to vanish;
+  // done() no longer sees it visible, so its size is remembered here.
+  save_geometry();
   hide();
   ShowKeyGenerated(parentWidget(), key_info_->GetUserid(), *fingerprint);
   return true;

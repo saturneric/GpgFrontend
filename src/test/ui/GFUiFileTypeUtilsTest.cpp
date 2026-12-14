@@ -52,9 +52,9 @@ TEST(FileTypeUtilsTest, ProfilePackagesAndOpenPGPFilesAreDisjoint) {
   // What decides the file panel's double-click and what decides its
   // encrypt/decrypt menu must never claim the same file.
   const QFileInfo package("a.gfp");
-  EXPECT_FALSE(UI::IsOpenPGPMessageFile(package));
-  EXPECT_FALSE(UI::IsOpenPGPSignatureFile(package));
-  EXPECT_FALSE(UI::IsOpenPGPRelatedFile(package));
+  EXPECT_FALSE(GpgFrontend::IsOpenPGPMessageFile(package));
+  EXPECT_FALSE(GpgFrontend::IsOpenPGPSignatureFile(package));
+  EXPECT_FALSE(GpgFrontend::IsOpenPGPRelatedFile(package));
 
   for (const auto* n : {"a.gpg", "a.pgp", "a.asc", "a.sig"}) {
     EXPECT_FALSE(UI::IsProfilePackageFile(QFileInfo(n))) << n;
@@ -62,9 +62,9 @@ TEST(FileTypeUtilsTest, ProfilePackagesAndOpenPGPFilesAreDisjoint) {
 }
 
 TEST(FileTypeUtilsTest, SuffixMatchingIgnoresCase) {
-  EXPECT_TRUE(UI::IsOpenPGPMessageFile(QFileInfo("KEY.ASC")));
-  EXPECT_TRUE(UI::IsOpenPGPMessageFile(QFileInfo("Key.Gpg")));
-  EXPECT_TRUE(UI::IsOpenPGPSignatureFile(QFileInfo("a.SIG")));
+  EXPECT_TRUE(GpgFrontend::IsOpenPGPMessageFile(QFileInfo("KEY.ASC")));
+  EXPECT_TRUE(GpgFrontend::IsOpenPGPMessageFile(QFileInfo("Key.Gpg")));
+  EXPECT_TRUE(GpgFrontend::IsOpenPGPSignatureFile(QFileInfo("a.SIG")));
   EXPECT_TRUE(UI::IsProfilePackageFile(QFileInfo("Work.GFP")));
 }
 

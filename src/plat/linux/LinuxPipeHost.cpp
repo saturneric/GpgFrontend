@@ -35,13 +35,14 @@
 
 #include <dlfcn.h>
 
-#include <array>
 #include <cstdlib>
 #include <string>
-#include <vector>
 
 #include "plat/common/LibSecretAbi.h"
+#include "plat/common/LibSecretLoader.h"
+#include "plat/common/PipeBase64.h"
 #include "plat/common/PipeHost.h"
+#include "plat/common/PipeSession.h"
 
 namespace GpgFrontend {
 
@@ -75,59 +76,16 @@ auto Getenv(const char* name) -> std::string {
 
 // ------------------------------------------------------------- libsecret
 
-struct LibSecret {
-  SecretAbi::StoreSyncFn store = nullptr;
-  SecretAbi::LookupSyncFn lookup = nullptr;
-  SecretAbi::ClearSyncFn clear = nullptr;
-  SecretAbi::PasswordFreeFn free_password = nullptr;
-  SecretAbi::PasswordFreeFn wipe_password = nullptr;
-  SecretAbi::ErrorFreeFn free_error = nullptr;
-  SecretAbi::ServiceGetSyncFn service_get = nullptr;
-  SecretAbi::ReadAliasPathSyncFn read_alias_path = nullptr;
-  SecretAbi::UnlockPathsSyncFn unlock_paths = nullptr;
-  SecretAbi::MemFreeFn free_mem = nullptr;
-  SecretAbi::StrvFreeFn free_strv = nullptr;
-  SecretAbi::ObjectUnrefFn unref_object = nullptr;
+/// libsecret's entry points, and why it could not be loaded.
+struct LibSecret : SecretAbi::LibSecretApi {
   std::string error;
-
-  [[nodiscard]] auto Loaded() const -> bool {
-    return store != nullptr && lookup != nullptr && clear != nullptr &&
-           free_password != nullptr;
-  }
-
-  [[nodiscard]] auto CanUnlock() const -> bool {
-    return service_get != nullptr && read_alias_path != nullptr &&
-           unlock_paths != nullptr && free_mem != nullptr &&
-           free_strv != nullptr && unref_object != nullptr;
-  }
-
-  void Release(char* password) const {
-    if (password == nullptr) return;
-    if (wipe_password != nullptr) {
-      wipe_password(password);
-    } else {
-      free_password(password);
-    }
-  }
 };
 
 /// The candidates in the application's order: the override, an AppImage's
 /// own copy, then the system's.
 auto LoadLibSecret() -> LibSecret {
-  std::vector<std::string> candidates;
-  const auto add = [&candidates](const std::string& path) {
-    if (path.empty()) return;
-    for (const auto& c : candidates) {
-      if (c == path) return;
-    }
-    candidates.push_back(path);
-  };
-  add(Getenv(SecretAbi::kLibSecretPathEnv));
-  const auto app_dir = Getenv("APPDIR");
-  if (!app_dir.empty() && app_dir.front() == '/') {
-    add(app_dir + "/usr/lib/" + SecretAbi::kLibSecretSoname);
-  }
-  add(SecretAbi::kLibSecretSoname);
+  const auto candidates = SecretAbi::LibSecretCandidates(
+      Getenv("APPDIR"), Getenv(SecretAbi::kLibSecretPathEnv));
 
   std::string failures;
   for (const auto& candidate : candidates) {
@@ -141,27 +99,9 @@ auto LoadLibSecret() -> LibSecret {
       continue;
     }
     LibSecret lib;
-    lib.store =
-        Symbol<SecretAbi::StoreSyncFn>(handle, "secret_password_store_sync");
-    lib.lookup =
-        Symbol<SecretAbi::LookupSyncFn>(handle, "secret_password_lookup_sync");
-    lib.clear =
-        Symbol<SecretAbi::ClearSyncFn>(handle, "secret_password_clear_sync");
-    lib.free_password =
-        Symbol<SecretAbi::PasswordFreeFn>(handle, "secret_password_free");
-    lib.wipe_password =
-        Symbol<SecretAbi::PasswordFreeFn>(handle, "secret_password_wipe");
-    lib.free_error = Symbol<SecretAbi::ErrorFreeFn>(handle, "g_error_free");
-    lib.service_get =
-        Symbol<SecretAbi::ServiceGetSyncFn>(handle, "secret_service_get_sync");
-    lib.read_alias_path = Symbol<SecretAbi::ReadAliasPathSyncFn>(
-        handle, "secret_service_read_alias_dbus_path_sync");
-    lib.unlock_paths = Symbol<SecretAbi::UnlockPathsSyncFn>(
-        handle, "secret_service_unlock_dbus_paths_sync");
-    lib.free_mem = Symbol<SecretAbi::MemFreeFn>(handle, "g_free");
-    lib.free_strv = Symbol<SecretAbi::StrvFreeFn>(handle, "g_strfreev");
-    lib.unref_object =
-        Symbol<SecretAbi::ObjectUnrefFn>(handle, "g_object_unref");
+    lib.Resolve([handle](const char* name) {
+      return Symbol<SecretAbi::AnySymbol>(handle, name);
+    });
     if (lib.Loaded()) return lib;  // the handle stays open for the run
     failures += (failures.empty() ? "" : "; ") + candidate +
                 " (its symbols could not be resolved)";
@@ -176,84 +116,6 @@ auto LoadLibSecret() -> LibSecret {
 auto Lib() -> const LibSecret& {
   static const LibSecret kLib = LoadLibSecret();
   return kLib;
-}
-
-enum class Unlocked { kYes, kLocked, kUnreachable };
-
-/// Unlocks the default collection, asking the user if it is locked. A
-/// collection not opened since boot hides its items from a lookup, which
-/// then finds nothing and says nothing; unlocking it by name does not
-/// depend on what the daemon lists while it is locked.
-auto UnlockDefaultCollection(const LibSecret& lib, std::string& reason)
-    -> Unlocked {
-  GFGError* error = nullptr;
-  void* service =
-      lib.service_get(SecretAbi::kSecretServiceNone, nullptr, &error);
-  reason = TakeError(error, lib.free_error);
-  if (service == nullptr) return Unlocked::kUnreachable;
-
-  auto result = Unlocked::kLocked;
-  char* path = lib.read_alias_path(service, SecretAbi::kDefaultCollectionAlias,
-                                   nullptr, &error);
-  reason = TakeError(error, lib.free_error);
-  if (path == nullptr || *path == '\0') {
-    if (reason.empty()) reason = "the secret service has no default keyring";
-  } else {
-    std::array<const char*, 2> paths = {path, nullptr};
-    char** unlocked = nullptr;
-    const int count =
-        lib.unlock_paths(service, paths.data(), nullptr, &unlocked, &error);
-    reason = TakeError(error, lib.free_error);
-    if (count > 0) {
-      result = Unlocked::kYes;
-    } else if (reason.empty()) {
-      reason =
-          "the default keyring is still locked; the unlock prompt was "
-          "dismissed or no prompter is available";
-    }
-    if (unlocked != nullptr) lib.free_strv(unlocked);
-  }
-  if (path != nullptr) lib.free_mem(path);
-  lib.unref_object(service);
-  return result;
-}
-
-// libsecret stores text; a passphrase may hold any bytes, so it travels
-// base64, as the application's own entries do.
-constexpr std::string_view kBase64 =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-auto ToBase64(const uint8_t* data, std::size_t len) -> std::string {
-  std::string out;
-  out.reserve((len + 2) / 3 * 4);
-  for (std::size_t i = 0; i < len; i += 3) {
-    uint32_t n = static_cast<uint32_t>(data[i]) << 16;
-    if (i + 1 < len) n |= static_cast<uint32_t>(data[i + 1]) << 8;
-    if (i + 2 < len) n |= data[i + 2];
-    out.push_back(kBase64[(n >> 18) & 63]);
-    out.push_back(kBase64[(n >> 12) & 63]);
-    out.push_back(i + 1 < len ? kBase64[(n >> 6) & 63] : '=');
-    out.push_back(i + 2 < len ? kBase64[n & 63] : '=');
-  }
-  return out;
-}
-
-auto FromBase64(std::string_view text, std::string& out) -> bool {
-  uint32_t bits = 0;
-  int count = 0;
-  for (const char c : text) {
-    if (c == '=') break;
-    const auto at = kBase64.find(c);
-    if (at == std::string_view::npos) return false;
-    bits = (bits << 6) | static_cast<uint32_t>(at);
-    count += 6;
-    if (count >= 8) {
-      count -= 8;
-      out.push_back(static_cast<char>((bits >> count) & 0xFF));
-    }
-  }
-  PipeWipe(&bits, sizeof(bits));
-  return true;
 }
 
 auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
@@ -271,19 +133,19 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
 
   GFGError* error = nullptr;
   char* raw = lookup(&error);
-  auto why = TakeError(error, lib.free_error);
+  auto why = lib.TakeError(error);
   if (raw == nullptr && why.empty() && lib.CanUnlock()) {
     // Nothing found and nothing said: the keyring may be one a lookup
     // cannot see into yet.
-    switch (UnlockDefaultCollection(lib, why)) {
-      case Unlocked::kYes:
+    switch (SecretAbi::UnlockDefaultCollection(lib, why)) {
+      case SecretAbi::UnlockOutcome::kUnlocked:
         raw = lookup(&error);
-        why = TakeError(error, lib.free_error);
+        why = lib.TakeError(error);
         break;
-      case Unlocked::kLocked:
+      case SecretAbi::UnlockOutcome::kLocked:
         PipeCopyText(reason, reason_cap, why);
         return GfrPipeStore::Locked;
-      case Unlocked::kUnreachable:
+      case SecretAbi::UnlockOutcome::kUnreachable:
         PipeCopyText(reason, reason_cap, why);
         return GfrPipeStore::Unavailable;
     }
@@ -294,8 +156,10 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
     return GfrPipeStore::Unavailable;
   }
 
+  // libsecret stores text; a passphrase may hold any bytes, so it travels
+  // base64, as the application's own entries do.
   std::string decoded;
-  const bool valid = FromBase64(raw, decoded);
+  const bool valid = PipeFromBase64(raw, decoded);
   lib.Release(raw);
   const bool fits = valid && PipeCopySecret(out, cap, out_len, decoded.data(),
                                             decoded.size());
@@ -313,13 +177,13 @@ auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
     PipeCopyText(reason, reason_cap, lib.error);
     return GfrPipeStore::Unavailable;
   }
-  auto encoded = ToBase64(secret, secret_len);
+  auto encoded = PipeToBase64(secret, secret_len);
   GFGError* error = nullptr;
   // A null collection is the default one; a locked one is unlocked first.
   const int ok =
       lib.store(&kSchema, nullptr, label, encoded.c_str(), nullptr, &error,
                 "service", kPipeStoreService, "account", account, nullptr);
-  const auto why = TakeError(error, lib.free_error);
+  const auto why = lib.TakeError(error);
   PipeWipe(encoded.data(), encoded.size());
   if (ok != 0) return GfrPipeStore::Ok;
   PipeCopyText(reason, reason_cap,
@@ -337,7 +201,7 @@ auto StoreRemove(void* /*user_data*/, const char* account, char* reason,
   GFGError* error = nullptr;
   const int removed = lib.clear(&kSchema, nullptr, &error, "service",
                                 kPipeStoreService, "account", account, nullptr);
-  const auto why = TakeError(error, lib.free_error);
+  const auto why = lib.TakeError(error);
   if (!why.empty()) {
     PipeCopyText(reason, reason_cap, why);
     return GfrPipeStore::Unavailable;
@@ -462,8 +326,10 @@ auto MakePipeHost() -> Rust::GfrPipeHost {
   host.store_remove = StoreRemove;
   host.ask_gui = AskGui;
   host.ask_terminal = PipeAskTerminal;
-  host.gui_session =
-      !Getenv("DISPLAY").empty() || !Getenv("WAYLAND_DISPLAY").empty();
+  host.gui_session = PipeGuiSession(
+      std::getenv("DISPLAY"), std::getenv("WAYLAND_DISPLAY"),
+      std::getenv("SSH_CONNECTION"),
+      PipeInMultiplexer(std::getenv("TMUX"), std::getenv("STY")));
   return host;
 }
 

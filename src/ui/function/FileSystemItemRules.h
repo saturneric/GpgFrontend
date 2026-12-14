@@ -28,6 +28,10 @@
 
 #pragma once
 
+#include <atomic>
+
+#include "plat/common/PlatformFs.h"
+
 namespace GpgFrontend::UI {
 
 /**
@@ -47,20 +51,6 @@ enum class FileSystemItemNameStatus : uint8_t {
   kUNCHANGED,       ///< rename only: identical to the original name
   kALREADY_EXISTS,  ///< something else already sits at that path
 };
-
-/**
- * @brief Whether the reserved-name rule applies to this platform.
- *
- * Only Windows refuses these names, but the check itself is worth asserting
- * everywhere, so it reaches ValidateFileSystemItemName() as an argument
- * instead of hiding behind an #ifdef inside it.
- */
-constexpr bool kEnforceOSReservedNames =
-#ifdef Q_OS_WIN
-    true;
-#else
-    false;
-#endif
 
 /**
  * @brief Whether Windows reserves this name for a device.
@@ -86,20 +76,22 @@ auto GF_UI_EXPORT IsOSReservedName(const QString& name) -> bool;
  * @param original_name the name being replaced, empty when creating
  * @param target_exists whether something already sits at the resulting path
  * @param enforce_os_reserved_names whether the Windows device names and
- * forbidden characters apply
+ * forbidden characters apply; only Windows refuses them, but the check is
+ * worth asserting everywhere, so it is an argument instead of an #ifdef
  * @return why the name cannot be used, or kOK
  */
 auto GF_UI_EXPORT ValidateFileSystemItemName(
     const QString& name, const QString& original_name, bool target_exists,
-    bool enforce_os_reserved_names = kEnforceOSReservedNames)
+    bool enforce_os_reserved_names = Platform::RefusesWindowsUnsafeNames())
     -> FileSystemItemNameStatus;
 
 /**
  * @brief Whether a move would put an item inside itself.
  *
  * Covers both the item dropped onto itself and the item dropped into one of
- * its own descendants. Pure: the caller reports whether the source is a
- * directory, since only a directory can contain anything.
+ * its own descendants, also through a link that points there. The caller
+ * reports whether the source is a directory, since only a directory can
+ * contain anything.
  *
  * @param source_path the item being dragged
  * @param target_dir the directory it was dropped on
@@ -109,6 +101,23 @@ auto GF_UI_EXPORT ValidateFileSystemItemName(
 auto GF_UI_EXPORT IsMoveIntoItselfOrChild(const QString& source_path,
                                           const QString& target_dir,
                                           bool source_is_dir) -> bool;
+
+/**
+ * @brief IsMoveIntoItselfOrChild() with the paths compared as @p cs says.
+ *
+ * The overload above compares as the platform's usual filesystems do:
+ * case-insensitively on Windows and macOS.
+ *
+ * @param source_path the item being dragged
+ * @param target_dir the directory it was dropped on
+ * @param source_is_dir whether the source is a directory
+ * @param cs whether the volume tells case apart
+ * @return true if the move is impossible
+ */
+auto GF_UI_EXPORT IsMoveIntoItselfOrChild(const QString& source_path,
+                                          const QString& target_dir,
+                                          bool source_is_dir,
+                                          Qt::CaseSensitivity cs) -> bool;
 
 /**
  * @brief Whether every source already lives in the target directory.
@@ -133,11 +142,15 @@ auto GF_UI_EXPORT IsSameDirectoryOperation(const QStringList& source_paths,
  * parent folder never ended. An existing name in @p target_dir is refused.
  *
  * @param depth how deep in the copy this is; callers pass 0
+ * @param stop when given and set, nothing more is copied: checked before each
+ *        file and folder, so a file already being copied is finished
  * @return true when everything under @p source was copied
  */
 auto GF_UI_EXPORT CopyIntoDirectory(const QString& source,
                                     const QString& target_dir,
-                                    QStringList& errors, int depth = 0) -> bool;
+                                    QStringList& errors, int depth = 0,
+                                    const std::atomic_bool* stop = nullptr)
+    -> bool;
 
 /// One file a drag carries by content: see GF_UI_MIME_NAMED_FILES.
 struct NamedFile {

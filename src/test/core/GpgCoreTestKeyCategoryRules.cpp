@@ -28,8 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#include <string_view>
+
 #include "GpgFrontendTest.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/KeyStatus.h"
 #include "shell/rules/KeyCategoryRules.h"
@@ -145,11 +148,14 @@ TEST(KeyCategoryColorTest, BuiltInTabsHaveTheirOwnColours) {
   EXPECT_EQ(KeyCategoryDefaultColor(u"expiring_soon"_s), QColor(0xF59E0B));
   EXPECT_EQ(KeyCategoryDefaultColor(u"cat:0123456789ABCD"_s),
             KeyCategoryFallbackColor(u"cat:0123456789ABCD"_s));
+  // No tab or category is called "mine": it has no colour of its own.
+  EXPECT_EQ(KeyCategoryDefaultColor(u"mine"_s),
+            KeyCategoryFallbackColor(u"mine"_s));
 }
 
 TEST(KeyCategoryRulesTest, OnlyTheBuiltInTabsAreBuiltIn) {
   for (const auto* id :
-       {"all", "key_group", "only_public_key", "has_private_key",
+       {"default", "all", "key_group", "only_public_key", "has_private_key",
         "expiring_soon", "no_primary_key", "revoked", "expired", "disabled"}) {
     EXPECT_TRUE(IsBuiltinKeyCategory(QString::fromLatin1(id))) << id;
   }
@@ -157,6 +163,83 @@ TEST(KeyCategoryRulesTest, OnlyTheBuiltInTabsAreBuiltIn) {
   EXPECT_FALSE(IsBuiltinKeyCategory({}));
   // Without a key there is nothing to decide.
   EXPECT_FALSE(MatchesBuiltinKeyCategory(u"revoked"_s, nullptr).has_value());
+}
+
+// The main window's "Default" tab had a matcher of its own beside the shared
+// ones: the keys still in use, none revoked, disabled or expired.
+TEST(KeyCategoryRulesTest, TheDefaultTabHoldsWhatIsStillInUse) {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'D');
+  meta.key_id = meta.fpr.right(16);
+  const auto in_default = [&meta]() {
+    const auto key = QSharedPointer<GpgKey>::create(meta);
+    return MatchesBuiltinKeyCategory(u"default"_s, key.get());
+  };
+
+  EXPECT_EQ(in_default(), std::optional<bool>(true));
+  meta.is_revoked = true;
+  EXPECT_EQ(in_default(), std::optional<bool>(false));
+  meta.is_revoked = false;
+  meta.is_disabled = true;
+  EXPECT_EQ(in_default(), std::optional<bool>(false));
+}
+
+// The phone names the key group category at compile time (kKeyGroupCategory).
+static_assert(std::string_view(BuiltinKeyCategoryIdOf(
+                  BuiltinKeyCategory::kKeyGroup)) == "key_group");
+
+// One table holds the built-in categories: every id reads back as its
+// category, has its own colour, and a key is matched alike by id and by name.
+TEST(KeyCategoryRulesTest, EveryBuiltInCategoryIsInTheOneTable) {
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'E');
+  meta.key_id = meta.fpr.right(16);
+  meta.is_expired = true;
+  const auto key = QSharedPointer<GpgKey>::create(meta);
+
+  QSet<QString> ids;
+  for (const auto& info : kBuiltinKeyCategories) {
+    const auto id = QString::fromLatin1(info.id);
+    EXPECT_FALSE(id.isEmpty());
+    EXPECT_FALSE(ids.contains(id)) << info.id;
+    ids.insert(id);
+
+    EXPECT_EQ(BuiltinKeyCategoryId(info.category), id);
+    EXPECT_EQ(BuiltinKeyCategoryOf(id), std::optional(info.category));
+    EXPECT_TRUE(IsBuiltinKeyCategory(id)) << info.id;
+    EXPECT_FALSE(IsCustomCategoryId(id)) << info.id;
+    EXPECT_EQ(KeyCategoryDefaultColor(id), QColor(info.color)) << info.id;
+    EXPECT_EQ(
+        MatchesBuiltinKeyCategory(id, key.get()),
+        std::optional(MatchesBuiltinKeyCategory(info.category, key.get())))
+        << info.id;
+  }
+  EXPECT_EQ(ids.size(), static_cast<qsizetype>(kBuiltinKeyCategories.size()));
+  EXPECT_FALSE(BuiltinKeyCategoryOf(u"mine"_s).has_value());
+  EXPECT_FALSE(MatchesBuiltinKeyCategory(BuiltinKeyCategory::kAll, nullptr));
+
+  // An expired key is in "all" and "expired", and out of the working set.
+  EXPECT_TRUE(MatchesBuiltinKeyCategory(BuiltinKeyCategory::kAll, key.get()));
+  EXPECT_TRUE(
+      MatchesBuiltinKeyCategory(BuiltinKeyCategory::kExpired, key.get()));
+  EXPECT_FALSE(
+      MatchesBuiltinKeyCategory(BuiltinKeyCategory::kDefault, key.get()));
+}
+
+TEST(KeyCategoryRulesTest, CustomIdsAreTheCatPrefixed) {
+  EXPECT_TRUE(IsCustomCategoryId(kCustomKeyCategoryIdPrefix + u"0A1B"_s));
+  EXPECT_TRUE(IsCustomCategoryId(u"cat:0A1B"_s));
+  EXPECT_FALSE(IsCustomCategoryId(u"default"_s));
+  EXPECT_FALSE(IsCustomCategoryId(u"has_private_key"_s));
+}
+
+TEST(KeyCategoryRulesTest, OrderFollowsTheSavedOrderThenTheRest) {
+  const QStringList present{u"a"_s, u"b"_s, u"c"_s, u"d"_s};
+  // Saved ids that are gone are skipped; new ones keep their place at the end.
+  EXPECT_EQ(OrderIdsBy(present, {u"c"_s, u"gone"_s, u"a"_s}),
+            (QStringList{u"c"_s, u"a"_s, u"b"_s, u"d"_s}));
+  EXPECT_EQ(OrderIdsBy(present, {}), present);
+  EXPECT_EQ(OrderIdsBy({}, {u"a"_s}), QStringList{});
 }
 
 }  // namespace GpgFrontend::Test

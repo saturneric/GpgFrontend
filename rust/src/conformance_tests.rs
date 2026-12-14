@@ -1333,13 +1333,13 @@ mod rfc9980_key_version_binding {
 mod rfc9980_generation {
     use super::*;
     use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrRevocationCode, GfrSignMode};
-    use once_cell::sync::Lazy;
     use pgp::crypto::aead::AeadAlgorithm;
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::packet::Signature;
+    use std::sync::LazyLock;
 
     /// v6 ML-DSA-65+Ed25519 primary + ML-KEM-768+X25519 subkey.
-    static V6_MLDSA: Lazy<SignedSecretKey> = Lazy::new(|| {
+    static V6_MLDSA: LazyLock<SignedSecretKey> = LazyLock::new(|| {
         keys::generate(
             "ML-DSA Fixture <mldsa65@example.test>",
             &keys::cfg(

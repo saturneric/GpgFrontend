@@ -104,7 +104,9 @@ class PassphraseBroker : public QObject {
 
   /// How many prompts the person has declined so far with cancel(), counted
   /// over every broker and never reset. Only a cancel() while a prompt is
-  /// pending counts; prompts declined for the person (suspend, Close()) do not.
+  /// pending counts, also the one a prompt's own timeout makes: unanswered,
+  /// it ends as cancelled, as an operation's prompt does. Prompts declined
+  /// for the person (suspend, Close()) do not count.
   /// A caller compares the count before and after an engine call that only
   /// says "no" to tell a person's refusal from a failure.
   [[nodiscard]] static auto Declined() -> int;
@@ -180,6 +182,9 @@ class PassphraseBroker : public QObject {
 
   /// Ask the request now at the front, if it is not asked yet.
   void present_front();
+  /// Forget what was to be saved for @p operation that a new answer for
+  /// @p entry shows did not work.
+  void drop_superseded_saves(int operation, const QString& entry);
   /// Ask @p context by typing: the platform's dialog or the sheet.
   void ask_typed(const QSharedPointer<GpgPassphraseContext>& context,
                  const QString& error);

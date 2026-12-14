@@ -88,6 +88,13 @@ QtObject {
                        base.b + (accent.b - base.b) * a, 1)
     }
 
+    // The page's inverse, as the platform paints a snackbar: its surface,
+    // the text on it, and its action in the accent.
+    readonly property color inverseSurface: dark ? "#E6E1E5" : "#313033"
+    readonly property color inverseOnSurface: dark ? "#313033" : "#F4EFF4"
+    readonly property color inverseAccent: dark ? Qt.darker(accent, 1.3)
+                                                : Qt.lighter(accent, 1.5)
+
     // What marks the chosen one: the navigation's pill, a selected row.
     readonly property color indicator: alpha(accent, dark ? 0.32 : 0.18)
 
@@ -227,13 +234,11 @@ QtObject {
         }
     }
 
-    // "4.2 MB", in the decimal units the platform's own storage pages use.
+    // "4.2 MB", as the desktop says a size (HumanSize in UIStyle.cpp): in
+    // 1024s, one decimal, in the language's own way of writing numbers. The
+    // same file reads the same on both.
     function fileSize(bytes) {
-        if (bytes < 1000) return qsTr("%1 B").arg(bytes)
-        if (bytes < 1000 * 1000) return qsTr("%1 kB").arg(Math.round(bytes / 1000))
-        if (bytes < 1000 * 1000 * 1000)
-            return qsTr("%1 MB").arg((bytes / 1000 / 1000).toFixed(1))
-        return qsTr("%1 GB").arg((bytes / 1000 / 1000 / 1000).toFixed(1))
+        return Qt.locale().formattedDataSize(bytes, 1, Locale.DataSizeTraditionalFormat)
     }
 
     // A long hash at a glance: its first and last eight digits
@@ -246,12 +251,6 @@ QtObject {
     // A date nobody can read two ways: 2026-11-03.
     function date(value) {
         return value && !isNaN(value) ? Qt.formatDate(value, "yyyy-MM-dd") : ""
-    }
-
-    // A fingerprint in groups of four, however long it is (40 hex digits for
-    // a v4 key, 64 for a v6 one), for a Flow to wrap.
-    function fingerprintGroups(fpr) {
-        return (fpr || "").replace(/\s+/g, "").match(/.{1,4}/g) || []
     }
 
     function icon(name) {
@@ -275,5 +274,26 @@ QtObject {
 
     function alpha(color, a) {
         return Qt.rgba(color.r, color.g, color.b, a)
+    }
+
+    // How light @p color is to the eye (WCAG's relative luminance), 0 to 1.
+    function luminance(color) {
+        const c = Qt.lighter(color, 1.0)
+        const linear = v => v <= 0.04045 ? v / 12.92
+                                         : Math.pow((v + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    // How far apart @p a and @p b are to the eye, 1 to 21 (WCAG).
+    function contrast(a, b) {
+        const la = luminance(a)
+        const lb = luminance(b)
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+    }
+
+    // A mark drawn on @p color, a chosen swatch's tick: white, unless it
+    // stands out less than 3:1 there (on the light ones); then dark.
+    function markOn(color) {
+        return contrast("white", color) >= 3 ? "white" : "#212121"
     }
 }

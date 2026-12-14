@@ -29,7 +29,7 @@
 //! Asking with pinentry, on a desktop without a passphrase dialog of its
 //! own: the small part of the Assuan protocol gpg-agent speaks to it.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -37,6 +37,10 @@ use zeroize::Zeroizing;
 
 /// gpg-error's "Operation cancelled" and "Fully cancelled".
 const CANCELED: u32 = 99;
+
+/// An Assuan line is at most 1000 bytes; a reply's data, the passphrase,
+/// rarely more.
+const LINE_CAP: usize = 1024;
 const FULLY_CANCELED: u32 = 198;
 
 /// What a GETPIN came to.
@@ -51,7 +55,9 @@ pub enum Pin {
 pub struct Pinentry {
     child: Child,
     input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    /// Read unbuffered: a reader's buffer would keep the passphrase line
+    /// where nothing wipes it.
+    output: ChildStdout,
 }
 
 /// One reply: the data lines, then OK, or ERR with its code.
@@ -69,7 +75,7 @@ impl Pinentry {
             .stderr(Stdio::null())
             .spawn()?;
         let input = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
-        let output = BufReader::new(child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?);
+        let output = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
         let mut pinentry = Self {
             child,
             input,
@@ -93,13 +99,13 @@ impl Pinentry {
                 return Pin::Unavailable;
             }
         }
-        if let Some(error) = error {
-            if !matches!(
+        if let Some(error) = error
+            && !matches!(
                 self.command(&format!("SETERROR {}", escape(error))),
                 Ok(Reply::Ok(_))
-            ) {
-                return Pin::Unavailable;
-            }
+            )
+        {
+            return Pin::Unavailable;
         }
         match self.command("GETPIN") {
             Ok(Reply::Ok(pin)) => Pin::Given(pin),
@@ -127,11 +133,32 @@ impl Pinentry {
         self.reply()
     }
 
-    fn reply(&mut self) -> std::io::Result<Reply> {
-        let mut data = Zeroizing::new(Vec::new());
+    /// One line, a byte at a time, into a buffer that is grown only by a copy
+    /// whose old buffer is wiped. Empty at the end of the output.
+    fn read_line(&mut self) -> std::io::Result<Zeroizing<Vec<u8>>> {
+        let mut line = Zeroizing::new(Vec::with_capacity(LINE_CAP));
+        let mut byte = Zeroizing::new([0u8; 1]);
         loop {
-            let mut line = Zeroizing::new(Vec::new());
-            if self.output.read_until(b'\n', &mut line)? == 0 {
+            match self.output.read(&mut *byte) {
+                Ok(0) => break,
+                Ok(_) => {
+                    crate::utils::extend_zeroizing(&mut line, &*byte);
+                    if byte[0] == b'\n' {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(line)
+    }
+
+    fn reply(&mut self) -> std::io::Result<Reply> {
+        let mut data = Zeroizing::new(Vec::with_capacity(LINE_CAP));
+        loop {
+            let mut line = self.read_line()?;
+            if line.is_empty() {
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             }
             if line.last() == Some(&b'\n') {
@@ -198,18 +225,19 @@ fn escape(text: &str) -> String {
     out
 }
 
-fn unescape_into(data: &[u8], out: &mut Vec<u8>) {
+fn unescape_into(data: &[u8], out: &mut Zeroizing<Vec<u8>>) {
     let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
     let mut i = 0;
     while i < data.len() {
-        if data[i] == b'%' && i + 2 < data.len() {
-            if let (Some(hi), Some(lo)) = (hex(data[i + 1]), hex(data[i + 2])) {
-                out.push(hi << 4 | lo);
-                i += 3;
-                continue;
-            }
+        if data[i] == b'%'
+            && i + 2 < data.len()
+            && let (Some(hi), Some(lo)) = (hex(data[i + 1]), hex(data[i + 2]))
+        {
+            crate::utils::extend_zeroizing(out, &[hi << 4 | lo]);
+            i += 3;
+            continue;
         }
-        out.push(data[i]);
+        crate::utils::extend_zeroizing(out, &data[i..=i]);
         i += 1;
     }
 }
@@ -243,9 +271,9 @@ mod tests {
     #[test]
     fn text_and_data_are_escaped_as_assuan_escapes_them() {
         assert_eq!(escape("50% done\nnext"), "50%25 done%0Anext");
-        let mut out = Vec::new();
+        let mut out = Zeroizing::new(Vec::new());
         unescape_into(b"a%25b%0Ac%2", &mut out);
-        assert_eq!(out, b"a%b\nc%2");
+        assert_eq!(out.as_slice(), b"a%b\nc%2");
     }
 
     #[test]

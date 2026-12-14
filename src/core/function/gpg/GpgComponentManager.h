@@ -97,6 +97,19 @@ class GF_CORE_EXPORT GpgComponentManager
   /// blocked round trips. Reset() clears these along with the versions.
   bool gpg_agent_version_failed_ = false;
   bool scdaemon_version_failed_ = false;
+
+  /// Guards the cached answers above: every operation's support check reads
+  /// them, from whichever thread submits it, while Reset() clears them. Not
+  /// held while the agent is asked.
+  std::mutex cache_mutex_;
+  /// Advanced by Reset(), so an answer asked for before it is not kept.
+  std::uint64_t cache_generation_ = 0;
+
+  /**
+   * @brief The cached answer, or one asked for now and cached.
+   */
+  auto cached_version(QString& version, bool& failed, const char* command)
+      -> QString;
 };
 
 };  // namespace GpgFrontend

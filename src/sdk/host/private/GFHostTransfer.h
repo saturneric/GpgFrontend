@@ -70,11 +70,13 @@ inline auto TakeIfGiven(GFBufferRef buf, const char* what)
  * call. Unattributed, the registry checks no owner, and a module could hand
  * over another module's handle and have it taken. A context that names no
  * module (never minted) engages nothing, and nothing may be taken under it.
+ * Nor does a revoked one: a reload mints the same module id again, and a
+ * thread left over from the old load would take the new load's handles.
  */
 class ScopedTransferOwner {
  public:
   explicit ScopedTransferOwner(GFHostContextRef ctx)
-      : owner_(ContextModuleId(ctx).toUtf8()) {
+      : owner_(ContextLiveModuleId(ctx).toUtf8()) {
     if (!owner_.isEmpty()) previous_ = GFSdkEnterModule(owner_.constData());
   }
 
@@ -109,5 +111,16 @@ auto NewBufferFor(GpgFrontend::GFBuffer buffer, const QString& module_id,
 /// The bytes behind a handle the calling module may read, shared.
 auto ReadBuffer(GFBufferView buf, const char* what)
     -> std::optional<GpgFrontend::GFBuffer>;
+
+/// Borrowed bytes, as a handle @p module_id may read for one call. The
+/// handle is released when this goes out of scope.
+struct LentBuffer {
+  LentBuffer(GpgFrontend::GFBuffer bytes, const QString& module_id,
+             const char* origin);
+  ~LentBuffer();
+  LentBuffer(const LentBuffer&) = delete;
+  auto operator=(const LentBuffer&) -> LentBuffer& = delete;
+  GFBufferRef ref;
+};
 
 }  // namespace gf_sdk_internal

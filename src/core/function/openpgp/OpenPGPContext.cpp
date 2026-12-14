@@ -28,6 +28,7 @@
 
 #include "core/function/openpgp/OpenPGPContext.h"
 
+#include <algorithm>
 #include <cassert>
 #include <condition_variable>
 #include <map>
@@ -38,8 +39,10 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyDatabaseFolderLock.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/CommonTraits.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
@@ -56,7 +59,7 @@ auto BackendTypeOf(OpenPGPEngine engine) -> QString {
 void PublishChannelToRegisterTable(int channel, const QString& id,
                                    const QString& name, const QString& path,
                                    OpenPGPEngine engine) {
-  const auto prefix = QString("gpgme.ctx.list.%1").arg(channel);
+  const auto prefix = Module::GRTKeyDatabaseListKey(channel);
   Module::UpsertRTValue("core", prefix + ".channel", channel);
   Module::UpsertRTValue("core", prefix + ".database_id", id);
   Module::UpsertRTValue("core", prefix + ".database_name", name);
@@ -94,10 +97,41 @@ struct KeyDatabaseSessions {
   std::set<QString> reserved;
 };
 
+/// Two physical locations where removing one takes the other along: the same
+/// directory, or one inside the other.
+auto LocationsOverlap(const QString& a, const QString& b) -> bool {
+  return IsPathInsideDirectory(a, b) || IsPathInsideDirectory(b, a);
+}
+
+auto OverlapsAny(const QString& location, const std::set<QString>& reserved)
+    -> bool {
+  return std::any_of(
+      reserved.begin(), reserved.end(),
+      [&](const QString& item) { return LocationsOverlap(location, item); });
+}
+
+auto OverlapsAny(const QString& location,
+                 const std::map<QString, KeyDatabaseSessions::Entry>& open)
+    -> bool {
+  return std::any_of(open.begin(), open.end(), [&](const auto& item) {
+    return LocationsOverlap(location, item.first);
+  });
+}
+
 auto Sessions() -> KeyDatabaseSessions& {
   static KeyDatabaseSessions sessions;
   return sessions;
 }
+
+/// Whether @p path is held for deletion, or inside a folder that is.
+auto IsReservedForDeletion(const QString& path) -> bool {
+  const auto location = KeyDatabasePhysicalLocation(path);
+  auto& sessions = Sessions();
+  std::lock_guard<std::mutex> lock(sessions.mutex);
+  return OverlapsAny(location, sessions.reserved);
+}
+
+}  // namespace
 
 auto AcquireKeyDatabaseSession(const QString& path)
     -> QSharedPointer<GFKeyDatabase> {
@@ -116,9 +150,10 @@ auto AcquireKeyDatabaseSession(const QString& path)
     sessions.closed.wait(lock);
   }
 
-  // Being deleted. Refused under the same lock the reservation was taken
-  // under, so no open can slip in between a deletion's checks and its work.
-  if (sessions.reserved.count(location) != 0) {
+  // Being deleted, or inside a folder that is. Refused under the same lock
+  // the reservation was taken under, so no open can slip in between a
+  // deletion's checks and its work.
+  if (OverlapsAny(location, sessions.reserved)) {
     LOG_W() << "key database location is being deleted, not opening it:"
             << location;
     return nullptr;
@@ -154,8 +189,6 @@ auto AcquireKeyDatabaseSession(const QString& path)
   return session;
 }
 
-}  // namespace
-
 class OpenPGPContext::Impl {
  public:
   Impl(OpenPGPContext* parent, const OpenPGPContextInitArgs& args)
@@ -165,12 +198,6 @@ class OpenPGPContext::Impl {
         key_db_name_(args.db_name),
         key_db_path_(args.db_path) {}
 
-  ~Impl() {
-    if (key_db_ != nullptr) {
-      key_db_.clear();
-    }
-  }
-
   [[nodiscard]] auto KeyDBName() const -> QString { return key_db_name_; }
 
   [[nodiscard]] auto KeyDBId() const -> QString { return args_.db_id; }
@@ -178,11 +205,6 @@ class OpenPGPContext::Impl {
   [[nodiscard]] auto KeyDBPath() const -> QString { return key_db_path_; }
 
   auto Engine() -> OpenPGPEngine { return engine_; }
-
-  auto KeyDatabase() -> QSharedPointer<GFKeyDatabase> {
-    assert(engine_ == OpenPGPEngine::kRPGP);
-    return engine_ == OpenPGPEngine::kRPGP ? key_db_ : nullptr;
-  }
 
   auto EngineVersion() -> QString {
     // only check if the operation is routable, without checking if it's fully
@@ -209,25 +231,30 @@ class OpenPGPContext::Impl {
     key_db_path_ = db_path_info.absoluteFilePath();
     assert(!key_db_path_.isEmpty());
 
-    // Only rPGP keeps its keys in the SQLite database. GnuPG never reads it,
-    // so it must not open it either: a file a newer release has upgraded would
-    // otherwise stop a GnuPG keyring from starting at all.
-    if (engine_ != OpenPGPEngine::kRPGP) return true;
-
-    // Published only once Init() has started its owner thread, so no other
-    // thread sees the database half set up. Shared with any other context on
-    // the same directory, which has already initialised it.
-    auto key_db = AcquireKeyDatabaseSession(key_db_path_);
-    good = key_db != nullptr;
-    key_db_ = key_db;
-
-    if (!good) {
-      LOG_E() << "OpenPGPContext common initialization failed, channel: "
-              << parent_->GetChannel() << ", key db name: " << key_db_name_
-              << ", key db path: " << key_db_path_
-              << ", engine: " << ConvertOpenPGPEngine2String(engine_);
+    // A folder being deleted is not opened, whether the deletion runs in this
+    // process or in another one. Another process also sees from the marker
+    // that this one has the folder open, for as long as this context lives.
+    // The marker, which touches the disk, goes first: the check against this
+    // process's deletions is the last step before the database opens, as
+    // close to it as can be, so an open does not lose the folder to a
+    // deletion that took it in between.
+    if (!KeyDatabaseFolderLock::MarkInUse(
+            KeyDatabasePhysicalLocation(key_db_path_), folder_in_use_)) {
+      LOG_W() << "key database location is being deleted by another process, "
+                 "not opening it:"
+              << key_db_path_;
+      return false;
+    }
+    if (IsReservedForDeletion(key_db_path_)) {
+      LOG_W() << "key database location is being deleted, not opening it:"
+              << key_db_path_;
+      return false;
     }
 
+    // Only rPGP keeps its keys in the SQLite database, and only its context
+    // (RpgpContext) opens it. GnuPG never reads it, so it must not open it
+    // either: a file a newer release has upgraded would otherwise stop a
+    // GnuPG keyring from starting at all.
     return good;
   }
 
@@ -241,7 +268,9 @@ class OpenPGPContext::Impl {
 
   QString key_db_name_;
   QString key_db_path_;
-  QSharedPointer<GFKeyDatabase> key_db_;
+  // Held until the context is gone, after RpgpContext has closed its
+  // database, so the folder is marked open until its database closes.
+  std::shared_ptr<void> folder_in_use_;
 };
 
 OpenPGPContext::OpenPGPContext(int channel)
@@ -268,10 +297,6 @@ auto OpenPGPContext::Engine() const -> OpenPGPEngine { return p_->Engine(); }
 
 auto OpenPGPContext::EngineVersion() const -> QString {
   return p_->EngineVersion();
-}
-
-auto OpenPGPContext::KeyDatabase() -> QSharedPointer<GFKeyDatabase> {
-  return p_->KeyDatabase();
 }
 
 auto OpenPGPContext::init(const OpenPGPContextInitArgs&) -> bool {
@@ -396,7 +421,7 @@ auto EngineLease::IsHeld() const -> bool { return token_ != nullptr; }
 void EngineLease::Release() { token_.reset(); }
 
 void PublishRuntimeToRegisterTable() {
-  Module::RemoveRTValue("core", "gpgme.ctx.list");
+  Module::RemoveRTValue("core", Module::GRTKeyDatabaseListKey());
   for (const auto& info : ListRuntimeChannels()) {
     if (info.state != ChannelHandleState::kAVAILABLE) continue;
     PublishChannelToRegisterTable(
@@ -745,16 +770,29 @@ auto ReserveKeyDatabaseLocationForDeletion(const QString& path)
   {
     auto& sessions = Sessions();
     std::lock_guard<std::mutex> lock(sessions.mutex);
-    if (sessions.reserved.count(location) != 0) return nullptr;
-    if (sessions.open.find(location) != sessions.open.end()) return nullptr;
+    // A database open inside the folder, or holding it, goes with it too.
+    if (OverlapsAny(location, sessions.reserved)) return nullptr;
+    if (OverlapsAny(location, sessions.open)) return nullptr;
     sessions.reserved.insert(location);
     reservation.reset(new KeyDatabaseDeletionReservation(location));
   }
 
   // Taken first and checked after: from the moment it is held no session can
   // open there, so a handle still on the location is one opened before, and
-  // it is seen here. Dropping the reservation releases it again.
-  if (IsKeyDatabaseLocationInUse(path)) return nullptr;
+  // it is seen here, inside the folder too. Dropping the reservation releases
+  // it again.
+  {
+    auto& registry = Registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    for (const auto& [handle, info] : registry.handles) {
+      if (info.reclaimed || info.state == ChannelHandleState::kUNKNOWN ||
+          info.state == ChannelHandleState::kUNAVAILABLE) {
+        continue;
+      }
+      const auto held = KeyDatabasePhysicalLocation(info.path);
+      if (!held.isEmpty() && LocationsOverlap(held, location)) return nullptr;
+    }
+  }
   return reservation;
 }
 

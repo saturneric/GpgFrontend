@@ -84,14 +84,17 @@ class GF_SHELL_EXPORT GpgEncryptResultAnalyse : public GpgResultAnalyse {
  * The rPGP engine reports the subkeys it actually encrypted to, and those are
  * shown as reported. GnuPG does not, so the selected recipient keys are shown
  * instead, with the primary key's algorithm marked as such, leaving out any
- * the engine refused (its invalid recipients). A failed encryption names
- * nobody.
+ * the engine refused (its invalid recipients). A key group stands for its
+ * members, and a subkey picked for a recipient for itself. A failed
+ * encryption names nobody.
  *
+ * @param channel the channel the encryption ran on, whose keys a group's
+ * members are
  * @param info the encryption's result info, to receive the recipients
  * @param result the encryption's result
  * @param keys the recipient keys the user selected; none, none named
  */
-void GF_SHELL_EXPORT AttachEncryptRecipients(GpgOpResultInfo& info,
+void GF_SHELL_EXPORT AttachEncryptRecipients(int channel, GpgOpResultInfo& info,
                                              GpgEncryptResult result,
                                              const GpgAbstractKeyPtrList& keys);
 

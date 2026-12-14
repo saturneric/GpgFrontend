@@ -51,7 +51,8 @@ class GF_CORE_EXPORT CacheObject : public QJsonDocument {
   auto operator=(const CacheObject&) -> CacheObject& = delete;
 
  private:
-  QString cache_name_;  ///<
+  QString cache_name_;      ///<
+  QJsonDocument original_;  ///< as loaded; written back only if it changed
 };
 
 }  // namespace GpgFrontend

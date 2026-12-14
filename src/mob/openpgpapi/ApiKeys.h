@@ -42,9 +42,10 @@ namespace GpgFrontend::Mobile {
 /// The API's id of @p key: its primary key's 64-bit key id.
 auto ApiKeyId(const GpgKey& key) -> qint64;
 
-/// The key id a signature's or a request's fingerprint names: a v4
-/// fingerprint's last 16 hex digits, a v6 one's first 16, or a key id as it
-/// is; upper-case, empty for anything else.
+/// The key id a signature's or a request's fingerprint names, as
+/// Shell::KeyIdOfFingerprint() takes it from a v4 or v6 fingerprint, or a key
+/// id as it is; upper-case, and empty for anything that is not one of the
+/// three in hex.
 auto KeyIdOfFingerprint(const QString& fpr) -> QString;
 
 /// @p id as the API carries it.

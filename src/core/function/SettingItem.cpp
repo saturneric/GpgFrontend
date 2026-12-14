@@ -71,6 +71,19 @@ auto ParseSettingsPolicy(const QByteArray &json) -> QHash<QString, QVariant> {
   return defaults;
 }
 
+auto ResolveLayeredIntSetting(const IntSetting &item, const QVariant &pinned,
+                              const QVariant &stored, int lowest, int highest)
+    -> int {
+  for (const auto &layer : {pinned, stored}) {
+    if (!layer.isValid()) continue;
+    if (const auto value = IntSetting::Parse(layer); value) {
+      return qBound(lowest, *value, highest);
+    }
+    LOG_W() << "ignoring a value that is not a number for setting:" << item.key;
+  }
+  return qBound(lowest, item.Default(), highest);
+}
+
 auto FlavorSettingDefault(const char *key) -> QVariant {
   static const auto kDefaults = []() -> QHash<QString, QVariant> {
     QFile file(QString::fromLatin1(kFlavorSettingsPolicy));

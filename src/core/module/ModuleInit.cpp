@@ -38,8 +38,10 @@
 #include "core/function/CoreInitProgress.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/module/Module.h"
 #include "core/module/ModuleDescriptor.h"
 #include "core/module/ModuleDispatchGate.h"
+#include "core/module/ModuleExternalTrust.h"
 #include "core/module/ModuleHostPolicy.h"
 #include "core/module/ModuleLoadStats.h"
 #include "core/module/ModuleManager.h"
@@ -207,6 +209,9 @@ ScanThread g_scan;  // NOLINT(cert-err58-cpp)
 }  // namespace
 
 void LoadGpgFrontendModules(ModuleInitArgs) {
+  // Before the policy is read and before anything consults the trust store.
+  ForgetCarriedModuleTrust();
+
   const auto stored = SettingItems::kModuleLoadingPolicy.Read(GetSettings());
 
   const auto parsed = ParseModuleLoadingPolicy(stored);
@@ -353,6 +358,11 @@ void ShutdownGpgFrontendModules() {
   //    no nested loop this wait could deadlock against, but a module stuck in
   //    a blocking call could still hold the runner forever.
   constexpr int kLifecycleTimeoutMs = 5000;
+  // The task shares one drain deadline across every module, so it ends
+  // within one drain plus the hooks; the wait must cover that, or it gives
+  // up while the runner is still inside a module.
+  static_assert(kLifecycleTimeoutMs > kModuleEntryDrainTimeoutMs,
+                "the shutdown wait must outlast the modules' drain");
   auto done = std::make_shared<std::promise<QStringList>>();
   auto finished = done->get_future();
   Thread::TaskRunnerGetter::GetInstance()

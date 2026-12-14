@@ -49,14 +49,23 @@ void ShowPassphraseDialog(const QSharedPointer<GpgPassphraseContext>& c) {
   QWidget* parent_widget = QApplication::activeModalWidget();
   if (parent_widget == nullptr) parent_widget = QApplication::activeWindow();
 
-  PassphraseDialog dialog(c, parent_widget);
+  // On the heap, behind a guard: that waiting dialog deletes itself on close,
+  // and it may be another operation's, which can finish while this prompt is
+  // up. A parent deletes its children, and a prompt on this stack was then
+  // destroyed a second time when exec() returned.
+  QPointer<PassphraseDialog> const dialog =
+      new PassphraseDialog(c, parent_widget);
 
   // Declining answers with nothing: an explicit cancellation, so the engine
-  // reports that rather than a generic failure.
+  // reports that rather than a generic failure. So does a prompt that went
+  // with its parent.
   std::optional<GFBuffer> answer;
-  if (dialog.exec() == QDialog::Accepted) answer = dialog.Passphrase();
-
-  dialog.Clear();  // Clear the passphrase from memory as soon as possible
+  const auto result = dialog->exec();
+  if (!dialog.isNull()) {
+    if (result == QDialog::Accepted) answer = dialog->Passphrase();
+    dialog->Clear();  // Clear the passphrase from memory as soon as possible
+    delete dialog.data();
+  }
 
   AnswerPassphraseRequest(c, answer);
 }

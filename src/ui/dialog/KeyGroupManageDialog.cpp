@@ -712,12 +712,19 @@ void KeyGroupManageDialog::slot_notify_invalid_key_ids() {
   }
   if (leave_nested() || reply != QMessageBox::Yes) return;
 
+  // Said when one stays, as the other removals do: otherwise the same
+  // question simply comes back on the next open.
+  QStringList failed_ids;
   auto& key_group_getter = KeyGroupRepository::GetInstance(channel_);
   for (const auto& key_id : invalid_key_ids) {
-    key_group_getter.RemoveKeyFromKeyGroup(group_id_, key_id);
+    if (!key_group_getter.RemoveKeyFromKeyGroup(group_id_, key_id)) {
+      failed_ids << key_id;
+    }
   }
 
-  refresh_after_mutation({}, {}, {});
+  refresh_after_mutation(
+      failed_ids, tr("Some Keys Failed"),
+      tr("Some keys could not be removed from the group:\n%1"));
 }
 
 }  // namespace GpgFrontend::UI

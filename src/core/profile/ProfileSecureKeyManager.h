@@ -164,12 +164,26 @@ struct GF_CORE_EXPORT AppKeyProtectionResult {
  *
  * Case-insensitive, and anything unrecognised reads as kNONE: a typo in
  * a marker should leave the key unprotected, not demand a PIN nobody ever set.
+ * For showing a mode; startup resolves the stored one with
+ * ParseAppKeyProtection(), which does not take an unknown spelling for kNONE.
  *
  * @param s spelling from the profile marker or the settings store
  * @return the parsed mode
  */
 auto GF_CORE_EXPORT AppKeyProtectionFromString(const QString& s)
     -> AppKeyProtection;
+
+/**
+ * @brief Parse the stored spelling of a protection mode, or say it is unknown.
+ *
+ * Case-insensitive. An empty, mangled or newer spelling is no answer at all:
+ * read as kNONE, it would have startup take the protection off a sealed key.
+ *
+ * @param s spelling from the profile marker or the settings store
+ * @return the parsed mode, or nothing for a spelling this build does not know
+ */
+auto GF_CORE_EXPORT ParseAppKeyProtection(const QString& s)
+    -> std::optional<AppKeyProtection>;
 
 /**
  * @brief Canonical spelling of a protection mode, as stored.
@@ -294,7 +308,10 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * Must run before DataObjectOperator is constructed, since that caches the
    * active and root keys at construction time.
    *
-   * @param pin identity PIN; empty for everything written since the split
+   * @param pin the PIN of a PIN-protected profile, empty otherwise. It both
+   * seals the key file and, for a profile written before the PIN became a pure
+   * wrap secret, names the legacy alias CalculateKeyId(pin, key); the alias is
+   * registered whenever a PIN is given, legacy profile or not
    * @param wrap secret used only to encrypt the key file at rest; empty when
    * the key is stored unprotected
    * @param rotating whether this session rotates its active key, which the
@@ -316,7 +333,9 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * nothing that depends on it.
    *
    * Only the 32-byte ID prefix is rewritten; nothing else in an object is bound
-   * to it. Idempotent, and a no-op when Load() had no PIN. Must run before
+   * to it. Idempotent, and a no-op when Load() had no PIN. With a PIN it reads
+   * every object under data_objs/ on each start to compare that prefix, even
+   * for a profile that never had anything to move. Must run before
    * DataObjectOperator starts, since nothing else may be writing objects.
    *
    * @return how many objects were re-filed
@@ -654,10 +673,16 @@ class GF_CORE_EXPORT ProfileSecureKeyManager {
    * Setting, changing or clearing a PIN must never orphan a rotated key.
    *
    * Also sets the active key ID, since in this mode new objects are written
-   * under the rotated key rather than the root one.
+   * under the rotated key rather than the root one -- but only once the key's
+   * file is in place and opens to it. A later session finds the rotated keys
+   * by their files alone, so an object written under a key with no file would
+   * lose its key when the period ends. Without the file this session keeps
+   * writing under the root key.
    *
    * @param app_key the profile's key to derive from
-   * @return key material, or an empty buffer on failure
+   * @return key material, also when it could not be made active (it still
+   * opens what this period wrote), or an empty buffer when it could not be
+   * derived
    */
   auto fetch_time_related_key(const GFBuffer& app_key) -> GFBuffer;
 

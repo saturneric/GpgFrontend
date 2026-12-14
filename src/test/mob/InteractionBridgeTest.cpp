@@ -46,11 +46,18 @@ auto AskAsync(InteractionBridge& bridge, InteractionBridge::Kind kind,
 }
 
 auto WaitForQuestion(InteractionBridge& bridge) -> QVariantMap {
-  WaitFor([&bridge]() { return !bridge.Current().isEmpty(); });
+  PollUntil([&bridge]() { return !bridge.Current().isEmpty(); });
   return bridge.Current();
 }
 
 }  // namespace
+
+TEST(InteractionBridgeTest, APinIsCountedInCharacters) {
+  // As the desktop counts a secret: an emoji is one character.
+  InteractionBridge bridge(nullptr);
+  EXPECT_EQ(bridge.secretLength(u"1234"_s), 4);
+  EXPECT_EQ(bridge.secretLength(QString::fromUcs4(U"\U0001F511\U0001F511")), 2);
+}
 
 TEST(InteractionBridgeTest, AnAnswerReachesTheThreadThatAsked) {
   InteractionBridge bridge(nullptr);

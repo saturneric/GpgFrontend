@@ -148,12 +148,12 @@ TEST(SdkLayeringTest, NoHostArtefactExportsThePublicSdk) {
   const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
   const QString artifacts = GF_TEST_ARTIFACT_DIR;
 
-  if (!QFile::exists(script)) {
-    GTEST_SKIP() << "boundary script missing: " << script.toStdString();
-  }
-  if (!QDir(artifacts).exists()) {
-    GTEST_SKIP() << "no artifact dir at " << artifacts.toStdString();
-  }
+  // Both are this build's own paths: a missing one is a broken build, not a
+  // reason to skip the check.
+  ASSERT_TRUE(QFile::exists(script))
+      << "boundary script missing: " << script.toStdString();
+  ASSERT_TRUE(QDir(artifacts).exists())
+      << "no artifact dir at " << artifacts.toStdString();
 
   QProcess proc;
   proc.start(script, {"--host", "--artifact-dir", artifacts});

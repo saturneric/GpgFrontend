@@ -28,9 +28,15 @@
 
 #include "shell/present/KeyPresentation.h"
 
+#include "core/function/openpgp/helper/OpSupport.h"
+#include "core/function/openpgp/support/KeyGenerationOpSupport.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
+#include "core/function/openpgp/support/KeyManagementOpSupport.h"
+#include "core/function/openpgp/support/UserIdOperaOpSupport.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
+#include "core/model/GpgUID.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend::Shell {
@@ -114,6 +120,34 @@ auto CapabilityLetters(const KeyCapabilities& caps) -> QString {
   return letters;
 }
 
+auto KeySecretStateOf(const GpgAbstractKey* key) -> KeySecretState {
+  KeySecretState state;
+  const auto* g_key = dynamic_cast<const GpgKey*>(key);
+  if (g_key == nullptr || key->KeyType() != GpgAbstractKeyType::kGPG_KEY) {
+    return state;
+  }
+  if (!g_key->IsPrivateKey()) return state;
+
+  state.secret = true;
+  state.primary_secret = g_key->IsHasMasterKey();
+  // The primary is surfaced as the first of the subkeys.
+  const auto subkeys = g_key->SubKeys();
+  state.primary_on_card =
+      state.primary_secret && !subkeys.isEmpty() && subkeys.front().IsCardKey();
+  state.any_on_card =
+      std::any_of(subkeys.cbegin(), subkeys.cend(),
+                  [](const GpgSubKey& s_key) { return s_key.IsCardKey(); });
+  return state;
+}
+
+auto KeyTypeMark(const KeySecretState& state) -> QString {
+  if (!state.secret) return QStringLiteral("pub");
+  QString mark = QStringLiteral("pub/sec");
+  if (!state.primary_secret) mark += QLatin1Char('#');
+  if (state.any_on_card) mark += QLatin1Char('^');
+  return mark;
+}
+
 auto CapabilityWords(const KeyCapabilities& caps) -> QStringList {
   QStringList words;
   if (caps.certify) words << QCoreApplication::translate("Wording", "Certify");
@@ -167,6 +201,47 @@ auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
   if (!g_key->IsHasMasterKey()) return OwnKeyChange::kPrimaryOffline;
   if (g_key->IsRevoked()) return OwnKeyChange::kRevoked;
   return OwnKeyChange::kAllowed;
+}
+
+auto KeyEditCapabilitiesOf(const GpgAbstractKey* key, int channel)
+    -> KeyEditCapabilities {
+  if (CheckOwnKeyChange(key) != OwnKeyChange::kAllowed) return {};
+  return {
+      .add_subkey = IsOpSupported<GenerateSubKeyTag>(channel),
+      .set_expiration = IsOpSupported<SetExpireOpTag>(channel),
+      .revoke_subkey = IsOpSupported<RevokeSubKeyOpTag>(channel),
+      .delete_subkey = IsOpSupported<DeleteSubKeyOpTag>(channel),
+      .change_passphrase = IsOpSupported<ModifyKeyPassphraseOpTag>(channel),
+      .revoke_key = IsOpSupported<GenerateRevCertOpTag>(channel) &&
+                    IsOpSupported<ImportRevCertOpTag>(channel),
+      .save_revocation = IsOpSupported<GenerateRevCertOpTag>(channel),
+      .add_uid = IsOpSupported<AddUserIdOpTag>(channel),
+      .set_primary_uid = IsOpSupported<SetPrimaryUserIdOpTag>(channel),
+      .revoke_uid = IsOpSupported<RevokeUserIdOpTag>(channel),
+      .delete_uid = IsOpSupported<DeleteUserIdOpTag>(channel),
+  };
+}
+
+auto IsSecondaryUserId(const GpgKey& key, const QString& uid) -> bool {
+  const auto uids = key.UIDs();
+  if (uids.isEmpty() || uids.front().GetUID() == uid) return false;
+  return std::any_of(uids.cbegin(), uids.cend(),
+                     [&uid](const GpgUID& u) { return u.GetUID() == uid; });
+}
+
+auto SubkeyPositions(const GpgKey& key, const QStringList& fingerprints)
+    -> std::optional<QList<int>> {
+  const auto parts = key.SubKeys();
+  QList<int> positions;
+  for (const auto& fpr : fingerprints) {
+    const auto it = std::find_if(
+        parts.cbegin(), parts.cend(), [&fpr](const GpgSubKey& part) {
+          return part.Fingerprint().compare(fpr, Qt::CaseInsensitive) == 0;
+        });
+    if (it == parts.cend()) return std::nullopt;
+    positions.append(static_cast<int>(std::distance(parts.cbegin(), it)));
+  }
+  return positions;
 }
 
 auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {
@@ -270,6 +345,97 @@ auto DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
   return text;
 }
 
+auto FailureKindOf(const GFError& err) -> QString {
+  switch (err.code) {
+    case GFErrorCode::kNO_SECRET_KEY:
+    case GFErrorCode::kUNUSABLE_SECRET_KEY:
+      return u"no_secret_key"_s;
+    case GFErrorCode::kNO_PUBLIC_KEY:
+    case GFErrorCode::kUNUSABLE_PUBLIC_KEY:
+      return u"no_public_key"_s;
+    case GFErrorCode::kNO_KEY:
+      return u"no_key"_s;
+    case GFErrorCode::kBAD_PASSPHRASE:
+      return u"bad_passphrase"_s;
+    case GFErrorCode::kNO_PASSPHRASE:
+      return u"no_passphrase"_s;
+    case GFErrorCode::kNO_DATA:
+    case GFErrorCode::kBAD_ARMOR:
+    case GFErrorCode::kINVALID_DATA:
+      return u"not_openpgp"_s;
+    case GFErrorCode::kBAD_DATA:
+      return u"damaged"_s;
+    case GFErrorCode::kDECRYPT_FAILED:
+      return u"decrypt_failed"_s;
+    case GFErrorCode::kBAD_SIGNATURE:
+      return u"bad_signature"_s;
+    case GFErrorCode::kKEY_EXPIRED:
+      return u"key_expired"_s;
+    case GFErrorCode::kKEY_REVOKED:
+      return u"key_revoked"_s;
+    case GFErrorCode::kUNSUPPORTED_ALGORITHM:
+      return u"unsupported_algorithm"_s;
+    default:
+      return {};
+  }
+}
+
+auto FailureExplanation(const QString& kind) -> QString {
+  // Spelled out per kind: lupdate reads only literal contexts and sources.
+  if (kind == u"no_secret_key"_s) {
+    return QCoreApplication::translate("Wording",
+                                       "This cannot be decrypted because no "
+                                       "matching secret key is available.");
+  }
+  if (kind == u"no_public_key"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The public key this needs is not in your keys.");
+  }
+  if (kind == u"no_key"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key this needs is not in your keys.");
+  }
+  if (kind == u"bad_passphrase"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The passphrase was wrong. Try again with the right one.");
+  }
+  if (kind == u"no_passphrase"_s) {
+    return QCoreApplication::translate(
+        "Wording", "No passphrase was given, so the key could not be used.");
+  }
+  if (kind == u"not_openpgp"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This is not OpenPGP data, or not complete.");
+  }
+  if (kind == u"damaged"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The OpenPGP data is damaged and cannot be read.");
+  }
+  if (kind == u"decrypt_failed"_s) {
+    return QCoreApplication::translate("Wording",
+                                       "The message could not be decrypted. "
+                                       "It may be damaged or made for another "
+                                       "key.");
+  }
+  if (kind == u"bad_signature"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The signature does not match the data.");
+  }
+  if (kind == u"key_expired"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key has expired and can no longer be used for this.");
+  }
+  if (kind == u"key_revoked"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The key was revoked and can no longer be used for this.");
+  }
+  if (kind == u"unsupported_algorithm"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This uses an algorithm this app does not support.");
+  }
+  return {};
+}
+
 auto DescribeErrorForPeople(const GFError& err) -> FriendlyErrorText {
   // An engine that reports success but hands back nothing has still failed:
   // describing its success code would read as "Success". The words were the
@@ -281,17 +447,22 @@ auto DescribeErrorForPeople(const GFError& err) -> FriendlyErrorText {
             QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
                                         "Cancelled.")};
   }
+  // The passphrase kinds as every failure is classed, so a sheet and an
+  // operation's report never tell one error two ways.
+  const auto kind = FailureKindOf(failed);
+  if (kind == u"bad_passphrase"_s) {
+    return {kind,
+            QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
+                                        "The passphrase was wrong. Try "
+                                        "again with the right one.")};
+  }
+  if (kind == u"no_passphrase"_s) {
+    return {kind,
+            QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
+                                        "No passphrase was given, so the "
+                                        "key could not be used.")};
+  }
   switch (failed.code) {
-    case GFErrorCode::kBAD_PASSPHRASE:
-      return {u"bad_passphrase"_s,
-              QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
-                                          "The passphrase was wrong. Try "
-                                          "again with the right one.")};
-    case GFErrorCode::kNO_PASSPHRASE:
-      return {u"no_passphrase"_s,
-              QCoreApplication::translate("GpgFrontend::Mobile::ErrorWording",
-                                          "No passphrase was given, so the "
-                                          "key could not be used.")};
     case GFErrorCode::kINVALID_VALUE:
     case GFErrorCode::kINVALID_ARGUMENT:
       return {u"invalid"_s,

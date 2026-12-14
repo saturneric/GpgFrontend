@@ -146,6 +146,11 @@ GpgData::GpgData(Discard) : data_cbs_() {
 }
 
 GpgData::~GpgData() {
+  // First: releasing the data runs its callbacks, which read data_cbs_ and
+  // close data_ex_, and members are destroyed after this body, those two
+  // before data_ref_. The stream and descriptor are closed after it too.
+  data_ref_.reset();
+
   if (fp_ != nullptr && fclose(fp_) != 0 && fp_writes_) {
     LOG_W() << "closing an output file failed; it may be incomplete";
   }
@@ -158,6 +163,12 @@ GpgData::~GpgData() {
 auto GpgData::Read2GFBuffer() -> GFBuffer {
   if (data_ref_ == nullptr) return {};
 
+  // gpg's output is held in memory, which knows its length: the result is
+  // sized once and read into in place. Appending it a block at a time copied
+  // and wiped all that was read so far for every block, which took seconds
+  // for a few megabytes and minutes for tens of them.
+  const gpgme_off_t size = gpgme_data_seek(*this, 0, SEEK_END);
+
   gpgme_off_t ret = gpgme_data_seek(*this, 0, SEEK_SET);
   if (ret != 0) {
     LOG_E() << "cannot rewind gpgme data, errno:" << errno;
@@ -165,10 +176,21 @@ auto GpgData::Read2GFBuffer() -> GFBuffer {
   }
 
   GFBuffer buffer;
-  std::vector<char, SMASecAllocator<char>> buf(kSecBufferSize +
-                                               (sizeof(std::byte) * 8));
-  while ((ret = gpgme_data_read(*this, buf.data(), kSecBufferSize)) > 0) {
-    buffer.Append(buf.data(), ret);
+  if (size > 0) {
+    buffer = GFBuffer(static_cast<size_t>(size));
+    gpgme_off_t got = 0;
+    while (got < size && (ret = gpgme_data_read(*this, buffer.Data() + got,
+                                                size - got)) > 0) {
+      got += ret;
+    }
+    if (ret >= 0 && got < size) buffer.Resize(got);
+  } else if (size < 0) {
+    // No length to be had: read it block by block after all.
+    std::vector<char, SMASecAllocator<char>> buf(kSecBufferSize +
+                                                 (sizeof(std::byte) * 8));
+    while ((ret = gpgme_data_read(*this, buf.data(), kSecBufferSize)) > 0) {
+      buffer.Append(buf.data(), ret);
+    }
   }
 
   // Part of the output is not the output: handing it on as if it were, which

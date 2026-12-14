@@ -26,15 +26,32 @@
  *
  */
 
-#pragma once
+/**
+ * @file offender.cpp
+ * @brief A shared library that imports from the host by name.
+ *
+ * What check_module_boundary.sh exists to catch: a native built without the
+ * module link policy, whose references to the host are left undefined and
+ * bound against the host's exports when it is loaded. None of the functions
+ * below is defined anywhere in this library. It is never loaded; only its
+ * symbol table is read.
+ */
 
-#include "shell/models/KeyDatabaseSettingsModel.h"
+namespace GpgFrontend {
 
-namespace GpgFrontend::UI {
+class GFBuffer {
+ public:
+  [[nodiscard]] auto Size() const -> int;
+};
 
-// The Key Databases page's rules: the shell's
-// (shell/models/KeyDatabaseSettingsModel.h), which the phone's key database
-// list shares.
-using GpgFrontend::KeyDatabaseSettingsModel;
+void ReachIntoTheHost();
 
-}  // namespace GpgFrontend::UI
+}  // namespace GpgFrontend
+
+extern "C" auto gfr_crypto_offender_probe(int value) -> int;
+
+extern "C" __attribute__((visibility("default"))) auto boundary_offender_entry(
+    const GpgFrontend::GFBuffer* buffer) -> int {
+  GpgFrontend::ReachIntoTheHost();
+  return buffer->Size() + gfr_crypto_offender_probe(1);
+}

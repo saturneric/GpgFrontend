@@ -30,7 +30,6 @@
 
 #pragma once
 
-#include "core/function/openpgp/PassphraseService.h"
 #include "core/typedef/GpgTypedef.h"
 
 namespace GpgFrontend {

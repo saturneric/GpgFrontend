@@ -68,16 +68,61 @@ auto GetHumanFriendlyFileSize(int64_t size) -> QString {
 
 auto IsOSReservedFileName(const QString &name) -> bool {
   static const QSet<QString> kReservedNames = {
-      "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
-      "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
-      "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+      u"CON"_s,  u"PRN"_s,  u"AUX"_s,  u"NUL"_s,  u"COM0"_s, u"COM1"_s,
+      u"COM2"_s, u"COM3"_s, u"COM4"_s, u"COM5"_s, u"COM6"_s, u"COM7"_s,
+      u"COM8"_s, u"COM9"_s, u"COM¹"_s, u"COM²"_s, u"COM³"_s, u"LPT0"_s,
+      u"LPT1"_s, u"LPT2"_s, u"LPT3"_s, u"LPT4"_s, u"LPT5"_s, u"LPT6"_s,
+      u"LPT7"_s, u"LPT8"_s, u"LPT9"_s, u"LPT¹"_s, u"LPT²"_s, u"LPT³"_s,
   };
 
-  // Up to the first period, trailing spaces dropped: Windows reads
+  // Up to the first period, surrounding spaces dropped: Windows reads
   // "NUL.tar.gz" and "NUL " as the NUL device just as much as "NUL".
-  auto stem = name.section(QLatin1Char('.'), 0, 0);
-  while (stem.endsWith(QLatin1Char(' '))) stem.chop(1);
+  const auto stem = name.section(QLatin1Char('.'), 0, 0).trimmed();
   return kReservedNames.contains(stem.toUpper());
+}
+
+auto IsWindowsForbiddenFileNameCharacter(QChar ch) -> bool {
+  return ch.unicode() < 0x20 || QStringView(u"<>:\"|?*").contains(ch);
+}
+
+auto HasWindowsForbiddenFileNameCharacter(const QString &name) -> bool {
+  if (std::any_of(name.cbegin(), name.cend(),
+                  &IsWindowsForbiddenFileNameCharacter)) {
+    return true;
+  }
+  return name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '));
+}
+
+auto IsWindowsUnsafeFileName(const QString &name) -> bool {
+  return IsOSReservedFileName(name) ||
+         HasWindowsForbiddenFileNameCharacter(name);
+}
+
+namespace {
+
+enum class PathPlace : uint8_t { kOUTSIDE, kSAME, kUNDER };
+
+auto PlaceOfPath(const QString &path, const QString &dir) -> PathPlace {
+  if (path.isEmpty() || dir.isEmpty()) return PathPlace::kOUTSIDE;
+  // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
+  // and neither is "<dir>-other".
+  const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
+  const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
+  if (clean_path == clean_dir) return PathPlace::kSAME;
+  const auto prefix =
+      clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
+  return clean_path.startsWith(prefix) ? PathPlace::kUNDER
+                                       : PathPlace::kOUTSIDE;
+}
+
+}  // namespace
+
+auto IsPathInsideDirectory(const QString &path, const QString &dir) -> bool {
+  return PlaceOfPath(path, dir) != PathPlace::kOUTSIDE;
+}
+
+auto IsPathUnderDirectory(const QString &path, const QString &dir) -> bool {
+  return PlaceOfPath(path, dir) == PathPlace::kUNDER;
 }
 
 }  // namespace GpgFrontend

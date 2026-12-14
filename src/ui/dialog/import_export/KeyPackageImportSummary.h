@@ -39,7 +39,6 @@ using Shell::CanAdvanceKeyPackageImport;
 using Shell::DescribeKeyPackageImportError;
 using Shell::DescribeKeyPackageImportProblem;
 using Shell::DescribeKeyPackageImportSelection;
-using Shell::DescribeKeyPackageUnreadableKeys;
 using Shell::KeyPackageImportAsksForKey;
 using Shell::KeyPackageImportChoice;
 using Shell::KeyPackageImportFailure;
@@ -57,14 +56,11 @@ using Shell::KeyPackageImportStepNumber;
 using Shell::KeyPackageImportStepTitle;
 using Shell::KeyPackageNeedsKeyFile;
 using Shell::KeyPackageTooLargeToImport;
-using Shell::kKeyPackageHoldsNoKeysError;
 using Shell::kKeyPackageImportStepCount;
-using Shell::kKeyPackageKeysUnreadableError;
 using Shell::kMaxKeyPackageBytes;
 using Shell::kMaxKeyPackageKeyFileBytes;
 using Shell::NextKeyPackageImportStep;
 using Shell::ReadKeyPackagePlainKey;
-using Shell::ResolveKeyPackageImportKeys;
 
 /**
  * @brief What the unlock step shows above the button.

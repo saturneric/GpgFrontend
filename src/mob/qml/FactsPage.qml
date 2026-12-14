@@ -19,8 +19,9 @@ Page {
 
     // What it is, said once above the facts.
     property string intro: ""
-    // [{title, rows: [{label, value, full}]}]; full, where given, is what
-    // a shortened value stands for, and what is copied.
+    // [{title, rows: [{id, label, value, full}]}]; id says which fact a row
+    // is, whatever its label reads in the language in use; full, where
+    // given, is what a shortened value stands for, and what is copied.
     property var sections: []
     // What Copy copies, where the page's owner words it; else the facts.
     property string copyText: ""
@@ -97,7 +98,7 @@ Page {
                         InfoRow {
                             required property var modelData
 
-                            objectName: "fact_" + modelData.label
+                            objectName: "fact_" + (modelData.id || modelData.label)
                             Layout.fillWidth: true
                             Layout.leftMargin: Theme.gap
                             Layout.rightMargin: Theme.gap

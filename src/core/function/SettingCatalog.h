@@ -244,16 +244,13 @@ inline constexpr StringSetting kPreferredSigner{
                                 "Preferred signing key")},
     ""};
 
-/// The phone's operation menus offer Encrypt & Sign too: off, as on the
-/// desktop's toolbar, until asked for.
-inline constexpr BoolSetting kShowEncryptSign{
-    {.key = "mobile/show_encrypt_sign",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt & Sign"),
-     .description =
-         QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                           "Offer encrypting and signing in one operation.")},
-    false};
+/// Retired with the phone's old operation buttons: its PGP button's menu now
+/// offers every operation. Nothing reads or offers it; kept in the catalog
+/// only because a profile may still carry it.
+inline constexpr StateSetting kShowEncryptSign{
+    .key = "mobile/show_encrypt_sign",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt & Sign")};
 
 /// Other applications -- mail applications -- may ask the phone for OpenPGP
 /// operations (its OpenPGP API), each once the person has allowed it. Stays on
@@ -277,15 +274,11 @@ inline constexpr StateSetting kOpenPgpApiApps{
     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Allowed apps"),
     .locality = kMachine};
 
-/// The phone's operation menus offer Decrypt & Verify too.
-inline constexpr BoolSetting kShowDecryptVerify{
-    {.key = "mobile/show_decrypt_verify",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt & Verify"),
-     .description = QT_TRANSLATE_NOOP(
-         "GpgFrontend::SettingItem",
-         "Offer decrypting and checking signatures in one operation.")},
-    false};
+/// Retired with the phone's old operation buttons, like kShowEncryptSign.
+inline constexpr StateSetting kShowDecryptVerify{
+    .key = "mobile/show_decrypt_verify",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt & Verify")};
 
 /// The phone's operation menus offer encrypting with a passphrase too.
 inline constexpr BoolSetting kShowSymmetricEncrypt{
@@ -298,25 +291,19 @@ inline constexpr BoolSetting kShowSymmetricEncrypt{
          "Offer encrypting to a passphrase instead of to keys.")},
     false};
 
-/// What the phone's Encrypt button does, as the desktop's toolbar default:
-/// "encrypt", "encrypt_sign" or "symmetric". One turned off above is not
-/// used: the button then encrypts.
-inline constexpr StringSetting kDefaultEncryptOperation{
-    {.key = "mobile/default_encrypt_operation",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt button"),
-     .description = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                      "What the Encrypt button does.")},
-    "encrypt"};
+/// Retired with the phone's old Encrypt button, like kShowEncryptSign. It held
+/// what that button did: "encrypt", "encrypt_sign" or "symmetric".
+inline constexpr StateSetting kDefaultEncryptOperation{
+    .key = "mobile/default_encrypt_operation",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Encrypt button")};
 
-/// What the phone's Decrypt button does: "decrypt" or "decrypt_verify".
-inline constexpr StringSetting kDefaultDecryptOperation{
-    {.key = "mobile/default_decrypt_operation",
-     .group = kBEHAVIOUR,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt button"),
-     .description = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                      "What the Decrypt button does.")},
-    "decrypt"};
+/// Retired with the phone's old Decrypt button, like kShowEncryptSign. It held
+/// what that button did: "decrypt" or "decrypt_verify".
+inline constexpr StateSetting kDefaultDecryptOperation{
+    .key = "mobile/default_decrypt_operation",
+    .group = kBEHAVIOUR,
+    .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Decrypt button")};
 
 /// What the phone packs a folder into before encrypting it: "zip" (opens on
 /// any phone) or "tar" (as the desktop packs one).
@@ -463,11 +450,18 @@ inline constexpr IntSetting kExpiringSoonDays{
      .inheritable = true},
     30};
 
-inline constexpr BoolSetting kAutoImportMissingKey{
-    {.key = "network/auto_import_missing_key",
+/// GnuPG's auto-key-retrieve: while verifying, it may download a signer's
+/// missing key. The key was network/auto_import_missing_key, which an older
+/// Settings window stored as true without asking; the new name leaves that
+/// value unread, so every profile starts with this off.
+inline constexpr BoolSetting kFetchMissingKeys{
+    {.key = "network/fetch_missing_keys",
      .group = kBEHAVIOUR,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
                                 "Fetch missing keys automatically"),
+     // A permission to use the network, given on this computer: a profile
+     // package must not give it on another one.
+     .locality = kMachine,
      .inheritable = true},
     false};
 
@@ -477,6 +471,9 @@ inline constexpr StringSetting kModuleLoadingPolicy{
      .title =
          QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Which modules to load"),
      .restart = kCoreRestart,
+     // Lets native code run, so it is a decision made on this computer and
+     // never one a profile package makes for whoever opens it.
+     .locality = kMachine,
      .inheritable = true},
     "only_integrated"};
 
@@ -526,6 +523,12 @@ inline constexpr IntSetting kLogRingBufferCapacity{
      .deployment_key = "LogRingBufferCapacity"},
     1024};
 
+/// The log ring buffer's bounds, whichever layer the capacity comes from. The
+/// floor keeps a crash report useful; the ceiling keeps the buffer from
+/// dominating memory, since every entry is held in RAM.
+inline constexpr int kMinLogRingBufferCapacity = 128;
+inline constexpr int kMaxLogRingBufferCapacity = 65536;
+
 // ---------------------------------------------------------------- security
 
 inline constexpr IntSetting kSecureLevel{
@@ -558,21 +561,16 @@ inline constexpr StringSetting kOSSecretStore{
      .deployment_key = "OSSecretStore"},
     ""};
 
-inline constexpr StringSetting kProfilePackageStorage{
-    {.key = "advanced/profile_package_storage",
-     .group = kSECURITY,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                "Where profile files are opened"),
-     .locality = kMachine},
-    ""};
-
 // ----------------------------------------------------------------- network
 
 inline constexpr BoolSetting kProhibitUpdateCheck{
     {.key = "network/prohibit_update_check",
      .group = kNETWORK,
      .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                "Never check for updates")},
+                                "Never check for updates"),
+     // Whether to use the network is decided on this computer; a package
+     // leaves it at the default, which does not check.
+     .locality = kMachine},
     // On until the user chose otherwise: the setup wizard asks, and the update
     // module reads a key that was never stored the same way.
     true};
@@ -580,25 +578,30 @@ inline constexpr BoolSetting kProhibitUpdateCheck{
 inline constexpr BoolSetting kProxyEnable{
     {.key = "proxy/enable",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Use a proxy")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Use a proxy"),
+     // A proxy names this computer's network, like its credentials do.
+     .locality = kMachine},
     false};
 
 inline constexpr StringSetting kProxyType{
     {.key = "proxy/proxy_type",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy type")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy type"),
+     .locality = kMachine},
     ""};
 
 inline constexpr StringSetting kProxyHost{
     {.key = "proxy/proxy_host",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy host")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy host"),
+     .locality = kMachine},
     ""};
 
 inline constexpr IntSetting kProxyPort{
     {.key = "proxy/port",
      .group = kNETWORK,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy port")},
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem", "Proxy port"),
+     .locality = kMachine},
     0};
 
 inline constexpr StringSetting kProxyUsername{
@@ -610,6 +613,8 @@ inline constexpr StringSetting kProxyUsername{
      .secret = true},
     ""};
 
+/// Read only to move a password an older version left here, in plain text,
+/// into the encrypted settings objects (UI::StoredProxyPassword()).
 inline constexpr StringSetting kProxyPassword{
     {.key = "proxy/password",
      .group = kNETWORK,
@@ -653,7 +658,7 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 68> kAll = {
+inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
@@ -691,7 +696,7 @@ inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kFilePanelDefaultPathMode,
     &kShowTypeColumn,
     &kExpiringSoonDays,
-    &kAutoImportMissingKey,
+    &kFetchMissingKeys,
     &kModuleLoadingPolicy,
     &kLanguage,
     &kTheme,
@@ -701,7 +706,6 @@ inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kSecureLevel,
     &kAppKeyProtection,
     &kOSSecretStore,
-    &kProfilePackageStorage,
     &kProhibitUpdateCheck,
     &kProxyEnable,
     &kProxyType,

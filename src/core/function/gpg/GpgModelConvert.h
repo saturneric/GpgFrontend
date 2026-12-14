@@ -96,4 +96,23 @@ auto GF_CORE_EXPORT ImportInformationOf(gpgme_import_result_t result)
 /// The gpgme key a model key listed by GnuPG carries, for gpgme calls.
 auto GF_CORE_EXPORT GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t;
 
+/// @p expires as the seconds from now that gpgme takes for an expiry, or
+/// std::nullopt when that moment is not in the future (gpgme reads 0 as
+/// "never", and a past date came out negative and wrapped to decades away).
+/// Measured against the real clock, which is the one gpg reads.
+auto GF_CORE_EXPORT GpgmeSecondsFromNow(const QDateTime& expires)
+    -> std::optional<unsigned long>;
+
+/// @p expires as the whole days from now gpg's "Key is valid for?" prompt
+/// takes, rounded up so a moment later today is one day rather than 0, which
+/// gpg reads as "never". std::nullopt when it is not in the future, as for
+/// GpgmeSecondsFromNow().
+auto GF_CORE_EXPORT GnuPGDaysFromNow(const QDateTime& expires)
+    -> std::optional<qint64>;
+
+/// The null-terminated key array gpgme's encrypt and export calls take. It
+/// borrows from @p keys, which must outlive it.
+auto GF_CORE_EXPORT GpgmeKeyArray(const QList<GpgKey>& keys)
+    -> QList<gpgme_key_t>;
+
 }  // namespace GpgFrontend

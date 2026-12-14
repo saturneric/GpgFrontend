@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QStandardPaths>
 #include <limits>
+#include <utility>
 
 #include "core/GFConstants.h"
 #include "core/model/GFBuffer.h"
@@ -49,8 +50,11 @@
 #include "files/ScratchFiles.h"
 #include "files/StagingArea.h"
 #include "model/ChangeRelay.h"
+#include "model/OffThread.h"
 #include "shell/present/ProfileStatus.h"
 #include "shell/rules/ProfileNameRules.h"
+#include "shell/rules/ProfilePackageImport.h"
+#include "shell/rules/SecretEntryRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -80,24 +84,10 @@ auto ScratchFile(const QString& suffix) -> QString {
   return Mobile::ScratchFile(QString::fromLatin1(kScratchKind), suffix);
 }
 
-/// Runs @p work on a worker (never the I/O runner, which the package code
-/// may not run on), then @p done here.
-void OffThread(QObject* context, std::function<void()> work,
-               std::function<void()> done) {
-  QPointer<QObject> guard(context);
-  auto* task = new Thread::Task(
-      [work = std::move(work)](const DataObjectPtr&) -> int {
-        work();
-        return 0;
-      },
-      "mobile_profile_package", TransferParams(),
-      [guard, done = std::move(done)](int, const DataObjectPtr&) {
-        if (guard != nullptr) done();
-      });
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Default)
-      ->PostTask(task);
-}
+/// Package work runs on a worker, never the I/O runner, which the package
+/// code may not run on.
+constexpr auto kPackageRunner =
+    Thread::TaskRunnerGetter::kTaskRunnerType_Default;
 
 auto IsInstalledRoot(const ProfileRegistryEntry& entry) -> bool {
   return entry.kind == ProfileKind::kINSTALLED_ROOT;
@@ -113,24 +103,10 @@ auto Registry() -> ProfileRegistryData {
   return LoadProfileRegistry(ProfilesRoot(), InstalledRoot());
 }
 
-/// What the profiles are called now. Read on the UI thread: the profiles
-/// root is the application object's property.
+/// What the profiles are called now, as the desktop counts them. Read on
+/// the UI thread: the profiles root is the application object's property.
 auto TakenNames() -> QStringList {
-  QStringList names;
-  for (const auto& entry : Registry().profiles) names << ProfileName(entry);
-  return names;
-}
-
-/// @p name, or the first of "name (2)", "name (3)" ... not in @p names.
-auto FreeName(const QString& name, const QStringList& names) -> QString {
-  const auto taken = [&names](const QString& candidate) {
-    return names.contains(candidate, Qt::CaseInsensitive);
-  };
-  if (!taken(name)) return name;
-  for (int n = 2;; ++n) {
-    const auto candidate = QStringLiteral("%1 (%2)").arg(name).arg(n);
-    if (!taken(candidate)) return candidate;
-  }
+  return Shell::TakenProfileNames(Registry());
 }
 
 }  // namespace
@@ -140,10 +116,18 @@ struct ProfilesController::Pending {
   Scratch scratch;  ///< the copy in the cache
   QString package;  ///< its path
   bool sealed = false;
+  /// Read and waiting for its name: the profile unpacked, its key in it
+  /// unprotected, removed with the last holder; and what the package said.
+  std::shared_ptr<Shell::ProfilePackageStaging> tree;
+  Shell::ProfilePackageImportRead read;
 };
 
 void ProfilesController::RemoveLeftPackages() {
   RemoveScratchDirectory(QString::fromLatin1(kScratchKind));
+  // A package read and waiting for its name when the application was killed:
+  // the profile unpacked, its key in it unprotected. One process, at its
+  // start: none of them is in use.
+  RemoveProfilePackageScratchDirs(ProfilesRoot(), "extract");
 }
 
 ProfilesController::ProfilesController(QObject* parent) : QObject(parent) {
@@ -173,12 +157,8 @@ auto ProfilesController::Profiles() const -> QVariantList {
 
 auto ProfilesController::CurrentName() const -> QString {
   if (!ProfileSession::Loaded()) return {};
-  const auto& session = ProfileSession::Instance();
-  if (session.Profile().Kind() == ProfileKind::kINSTALLED_ROOT) {
-    return tr("Default");
-  }
-  const auto& name = session.Marker().display_name;
-  return name.isEmpty() ? session.Profile().DisplayName() : name;
+  // The desktop's name for it.
+  return CurrentProfileDisplayName();
 }
 
 auto ProfilesController::Busy() const -> bool { return busy_; }
@@ -187,21 +167,17 @@ auto ProfilesController::MinPassphraseLength() -> int {
   return kMinSecretLength;
 }
 
+auto ProfilesController::secretLength(const QString& text) const -> int {
+  return Shell::SecretCharacterCount(text);
+}
+
 QString ProfilesController::nameProblem(const QString& name) const {
-  QStringList taken;
-  for (const auto& entry : Registry().profiles) taken << ProfileName(entry);
-  switch (Shell::CheckProfileName(name, taken)) {
-    case Shell::ProfileNameProblem::kNone:
-      return {};
-    case Shell::ProfileNameProblem::kEmpty:
-      return tr("Give the profile a name.");
-    case Shell::ProfileNameProblem::kTooLong:
-      return tr("Use at most %1 characters.")
-          .arg(Shell::kMaxProfileNameLength);
-    case Shell::ProfileNameProblem::kTaken:
-      return tr("A profile with this name already exists.");
+  const auto problem = Shell::CheckProfileName(name, TakenNames());
+  // Said here, where the button waits for no name: the desktop says nothing.
+  if (problem == Shell::ProfileNameProblem::kEmpty) {
+    return tr("Give the profile a name.");
   }
-  return {};
+  return Shell::DescribeProfileNameProblem(problem);
 }
 
 QString ProfilesController::create(const QString& name) {
@@ -227,24 +203,47 @@ QString ProfilesController::create(const QString& name) {
 }
 
 QString ProfilesController::exportFileName() const {
-  // A file name every provider takes.
-  auto name = CurrentName();
-  for (auto& c : name) {
-    if (!c.isLetterOrNumber() && c != u' ' && c != u'-' && c != u'_') c = u'_';
-  }
-  name = name.trimmed();
-  if (name.isEmpty()) name = QStringLiteral("profile");
-  return name + QStringLiteral(".gfp");
+  // As the desktop offers it.
+  return Shell::ProfilePackageFileName(CurrentName());
 }
 
 void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
+  export_to(url, GFBuffer(passphrase), Shell::SecretCharacterCount(passphrase));
+}
+
+void ProfilesController::holdExportPassphrase(const QString& passphrase) {
+  dropExportPassphrase();
+  export_secret_ = GFBuffer(passphrase);
+  export_secret_length_ = Shell::SecretCharacterCount(passphrase);
+}
+
+void ProfilesController::exportHeldTo(const QUrl& url) {
+  // Taken: whatever happens next, it is no longer held here.
+  auto secret = std::exchange(export_secret_, GFBuffer());
+  const auto length = std::exchange(export_secret_length_, 0);
+  export_to(url, std::move(secret), length);
+}
+
+void ProfilesController::dropExportPassphrase() {
+  export_secret_.Zeroize();
+  export_secret_ = GFBuffer();
+  export_secret_length_ = 0;
+}
+
+auto ProfilesController::HoldsExportPassphrase() const -> bool {
+  return !export_secret_.Empty();
+}
+
+void ProfilesController::export_to(const QUrl& url, GFBuffer passphrase,
+                                   int length) {
   // Said, not dropped: the page waits for the answer.
   if (busy_ || !ProfileSession::Loaded()) {
     emit SignalExported(
         false, tr("Another profile package is still being written or read."));
     return;
   }
-  if (passphrase.size() < kMinSecretLength) {
+  // Characters, as the desktop counts them: an emoji is one, not two.
+  if (length < kMinSecretLength) {
     emit SignalExported(false, tr("Use a passphrase of at least %1 characters.")
                                    .arg(kMinSecretLength));
     return;
@@ -261,7 +260,7 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
   // writes to a path, and the document is a content:// one.
   request.dest_path = ScratchFile(QStringLiteral(".gfp"));
   request.protection = ProfilePackageProtection::kPIN;
-  request.passphrase = GFBuffer(passphrase);
+  request.passphrase = std::move(passphrase);
   request.include_workspace = false;
 
   set_busy(true);
@@ -271,7 +270,7 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
   const auto scratch = Scratch::create(written);
   auto result = QSharedPointer<ProfilePackageWriteResult>::create();
   OffThread(
-      this,
+      this, kPackageRunner, u"mobile_profile_package"_s,
       [request = std::move(request), result, scratch]() mutable {
         *result = ExportProfilePackage(std::move(request));
       },
@@ -283,7 +282,8 @@ void ProfilesController::exportTo(const QUrl& url, const QString& passphrase) {
         }
         CopyOffThread(written, LocalOrContent(url),
                       std::numeric_limits<qint64>::max(), this,
-                      [this, scratch](bool copied) {
+                      [this, scratch](CopyOutcome outcome) {
+                        const auto copied = outcome == CopyOutcome::kCopied;
                         set_busy(false);
                         emit SignalExported(
                             copied, copied ? QString{}
@@ -309,8 +309,8 @@ void ProfilesController::importFrom(const QUrl& url) {
   // is written does not leave it behind.
   CopyOffThread(LocalOrContent(url), pending_->package,
                 std::numeric_limits<qint64>::max(), this,
-                [this, scratch = pending_->scratch](bool copied) {
-                  if (!copied || pending_ == nullptr) {
+                [this, scratch = pending_->scratch](CopyOutcome copied) {
+                  if (copied != CopyOutcome::kCopied || pending_ == nullptr) {
                     finish_import(false, tr("The file could not be read."));
                     return;
                   }
@@ -349,94 +349,116 @@ void ProfilesController::cancelImport() {
   pending_.reset();
 }
 
+void ProfilesController::importAs(const QString& name) {
+  if (busy_ || pending_ == nullptr || pending_->tree == nullptr) {
+    emit SignalImported(
+        false, tr("Another profile package is still being written or read."),
+        {}, {}, {});
+    return;
+  }
+  // As a new profile is named, and the desktop names an import.
+  if (const auto problem = nameProblem(name); !problem.isEmpty()) {
+    emit SignalNameNeeded(name, problem);
+    return;
+  }
+  set_busy(true);
+  adopt(name.trimmed());
+}
+
 void ProfilesController::read_package(const QString& passphrase) {
   struct Outcome {
-    ProfilePackageReadResult read;
+    Shell::ProfilePackageImportRead read;
     QString error;
-    QString id;
-    QString name;
-    /// What the person needs to know of the profile imported, if anything.
-    QString note;
   };
 
   const auto root = ProfilesRoot();
   const auto package = pending_->package;
   const auto scratch = pending_->scratch;
-  const auto staging = MakeProfilePackageScratchDir(root, "extract");
-  if (staging.isEmpty()) {
+  auto staging = std::make_shared<Shell::ProfilePackageStaging>(root);
+  if (staging->Path().isEmpty()) {
     finish_import(false, tr("A temporary folder could not be made."));
     return;
   }
 
   auto outcome = QSharedPointer<Outcome>::create();
   OffThread(
-      this,
-      [outcome, package, scratch, staging, root, taken = TakenNames(),
-       secret = GFBuffer(passphrase)]() {
-        // Whatever happens, the extracted tree does not stay behind: it holds
-        // the profile's key unprotected.
-        struct Cleanup {
-          QString path;
-          ~Cleanup() { QDir(path).removeRecursively(); }
-        } const cleanup{staging};
-
-        outcome->read = ReadProfilePackage(package, staging, secret);
-        if (!outcome->read.Ok()) return;
-
-        // A package from a newer build may describe a layout this one cannot
-        // read: checked before anything is adopted.
-        const auto& manifest = outcome->read.manifest;
-        if (IsProfilePackageTooNew(manifest)) {
+      this, kPackageRunner, u"mobile_profile_package"_s,
+      [outcome, package, scratch, staging, secret = GFBuffer(passphrase)]() {
+        // The extracted tree does not stay behind: it holds the profile's
+        // key unprotected. Kept only while its name is asked for, by the
+        // import waiting for it; else it goes with this work.
+        outcome->read = Shell::ReadProfilePackageForImport(
+            package, staging->Path(), secret);
+        const auto& manifest = outcome->read.read.manifest;
+        if (outcome->read.stage == Shell::ProfilePackageImportStage::kTooNew) {
           outcome->error = QObject::tr(
                                "This profile was made by a newer version of "
                                "GpgFrontend (%1).")
                                .arg(manifest.writer_version);
           return;
         }
-
-        const auto name =
-            FreeName(manifest.display_name.isEmpty() ? manifest.profile_id
-                                                     : manifest.display_name,
-                     taken);
-        const auto adopted = AdoptProfilePackage(staging, root, name, manifest);
-        outcome->error = adopted.error;
-        if (adopted.error.isEmpty()) {
-          outcome->id = adopted.id;
-          outcome->name = name;
-          // Keys kept outside the profile never travel: a database naming
-          // them arrives pointing at nothing. Said once, about the first,
-          // as the desktop says it.
-          for (const auto& database : manifest.key_databases) {
-            if (!database.external) continue;
-            outcome->note =
-                QObject::tr("\"%1\" is unavailable")
-                    .arg(KeyDatabaseDisplayName({}, database.name)) +
-                "\n" +
-                QObject::tr(
-                    "It pointed at keys kept outside the profile, "
-                    "which do not travel. Point it somewhere on this "
-                    "computer to use it.");
-            break;
-          }
-        }
       },
-      [this, outcome]() {
-        if (outcome->read.status == ProfilePackageReadStatus::kBAD_PASSPHRASE &&
+      [this, outcome, staging]() {
+        const auto& read = outcome->read.read;
+        if (outcome->read.stage ==
+                Shell::ProfilePackageImportStage::kBadPassphrase &&
             pending_ != nullptr) {
           // Asked again, the copy kept.
           set_busy(false);
-          emit SignalPassphraseNeeded(outcome->read.detail.isEmpty()
+          emit SignalPassphraseNeeded(read.detail.isEmpty()
                                           ? tr("That passphrase does not "
                                                "open this file.")
-                                          : outcome->read.detail);
+                                          : read.detail);
           return;
         }
-        if (!outcome->read.Ok()) {
-          finish_import(false, outcome->read.detail);
+        if (!read.Ok()) {
+          finish_import(false, read.detail);
           return;
         }
-        finish_import(outcome->error.isEmpty(), outcome->error, outcome->id,
-                      outcome->name, outcome->note);
+        if (outcome->read.stage != Shell::ProfilePackageImportStage::kRead ||
+            pending_ == nullptr) {
+          finish_import(false, outcome->error);
+          return;
+        }
+        // Named by the person, as the desktop asks for the name: offered
+        // one that is free here.
+        pending_->tree = staging;
+        pending_->read = outcome->read;
+        set_busy(false);
+        emit SignalNameNeeded(
+            Shell::FreeProfileName(outcome->read.suggested_name, TakenNames()),
+            {});
+      });
+}
+
+void ProfilesController::adopt(const QString& name) {
+  const auto tree = pending_->tree;
+  const auto manifest = pending_->read.read.manifest;
+  auto imported = QSharedPointer<Shell::ProfilePackageImported>::create();
+  OffThread(
+      this, kPackageRunner, u"mobile_profile_package"_s,
+      [imported, tree, manifest, name, root = ProfilesRoot()]() {
+        *imported = Shell::AdoptImportedProfilePackage(tree->Path(), root, name,
+                                                       manifest);
+      },
+      [this, imported, name]() {
+        if (!imported->error.isEmpty()) {
+          finish_import(false, imported->error);
+          return;
+        }
+        // Keys kept outside the profile never travel: said once, as the
+        // desktop says it.
+        QString note;
+        if (!imported->unavailable_database.isEmpty()) {
+          note = QObject::tr("\"%1\" is unavailable")
+                     .arg(imported->unavailable_database) +
+                 "\n" +
+                 QObject::tr(
+                     "It pointed at keys kept outside the profile, "
+                     "which do not travel. Point it somewhere on this "
+                     "computer to use it.");
+        }
+        finish_import(true, {}, imported->id, name, note);
       });
 }
 

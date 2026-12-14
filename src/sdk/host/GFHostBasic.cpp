@@ -26,6 +26,8 @@
  *
  */
 
+#include <cstring>
+
 #include "GFHostImpl.h"
 #include "core/GFConstants.h"
 #include "core/function/CacheManager.h"
@@ -36,6 +38,7 @@
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/MemoryUtils.h"
 #include "private/GFHostContext.h"
 #include "private/GFHostEnter.h"
 #include "private/GFSDKPrivate.h"
@@ -89,11 +92,13 @@ void GFExecuteCommandBatchSync(const QByteArray& module,
     core_contexts.append(
         {GFStrView(sdk_context->cmd), args,
          [module, data = sdk_context->data, cb = sdk_context->cb](
-             int exit_code, const QString& out, const QString& err) {
+             int exit_code, const QByteArray& out, const QByteArray& err) {
            // The callback is module code, run on the process runner: entered
            // through the gates and attributed, like every other callback.
+           // The bytes as the program wrote them: a detour through QString
+           // turned every byte that is not UTF-8 into U+FFFD.
            gf_sdk_internal::EnterModule(module, [&]() {
-             cb(data, exit_code, out.toUtf8(), err.toUtf8());
+             cb(data, exit_code, out.constData(), err.constData());
            });
          }});
   }
@@ -101,13 +106,13 @@ void GFExecuteCommandBatchSync(const QByteArray& module,
   GpgFrontend::GpgCommandExecutor::ExecuteConcurrentlySync(core_contexts);
 }
 
+namespace {
+
 auto StrlenSafe(const char* str, size_t max_len) -> size_t {
   const char* end = static_cast<const char*>(memchr(str, '\0', max_len));
   if (end == nullptr) return max_len;
   return end - str;
 }
-
-namespace {
 
 /// One scan limit past the maximum, so a string that is exactly too long is
 /// refused instead of silently truncated to the limit.
@@ -135,7 +140,7 @@ auto GFModuleSecStrDup(const char* src) -> char* {
   return StrDupWith(src, &GFSecAllocateMemory);
 }
 
-auto GFAppActiveLocale() -> char* { return GFStrDup(QLocale().name()); }
+auto GFAppActiveLocale() -> char* { return SdkStrDup(QLocale().name()); }
 
 auto GFAppRegisterTranslatorReader(const char* id,
                                    GFTranslatorDataReader reader) -> int {
@@ -265,13 +270,22 @@ auto LegacyHostSecretKey(const QString& module_id, int store,
 auto TakeLegacyPlaintextSecret(const QString& host_key) -> GpgFrontend::GFBuffer {
   auto settings = GpgFrontend::GetSettings();
   if (!settings.contains(host_key)) return {};
-  const auto phrase = settings.value(host_key).toString().trimmed();
+  auto stored = settings.value(host_key).toString();
   settings.remove(host_key);
   settings.sync();
-  if (phrase.isEmpty()) return {};
-  QByteArray blob(1, '\x01');  // the phrase value's version prefix
-  blob.append(phrase.toUtf8());
-  return GpgFrontend::GFBuffer(blob);
+
+  // Straight into secure memory; the plain copies on the way are wiped.
+  auto phrase = stored.trimmed();
+  auto utf8 = phrase.toUtf8();
+  GpgFrontend::WipeString(phrase);
+  GpgFrontend::WipeString(stored);
+  if (utf8.isEmpty()) return {};
+  GpgFrontend::GFBuffer blob(static_cast<size_t>(utf8.size()) + 1);
+  blob.Data()[0] = '\x01';  // the phrase value's version prefix
+  std::memcpy(blob.Data() + 1, utf8.constData(),
+              static_cast<size_t>(utf8.size()));
+  GpgFrontend::WipeByteArray(utf8);
+  return blob;
 }
 
 auto IsDurable(int store) -> bool {
@@ -385,7 +399,7 @@ auto GFAppKeyProtectionLevel() -> int {
   // this has to be answerable at any time, including before one is loaded.
   if (qApp == nullptr) return -1;
 
-  const auto property = qApp->property("GFAppKeyProtection");
+  const auto property = qApp->property(GpgFrontend::kAppPropAppKeyProtection);
   if (!property.isValid()) return -1;
 
   switch (GpgFrontend::AppKeyProtectionFromString(property.toString())) {

@@ -37,6 +37,10 @@
 
 #include "plat/common/PlatformFolder.h"
 
+namespace GpgFrontend {
+enum class ArchiveRefusal : std::uint8_t;
+}  // namespace GpgFrontend
+
 namespace GpgFrontend::Mobile {
 
 /**
@@ -121,6 +125,10 @@ struct FolderExtractResult {
   int files = 0;
 };
 
+/// Why an archive was not extracted, in words for a person: the core's own
+/// reason is for the log, in English and about packages.
+auto DescribeArchiveRefusal(ArchiveRefusal refusal) -> QString;
+
 /// Extract the archive @p archive (TAR or ZIP) into a new folder named @p name
 /// (or numbered, when taken) in the picked folder @p destination. The archive
 /// is first extracted into @p staging_dir (a path that does not exist yet),
@@ -128,7 +136,9 @@ struct FolderExtractResult {
 /// only by case, and more than @p limit bytes; only an archive that passes
 /// is copied over, folders included, empty ones too. Anything that fails
 /// after the destination folder was made deletes it again. @p staging_dir is
-/// always removed.
+/// always removed. @p stop ends it at the next piece, in either pass;
+/// @p progress hears both, the extraction the first half and the copy the
+/// second.
 auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
                             const QString& name, const QString& staging_dir,
                             qint64 limit, const std::atomic_bool& stop,

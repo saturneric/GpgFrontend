@@ -232,9 +232,12 @@ void SaveCheckedKeys(const QString& scope, int channel,
   QJsonArray array;
   for (const auto& id : ids) array.append(id);
 
-  // Checking a key is a deliberate, infrequent action, so write through.
+  // Left to the cache's periodic flush, which runs on the IO runner, and to
+  // the final one at exit. Written through, every click encrypted and synced
+  // the dirty cache on the GUI thread, or waited there for a flush already
+  // running.
   CacheManager::GetInstance().SaveDurableCache(
-      CheckedKeysCacheKey(scope, channel), QJsonDocument(array), true);
+      CheckedKeysCacheKey(scope, channel), QJsonDocument(array), false);
 }
 
 auto RememberCheckedKeysEnabled() -> bool {
@@ -744,7 +747,7 @@ void KeyList::init_signals() {
   connect(this, &KeyList::SignalRefreshDatabase, UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefresh);
   // A new set of key databases, not new keys: move to the new Runtime's
-  // channel in place. Unique, since init() can run more than once.
+  // channel in place.
   connect(UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRuntimeChanged, this,
           &KeyList::follow_key_database_runtime, Qt::UniqueConnection);
@@ -928,16 +931,6 @@ void KeyList::init() {
   init_ui_style();
   init_context_menu();
   init_column_menu();
-
-  pages_.clear();
-  pinned_first_id_.clear();
-  while (ui_->keyStack->count() > 0) {
-    auto* w = ui_->keyStack->widget(0);
-    ui_->keyStack->removeWidget(w);
-    w->deleteLater();
-  }
-  ui_->categoryList->clear();
-
   init_signals();
   init_texts();
   update_action_state();
@@ -1118,7 +1111,7 @@ void KeyList::RebuildCategoryTabs() {
   // Drop rows whose category no longer exists.
   for (int i = ui_->categoryList->count() - 1; i >= 0; --i) {
     const auto id = ui_->categoryList->item(i)->data(Qt::UserRole).toString();
-    if (!id.startsWith("cat:") || desired_ids.contains(id)) continue;
+    if (!IsCustomCategoryId(id) || desired_ids.contains(id)) continue;
 
     delete ui_->categoryList->takeItem(i);
     if (auto* page = pages_.take(id); page != nullptr) {
@@ -1312,7 +1305,7 @@ void KeyList::apply_saved_tab_order() {
 }
 
 void KeyList::delete_category(const QString& id, const QString& name) {
-  if (!id.startsWith("cat:")) return;  // safety: only categories are deletable
+  if (!IsCustomCategoryId(id)) return;  // safety: only categories are deletable
 
   auto ret = QMessageBox::question(
       this, tr("Delete Category"),
@@ -1494,6 +1487,15 @@ void KeyList::SlotRefresh() {
   // restore.
   const QScopedValueRollback<bool> guard(restoring_checked_keys_, true);
 
+  // The checks of a list that does not keep them are carried over, unless
+  // another database is shown now: a refresh started anywhere, an import in
+  // another window say, cleared them.
+  QStringList carried_checks;
+  if (model_ != nullptr &&
+      model_->GetGpgContextChannel() == current_gpg_context_channel_) {
+    carried_checks = model_->GetCheckedKeyIds();
+  }
+
   LOG_D() << "request new key table module, current gpg context channel: "
           << current_gpg_context_channel_;
   model_ = MakeGpgKeyTableModel(current_gpg_context_channel_);
@@ -1518,7 +1520,12 @@ void KeyList::SlotRefresh() {
   // persisted working set (also covers a key database switch). The check mode
   // goes first so a remembered multi-check is cut down to one key.
   apply_check_mode();
-  restore_checked_keys();
+  if (remember_checked_keys_ && RememberCheckedKeysEnabled()) {
+    restore_checked_keys();
+  } else if (!carried_checks.isEmpty()) {
+    model_->SetCheckedKeyIds(carried_checks);
+    update_action_state();
+  }
 
   emit SignalRefreshStatusBar(tr("Refreshing Key List..."), 3000);
   this->SlotRefreshUI();

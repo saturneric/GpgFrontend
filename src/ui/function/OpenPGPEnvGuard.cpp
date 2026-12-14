@@ -109,7 +109,7 @@ auto DescribeBadOpenPGPEnv(BadOpenPGPEnvReason reason, const QString& detail)
           QCoreApplication::translate(
               "GpgFrontend::UI",
               "It seems that no supported OpenPGP engine is available. "
-              "Please check your if GpgFrontend is properly installed and try "
+              "Please check whether GpgFrontend is properly installed and try "
               "again. Reason: %1")
               .arg(detail)};
 }

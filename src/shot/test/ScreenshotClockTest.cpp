@@ -161,7 +161,7 @@ class ScreenshotClockTest : public ::testing::Test {
         GFBuffer(ReadFile(ResourcePath("fixtures/" + fixture))), GFBuffer());
     EXPECT_TRUE((data->Check<GpgVerifyResult, GFBuffer>()));
     const auto signatures =
-        ExtractParams<GpgVerifyResult>(data, 0).GetSignature();
+        ExtractParams<GpgVerifyResult>(data, 0).Signatures();
     EXPECT_EQ(signatures.size(), 1);
     return signatures.isEmpty() ? GFErrorCode::kGENERAL
                                 : signatures.front().GetStatus().code;
@@ -236,8 +236,7 @@ TEST_F(ScreenshotClockTest, DecryptVerifyFixtureIsReadableAtTheDefaultClock) {
   const auto plain = ExtractParams<GFBuffer>(data, 2).ConvertToQByteArray();
   EXPECT_TRUE(plain.contains("the quarterly report is attached"));
 
-  const auto signatures =
-      ExtractParams<GpgVerifyResult>(data, 1).GetSignature();
+  const auto signatures = ExtractParams<GpgVerifyResult>(data, 1).Signatures();
   ASSERT_EQ(signatures.size(), 1);
   EXPECT_EQ(signatures.front().GetFingerprint(), Fpr("Bob"));
   EXPECT_TRUE(signatures.front().GetStatus().Ok())

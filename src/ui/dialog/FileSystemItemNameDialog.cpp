@@ -32,6 +32,7 @@
 #include <QFileInfo>
 
 #include "ui/function/FileSystemItemRules.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -224,9 +225,11 @@ void FileSystemItemNameDialog::UpdateState() {
   ok_button->setEnabled(valid);
 
   hint_label_->setText(message);
-  hint_label_->setProperty("error", !valid && !name.isEmpty());
-  hint_label_->style()->unpolish(hint_label_);
-  hint_label_->style()->polish(hint_label_);
+  // What is wrong in red, what will happen muted: told apart by more than
+  // the state of the Create button. An empty field is not a mistake yet.
+  SetLabelTextColor(hint_label_, !valid && !name.isEmpty()
+                                     ? DangerColor(palette())
+                                     : MutedTextColor(palette()));
 }
 
 }  // namespace GpgFrontend::UI

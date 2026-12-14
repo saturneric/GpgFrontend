@@ -37,6 +37,7 @@
 #include "shell/models/GpgKeyTreeModel.h"
 #include "shell/models/KeyDatabaseSettingsModel.h"
 #include "shell/present/KeyPresentation.h"
+#include "shell/present/KeyStatus.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "shell/rules/RecipientRules.h"
 
@@ -52,10 +53,14 @@ using Shell::DescribeOwnKeyChange;
 using Shell::ExpiryOrNull;
 using Shell::FingerprintGroups;
 using Shell::FormatFingerprint;
+using Shell::IsSecondaryUserId;
 using Shell::KeyCapabilitiesOf;
 using Shell::KeyDeletionFacts;
 using Shell::KeyIdOfFingerprint;
+using Shell::KeySecretStateOf;
+using Shell::KeyTypeMark;
 using Shell::OwnKeyChange;
+using Shell::SubkeyPositions;
 
 /// A user ID from its parts: its constructors live in gf_core, unexported.
 auto UserId(const QString& name, const QString& email) -> GFUserId {
@@ -118,6 +123,25 @@ TEST(ShellKeyPresentationTest, NeverExpiringIsNoDate) {
   EXPECT_EQ(ExpiryOrNull(&KeyOf(meta)->SubKeys().at(1)), when);
   EXPECT_TRUE(
       ExpiryOrNull(static_cast<const GpgAbstractKey*>(nullptr)).isNull());
+}
+
+// IsKeyNeverExpires tested == 0 and ExpiryOrNull <= 0: a key with a negative
+// timestamp was "never expires" in one place and dated 1969 in the other.
+TEST(ShellKeyPresentationTest, NeverExpiringMeansOneThing) {
+  auto meta = PublicKeyMeta();
+  for (const qint64 never : {qint64{0}, qint64{-1}}) {
+    meta.expires_at = never;
+    const auto key = KeyOf(meta);
+    EXPECT_TRUE(IsKeyNeverExpires(key.get())) << never;
+    EXPECT_TRUE(ExpiryOrNull(key.get()).isNull()) << never;
+  }
+
+  const auto when = QDateTime(QDate(2030, 1, 2), QTime(3, 4), QTimeZone::UTC);
+  meta.expires_at = when.toSecsSinceEpoch();
+  const auto dated = KeyOf(meta);
+  EXPECT_FALSE(IsKeyNeverExpires(dated.get()));
+  EXPECT_EQ(ExpiryOrNull(dated.get()), when);
+  EXPECT_TRUE(IsKeyNeverExpires(nullptr));
 }
 
 // The key's own getters ask what this device can do; someone else's key read
@@ -210,6 +234,30 @@ TEST(ShellKeyPresentationTest, OnlyAnOwnKeyWithItsPrimarySecretIsChanged) {
   }
 }
 
+// Both interfaces offer a change only where the key may be changed at all;
+// the engine is not asked then.
+TEST(ShellKeyPresentationTest, AKeyThatMayNotBeChangedOffersNoChange) {
+  const auto none = [](const Shell::KeyEditCapabilities& c) {
+    return !(c.add_subkey || c.set_expiration || c.revoke_subkey ||
+             c.delete_subkey || c.change_passphrase || c.revoke_key ||
+             c.save_revocation || c.add_uid || c.set_primary_uid ||
+             c.revoke_uid || c.delete_uid);
+  };
+  auto offline = PublicKeyMeta();
+  offline.has_secret = true;
+  offline.subkeys[1].has_secret = true;
+  auto revoked = PublicKeyMeta();
+  revoked.has_secret = true;
+  revoked.subkeys[0].has_secret = true;
+  revoked.is_revoked = true;
+  for (const auto& meta : {PublicKeyMeta(), offline, revoked}) {
+    EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(KeyOf(meta).get(), 0)));
+  }
+  GpgKeyGroup group(u"Team"_s, {}, {}, {});
+  EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(&group, 0)));
+  EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(nullptr, 0)));
+}
+
 // The desktop's confirmation said nothing of the secret key going too, and
 // left out keys it could not read.
 TEST(ShellKeyPresentationTest, DeletingAnOwnKeyWarnsOfTheSecret) {
@@ -261,6 +309,49 @@ TEST(ShellKeyPresentationTest, ErrorsAreToldInPlainWords) {
   EXPECT_FALSE(ok.text.isEmpty());
 }
 
+// One classing of failures for every interface: a passphrase that could not
+// be accepted is not a wrong one, in an operation's report or a key sheet.
+TEST(ShellKeyPresentationTest, FailuresAreClassedOnce) {
+  const auto kind = [](GFErrorCode code) {
+    return Shell::FailureKindOf(GFError::Application(code));
+  };
+  EXPECT_EQ(kind(GFErrorCode::kBAD_PASSPHRASE), u"bad_passphrase"_s);
+  EXPECT_EQ(kind(GFErrorCode::kNO_PASSPHRASE), u"no_passphrase"_s);
+  EXPECT_EQ(kind(GFErrorCode::kUNUSABLE_SECRET_KEY), u"no_secret_key"_s);
+  EXPECT_EQ(kind(GFErrorCode::kBAD_ARMOR), u"not_openpgp"_s);
+  EXPECT_TRUE(kind(GFErrorCode::kINVALID_PASSPHRASE).isEmpty());
+  EXPECT_TRUE(kind(GFErrorCode::kGENERAL).isEmpty());
+
+  // A key sheet says the same kinds.
+  for (const auto code :
+       {GFErrorCode::kBAD_PASSPHRASE, GFErrorCode::kNO_PASSPHRASE}) {
+    EXPECT_EQ(Shell::DescribeErrorForPeople(GFError::Application(code)).reason,
+              kind(code));
+  }
+  EXPECT_EQ(Shell::DescribeErrorForPeople(
+                GFError::Application(GFErrorCode::kINVALID_PASSPHRASE))
+                .reason,
+            u"failed"_s);
+}
+
+// Every kind FailureKindOf() names has a sentence; nothing else has one.
+TEST(ShellKeyPresentationTest, EveryFailureKindIsExplained) {
+  for (const auto code :
+       {GFErrorCode::kNO_SECRET_KEY, GFErrorCode::kNO_PUBLIC_KEY,
+        GFErrorCode::kNO_KEY, GFErrorCode::kBAD_PASSPHRASE,
+        GFErrorCode::kNO_PASSPHRASE, GFErrorCode::kBAD_ARMOR,
+        GFErrorCode::kBAD_DATA, GFErrorCode::kDECRYPT_FAILED,
+        GFErrorCode::kBAD_SIGNATURE, GFErrorCode::kKEY_EXPIRED,
+        GFErrorCode::kKEY_REVOKED, GFErrorCode::kUNSUPPORTED_ALGORITHM}) {
+    const auto kind = Shell::FailureKindOf(GFError::Application(code));
+    ASSERT_FALSE(kind.isEmpty()) << static_cast<int>(code);
+    EXPECT_FALSE(Shell::FailureExplanation(kind).isEmpty())
+        << kind.toStdString();
+  }
+  EXPECT_TRUE(Shell::FailureExplanation({}).isEmpty());
+  EXPECT_TRUE(Shell::FailureExplanation(u"no_such_kind"_s).isEmpty());
+}
+
 // A GnuPG stub primary or a public-only subkey was offered for signing and
 // failed when used.
 TEST(ShellKeyPresentationTest, OnlySubkeysWithTheirSecretHereSign) {
@@ -307,12 +398,114 @@ TEST(ShellKeyPresentationTest, AKeyWithoutUserIdsGetsARow) {
   EXPECT_EQ(checked.front()->Fingerprint(), QString::fromLatin1(kPrimaryFpr));
 }
 
+// A subkey that can certify was labelled "primary", beside the real primary.
+TEST(ShellKeyPresentationTest, EverySubkeyRowSaysSub) {
+  auto meta = PublicKeyMeta();
+  meta.subkeys.append(Part(u"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"_s, true,
+                           false, false, false));
+  GpgKeyTreeModel model(4099, {KeyOf(meta)},
+                        [](GpgAbstractKey*) { return true; });
+  const auto row = model.index(0, 0, {});
+  ASSERT_EQ(model.rowCount(row), 2);
+  for (int i = 0; i < 2; ++i) {
+    EXPECT_EQ(model.data(model.index(i, 1, row), Qt::DisplayRole).toString(),
+              u"sub"_s)
+        << i;
+  }
+}
+
+// How much of a key's secret is here was worked out by the desktop's table,
+// its tree and the phone each on its own. One reading now; each keeps its
+// notation (the phone's "sec>" is for a primary on a card, the desktop's "^"
+// for any part on one).
+TEST(ShellKeyPresentationTest, TheSecretStateIsReadOnce) {
+  auto meta = PublicKeyMeta();
+  const auto public_only = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(public_only.secret);
+  EXPECT_EQ(KeyTypeMark(public_only), u"pub"_s);
+
+  meta.has_secret = true;
+  meta.subkeys[0].has_secret = true;
+  meta.subkeys[1].has_secret = true;
+  const auto full = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_TRUE(full.secret);
+  EXPECT_TRUE(full.primary_secret);
+  EXPECT_FALSE(full.any_on_card);
+  EXPECT_EQ(KeyTypeMark(full), u"pub/sec"_s);
+
+  meta.subkeys[1].is_card_key = true;
+  const auto subkey_on_card = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(subkey_on_card.primary_on_card);
+  EXPECT_TRUE(subkey_on_card.any_on_card);
+  EXPECT_EQ(KeyTypeMark(subkey_on_card), u"pub/sec^"_s);
+
+  meta.subkeys[0].is_card_key = true;
+  EXPECT_TRUE(KeySecretStateOf(KeyOf(meta).get()).primary_on_card);
+
+  meta.subkeys[0].is_card_key = false;
+  meta.subkeys[0].has_secret = false;
+  const auto offline = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_FALSE(offline.primary_secret);
+  EXPECT_FALSE(offline.primary_on_card);
+  EXPECT_EQ(KeyTypeMark(offline), u"pub/sec#^"_s);
+
+  // The tree shows the same mark.
+  GpgKeyTreeModel model(4099, {KeyOf(meta)},
+                        [](GpgAbstractKey*) { return true; });
+  EXPECT_EQ(model.data(model.index(0, 1, {}), Qt::DisplayRole).toString(),
+            u"pub/sec#^"_s);
+
+  EXPECT_FALSE(KeySecretStateOf(nullptr).secret);
+}
+
 TEST(ShellKeyPresentationTest, ARowThatCannotBeCheckedStaysUnchecked) {
   GpgKeyTreeModel model(4099, {KeyOf(PublicKeyMeta())},
                         [](GpgAbstractKey*) { return false; });
   const auto row = model.index(0, 0, {});
   EXPECT_FALSE(model.setData(row, Qt::Checked, Qt::CheckStateRole));
   EXPECT_TRUE(model.GetAllCheckedKeys().isEmpty());
+}
+
+// A picker rebuilt its model on every key refresh, and the user's checks
+// went with the old one. They are carried by kind and ID, and only onto rows
+// that may still be checked.
+TEST(ShellKeyPresentationTest, ChecksOutliveARebuiltModel) {
+  const auto anyone = [](GpgAbstractKey*) { return true; };
+  GpgKeyTreeModel before(4099, {KeyOf(PublicKeyMeta())}, anyone);
+  const auto row = before.index(0, 0, {});
+  ASSERT_EQ(before.rowCount(row), 1);
+  ASSERT_TRUE(before.setData(row, Qt::Checked, Qt::CheckStateRole));
+  ASSERT_TRUE(
+      before.setData(before.index(0, 0, row), Qt::Checked, Qt::CheckStateRole));
+  const auto checked = before.GetAllCheckedKeys();
+  ASSERT_EQ(checked.size(), 2);
+
+  GpgKeyTreeModel after(4099, {KeyOf(PublicKeyMeta())}, anyone);
+  after.RestoreCheckedKeys(checked);
+  EXPECT_EQ(after.GetAllCheckedKeys().size(), 2);
+  const auto subkeys = after.GetAllCheckedSubKey();
+  ASSERT_EQ(subkeys.size(), 1);
+  EXPECT_EQ(subkeys.front().Fingerprint(),
+            u"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"_s);
+
+  // A subkey that may no longer be checked stays unchecked; its key does not.
+  GpgKeyTreeModel keys_only(
+      4099, {KeyOf(PublicKeyMeta())}, [](GpgAbstractKey* key) {
+        return key->KeyType() != GpgAbstractKeyType::kGPG_SUBKEY;
+      });
+  keys_only.RestoreCheckedKeys(checked);
+  const auto kept = keys_only.GetAllCheckedKeys();
+  ASSERT_EQ(kept.size(), 1);
+  EXPECT_EQ(kept.front()->KeyType(), GpgAbstractKeyType::kGPG_KEY);
+
+  // A key that is gone leaves nothing checked.
+  auto other = PublicKeyMeta();
+  other.fpr = u"DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"_s;
+  other.key_id = other.fpr.right(16);
+  other.subkeys = {Part(other.fpr, true, true, true, false)};
+  GpgKeyTreeModel without(4099, {KeyOf(other)}, anyone);
+  without.RestoreCheckedKeys(checked);
+  EXPECT_TRUE(without.GetAllCheckedKeys().isEmpty());
 }
 
 TEST(ShellKeyPresentationTest, PassphraseStrengthPenalisesPatterns) {
@@ -380,18 +573,103 @@ TEST(ShellKeyPresentationTest, ThePostQuantumMixIsJudgedOnRealSubkeys) {
   const auto pinned_pq = recipient(
       QString(40, u'4'), {{u"ky768_cv25519"_s, true}, {u"cv25519"_s, false}});
 
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, classical}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq}));
+  // Keys alone: nothing is looked up on the channel.
+  const auto mixes = [](const GpgAbstractKeyPtrList& keys) {
+    return RecipientsMixPostQuantumAndClassical(kGpgFrontendDefaultChannel,
+                                                keys);
+  };
+  EXPECT_TRUE(mixes({pq, classical}));
+  EXPECT_FALSE(mixes({pq}));
   // Both kinds count as classical: the engine may pick either.
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, both}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({classical, both}));
+  EXPECT_TRUE(mixes({pq, both}));
+  EXPECT_FALSE(mixes({classical, both}));
   // A pinned subkey stands alone.
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq, pinned_pq}));
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({classical, pinned_pq}));
-  // A key group is not expanded here.
-  auto group = GpgAbstractKeyPtr(QSharedPointer<GpgKeyGroup>::create(
-      u"Team"_s, u""_s, u""_s, QStringList{}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq, group}));
+  EXPECT_FALSE(mixes({pq, pinned_pq}));
+  EXPECT_TRUE(mixes({classical, pinned_pq}));
+  // A key group's members are judged too: see
+  // CoreRecipientMixIsReadFromKeyAlgoMetadataTest, which has real keys.
+}
+
+// The mix check kept its own copy of the usable-subkey rule, without the
+// disabled check: a disabled classical subkey still counted as one the engine
+// might use, and a post-quantum-only recipient read as mixed.
+TEST(ShellKeyPresentationTest, ADisabledSubkeyIsNotCountedInTheMix) {
+  const auto recipient = [](const QString& fpr, bool with_classical) {
+    GFKeyMetadata meta;
+    meta.fpr = fpr;
+    meta.key_id = fpr.right(16);
+    meta.subkeys.append(Part(fpr, true, true, false, false));
+    auto pq = Part(fpr.left(39) + u"a"_s, false, false, true, false);
+    pq.algo_string = u"ky768_cv25519"_s;
+    meta.subkeys.append(pq);
+    if (with_classical) {
+      auto classical = Part(fpr.left(39) + u"b"_s, false, false, true, false);
+      classical.algo_string = u"cv25519"_s;
+      classical.is_disabled = true;
+      meta.subkeys.append(classical);
+    }
+    return GpgAbstractKeyPtr(QSharedPointer<GpgKey>::create(meta));
+  };
+
+  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical(
+      kGpgFrontendDefaultChannel, {recipient(QString(40, u'5'), false),
+                                   recipient(QString(40, u'6'), true)}));
+}
+
+// A subkey is named by its fingerprint until it is deleted or revoked, and
+// its position is read from the key as it is then: a position taken from an
+// older reading named the next subkey once one before it had gone.
+TEST(ShellKeyPresentationTest, ASubkeyIsFoundWhereItIsNow) {
+  constexpr auto kS1 = "1111111111111111111111111111111111111111";
+  constexpr auto kS2 = "2222222222222222222222222222222222222222";
+  constexpr auto kS3 = "3333333333333333333333333333333333333333";
+  auto meta = PublicKeyMeta();
+  meta.subkeys = {meta.subkeys.front(),
+                  Part(QString::fromLatin1(kS1), false, false, true, false),
+                  Part(QString::fromLatin1(kS2), false, true, false, false),
+                  Part(QString::fromLatin1(kS3), false, false, true, false)};
+  const auto before = KeyOf(meta);
+  EXPECT_EQ(SubkeyPositions(*before, {QString::fromLatin1(kS2)}),
+            QList<int>{2});
+
+  // S1 deleted: S2 is now where S1 was.
+  meta.subkeys.removeAt(1);
+  const auto after = KeyOf(meta);
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kS2)}), QList<int>{1});
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kS3),
+                                     QString::fromLatin1(kS2).toLower()}),
+            (QList<int>{2, 1}))
+      << "in the order asked, whatever the case of the fingerprint";
+  EXPECT_EQ(SubkeyPositions(*after, {QString::fromLatin1(kPrimaryFpr)}),
+            QList<int>{0});
+
+  // Gone: nothing is changed in its place.
+  EXPECT_FALSE(SubkeyPositions(*after, {QString::fromLatin1(kS1)}));
+  EXPECT_FALSE(SubkeyPositions(
+      *after, {QString::fromLatin1(kS2), QString::fromLatin1(kS1)}));
+}
+
+// A user ID is deleted, revoked or made primary on its own only while the key
+// still has it and it is not the primary one; the list it was picked from may
+// have been read again while the confirmation was open.
+TEST(ShellKeyPresentationTest, OnlyAPresentNonPrimaryUserIdIsChangedAlone) {
+  auto meta = PublicKeyMeta();
+  meta.user_ids.append(UserId(u"Ann Work"_s, u"ann@work.example"_s));
+  meta.user_ids.back().is_primary = false;
+  const auto key = KeyOf(meta);
+  const auto uids = key->UIDs();
+  ASSERT_EQ(uids.size(), 2);
+
+  EXPECT_FALSE(IsSecondaryUserId(*key, uids.at(0).GetUID())) << "primary";
+  EXPECT_TRUE(IsSecondaryUserId(*key, uids.at(1).GetUID()));
+  EXPECT_FALSE(IsSecondaryUserId(*key, u"Bob <bob@example.org>"_s));
+
+  // Made primary elsewhere meanwhile.
+  std::swap(meta.user_ids[0], meta.user_ids[1]);
+  EXPECT_FALSE(IsSecondaryUserId(*KeyOf(meta), uids.at(1).GetUID()));
+
+  meta.user_ids.clear();
+  EXPECT_FALSE(IsSecondaryUserId(*KeyOf(meta), uids.at(1).GetUID()));
 }
 
 }  // namespace GpgFrontend::Test

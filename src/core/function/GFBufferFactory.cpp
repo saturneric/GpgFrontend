@@ -250,20 +250,13 @@ auto GFBufferFactory::ToHMACSha256(const GFBuffer& key, const GFBuffer& data)
   return ret;
 }
 
-auto GFBufferFactory::RandomOpenSSLPassphase(int len) -> GFBufferOrNone {
-  len = std::max(len, 16);
-  len = std::min(len, 512);
-  return SecureRandomGenerator::Generate(static_cast<size_t>(len));
-}
-
 auto GFBufferFactory::RandomGpgPassphase(int len) -> GFBufferOrNone {
   len = std::max(len, 16);
   len = std::min(len, 512);
-  return ph_gen_.GenerateBytes(len);
+  return PassphraseGenerator::GenerateBytes(len);
 }
 
-auto GFBufferFactory::RandomGpgZBasePassphase(int len) -> GFBufferOrNone {
-  Q_UNUSED(len);
+auto GFBufferFactory::RandomGpgZBasePassphase() -> GFBufferOrNone {
   return SecureRandomGenerator::GenerateZBase32();
 }
 

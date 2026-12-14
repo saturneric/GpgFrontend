@@ -28,6 +28,9 @@
 
 #include "ui/function/WindowGeometry.h"
 
+#include "core/model/SettingsObject.h"
+#include "ui/struct/settings_object/WindowStateSO.h"
+
 namespace GpgFrontend::UI {
 
 auto ClampRectToAvailableGeometry(QRect rect, const QRect& available) -> QRect {
@@ -59,6 +62,68 @@ auto ClampRectToAvailableGeometry(QRect rect, const QRect& available) -> QRect {
   }
 
   return rect;
+}
+
+auto AvailableGeometryOf(QWidget* widget) -> QRect {
+  QScreen* screen = nullptr;
+  if (widget != nullptr && widget->windowHandle() != nullptr) {
+    screen = widget->windowHandle()->screen();
+  }
+  if (screen == nullptr && widget != nullptr) screen = widget->screen();
+  if (screen == nullptr) screen = QGuiApplication::primaryScreen();
+  if (screen == nullptr) return {0, 0, 1024, 768};
+  return screen->availableGeometry();
+}
+
+auto ParentWindowRect(QWidget* parent) -> QRect {
+  if (parent == nullptr) return {};
+  auto* anchor = parent->window();
+  return {anchor->mapToGlobal(QPoint(0, 0)), anchor->size()};
+}
+
+auto CenteredWindowRect(QSize size, const QRect& parent, const QRect& available)
+    -> QRect {
+  if (size.width() <= 0) size.setWidth(100);
+  if (size.height() <= 0) size.setHeight(100);
+
+  QRect rect{QPoint{}, size};
+  if (parent.isValid()) {
+    rect.moveCenter(parent.center());
+    rect.translate(24, 24);
+  } else {
+    rect.moveCenter(available.center());
+  }
+  return ClampRectToAvailableGeometry(rect, available);
+}
+
+auto RestoredWindowRect(QRect saved, const QSize& minimum,
+                        const QRect& available) -> QRect {
+  saved.setSize(saved.size().expandedTo(minimum));
+  return ClampRectToAvailableGeometry(saved, available);
+}
+
+auto LoadDialogGeometry(const QString& name) -> std::optional<QRect> {
+  if (name.isEmpty()) return std::nullopt;
+  SettingsObject state_object(name + "_dialog_state");
+  const WindowStateSO state(state_object);
+  if (!state.window_save || state.width <= 0 || state.height <= 0) {
+    return std::nullopt;
+  }
+  return QRect{QPoint{state.x, state.y}, QSize(state.width, state.height)};
+}
+
+void SaveDialogGeometry(const QString& name, const QRect& rect) {
+  if (name.isEmpty()) return;
+  SettingsObject state_object(name + "_dialog_state");
+
+  WindowStateSO state;
+  state.x = rect.x();
+  state.y = rect.y();
+  state.width = rect.width();
+  state.height = rect.height();
+  state.window_save = true;
+
+  state_object.Store(state.Json());
 }
 
 }  // namespace GpgFrontend::UI

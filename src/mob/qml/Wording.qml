@@ -9,11 +9,12 @@ import GpgFrontend.Mobile
 // went, what is wrong with a key, the three facts of a signature. One place,
 // so the status line, the sheet and the lists never say a thing two ways.
 QtObject {
-    // A key as a person knows it: the name, else the address, else its ID.
+    // A key as a person knows it: the name, else the address, else its ID
+    // (one no longer here has the ID its fingerprint carries, put there by
+    // C++: a v4 key's is the end of it, a v6 key's the start).
     function keyName(key) {
         if (!key) return ""
-        return key.name || key.email || key.keyId
-               || (key.fingerprint || "").slice(-16)
+        return key.name || key.email || key.keyId || key.fingerprint || ""
     }
 
     // What a file is (FileWorkspace.typeOf), and that only its name says so
@@ -42,9 +43,12 @@ QtObject {
         return type.verified ? name : qsTr("%1 · by its name").arg(name)
     }
 
-    // The word under the desktop's stamp, for the same report.
+    // The word under the desktop's stamp, for the same report: its headline,
+    // which the report carries in the shell's words ("Partially failed",
+    // "Not supported"). By severity only for a record without one.
     function reportWord(report) {
         if (report.cancelled === true) return qsTr("Cancelled")
+        if ((report.headline || "").length > 0) return report.headline
         switch (report.severity) {
         case "ok": return qsTr("Success")
         case "warn": return qsTr("Warning")
@@ -101,12 +105,24 @@ QtObject {
 
     // What a key import brought (KeyImportController.result, or the key
     // package import's), as the Import keys sheet says it: its words keep
-    // that sheet's context. @p imported: something new came in.
+    // that sheet's context. @p imported: something new came in. Keys that
+    // did not get in are said first, in the desktop's import report's words,
+    // as its grade (r.outcome, the shell's) leads with them.
     function importOutcome(r, imported) {
+        const considered = r.considered || 0
+        const said = []
+        if (r.outcome === "some_not_imported")
+            said.push(qsTranslate("GpgFrontend::UI::KeyImportDetailDialog",
+                                  "%1 of %n key(s) could not be imported.", "",
+                                  considered).arg(r.notImported))
+        else if (r.outcome === "check_limit_reached")
+            said.push(qsTranslate("GpgFrontend::UI::KeyImportDetailDialog",
+                                  "%1 of %n key(s) carried more signatures than are checked; "
+                                  + "those past the limit were not imported.", "",
+                                  considered).arg(r.checkLimitReached))
         if (imported) {
             // Keys counted once, a secret key with its public part; what a
             // key already here gained is said apart.
-            const said = []
             if (r.imported > 0)
                 said.push(qsTranslate("ImportSheet", "Imported %n key(s).", "", r.imported))
             if (r.updated > 0)
@@ -116,6 +132,7 @@ QtObject {
                                       "", r.secretAdded))
             return said.join(" ")
         }
+        if (said.length > 0) return said.join(" ")
         if (r.unchanged > 0) return qsTranslate("ImportSheet", "You already have these keys.")
         return qsTranslate("ImportSheet", "No key was imported.")
     }

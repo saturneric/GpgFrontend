@@ -44,11 +44,13 @@
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/ExportKey.h"
 #include "ui/function/GenerateRevocationCert.h"
 #include "ui/function/GpgErrorMessageBox.h"
+#include "ui/function/GpgOperaHelper.h"
 #include "ui/function/ImportKey.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/SetOwnerTrustLevel.h"
@@ -92,27 +94,29 @@ KeyPairOperaTab::KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent)
     export_private_button->setStyleSheet("text-align:center;");
     export_private_button->setMenu(secret_key_export_opera_menu_);
     export_h_box_layout->addWidget(export_private_button);
-
-    if (m_key_->IsHasMasterKey()) {
-      auto if_expire_options_supported = IsOpSupported<SetExpireOpTag>(channel);
-
-      if (if_expire_options_supported) {
-        auto* edit_expires_button =
-            new QPushButton(tr("Modify Expiration Datetime (Primary Key)"));
-        connect(edit_expires_button, &QPushButton::clicked, this,
-                &KeyPairOperaTab::slot_modify_edit_datetime);
-
-        vbox_p_k->addWidget(edit_expires_button);
-      }
-
-      auto* edit_password_button = new QPushButton(tr("Modify Password"));
-      connect(edit_password_button, &QPushButton::clicked, this,
-              &KeyPairOperaTab::slot_modify_password);
-      vbox_p_k->addWidget(edit_password_button);
-    }
   }
 
-  if (m_key_->IsPrivateKey() && m_key_->IsHasMasterKey()) {
+  // The changes the key offers here, decided as the phone decides them: an
+  // own key with its primary secret, and the engine supporting the change.
+  const auto caps = Shell::KeyEditCapabilitiesOf(m_key_.get(), channel);
+
+  if (caps.set_expiration) {
+    auto* edit_expires_button =
+        new QPushButton(tr("Modify Expiration Datetime (Primary Key)"));
+    connect(edit_expires_button, &QPushButton::clicked, this,
+            &KeyPairOperaTab::slot_modify_edit_datetime);
+
+    vbox_p_k->addWidget(edit_expires_button);
+  }
+
+  if (caps.change_passphrase) {
+    auto* edit_password_button = new QPushButton(tr("Modify Password"));
+    connect(edit_password_button, &QPushButton::clicked, this,
+            &KeyPairOperaTab::slot_modify_password);
+    vbox_p_k->addWidget(edit_password_button);
+  }
+
+  if (caps.save_revocation) {
     auto* revoke_cert_opera_button =
         new QPushButton(tr("Revoke Certificate Operation"));
     // Named for the manual's screenshots, which point at it.
@@ -318,9 +322,26 @@ void KeyPairOperaTab::slot_import_revoke_cert() {
     return;
   }
 
-  const auto info =
-      KeyImportExportOperation::GetInstance(current_gpg_context_channel_)
-          .ImportRevCert(buffer);
+  // On the GPG runner, as every other key change here: under GnuPG the import
+  // waits on the keyring lock and the trust database.
+  const auto channel = current_gpg_context_channel_;
+  using Info =
+      decltype(KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+          buffer));
+  auto imported = std::make_shared<Info>();
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyPairOperaTab> self(this);
+  GpgOperaHelper::RunOffGuiThread(
+      this, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
+      channel, [=]() -> GFError {
+        *imported =
+            KeyImportExportOperation::GetInstance(channel).ImportRevCert(
+                buffer);
+        return {};
+      });
+  if (self == nullptr) return;
+
+  const auto& info = *imported;
   if (info == nullptr || (info->new_revocations == 0 && info->imported == 0)) {
     QMessageBox::critical(
         this, tr("Error"),

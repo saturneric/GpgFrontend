@@ -42,20 +42,12 @@ namespace GpgFrontend {
  * @brief Parse every key in a key block into its metadata and blocks.
  *
  * @param buffer an armored or binary key block, possibly holding several keys
+ * @param skipped when given, set to the number of keys of the block left out
+ * because the engine cannot read them
  * @return the keys found; empty when the block cannot be parsed
  */
-auto GetGFKeysFromKeyBlock(const GFBuffer& buffer) -> QList<GFKey>;
-
-/**
- * @brief Save @p key in the key database of @p channel, replacing a stored key
- * with the same fingerprint (no merge), then flush the key cache.
- *
- * @param channel OpenPGP context channel whose key database is used
- * @param key the metadata and key blocks to store
- * @return true if the key was saved; false when the channel has no key
- * database or the save fails
- */
-auto CreateOrUpdateGFKeyInDatabase(int channel, const GFKey& key) -> bool;
+auto GetGFKeysFromKeyBlock(const GFBuffer& buffer, size_t* skipped = nullptr)
+    -> QList<GFKey>;
 
 /**
  * @brief Replace the key(s) parsed from @p in_buffer in the database.
@@ -70,6 +62,8 @@ auto CreateOrUpdateGFKeyInDatabase(int channel, const GFKey& key) -> bool;
  * those blocks, another operation changed it in between, and overwriting it
  * would silently undo that change: nothing is saved and false is returned.
  * The check and the save run as one unit (GFKeyDatabase::RunExclusive()).
+ * The key cache is left alone: the operation that made the edit marks it
+ * stale (MarkingKeysStale()).
  *
  * @param channel OpenPGP context channel
  * @param in_buffer armored key block to store
@@ -83,8 +77,8 @@ auto GF_CORE_EXPORT ReplaceKeyInDatabaseRpgp(int channel,
 /**
  * @brief Save @p key to @p key_db after checking it is complete.
  *
- * CreateOrUpdateGFKeyInDatabase() without the key cache flush, for use
- * inside GFKeyDatabase::RunExclusive(): the flush must run outside it.
+ * For use inside GFKeyDatabase::RunExclusive(). It does not touch the key
+ * cache: the operation that stores a key marks it stale.
  *
  * @return true if the key was saved
  */

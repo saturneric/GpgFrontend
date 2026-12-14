@@ -96,6 +96,17 @@ auto KeyImportOutcomeOf(const GpgImportInformation& info) -> KeyImportOutcome {
   return KeyImportOutcome::kNothingNew;
 }
 
+auto SecretPartsAddedOf(const GpgImportInformation& info) -> int {
+  int new_secret = 0;
+  for (const auto& key : info.imported_keys) {
+    if ((key.import_status & kNewKey) != 0 &&
+        (key.import_status & kSecret) != 0) {
+      ++new_secret;
+    }
+  }
+  return std::max(0, info.secret_imported - new_secret);
+}
+
 auto KeyImportCounts(const GpgImportInformation& info)
     -> QList<KeyImportCount> {
   using Tone = KeyImportCountTone;

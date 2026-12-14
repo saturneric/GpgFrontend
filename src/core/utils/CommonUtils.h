@@ -195,6 +195,19 @@ constexpr auto kFixedClockRTKey = "env.state.screenshot_clock";
 auto GF_CORE_EXPORT CurrentDateTime() -> QDateTime;
 
 /**
+ * @brief An expiry time stored as seconds since the epoch, as the key models
+ * hand it out.
+ *
+ * OpenPGP and the engines store "never expires" as 0. Read as a date that is
+ * 1970, which every caller then had to tell apart again; it is an invalid
+ * QDateTime instead.
+ *
+ * @param secs seconds since the epoch; 0 or less for never
+ * @return the time, or an invalid QDateTime for never
+ */
+auto GF_CORE_EXPORT ExpiryFromSecs(qint64 secs) -> QDateTime;
+
+/**
  * @brief Ensure that the Sodium library is initialised; the one place the
  * core calls sodium_init() for its own use.
  *

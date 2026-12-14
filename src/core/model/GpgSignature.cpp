@@ -29,6 +29,7 @@
 #include "GpgSignature.h"
 
 #include "core/function/gpg/GpgErrorCodes.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
 
@@ -81,9 +82,9 @@ auto GpgSignature::GetStatus() const -> GFError {
         return RpgpSignatureError(GFErrorCode::kSIGNATURE_EXPIRED);
       case GFSignatureStatus::kWEAK_HASH:
         return RpgpSignatureError(GFErrorCode::kUNSUPPORTED_ALGORITHM);
-      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG; that the key was
-      // still good when it signed tells them apart from kKEY_EXPIRED and
-      // kKEY_REVOKED (see IsKeyExpiredAtSigning()).
+      // Reported as GnuPG reports EXPKEYSIG and REVKEYSIG. That the key was
+      // still good when it signed is kept apart by IsKeyExpiredAtSigning()
+      // and IsKeyRevokedAtSigning().
       case GFSignatureStatus::kKEY_EXPIRED_SINCE:
         return RpgpSignatureError(GFErrorCode::kKEY_EXPIRED);
       case GFSignatureStatus::kKEY_REVOKED_SINCE:
@@ -165,8 +166,8 @@ auto GpgSignature::GetCreateTime() const -> QDateTime {
  * @return QDateTime
  */
 auto GpgSignature::GetExpireTime() const -> QDateTime {
-  if (gf_signature_ref_ == nullptr) return QDateTime::fromSecsSinceEpoch(0);
-  return QDateTime::fromSecsSinceEpoch(gf_signature_ref_->expires_at);
+  if (gf_signature_ref_ == nullptr) return {};
+  return ExpiryFromSecs(gf_signature_ref_->expires_at);
 }
 
 /**
@@ -191,6 +192,11 @@ auto GpgSignature::GetFingerprint() const -> QString {
 auto GpgSignature::IsKeyExpiredAtSigning() const -> bool {
   return gf_signature_ref_ != nullptr &&
          gf_signature_ref_->status == GFSignatureStatus::kKEY_EXPIRED;
+}
+
+auto GpgSignature::IsKeyRevokedAtSigning() const -> bool {
+  return gf_signature_ref_ != nullptr &&
+         gf_signature_ref_->status == GFSignatureStatus::kKEY_REVOKED;
 }
 
 auto GpgSignature::IsFromTheFuture() const -> bool {

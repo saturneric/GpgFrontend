@@ -187,4 +187,21 @@ TEST(SdkArchiveTest, GarbageIsRefusedWithAReason) {
   EXPECT_FALSE(why.Empty());
 }
 
+// A handle the module may not read is refused as one, not read as an empty
+// archive: the reason says so, and the reader is never called.
+TEST(SdkArchiveTest, AnUnreadableHandleIsRefusedNotReadAsEmpty) {
+  SdkTestContext other("com.example.sdk.archive.other");
+  auto foreign = GFBuf::Copy(other.get(), Write({{"a", "x"}}));
+  const auto limits = NoLimits();
+
+  for (const auto in : {GFBufferView{nullptr}, foreign.View()}) {
+    Entries read;
+    GFBuf why(Ctx());
+    EXPECT_NE(GFArchiveZipRead(Ctx(), in, &limits, &Collect, &read, why.Out()),
+              0);
+    EXPECT_TRUE(read.isEmpty());
+    EXPECT_EQ(why.UnwipeableCopy(), "not a buffer this module may read");
+  }
+}
+
 }  // namespace GpgFrontend::Test

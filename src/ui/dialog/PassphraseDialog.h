@@ -56,10 +56,9 @@ class PassphraseDialog : public QDialog {
   [[nodiscard]] auto Passphrase() const -> GFBuffer;
 
   /**
-   * @brief Empty the passphrase fields, their undo history included.
-   *
-   * Qt gives no way to wipe the memory a QLineEdit's text used; this only
-   * makes sure the dialog itself holds no copy any more.
+   * @brief Empty the passphrase fields, their undo history included, and
+   * zero the text where it lay (SecretEntryPanel::ScrubField(), with its
+   * limits).
    */
   void Clear();
 

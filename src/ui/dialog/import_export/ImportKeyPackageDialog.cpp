@@ -31,7 +31,8 @@
 #include <QFileDialog>
 
 #include "core/function/KeyPackageOperator.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
+#include "core/utils/MemoryUtils.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/GpgOperaHelper.h"
@@ -43,6 +44,11 @@
 namespace GpgFrontend::UI {
 
 namespace {
+
+/// Either engine opens and imports a key package.
+auto KeyPackageEngines() -> QList<EngineSupportIf> {
+  return {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}};
+}
 
 auto StepIndex(KeyPackageImportStep step) -> int {
   return static_cast<int>(step);
@@ -185,7 +191,7 @@ void ImportKeyPackageDialog::build_files_page() {
 
   problem_label_ = new QLabel(page);
   problem_label_->setWordWrap(true);
-  SetLabelTextColor(problem_label_, WarningColor(palette()));
+  SetLabelTextTone(problem_label_, TextTone::kWARNING);
   problem_label_->hide();
   layout->addWidget(problem_label_);
 
@@ -300,14 +306,14 @@ void ImportKeyPackageDialog::build_keys_page() {
          "importing them, in each key's details."),
       page);
   unprotected_label_->setWordWrap(true);
-  SetLabelTextColor(unprotected_label_, WarningColor(palette()));
+  SetLabelTextTone(unprotected_label_, TextTone::kWARNING);
   unprotected_label_->hide();
   layout->addWidget(unprotected_label_);
 
   // Keys the header counts and nobody could read: said, not dropped quietly.
   unreadable_label_ = new QLabel(page);
   unreadable_label_->setWordWrap(true);
-  SetLabelTextColor(unreadable_label_, WarningColor(palette()));
+  SetLabelTextTone(unreadable_label_, TextTone::kWARNING);
   unreadable_label_->hide();
   layout->addWidget(unreadable_label_);
 
@@ -351,6 +357,7 @@ void ImportKeyPackageDialog::build_keys_page() {
   keys_table_->verticalHeader()->hide();
   keys_table_->horizontalHeader()->setHighlightSections(false);
   keys_table_->setAccessibleName(tr("Keys in the package"));
+  KeepItemTextTones(keys_table_);
 
   // Name and email share what is left; the ID and the status take what they
   // need, so neither is ever elided.
@@ -442,9 +449,12 @@ auto ImportKeyPackageDialog::choice() const -> KeyPackageImportChoice {
   choice.package_damaged = info_.damaged;
   // A plain package opens with the key typed in, or with the key file the
   // export wrote beside it.
-  choice.pin_entered = plain ? !plain_key_edit_->text().trimmed().isEmpty() ||
-                                   !sibling_plain_key_file().isEmpty()
-                             : entry_->Acceptable();
+  // Looked at through a view: trimming the text itself would leave another
+  // copy of the key in memory.
+  choice.pin_entered =
+      plain ? !QStringView(plain_key_edit_->text()).trimmed().isEmpty() ||
+                  !sibling_plain_key_file().isEmpty()
+            : entry_->Acceptable();
   choice.keys_selected = static_cast<int>(selected_fprs().size());
   return choice;
 }
@@ -618,7 +628,6 @@ void ImportKeyPackageDialog::slot_state_changed() {
 
 void ImportKeyPackageDialog::fill_key_table() {
   const auto rows = BuildKeyPackageImportKeyRows(found_);
-  const auto muted = MutedTextColor(palette());
 
   // Not behind a QSignalBlocker: the view learns about rows from the same
   // signals, and would stay empty. The rows are half built until the loop
@@ -636,7 +645,9 @@ void ImportKeyPackageDialog::fill_key_table() {
       item->setToolTip(Qt::convertFromPlainText(cells.at(c)));
       item->setEditable(false);
       // Nothing new but updates: still offered, in a quieter colour.
-      if (row.already_present && c == 3) item->setForeground(muted);
+      if (row.already_present && c == 3) {
+        SetItemTextTone(item, TextTone::kMUTED);
+      }
       if (c == 0) {
         item->setCheckable(true);
         item->setCheckState(Qt::Checked);
@@ -659,19 +670,37 @@ void ImportKeyPackageDialog::drop_opened() {
 
 void ImportKeyPackageDialog::start_open() {
   const auto current = choice();
-  const auto package_path = current.package.path;
-  const auto key_path = current.key_file.path;
-  const auto pin = entry_->Secret();
   const auto channel = current_gpg_context_channel_;
+  Shell::KeyPackageOpenRequest request;
+  request.package_path = current.package.path;
+  request.key_path = current.key_file.path;
+  request.info = info_;
   // A version 3 package without a key file opens with its plain key, or with
   // nothing when it holds public keys only.
-  const auto with_secret = !current.needs_key_file;
-  const auto with_nothing = !current.needs_unlock;
-  // What was typed, or else the plain key file beside the package.
-  GFBuffer secret(plain_key_edit_->text().trimmed());
-  if (with_secret && secret.Empty()) {
-    if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
-      secret = ReadKeyPackagePlainKey(path);
+  const auto opener = Shell::KeyPackageOpenerFor(info_);
+  if (opener == Shell::KeyPackageOpener::kKeyFile) {
+    request.secret = entry_->Secret();
+  } else if (opener == Shell::KeyPackageOpener::kPlainKey) {
+    // A key of another shape is read by the engine as no key at all, and
+    // would be answered only with "does not open the package", after the
+    // slow open. Said here at once, as the phone says it.
+    // Looked at through views, as below: no copy of the key is left behind.
+    const auto text = plain_key_edit_->text();
+    if (!QStringView(text).trimmed().isEmpty() &&
+        !Shell::IsKeyPackagePlainKeyText(text)) {
+      unlock_note_->setText(Shell::DescribeKeyPackagePlainKeyShape());
+      plain_key_edit_->setFocus();
+      return;
+    }
+    // What was typed, or else the plain key file beside the package.
+    // Trimmed through a view, so the only copy made is the one wiped here.
+    auto typed = QStringView(plain_key_edit_->text()).trimmed().toUtf8();
+    request.secret = GFBuffer(typed);
+    WipeByteArray(typed);
+    if (request.secret.Empty()) {
+      if (const auto path = sibling_plain_key_file(); !path.isEmpty()) {
+        request.secret = ReadKeyPackagePlainKey(path);
+      }
     }
   }
 
@@ -681,40 +710,30 @@ void ImportKeyPackageDialog::start_open() {
   GpgOperaHelper::WaitForOpera(
       this, tr("Opening"), [=](const OperaWaitingHd& op_hd) {
         // Decrypting is deliberately slow (Argon2id), so it does not run on
-        // this thread.
-        Thread::Task::TaskCallback cb = [=](int,
-                                            const DataObjectPtr& data_object) {
-          op_hd();
-          if (self == nullptr) return;
-
-          QString error = u"Read Key Package Failed"_s;
-          GFBuffer key_data;
-          if (data_object != nullptr &&
-              data_object->Check<QString, GFBuffer>()) {
-            error = ExtractParams<QString>(data_object, 0);
-            key_data = ExtractParams<GFBuffer>(data_object, 1);
-          }
-          self->finish_open(error, key_data);
-        };
-
-        auto* task = new Thread::Task{
-            [=](const DataObjectPtr& data_object) -> int {
+        // this thread. Under the channel's engine lease, so a reload of the
+        // key databases cannot reclaim the context meanwhile.
+        RunGpgOperaAsync(
+            channel,
+            [=](const DataObjectPtr& data_object) -> GFError {
               auto [err, key_data] =
-                  with_nothing
-                      ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
-                  : with_secret
-                      ? KeyPackageOperator::OpenKeyPackageWithSecret(
-                            package_path, secret)
-                      : KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
-                            package_path, key_path, pin);
+                  Shell::OpenKeyPackageForImport(channel, request);
               data_object->Swap({err, key_data});
-              return 0;
+              return {};
             },
-            "open_key_package", TransferParams(), cb};
+            [=](const GFError&, const DataObjectPtr& data_object) {
+              op_hd();
+              if (self == nullptr) return;
 
-        Thread::TaskRunnerGetter::GetInstance()
-            .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-            ->PostTask(task);
+              QString error = QString{kKeyPackageReadError};
+              GFBuffer key_data;
+              if (data_object != nullptr &&
+                  data_object->Check<QString, GFBuffer>()) {
+                error = ExtractParams<QString>(data_object, 0);
+                key_data = ExtractParams<GFBuffer>(data_object, 1);
+              }
+              self->finish_open(error, key_data);
+            },
+            "open_key_package", KeyPackageEngines());
       });
 }
 
@@ -722,63 +741,46 @@ void ImportKeyPackageDialog::finish_open(const QString& error,
                                          const GFBuffer& key_data) {
   set_busy(false);
 
-  if (!error.isEmpty()) {
-    const auto failure = DescribeKeyPackageImportError(error);
-    if (!info_.NeedsKey()) {
-      show_failure(error);
-      return;
-    }
-    const auto plain = !KeyPackageNeedsKeyFile(info_);
-    if (failure.retry_pin && plain &&
-        currentId() == StepIndex(KeyPackageImportStep::kFiles)) {
-      // The key file beside the package was tried from the first step and
-      // does not open it: the key is asked for on a step of its own.
-      plain_key_file_refused_ = true;
-      slot_state_changed();
-      next();
-      return;
-    }
-    if (failure.retry_pin && plain) {
-      plain_key_edit_->clear();
-      unlock_note_->setText(tr("This key does not open the package."));
-      plain_key_edit_->setFocus();
-      return;
-    }
-    if (failure.retry_pin) {
+  const auto outcome = Shell::ClassifyKeyPackageOpen(
+      current_gpg_context_channel_, info_, error, key_data);
+  switch (outcome.verdict) {
+    case Shell::KeyPackageOpenVerdict::kOpened:
+      break;
+    case Shell::KeyPackageOpenVerdict::kWrongSecret: {
+      const auto plain = !KeyPackageNeedsKeyFile(info_);
+      if (plain && currentId() == StepIndex(KeyPackageImportStep::kFiles)) {
+        // The key file beside the package was tried from the first step and
+        // does not open it: the key is asked for on a step of its own.
+        plain_key_file_refused_ = true;
+        slot_state_changed();
+        next();
+        return;
+      }
+      if (plain) {
+        scrub_plain_key();
+        unlock_note_->setText(tr("This key does not open the package."));
+        plain_key_edit_->setFocus();
+        return;
+      }
       // Answered where the PIN was typed, with the files still chosen.
       entry_->Clear();
-      entry_->SetErrorText(failure.message);
+      entry_->SetErrorText(
+          DescribeKeyPackageImportError(outcome.error).message);
       entry_->FocusFirstField();
       return;
     }
-    show_failure(error);
-    return;
+    case Shell::KeyPackageOpenVerdict::kFailed:
+      show_failure(outcome.error);
+      return;
   }
 
-  const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
-  // How many the header says are inside; only version 3 says.
-  const auto expected = info_.IsVersion3OrLater() ? info_.key_count : 0;
-  if (keys.isEmpty()) {
-    // Nothing was ticked yet: the package holds no keys, or none that can be
-    // read.
-    show_failure(QString::fromLatin1(expected > 0
-                                         ? kKeyPackageKeysUnreadableError
-                                         : kKeyPackageHoldsNoKeysError));
-    return;
-  }
-  const auto unreadable =
-      DescribeKeyPackageUnreadableKeys(expected, static_cast<int>(keys.size()));
-  unreadable_label_->setText(unreadable);
-  unreadable_label_->setVisible(!unreadable.isEmpty());
+  unreadable_label_->setText(outcome.unreadable);
+  unreadable_label_->setVisible(!outcome.unreadable.isEmpty());
 
-  // What this key database already holds of each, so the table can say what
-  // importing it would change.
-  found_ = ResolveKeyPackageImportKeys(current_gpg_context_channel_, keys);
-
-  key_data_ = key_data;
+  found_ = outcome.keys;
+  key_data_ = outcome.key_data;
   opened_ = true;
-  unprotected_label_->setVisible(info_.IsVersion3OrLater() &&
-                                 info_.secrets_unprotected);
+  unprotected_label_->setVisible(outcome.unprotected);
   fill_key_table();
   slot_state_changed();
   next();
@@ -794,36 +796,33 @@ void ImportKeyPackageDialog::start_import() {
   QPointer<ImportKeyPackageDialog> self(this);
   GpgOperaHelper::WaitForOpera(
       this, tr("Importing"), [=](const OperaWaitingHd& op_hd) {
-        Thread::Task::TaskCallback cb = [=](int,
-                                            const DataObjectPtr& data_object) {
-          op_hd();
-          if (self == nullptr) return;
-
-          QString error;
-          QSharedPointer<GpgImportInformation> info;
-          if (data_object != nullptr &&
-              data_object
-                  ->Check<QString, QSharedPointer<GpgImportInformation>>()) {
-            error = ExtractParams<QString>(data_object, 0);
-            info = ExtractParams<QSharedPointer<GpgImportInformation>>(
-                data_object, 1);
-          }
-          self->finish_import(error, info);
-        };
-
-        auto* task = new Thread::Task{
-            [=](const DataObjectPtr& data_object) -> int {
+        // Under the channel's engine lease, so a reload of the key databases
+        // cannot reclaim the context while the keys go in.
+        RunGpgOperaAsync(
+            channel,
+            [=](const DataObjectPtr& data_object) -> GFError {
               auto [err, info] =
                   KeyPackageOperator::GetInstance(channel).ImportKeyPackageKeys(
                       key_data, fprs);
               data_object->Swap({err, info});
-              return 0;
+              return {};
             },
-            "import_key_package", TransferParams(), cb};
+            [=](const GFError&, const DataObjectPtr& data_object) {
+              op_hd();
+              if (self == nullptr) return;
 
-        Thread::TaskRunnerGetter::GetInstance()
-            .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-            ->PostTask(task);
+              QString error;
+              QSharedPointer<GpgImportInformation> info;
+              if (data_object != nullptr &&
+                  data_object->Check<QString,
+                                     QSharedPointer<GpgImportInformation>>()) {
+                error = ExtractParams<QString>(data_object, 0);
+                info = ExtractParams<QSharedPointer<GpgImportInformation>>(
+                    data_object, 1);
+              }
+              self->finish_import(error, info);
+            },
+            "import_key_package", KeyPackageEngines());
       });
 
   // Closed only now, out of the wait's nested event loop: accepting inside
@@ -849,8 +848,7 @@ void ImportKeyPackageDialog::finish_import(
   imported_ = true;
   imported_info_ = info;
   entry_->Clear();
-  plain_key_edit_->clear();
-  drop_opened();
+  scrub_plain_key();
 }
 
 void ImportKeyPackageDialog::show_failure(const QString& error) {
@@ -881,7 +879,15 @@ void ImportKeyPackageDialog::done(int result) {
   if (isVisible()) return;
   // Whichever way it closed, a typed key or PIN does not stay in a widget.
   entry_->Clear();
-  plain_key_edit_->clear();
+  scrub_plain_key();
+}
+
+void ImportKeyPackageDialog::scrub_plain_key() {
+  // Overwritten where it lay, not only emptied; silent, so told here as a
+  // typed change would be: another key is another attempt.
+  SecretEntryPanel::ScrubField(plain_key_edit_);
+  drop_opened();
+  slot_state_changed();
 }
 
 }  // namespace GpgFrontend::UI

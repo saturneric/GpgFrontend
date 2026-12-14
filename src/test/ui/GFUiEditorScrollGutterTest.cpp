@@ -47,18 +47,12 @@ namespace GpgFrontend::Test {
 
 namespace {
 
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 void Settle() { QCoreApplication::processEvents(); }
 
 }  // namespace
 
 TEST(GFUiEditorScrollGutterTest, TheWrapWidthDoesNotDependOnScrolling) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     UI::TextEdit edit(nullptr);
     edit.resize(700, 600);
     edit.show();

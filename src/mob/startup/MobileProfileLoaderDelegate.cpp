@@ -32,6 +32,7 @@
 
 #include "core/utils/MemoryUtils.h"
 #include "crypto/BiometricUnlock.h"
+#include "shell/present/ProfileLoadErrorText.h"
 #include "startup/InteractionBridge.h"
 
 namespace GpgFrontend::Mobile {
@@ -189,20 +190,49 @@ auto MobileProfileLoaderDelegate::AskRetryLockedStore(
 auto MobileProfileLoaderDelegate::ConfirmForceUnlock(
     const ProfileLockResult& held) -> bool {
   // Always asked: a "yes" here is a force. A holder that has gone by then is
-  // found by the loader itself, which tries once more before forcing.
+  // found by the loader itself, which tries once more before forcing. In the
+  // desktop's words, from the shell.
+  const auto texts = BuildProfileLockConflictTexts(held);
+  QVariantList rows;
+  for (const auto& row : texts.rows) {
+    rows.append(QVariantMap{{QStringLiteral("caption"), row.caption},
+                            {QStringLiteral("value"), row.value}});
+  }
   return bridge_
       ->Ask(InteractionBridge::Kind::kCONFIRM_FORCE_UNLOCK,
             {{QStringLiteral("pid"), held.pid},
              {QStringLiteral("host"), held.host},
-             {QStringLiteral("application"), held.application}})
+             {QStringLiteral("application"), held.application},
+             {QStringLiteral("text"), texts.subtitle},
+             {QStringLiteral("rows"), rows},
+             {QStringLiteral("note"), texts.note}})
       .toBool();
 }
 
 auto MobileProfileLoaderDelegate::ConfirmKeyReset(ProfileKeyResetReason reason)
     -> bool {
+  QVariantMap request{{QStringLiteral("reason"), ResetReasonName(reason)}};
+  // Why, in the desktop's words for each: what to do instead differs (put
+  // the file back, unlock the keychain), not only what resetting costs. A
+  // forgotten PIN has none; the sheet says what resetting costs.
+  if (const auto words = DescribeProfileKeyReset(reason)) {
+    request.insert(QStringLiteral("text"), words->text);
+    request.insert(QStringLiteral("informative"), words->informative);
+    request.insert(QStringLiteral("detail"), words->detail);
+  }
+  if (!bridge_->Ask(InteractionBridge::Kind::kCONFIRM_KEY_RESET, request)
+           .toBool()) {
+    return false;
+  }
+  // Asked a second time, as the desktop asks: it cannot be undone. In the
+  // desktop's words for the last step.
   return bridge_
       ->Ask(InteractionBridge::Kind::kCONFIRM_KEY_RESET,
-            {{QStringLiteral("reason"), ResetReasonName(reason)}})
+            {{QStringLiteral("reason"), ResetReasonName(reason)},
+             {QStringLiteral("again"), true},
+             {QStringLiteral("text"),
+              QObject::tr("Everything the application has encrypted with the "
+                          "current key will be permanently unreadable.")}})
       .toBool();
 }
 

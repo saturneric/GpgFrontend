@@ -33,6 +33,7 @@
 #include "core/function/KeyPackageOperator.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "files/ScratchFiles.h"
+#include "model/KeyActionsController.h"
 #include "model/KeyPackageImportController.h"
 
 namespace GpgFrontend::Test::Mobile {
@@ -132,7 +133,7 @@ class KeyPackageImportTest : public ::testing::Test {
   /// Run @p op on the controller and wait until it is no longer busy.
   void Do(const std::function<void(KeyPackageImportController*)>& op) {
     RunOnMainThread([this, &op]() { op(importer_); });
-    ASSERT_TRUE(WaitFor(
+    ASSERT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = importer_->Busy(); });
@@ -174,6 +175,9 @@ TEST_F(KeyPackageImportTest, PickedTogetherOpenedWithThePinAndImportedInPart) {
   ASSERT_TRUE(Read<bool>([](auto* i) { return i->Opened(); }));
   const auto keys = Read<QVariantList>([](auto* i) { return i->Keys(); });
   ASSERT_EQ(keys.size(), 2);
+  // Both keys the header counts were read: nothing to say about the rest.
+  EXPECT_TRUE(
+      Read<QString>([](auto* i) { return i->UnreadableText(); }).isEmpty());
   for (const auto& key : keys) {
     const auto row = key.toMap();
     EXPECT_TRUE(row.value("selected").toBool());
@@ -278,6 +282,31 @@ TEST_F(KeyPackageImportTest, APublicOnlyPackageOpensWithNothing) {
   auto alice = KeyOf(alice_);
   ASSERT_TRUE(alice != nullptr);
   EXPECT_FALSE(alice->IsPrivateKey());
+}
+
+// The sheet closed under an import: the import still counts itself out, or
+// no key database could be switched again in this session.
+TEST_F(KeyPackageImportTest, AnImportLeftByItsPageStillEnds) {
+  Write(KeyPackageProtection::kPUBLIC_ONLY, "pkg.key");
+  Do([this](auto* i) { i->choose({Url(dir_.filePath("pkg.gfpack"))}); });
+  Do([](auto* i) { i->open({}); });
+  ASSERT_TRUE(Read<bool>([](auto* i) { return i->Opened(); }));
+
+  RunOnMainThread([this]() {
+    importer_->importSelected();
+    delete importer_;
+    importer_ = nullptr;
+  });
+  EXPECT_TRUE(PollUntil(
+      []() {
+        bool running = true;
+        RunOnMainThread([&running]() {
+          running = GpgFrontend::Mobile::KeyActionsController::AnyRunning();
+        });
+        return !running;
+      },
+      60000));
+  EXPECT_TRUE(finished_.isEmpty());
 }
 
 TEST_F(KeyPackageImportTest, PicksThatCannotBeToldApartChangeNothing) {

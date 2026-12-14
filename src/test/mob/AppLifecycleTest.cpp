@@ -130,7 +130,7 @@ TEST(AppLifecycleTest, AQuestionWaitingForAnAnswerSurvivesTheBackground) {
   auto pending = std::async(std::launch::async, [&bridge]() {
     return bridge.Ask(InteractionBridge::Kind::kAPP_KEY_PIN, {});
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
 
   lifecycle.OnApplicationStateChanged(Qt::ApplicationSuspended);
   lifecycle.OnApplicationStateChanged(Qt::ApplicationActive);

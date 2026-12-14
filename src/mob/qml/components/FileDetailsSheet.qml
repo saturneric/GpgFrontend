@@ -99,10 +99,12 @@ BottomSheet {
         }
     }
 
-    // The file again whenever the workspace changes it, while it is shown.
+    // The file again whenever the workspace changes it, while it is shown:
+    // from begin() on, as it comes up too (not opened yet), or a change then
+    // is never seen.
     Connections {
         target: sheet.workspace
-        enabled: sheet.opened
+        enabled: sheet.visible
 
         function onDataChanged() { sheet.refresh() }
         function onRowsRemoved() { sheet.refresh() }

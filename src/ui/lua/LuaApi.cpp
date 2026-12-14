@@ -339,10 +339,29 @@ void ReturnVariant(lua_State* L, BindingOutcome& out, const QVariant& v,
   });
 }
 
+/// What state.set() stored, as NodeToVariant() made it: typed CBOR, or a plain
+/// value from before it was stored typed, which reads as it always did.
+auto StoredStateValue(const QVariant& stored) -> QVariant {
+  if (stored.metaType().id() != QMetaType::QCborValue) return stored;
+  return stored.value<QCborValue>().toVariant();
+}
+
 auto Caller(const LuaModuleRuntime& rt, const QString& source)
     -> CommandCaller {
   return CommandCaller{rt.Module(), rt.Caps(), source};
 }
+
+/// A command's state flags as a script reads them, by field name; the index
+/// is the upvalue CommandFlag() is bound with.
+struct CommandFlagField {
+  const char* name;
+  uint32_t mask;
+};
+constexpr std::array<CommandFlagField, 3> kCommandFlagFields{{
+    {"enabled", GF_CMD_STATE_ENABLED},
+    {"visible", GF_CMD_STATE_VISIBLE},
+    {"checked", GF_CMD_STATE_CHECKED},
+}};
 
 constexpr const char* kPrelude = R"lua(
 local raw_anchor, raw_mount_anchor = ui._anchor, ui._mount_anchor
@@ -508,9 +527,10 @@ void LuaApi::CommandFlag(lua_State* L, BindingOutcome& out) {
       rt->commands_.value(h->id), Caller(*rt, rt->source_),
       rt->ctx_ != nullptr ? rt->CommandContextFor(*rt->ctx_)
                           : gf::cmd::CommandContext{});
-  const uint32_t mask = which == 0   ? GF_CMD_STATE_ENABLED
-                        : which == 1 ? GF_CMD_STATE_VISIBLE
-                                     : GF_CMD_STATE_CHECKED;
+  uint32_t mask = GF_CMD_STATE_CHECKED;
+  if (which >= 0 && static_cast<size_t>(which) < kCommandFlagFields.size()) {
+    mask = kCommandFlagFields.at(static_cast<size_t>(which)).mask;
+  }
   ReturnBool(L, out, (bits & mask) != 0);
 }
 
@@ -891,6 +911,19 @@ void LuaApi::UiAction(lua_State* L, BindingOutcome& out) {
     if (seq.count() != 1 || shortcut.isEmpty()) {
       return fail("\"shortcut\" is a key sequence, e.g. \"Ctrl+M\"");
     }
+    // Window-wide, it is seen before the key reaches a list or a tree, which
+    // do not claim plain keys first: "F" or "Space" would take the user's
+    // typing. Only a function key goes without a modifier.
+    const auto combo = seq[0];
+    const auto modified =
+        (combo.keyboardModifiers() &
+         (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0;
+    const auto function_key =
+        combo.key() >= Qt::Key_F1 && combo.key() <= Qt::Key_F35;
+    if (!modified && !function_key) {
+      return fail(
+          "\"shortcut\" needs Ctrl, Alt or Meta, unless it is a function key");
+    }
     if (!QLatin1StringView(aref.spec->id).startsWith("main.menu."_L1)) {
       return fail(
           u"\"shortcut\" is for main menu anchors, "
@@ -1163,7 +1196,7 @@ void LuaApi::StateGet(lua_State* L, BindingOutcome& out) {
       return 1;
     });
   }
-  ReturnVariant(L, out, settings.value(full), rt->state_tag_);
+  ReturnVariant(L, out, StoredStateValue(settings.value(full)), rt->state_tag_);
 }
 
 void LuaApi::StateSet(lua_State* L, BindingOutcome& out) {
@@ -1189,7 +1222,11 @@ void LuaApi::StateSet(lua_State* L, BindingOutcome& out) {
   if (!value.has_value()) return FailWith(out, "state.set: " + error);
   auto settings = GetSettings();
   if (value->isValid()) {
-    settings.setValue(full, *value);
+    // Stored typed: the settings file keeps a boolean or a number only as
+    // text, so after a restart false read back as the string "false", which
+    // Lua takes as true. A CBOR value keeps its type in the file.
+    settings.setValue(full,
+                      QVariant::fromValue(QCborValue::fromVariant(*value)));
   } else {
     settings.remove(full);
   }
@@ -1354,10 +1391,12 @@ void LuaApi::Index(lua_State* L, BindingOutcome& out) {
       if (*key == "id") {
         return ReturnString(L, out, rt->commands_.value(self.id));
       }
-      const lua_Integer which = *key == "enabled"   ? 0
-                                : *key == "visible" ? 1
-                                : *key == "checked" ? 2
-                                                    : -1;
+      lua_Integer which = -1;
+      for (size_t i = 0; i < kCommandFlagFields.size(); ++i) {
+        if (*key == QLatin1StringView(kCommandFlagFields.at(i).name)) {
+          which = static_cast<lua_Integer>(i);
+        }
+      }
       if (which < 0) return ReturnNil(L, out);
       return Return(L, out, [which](lua_State* S) -> int {
         lua_pushinteger(S, which);

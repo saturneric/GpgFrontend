@@ -146,6 +146,24 @@ class AssertionTest(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()),
                              ["data", "k.pem", "p.pem", "sig"])
 
+    def test_the_key_reaches_openssl_over_a_pipe(self):
+        seen = []
+
+        def run(cmd, **kw):
+            path = cmd[cmd.index("-sign") + 1]
+            with open(path, encoding="ascii") as f:
+                seen.append((path, f.read(), kw.get("pass_fds")))
+            return subprocess.CompletedProcess(cmd, 0, b"sig", b"")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pu.subprocess, "run", run), \
+                mock.patch.object(tempfile, "tempdir", tmp):
+            self.assertEqual(pu.openssl_sign("PEM", b"x"), b"sig")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+        [(path, text, fds)] = seen
+        self.assertEqual(text, "PEM")
+        self.assertEqual(path, f"/dev/fd/{fds[0]}")
+
     def test_bad_key_fails_cleanly(self):
         if not shutil.which("openssl"):
             self.skipTest("openssl is not installed")

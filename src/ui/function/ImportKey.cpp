@@ -28,6 +28,8 @@
 
 #include "ui/function/ImportKey.h"
 
+#include <cstring>
+
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
@@ -38,6 +40,7 @@
 #include "ui/UISignalStation.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
+#include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
@@ -54,16 +57,20 @@ void ShowImportReport(QWidget* parent, int channel,
   // refresh lands.
   // The parent is held weakly for the same reason: a raw pointer here was a
   // dialog parented to a widget that might already be gone.
+  //
+  // Single-shot through Qt rather than a Connection the slot disconnects and
+  // deletes itself: a module's import gets here off the GUI thread, and a
+  // refresh finishing between connect() and the store into that Connection
+  // ran the slot on the GUI thread, which deleted it before the store.
   const QPointer<QWidget> weak_parent = parent;
-  auto* connection = new QMetaObject::Connection;
-  *connection = QObject::connect(
+  QObject::connect(
       UISignalStation::GetInstance(),
       &UISignalStation::SignalKeyDatabaseRefreshDone,
-      UISignalStation::GetInstance(), [=]() -> void {
+      UISignalStation::GetInstance(),
+      [=]() -> void {
         (new KeyImportDetailDialog(channel, info, weak_parent.data()));
-        QObject::disconnect(*connection);
-        delete connection;
-      });
+      },
+      Qt::SingleShotConnection);
 
   emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
 }
@@ -99,12 +106,22 @@ void ImportKeyBackupFrom(QWidget* parent, int channel,
     if (code.Empty()) return;
 
     auto opened = std::make_shared<Shell::KeyBackupImport>();
-    GpgOperaHelper::RunOffGuiThread(
+    const QPointer<QWidget> window(parent);
+    const auto err = GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, [=]() -> GFError {
           *opened = Shell::ImportKeyBackup(channel, backup, in_buffer, code);
           return {};
         });
+    // The window may have closed during the wait; what follows is shown
+    // without it then.
+    parent = window.data();
+    // The import never ran (the key database went away, say): its empty
+    // result read as a success.
+    if (!err.Ok()) {
+      RaiseFailureMessageBox(parent, err);
+      return;
+    }
 
     switch (opened->problem) {
       case Shell::KeyBackupProblem::kNone:
@@ -158,9 +175,18 @@ void ImportKeys(QWidget* parent, int channel, const GFBuffer& in_buffer,
   // parent, possibly off the GUI thread, under its engine lease) stays as it
   // was.
   if (from_window) {
-    GpgOperaHelper::RunOffGuiThread(
+    const QPointer<QWidget> window(parent);
+    const auto err = GpgOperaHelper::RunOffGuiThread(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Importing"),
         channel, import);
+    // The window may have closed during the wait; the report then opens
+    // without it.
+    parent = window.data();
+    // The import never ran: its empty result said "No keys found".
+    if (!err.Ok()) {
+      RaiseFailureMessageBox(parent, err);
+      return;
+    }
   } else {
     import();
   }
@@ -270,8 +296,11 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
   // Read off the GUI thread, each file under the keyring size cap that
   // picking a file already had; dropped files used to be read whole, however
   // large, with the window frozen meanwhile.
+  // Each file straight into secure memory, as Import from File reads one:
+  // a dropped secret key export is wiped with the buffers, not left behind
+  // in the ones a growing byte array let go of.
   struct Read {
-    QByteArray data;
+    QList<GFBuffer> files;
     QStringList skipped;
   };
   auto read = std::make_shared<Read>();
@@ -282,14 +311,16 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
             [read, paths](const DataObjectPtr&) -> GFOperaStatus {
               for (const auto& path : paths) {
                 const QFileInfo info(path);
-                QFile file(path);
-                if (!info.isFile() || info.size() > kMaxKeyFileBytes ||
-                    !file.open(QIODevice::ReadOnly)) {
+                if (!info.isFile() || info.size() > kMaxKeyFileBytes) {
                   read->skipped.append(info.fileName());
                   continue;
                 }
-                read->data += file.readAll();
-                read->data += '\n';
+                auto [ok, bytes] = ReadFileGFBuffer(path);
+                if (!ok) {
+                  read->skipped.append(info.fileName());
+                  continue;
+                }
+                read->files.append(std::move(bytes));
               }
               return 0;
             },
@@ -308,9 +339,21 @@ auto ImportDroppedKeys(QWidget* parent, int channel, const QMimeData* mime)
   }
   // One import for everything dropped: one refresh and one report, not one
   // per file.
-  if (!read->data.isEmpty()) {
-    ImportKeys(parent, channel, GFBuffer(read->data));
-    WipeByteArray(read->data);
+  size_t total = 0;
+  for (const auto& file : read->files) total += file.Size() + 1;
+  if (total > static_cast<size_t>(read->files.size())) {
+    // Each file on a line of its own, as they were joined before.
+    GFBuffer joined(total);
+    size_t at = 0;
+    for (const auto& file : read->files) {
+      if (file.Size() > 0) {
+        std::memcpy(joined.Data() + at, file.Data(), file.Size());
+      }
+      at += file.Size();
+      joined.Data()[at++] = '\n';
+    }
+    read->files.clear();
+    ImportKeys(parent, channel, joined);
   }
   return true;
 }

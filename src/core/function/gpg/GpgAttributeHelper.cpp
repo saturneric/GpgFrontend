@@ -62,14 +62,17 @@ GpgAttributeHelper::GpgAttributeHelper(int channel)
 
 GpgAttributeHelper::~GpgAttributeHelper() = default;
 
-auto GpgAttributeHelper::GetAttributes(const QString& key_id)
+auto GpgAttributeHelper::GetAttributes(const QString& fpr)
     -> QList<GpgAttrInfo> {
   if (!GPG_CTX_MIN_SUPPORT()) return {};
 
+  // A gpg.conf asking for show-photos would start a viewer for each photo.
   auto [exit_code, out, err] = gce_.GpgExecuteSync({{},
                                                     {
                                                         "--batch",
                                                         "--no-tty",
+                                                        "--list-options",
+                                                        "no-show-photos",
                                                         "--attribute-fd",
                                                         "2",
                                                         "--status-fd",
@@ -77,11 +80,19 @@ auto GpgAttributeHelper::GetAttributes(const QString& key_id)
                                                         "--logger-fd",
                                                         "1",
                                                         "--list-keys",
-                                                        key_id,
+                                                        "--",
+                                                        fpr,
                                                     },
                                                     {}});
-  auto attr_bin_data = err;
-  auto attr_status_data = out;
+  return ParseAttributes(out, err, fpr);
+}
+
+auto GpgAttributeHelper::ParseAttributes(const QByteArray& status,
+                                         const QByteArray& blobs,
+                                         const QString& fpr)
+    -> QList<GpgAttrInfo> {
+  const auto& attr_bin_data = blobs;
+  const auto& attr_status_data = status;
 
   LOG_D() << "GPG attribute status data size: " << attr_status_data.size()
           << " bytes.";
@@ -112,10 +123,18 @@ auto GpgAttributeHelper::GetAttributes(const QString& key_id)
     v.push_back(a);
   }
 
-  bool is_valid = true;
-  qint64 off = 0;
+  // The stream is gpg's stderr. Warnings gpg logs before it reads
+  // --logger-fd (an unsafe home directory, say) come first, as whole lines;
+  // the blobs follow, so they are its tail.
+  qint64 total = 0;
+  for (const auto& a : v) total += std::max<qint64>(a.octets, 0);
+  const qint64 lead = attr_bin_data.size() - total;
+  bool is_valid =
+      lead >= 0 && (lead == 0 || attr_bin_data.at(lead - 1) == '\n');
+  qint64 off = is_valid ? lead : 0;
   for (auto& a : v) {
-    if (off + a.octets > attr_bin_data.size()) {
+    if (!is_valid) break;
+    if (a.octets < 0 || off + a.octets > attr_bin_data.size()) {
       LOG_W() << "Attribute blob size exceeds available binary data size.";
       is_valid = false;
       break;
@@ -131,6 +150,14 @@ auto GpgAttributeHelper::GetAttributes(const QString& key_id)
 
   LOG_D() << "Total attribute binary data size: " << attr_bin_data.size()
           << " bytes, processed size: " << off << " bytes.";
+
+  // Anything else after the log lines shifts every blob after it.
+  if (off != attr_bin_data.size()) is_valid = false;
+
+  // Split first: the blobs of every listed key are on the stream, in order.
+  v.removeIf([&fpr](const GpgAttrInfo& a) {
+    return a.fpr.compare(fpr, Qt::CaseInsensitive) != 0;
+  });
 
   if (is_valid) StripHeader(v);
   return v;

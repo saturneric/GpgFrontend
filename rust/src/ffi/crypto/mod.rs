@@ -44,6 +44,21 @@ impl ZeroableResult for crate::types::GfrVerifyResultC {}
 impl ZeroableResult for crate::types::GfrEncryptAndSignResultC {}
 impl ZeroableResult for crate::types::GfrDecryptAndVerifyResultC {}
 
+/// The data a C caller passed as a pointer and a length. A null pointer is
+/// the empty slice when the length is 0 (an empty `GFBuffer` hands out
+/// null), and refused otherwise.
+///
+/// # Safety
+/// Unless it is null with `len` 0, `data` must point to `len` readable bytes
+/// that outlive the result.
+pub(crate) unsafe fn data_arg<'a>(data: *const u8, len: usize) -> Result<&'a [u8], GfrStatus> {
+    match (data.is_null(), len) {
+        (true, 0) => Ok(&[]),
+        (true, _) => Err(GfrStatus::ErrorInvalidInput),
+        (false, _) => Ok(unsafe { std::slice::from_raw_parts(data, len) }),
+    }
+}
+
 /// The key blocks a C caller passed as an array of `GfrBuffer`, as string
 /// slices. A block that is empty or not UTF-8 refuses the whole call.
 ///

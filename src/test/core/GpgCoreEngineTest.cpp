@@ -28,6 +28,7 @@
 
 #include "GpgCoreEngineTest.h"
 
+#include "GpgFrontendTestOperation.h"
 #include "core/GFConstants.h"
 #include "core/GFCoreInit.h"
 #include "core/function/GlobalSettingStation.h"
@@ -46,11 +47,7 @@
 
 namespace GpgFrontend::Test {
 
-namespace {
-
 #if GF_ENGINE_GNUPG
-/// @brief Feeds a fixed passphrase to GnuPG. Generated test keys carry no
-/// passphrase, but the callback is installed defensively.
 auto TestPassphraseCb(void* /*opaque*/, const char* /*uid_hint*/,
                       const char* /*passphrase_info*/, int /*last_was_bad*/,
                       int fd) -> gpgme_error_t {
@@ -75,24 +72,25 @@ auto TestPassphraseCb(void* /*opaque*/, const char* /*uid_hint*/,
 }
 #endif
 
+namespace {
+
 /// @brief Build the engine context for a channel exactly once per process run.
 auto EnsureEngine(const EngineTestParam& p) -> bool {
   static QSet<int> ready;
   if (ready.contains(p.channel)) return true;
 
-  auto db_path = QDir(QDir::tempPath() + "/" + GenerateRandomString(12));
-  if (db_path.exists()) db_path.rmdir(".");
-  db_path.mkpath(".");
-  Q_ASSERT(db_path.exists());
+  const auto db_path = MakeFixtureKeyringDir();
+  if (db_path.isEmpty()) return false;
 
-  auto succ =
-      BuildOpenPGPContext(p.channel, OpenPGPContextInitArgs{
-                                         .engine = p.engine,
-                                         .db_name = "test-engine-db",
-                                         .db_path = db_path.canonicalPath(),
-                                         .offline_mode = true,
-                                         .auto_import_missing_key = false,
-                                     });
+  auto succ = BuildOpenPGPContext(p.channel,
+                                  OpenPGPContextInitArgs{
+                                      .engine = p.engine,
+                                      .db_id = EngineTestDatabaseId(p.channel),
+                                      .db_name = "test-engine-db",
+                                      .db_path = db_path,
+                                      .offline_mode = true,
+                                      .auto_import_missing_key = false,
+                                  });
   if (!succ) {
     LOG_E() << "configure engine context for unit test failed, channel:"
             << p.channel;
@@ -131,14 +129,6 @@ void InstallKeyIndexPasswordFetchers() {
   SetChannelPasswordFetcher(1, fetcher);
 }
 
-/// @brief In CI (CI or GF_REQUIRE_ALL_ENGINES set) every engine must run: an
-/// engine that is missing there is a broken runner, not a reason to skip, or
-/// the suite would silently test rPGP alone.
-auto AllEnginesRequired() -> bool {
-  return qEnvironmentVariableIsSet("GF_REQUIRE_ALL_ENGINES") ||
-         qEnvironmentVariableIsSet("CI");
-}
-
 /// @brief First algo from @p algos whose id appears earliest in @p prefs;
 /// falls back to the first supported algo.
 auto SelectAlgo(const QList<KeyAlgo>& algos, const QStringList& prefs)
@@ -169,7 +159,12 @@ void GpgCoreEngineTest::SetUp() {
   if (p.engine == OpenPGPEngine::kRPGP) InstallKeyIndexPasswordFetchers();
 }
 
-void GpgCoreEngineTest::TearDown() {}
+void GpgCoreEngineTest::TearDown() {
+  // Key groups are kept in the open profile; a test's own must not outlive it.
+  if (GetGSS().IsEngineSupported(GetParam().engine)) {
+    RemoveAllKeyGroups(Channel());
+  }
+}
 
 auto GpgCoreEngineTest::PickPrimaryAlgo() const -> KeyAlgo {
   auto algos = KeyGenerateInfo::GetSupportedKeyAlgo(Channel());

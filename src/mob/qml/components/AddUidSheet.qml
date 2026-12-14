@@ -21,15 +21,12 @@ BottomSheet {
     property string problem: ""
 
     // What is wrong with the user ID typed, by the rule a new key's follows.
-    readonly property var identity: checker.checkIdentity(name.text, email.text,
-                                                          comment.text)
+    readonly property var identity: fields.identity
 
     signal accepted(string name, string email, string comment)
 
     function begin() {
-        name.clear()
-        email.clear()
-        comment.clear()
+        fields.clear()
         problem = ""
         open()
     }
@@ -57,42 +54,13 @@ BottomSheet {
         id: checker
     }
 
-    TextField {
-        id: name
-        objectName: "uidName"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Name")
-    }
-
-    // As the desktop: a name not typed yet is not yet wrong.
-    ProblemLabel {
-        objectName: "uidNameProblem"
-        text: name.text.length > 0 ? sheet.identity.name : ""
-    }
-
-    TextField {
-        id: email
-        objectName: "uidEmail"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Email (optional)")
-        inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
-    }
-
-    ProblemLabel {
-        objectName: "uidEmailProblem"
-        text: sheet.identity.email
-    }
-
-    TextField {
-        id: comment
-        objectName: "uidComment"
-        Layout.fillWidth: true
-        placeholderText: qsTr("Comment (optional)")
-    }
-
-    ProblemLabel {
-        objectName: "uidCommentProblem"
-        text: sheet.identity.comment
+    IdentityFields {
+        id: fields
+        checker: checker
+        prefix: "uid"
+        namePlaceholder: qsTr("Name")
+        emailPlaceholder: qsTr("Email (optional)")
+        commentPlaceholder: qsTr("Comment (optional)")
     }
 
     ProblemLabel {
@@ -116,7 +84,7 @@ BottomSheet {
             enabled: !sheet.busy && sheet.identity.ok === true
             onClicked: {
                 sheet.problem = ""
-                sheet.accepted(name.text, email.text, comment.text)
+                sheet.accepted(fields.name, fields.email, fields.comment)
             }
         }
     ]

@@ -30,6 +30,7 @@
 
 #include <sodium.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -42,6 +43,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/PassphraseService.h"
+#include "core/function/rpgp/PasswordFetcher.h"
 #if GF_ENGINE_GNUPG
 #include "core/function/gpg/GpgAdvancedOperator.h"
 #endif
@@ -66,10 +68,11 @@ auto PreInit(const BootCxtWPtr &p_ctx) -> bool {
 
   auto *app = qApp;
 
+  const int resolved_capacity =
+      app->property(kAppPropLogRingBufferCapacity).toInt();
   const int ring_capacity =
-      app->property("GFLogRingBufferCapacity").toInt() > 0
-          ? app->property("GFLogRingBufferCapacity").toInt()
-          : 1024;
+      resolved_capacity > 0 ? resolved_capacity
+                            : SettingItems::kLogRingBufferCapacity.Default();
 
   GFLogManager::Instance().InitRingBuffer(ring_capacity);
   qInstallMessageHandler(GFMessageHandler);
@@ -87,7 +90,7 @@ auto PreInit(const BootCxtWPtr &p_ctx) -> bool {
   // The resolved level, `--log-level` included. Through the same applier the
   // flag used, so the Qt filter rules, the C++ level and RUST_LOG cannot drift
   // apart depending on which layer the level happened to come from.
-  ApplyLogLevel(app->property("GFLogLevel").toInt());
+  ApplyLogLevel(app->property(kAppPropLogLevel).toInt());
 
 #ifdef RELEASE
   qSetMessagePattern(
@@ -136,11 +139,29 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
 
   // The compatibility gate, the migrations and the key set. Everything that
   // needs a human goes through the delegate.
-  const auto secure_level = qApp->property("GFSecureLevel").toInt();
+  const auto secure_level = SecureLevelFromApp();
   return loader.Open(GetAppProfileSchemaVersion(), secure_level >= 3);
 }
 
 void InitGlobalPathEnv() {
+  // A deep restart starts the next instance with this process's environment.
+  // What an earlier instance put there from its settings is taken back out
+  // first, so a setting switched off since then is off in the successor too,
+  // and the custom directory is not put in front of PATH once per restart.
+  if (qEnvironmentVariableIsSet(kEnvPathPrepended)) {
+    const auto prefix =
+        qgetenv(kEnvPathPrepended) + QString(QDir::listSeparator()).toLatin1();
+    const auto path_value = qgetenv("PATH");
+    if (path_value.startsWith(prefix)) {
+      qputenv("PATH", path_value.mid(prefix.size()));
+    }
+    qunsetenv(kEnvPathPrepended);
+  }
+  if (qEnvironmentVariableIsSet(kEnvGpgmeDebugFromSetting)) {
+    qunsetenv("GPGME_DEBUG");
+    qunsetenv(kEnvGpgmeDebugFromSetting);
+  }
+
   // read settings
   bool use_custom_gnupg_install_path =
       SettingItems::kUseCustomGnuPGInstallPath.Read(GetSettings());
@@ -151,9 +172,9 @@ void InitGlobalPathEnv() {
   // add custom gnupg install path into env $PATH
   if (use_custom_gnupg_install_path && !custom_gnupg_install_path.isEmpty()) {
     const auto path_value = qEnvironmentVariable("PATH");
-    const auto modified = QDir::toNativeSeparators(
-                              QDir(custom_gnupg_install_path).absolutePath()) +
-                          QDir::listSeparator() + path_value;
+    const auto entry = QDir::toNativeSeparators(
+        QDir(custom_gnupg_install_path).absolutePath());
+    const auto modified = entry + QDir::listSeparator() + path_value;
 
     // Written in the local 8-bit encoding the C library reads it in. A PATH
     // that cannot be said in it is left alone rather than written back
@@ -161,6 +182,7 @@ void InitGlobalPathEnv() {
     const auto encoded = modified.toLocal8Bit();
     if (QString::fromLocal8Bit(encoded) == modified) {
       qputenv("PATH", encoded);
+      qputenv(kEnvPathPrepended, entry.toLocal8Bit());
     } else {
       qWarning() << "the custom gnupg path cannot be added to PATH in the "
                     "system encoding";
@@ -185,6 +207,7 @@ void InitGlobalPathEnv() {
       qputenv("GPGME_DEBUG", QByteArray::number(9) +
                                  QString(QDir::listSeparator()).toLatin1() +
                                  QFile::encodeName(log_path));
+      qputenv(kEnvGpgmeDebugFromSetting, "1");
     }
   }
 }
@@ -403,6 +426,28 @@ void ReleaseProfile() {
   ReleaseProfileSession(GpgFrontend::ProfileUnmountMode::kNORMAL);
 }
 
+auto AsksForVersionOrHelp(const QStringList &arguments) -> bool {
+  // As the desktop's parser spells them, the help options included that
+  // QCommandLineParser::addHelpOption() adds.
+  static const QStringList kOptions{
+      u"-v"_s, u"--version"_s, u"-h"_s, u"--help"_s, u"-?"_s, u"--help-all"_s};
+  return std::any_of(
+      arguments.cbegin(), arguments.cend(),
+      [](const QString &argument) { return kOptions.contains(argument); });
+}
+
+auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
+    -> QStringList {
+  if (!handed_package.isEmpty() && !arguments.contains(handed_package)) {
+    arguments << handed_package;
+  }
+  return arguments;
+}
+
+auto IsRelaunchRequested(int rtn) -> bool {
+  return rtn == GpgFrontend::kDeepRestartCode;
+}
+
 void AbandonProcess(int exit_code) {
   // Honour a pending deep restart even though teardown wedged, otherwise the
   // process would just disappear instead of coming back.
@@ -424,15 +469,15 @@ void ShutdownGlobalBasicEnv(const BootCxtWPtr &p_ctx,
   // Capture relaunch parameters now, on the main thread and while qApp is still
   // valid, so a pending deep restart can be honoured even if teardown wedges
   // and the watchdog has to force-exit (see PerformDeepRestartRelaunch).
-  if (ctx->rtn == GpgFrontend::kDeepRestartCode ||
-      ctx->rtn == GpgFrontend::kCrashCode) {
+  if (IsRelaunchRequested(ctx->rtn)) {
     QStringList args = qApp->arguments();
     if (!args.isEmpty()) {
       // The .AppImage file inside an AppImage, not its temporary mount.
       g_relaunch_program = RelaunchProgram(args.takeFirst());
       // The successor inherits this process's argv, profile selection
-      // included, so a deep restart always comes back on the same profile.
-      g_relaunch_args = args;
+      // included, and a package handed over outside it, so a deep restart
+      // always comes back on the same profile.
+      g_relaunch_args = DeepRestartArguments(args, ctx->handed_profile_package);
       g_relaunch_pending.store(true);
     }
   }
@@ -447,6 +492,10 @@ void ShutdownGlobalBasicEnv(const BootCxtWPtr &p_ctx,
   // Nobody will answer a passphrase prompt from here on: release every
   // operation waiting for one, close the prompts, refuse new requests.
   PassphraseService::ClosePrompts();
+  // The rPGP engine's cache is a static that is never destroyed: emptied
+  // here, its passphrases are wiped rather than left in the process's memory
+  // to its end.
+  ClearRpgpPasswordCache();
 
 #if GF_ENGINE_GNUPG
   // Kill the gnupg daemons *before* destroying the contexts. This applies on

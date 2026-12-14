@@ -38,7 +38,6 @@
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/MessageCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/model/DataObject.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/module/ModuleManager.h"
@@ -53,12 +52,6 @@ auto DeleteKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
   auto& g_ctx = GpgCtx(ctx);
   auto all_deleted = true;
   for (const auto& key : keys) {
-    // Checked before the key test below, which a group never passes: groups
-    // were never removed on this engine.
-    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      KeyGroupRepository::GetInstance(ctx.GetChannel()).Remove(key->ID());
-      continue;
-    }
     if (key->KeyType() != GpgAbstractKeyType::kGPG_KEY || !key->IsGood()) {
       all_deleted = false;
       continue;
@@ -87,13 +80,13 @@ auto SetExpireGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     // gpgme takes seconds from now, and 0 means "never". A date that has
     // already passed came out negative, wrapped to a huge unsigned value, and
     // set an expiry far in the future; one within the second set none at all.
-    const auto secs = QDateTime::currentDateTime().secsTo(expires.value());
-    if (secs <= 0) {
+    const auto secs = GpgmeSecondsFromNow(expires.value());
+    if (!secs) {
       LOG_W() << "refusing an expiry date that is not in the future:"
               << expires.value();
       return GPG_ERR_INV_VALUE;
     }
-    expires_time = static_cast<unsigned long>(secs);
+    expires_time = *secs;
   }
 
   const auto is_primary = key->Fingerprint() == skey_fpr || skey_fpr.isEmpty();
@@ -247,83 +240,14 @@ auto DeleteSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                            int skey_index) -> GFError {
   auto& ah = GpgAutomatonHandler::GetInstance(ctx.GetChannel());
 
-  if (skey_index < 0 || skey_index >= static_cast<int>(key->SubKeys().size())) {
+  // 0 is the primary, which is not a subkey to delete.
+  if (skey_index < 1 || skey_index >= static_cast<int>(key->SubKeys().size())) {
     LOG_W() << "illegal subkey index: " << skey_index;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
-  AutomatonNextStateHandler next_state_handler =
-      [](AutomatonState state, const QString& status, const QString& args)
-      -> GpgFrontend::GpgAutomatonHandler::AutomatonState {
-    auto tokens = args.split(' ');
-
-    switch (state) {
-      case GpgAutomatonHandler::kAS_START:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_SELECT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_SELECT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_COMMAND;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_COMMAND:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_BOOL" &&
-                   args == "keyedit.remove.subkey.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_QUIT:
-        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
-          return GpgAutomatonHandler::kAS_SAVE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_ERROR:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      default:
-        return GpgAutomatonHandler::kAS_ERROR;
-    };
-  };
-
-  AutomatonActionHandler action_handler = [skey_index](
-                                              AutomatonHandelStruct& handler,
-                                              AutomatonState state) -> QString {
-    switch (state) {
-      case GpgAutomatonHandler::kAS_SELECT:
-        return QString("key %1").arg(skey_index);
-      case GpgAutomatonHandler::kAS_COMMAND:
-        return QString("delkey");
-      case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-        handler.SetSuccess(true);
-        return QString("Y");
-      case GpgAutomatonHandler::kAS_QUIT:
-        return QString("quit");
-      case GpgAutomatonHandler::kAS_SAVE:
-        handler.SetSuccess(true);
-        return QString("Y");
-      case GpgAutomatonHandler::kAS_START:
-      case GpgAutomatonHandler::kAS_ERROR:
-      default:
-        return QString("");
-    }
-    return QString("");
-  };
-
-  auto [err, succ] = ah.DoInteract(key, next_state_handler, action_handler);
-  if (err != GPG_ERR_NO_ERROR) return FromGpgError(err);
-  // The interaction ended without saying why: no code of its own.
-  return succ ? GFError{} : FromGpgError(gpg_error(GPG_ERR_GENERAL));
+  return ah.DoRemoveItem(key, QString("key %1").arg(skey_index), "delkey",
+                         "keyedit.remove.subkey.okay");
 }
 
 auto RevokeSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
@@ -331,120 +255,17 @@ auto RevokeSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                            const QString& reason_text) -> GFError {
   auto& ah = GpgAutomatonHandler::GetInstance(ctx.GetChannel());
 
-  if (subkey_index < 0 ||
+  // 0 is the primary: "key 0" selects nothing, and gpg answers revkey with
+  // nothing selected by revoking the whole key.
+  if (subkey_index < 1 ||
       subkey_index >= static_cast<int>(key->SubKeys().size())) {
     LOG_W() << "illegal subkey index: " << subkey_index;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
-  if (reason_code < 0 || reason_code > 3) {
-    LOG_W() << "illegal reason code: " << reason_code;
-    return GFError::Application(GFErrorCode::kINVALID_VALUE);
-  }
-
-  // dealing with reason text
-  auto reason_text_lines = SecureCreateSharedObject<QStringList>(
-      reason_text.split('\n', Qt::SkipEmptyParts));
-
-  AutomatonNextStateHandler next_state_handler =
-      [](AutomatonState state, const QString& status, const QString& args)
-      -> GpgFrontend::GpgAutomatonHandler::AutomatonState {
-    auto tokens = args.split(' ');
-
-    switch (state) {
-      case GpgAutomatonHandler::kAS_START:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_SELECT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_SELECT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_COMMAND;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_COMMAND:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_BOOL" &&
-                   args == "keyedit.revoke.subkey.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REASON_CODE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.text") {
-          return GpgAutomatonHandler::kAS_REASON_TEXT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REASON_TEXT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.text") {
-          return GpgAutomatonHandler::kAS_REASON_TEXT;
-        } else if (status == "GET_BOOL" &&
-                   args == "ask_revocation_reason.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.code") {
-          return GpgAutomatonHandler::kAS_REASON_CODE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_QUIT:
-        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
-          return GpgAutomatonHandler::kAS_SAVE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_ERROR:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      default:
-        return GpgAutomatonHandler::kAS_ERROR;
-    };
-  };
-
-  AutomatonActionHandler action_handler =
-      [subkey_index, reason_code, reason_text_lines](
-          AutomatonHandelStruct& handler, AutomatonState state) {
-        switch (state) {
-          case GpgAutomatonHandler::kAS_SELECT:
-            return QString("key %1").arg(subkey_index);
-          case GpgAutomatonHandler::kAS_COMMAND:
-            return QString("revkey");
-          case GpgAutomatonHandler::kAS_REASON_CODE:
-            return QString::number(reason_code);
-          case GpgAutomatonHandler::kAS_REASON_TEXT:
-            return reason_text_lines->isEmpty()
-                       ? QString("")
-                       : QString(reason_text_lines->takeFirst().toUtf8());
-          case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_QUIT:
-            return QString("quit");
-          case GpgAutomatonHandler::kAS_SAVE:
-            handler.SetSuccess(true);
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_START:
-          case GpgAutomatonHandler::kAS_ERROR:
-          default:
-            return QString("");
-        }
-        return QString("");
-      };
-
-  auto [err, succ] = ah.DoInteract(key, next_state_handler, action_handler);
-  if (err != GPG_ERR_NO_ERROR) return FromGpgError(err);
-  // The interaction ended without saying why: no code of its own.
-  return succ ? GFError{} : FromGpgError(gpg_error(GPG_ERR_GENERAL));
+  return ah.DoRevokeItem(key, QString("key %1").arg(subkey_index), "revkey",
+                         "keyedit.revoke.subkey.okay", reason_code,
+                         reason_text);
 }
 
 auto SetOwnerTrustLevelGnuPGImpl(OpenPGPContext& ctx,
@@ -567,7 +388,7 @@ auto ListCertificationsGnuPGImpl(OpenPGPContext&, const GpgKeyPtr& key)
   KeyCertifications result;
   if (key == nullptr) return result;
   for (const auto& uid : key->UIDs()) {
-    result[uid.GetUID()].append(*uid.GetSignatures());
+    result[uid.GetUID()].append(uid.GetSignatures());
   }
   return result;
 }
@@ -591,9 +412,9 @@ auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   if (expires == std::nullopt) {
     flags |= GPGME_KEYSIGN_NOEXPIRE;
   } else {
-    const auto secs = QDateTime::currentDateTime().secsTo(*expires);
-    if (secs <= 0) return GPG_ERR_INV_VALUE;
-    expires_time = static_cast<unsigned long>(secs);
+    const auto secs = GpgmeSecondsFromNow(*expires);
+    if (!secs) return GPG_ERR_INV_VALUE;
+    expires_time = *secs;
   }
 
   // Not SetSignersGnuPGImpl(): that keeps only keys able to sign data, while a

@@ -43,6 +43,7 @@
 #include <memory>
 #include <utility>
 
+#include "core/utils/MemoryUtils.h"
 #include "plat/common/PlatformWebEditor.h"
 #include "ui/html/WebEditorDocument.h"
 #include "ui/html/WebEditorService.h"
@@ -50,6 +51,8 @@
 #import <WebKit/WebKit.h>
 
 namespace WebEditor = GpgFrontend::UI::WebEditor;
+using GpgFrontend::WipeByteArray;
+using GpgFrontend::UI::WebEditorRestarts;
 using GpgFrontend::UI::WebEditorService;
 
 namespace {
@@ -100,6 +103,9 @@ constexpr auto kBridgeScript = R"JS(
 
 /// What the Host says when the page's process went away.
 constexpr auto kCrashed = R"({"type":"engine.crashed"})";
+/// ... and when it kept going away: the page is not loaded again
+/// (WebEditorRestarts).
+constexpr auto kFailed = R"({"type":"engine.failed"})";
 
 WKContentRuleList* g_rules = nil;  ///< once compiled
 bool g_compiling = false;
@@ -108,11 +114,6 @@ auto Fail() -> NSError* {
   return [NSError errorWithDomain:NSURLErrorDomain
                              code:NSURLErrorResourceUnavailable
                          userInfo:nil];
-}
-
-void Wipe(QByteArray& bytes) {
-  if (!bytes.isEmpty()) bytes.fill('\0');
-  bytes.clear();
 }
 
 }  // namespace
@@ -162,6 +163,7 @@ API_AVAILABLE(macos(12.0))
   bool awaiting_load_;
   bool ready_;
   bool detached_;
+  WebEditorRestarts restarts_;
   /// What the consumer posted before the page could hear it.
   QList<QByteArray> outbox_;
 }
@@ -183,7 +185,7 @@ API_AVAILABLE(macos(12.0))
 }
 
 - (void)dealloc {
-  for (auto& json : outbox_) Wipe(json);
+  for (auto& json : outbox_) WipeByteArray(json);
 }
 
 - (void)loadInto:(WKWebView*)web_view {
@@ -215,7 +217,7 @@ API_AVAILABLE(macos(12.0))
   awaiting_load_ = false;
   expected_navigation_ = nil;
   expected_main_ = nil;
-  for (auto& json : outbox_) Wipe(json);
+  for (auto& json : outbox_) WipeByteArray(json);
   outbox_.clear();
 }
 
@@ -364,7 +366,7 @@ API_AVAILABLE(macos(12.0))
   const auto early = std::exchange(outbox_, {});
   for (auto json : early) {
     [self post:json to:webView];
-    Wipe(json);
+    WipeByteArray(json);
   }
   WebEditorService::Instance().Ready(kOwner, editor_);
 }
@@ -392,11 +394,17 @@ API_AVAILABLE(macos(12.0))
   LOG_W() << "web editor" << editor_ << "could not load its page";
 }
 
-// A crashed process took the document with it: say so, then start again.
+// A crashed process took the document with it: say so, then start again,
+// a few times.
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)webView {
   LOG_W() << "web editor" << editor_ << "lost its web content process";
   if (detached_) return;
   ready_ = false;
+  if (!restarts_.Crashed()) {
+    LOG_W() << "web editor" << editor_ << "keeps crashing; not loaded again";
+    WebEditorService::Instance().Message(kOwner, editor_, kFailed);
+    return;
+  }
   WebEditorService::Instance().Message(kOwner, editor_, kCrashed);
   // Hearing it, the consumer may have destroyed the editor.
   [self loadInto:webView];

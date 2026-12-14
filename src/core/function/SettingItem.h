@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <limits>
+#include <optional>
 #include <type_traits>
 
 namespace GpgFrontend {
@@ -69,7 +71,8 @@ enum class SettingRestart : std::uint8_t {
  */
 enum class SettingLocality : std::uint8_t {
   kPROFILE,  ///< part of the profile wherever it is opened
-  kMACHINE,  ///< names something on this computer; stays here
+  kMACHINE,  ///< names something on this computer, or permits network use or
+             ///< native code here; stays here
 };
 
 /**
@@ -77,9 +80,9 @@ enum class SettingLocality : std::uint8_t {
  *
  * One row per key the application reads or writes. Every question that used
  * to be answered by a string list somewhere else -- does this travel in a
- * package, may a new profile start with it, does changing it need a restart,
- * is it secret, what was it called before -- is answered from here instead,
- * so adding a setting means answering all of them once.
+ * package, may a new profile start with it, is it secret, what was it called
+ * before -- is answered from here instead, so adding a setting means
+ * answering all of them once.
  *
  * Plain data, so a catalog of these can be constexpr and a pointer to one is
  * as good as its key.
@@ -98,6 +101,8 @@ struct SettingMeta {
   /// One sentence on what it does, untranslated; see Description().
   const char *description = "";
 
+  /// What a change needs before it takes effect. Recorded only: nothing reads
+  /// it yet, and each settings page announces its own restart.
   SettingRestart restart = SettingRestart::kNONE;
   SettingLocality locality = SettingLocality::kPROFILE;
 
@@ -111,10 +116,6 @@ struct SettingMeta {
   /// The key a deployment override in profile.json pins this with, when it
   /// can be pinned at all.
   const char *deployment_key = nullptr;
-
-  /// The release that first wrote this key; empty for anything older than
-  /// this catalog.
-  const char *since = "";
 
   /// The key this setting was stored under before, so a migration knows what
   /// to look for. A rename with a value conversion keeps its own rung in
@@ -171,19 +172,45 @@ struct SettingItem : SettingMeta {
   Stored default_value{};
 
   /// The default, as the type a reader gets: the flavor's, where its settings
-  /// policy gives one, otherwise the catalog's.
+  /// policy gives one a T can be made of, otherwise the catalog's.
   [[nodiscard]] auto Default() const -> T {
-    if (const auto flavor = FlavorSettingDefault(key); flavor.isValid()) {
-      return flavor.template value<T>();
+    if (const auto flavor = Parse(FlavorSettingDefault(key)); flavor) {
+      return *flavor;
     }
     return T(default_value);
   }
 
-  /// The stored value, or the default when there is none.
+  /// The stored value, or the default when there is none or it is not a T:
+  /// a mistyped value must not read as 0 or false.
   [[nodiscard]] auto Read(const QSettings &settings) const -> T {
-    const auto value = settings.value(QLatin1StringView(key));
-    if (!value.isValid()) return Default();
-    return value.template value<T>();
+    return Parse(settings.value(QLatin1StringView(key))).value_or(Default());
+  }
+
+  /**
+   * @brief @p value as a T, or nothing when it is absent or is not one.
+   *
+   * A boolean is true, false, 1 or 0, also as text (an INI store keeps text);
+   * a number is a whole number in range; any value is a string.
+   */
+  [[nodiscard]] static auto Parse(const QVariant &value) -> std::optional<T> {
+    if (!value.isValid()) return std::nullopt;
+    if constexpr (std::is_same_v<T, bool>) {
+      if (value.typeId() == QMetaType::Bool) return value.toBool();
+      const auto text = value.toString().trimmed().toLower();
+      if (text == u"true" || text == u"1") return true;
+      if (text == u"false" || text == u"0") return false;
+      return std::nullopt;
+    } else if constexpr (std::is_same_v<T, QString>) {
+      return value.toString();
+    } else {
+      bool ok = false;
+      const auto number = value.toLongLong(&ok);
+      if (!ok || number < std::numeric_limits<T>::min() ||
+          number > std::numeric_limits<T>::max()) {
+        return std::nullopt;
+      }
+      return static_cast<T>(number);
+    }
   }
 
   void Write(QSettings &settings, const T &value) const {
@@ -198,6 +225,25 @@ using BoolSetting = SettingItem<bool>;
 using IntSetting = SettingItem<int>;
 using Int64Setting = SettingItem<qint64>;
 using StringSetting = SettingItem<QString>;
+
+/**
+ * @brief An int setting resolved over a pinned and a stored layer.
+ *
+ * The first layer that holds a number wins, brought into
+ * [@p lowest, @p highest]; a layer whose value is not a number counts as
+ * absent, so a mistyped value never means 0. Neither: the item's default.
+ *
+ * @param item the setting
+ * @param pinned the deployment override, invalid when there is none
+ * @param stored the user's stored value, invalid when there is none
+ * @param lowest the lowest value that means anything
+ * @param highest the highest value that means anything
+ * @return the value in effect
+ */
+auto GF_CORE_EXPORT ResolveLayeredIntSetting(const IntSetting &item,
+                                             const QVariant &pinned,
+                                             const QVariant &stored, int lowest,
+                                             int highest) -> int;
 
 /**
  * @brief A setting the application remembers rather than one a user sets.

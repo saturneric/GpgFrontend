@@ -28,6 +28,30 @@
 
 #include "plat/common/PlatformModule.h"
 
+namespace GpgFrontend::Platform {
+
+auto HasNativeImageHeader(const QByteArray &header) -> bool {
+#if defined(Q_OS_WINDOWS)
+  return header.size() >= 2 && header.startsWith("MZ");
+#elif defined(Q_OS_MACOS)
+  if (header.size() < 4) return false;
+
+  const auto magic = static_cast<quint32>(
+      (static_cast<quint8>(header[0]) << 24) |
+      (static_cast<quint8>(header[1]) << 16) |
+      (static_cast<quint8>(header[2]) << 8) | static_cast<quint8>(header[3]));
+
+  // thin Mach-O in both endiannesses, plus a fat/universal archive
+  return magic == 0xFEEDFACE || magic == 0xFEEDFACF || magic == 0xCEFAEDFE ||
+         magic == 0xCFFAEDFE || magic == 0xCAFEBABE || magic == 0xBEBAFECA;
+#else
+  return header.size() >= 4 && header[0] == '\x7f' && header[1] == 'E' &&
+         header[2] == 'L' && header[3] == 'F';
+#endif
+}
+
+}  // namespace GpgFrontend::Platform
+
 #ifndef Q_OS_WINDOWS
 
 namespace GpgFrontend::Platform {
@@ -46,6 +70,8 @@ ScopedLibrarySearchDirectory::ScopedLibrarySearchDirectory(
 }
 
 ScopedLibrarySearchDirectory::~ScopedLibrarySearchDirectory() = default;
+
+void HardenLibrarySearchPath() {}
 
 }  // namespace GpgFrontend::Platform
 

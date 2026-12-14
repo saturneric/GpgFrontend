@@ -105,6 +105,8 @@ class StartupController : public QObject {
 
   static void SetInstance(StartupController* instance);
   static auto create(QQmlEngine*, QJSEngine*) -> StartupController*;
+  /// The application's one (SetInstance()); null before and after it.
+  static auto Instance() -> StartupController*;
 
   /**
    * @brief Open the profile once @p window has submitted its first frame.

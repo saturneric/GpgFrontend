@@ -236,6 +236,16 @@ BottomSheet {
                    + "one after importing them, in each key's details.")
     }
 
+    // Keys the header counts and nobody could read: said, not dropped quietly.
+    Label {
+        objectName: "keyPackageUnreadable"
+        Layout.fillWidth: true
+        visible: sheet.step === 2 && text.length > 0
+        wrapMode: Text.Wrap
+        color: Theme.warning
+        text: importer.unreadableText
+    }
+
     RowLayout {
         Layout.fillWidth: true
         visible: sheet.step === 2

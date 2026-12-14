@@ -28,6 +28,10 @@
 
 #include "shell/present/ProfileLoadErrorText.h"
 
+#include "core/function/SystemSecretStore.h"
+#include "core/profile/ProfileAreaTraits.h"
+#include "core/profile/ProfileSession.h"
+
 namespace GpgFrontend {
 
 auto DescribeProfileLoadError(const ProfileLoadError& error)
@@ -200,6 +204,101 @@ auto DescribeProfileLoadError(const ProfileLoadError& error)
     case ProfileLoadFailure::kKEY_LOCKED_OUT:
       // The offer to reset was already made and declined; quitting leaves the
       // key intact so the keychain can be unlocked and the start retried.
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+auto BuildProfileLockConflictTexts(const ProfileLockResult& held)
+    -> ProfileLockConflictTexts {
+  const auto held_by =
+      held.pid != 0
+          ? QObject::tr("Process %1 on %2")
+                .arg(held.pid)
+                .arg(held.host.isEmpty() ? QObject::tr("this computer")
+                                         : held.host)
+          : QObject::tr("Another process");
+
+  return {
+      QObject::tr("Profile Is Already Open"),
+      QObject::tr("Opening it twice would corrupt its stored data."),
+      {
+          {.caption = QObject::tr("Profile"), .value = held.path, .path = true},
+          {.caption = QObject::tr("Held by"), .value = held_by},
+      },
+      // What forcing the lock actually risks, read before the choice rather
+      // than in a second box after it.
+      QObject::tr("Only do this if you are certain no other GpgFrontend "
+                  "window has this profile open. If one does, both copies "
+                  "will corrupt the profile's stored data."),
+  };
+}
+
+auto DescribeProfileKeyReset(ProfileKeyResetReason reason)
+    -> std::optional<ProfileKeyResetText> {
+  switch (reason) {
+    case ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST:
+#if defined(Q_OS_ANDROID)
+      // No keychain to unlock on a phone: the key is gone from the device's
+      // secure storage, and a package exported earlier is the only copy
+      // left. In the phone's words, which its catalog keeps.
+      return ProfileKeyResetText{
+          .title = QObject::tr("Secure Key Unavailable"),
+          .text = QCoreApplication::translate(
+              "ConfirmSheet",
+              "The key that opens this profile is no longer in this "
+              "device's secure storage."),
+          .informative = QCoreApplication::translate(
+              "ConfirmSheet",
+              "Resetting the key lets the application start, but everything "
+              "it previously encrypted becomes permanently unreadable. If you "
+              "exported this profile as a package, you can import it after "
+              "resetting."),
+          .detail = SystemSecretStoreReason(),
+          .reset_label = QObject::tr("Reset Secure Key"),
+      };
+#endif
+      // The store's own message is the only thing that tells a keyring that
+      // refused to unlock from a profile carried over from another machine.
+      return ProfileKeyResetText{
+          .title = QObject::tr("Secure Key Unavailable"),
+          .text = QObject::tr("The application key is protected by a secret "
+                              "kept in the system keychain, and that secret "
+                              "could not be read."),
+          .informative =
+              QObject::tr("This usually means the keychain is locked, was "
+                          "reset, or this profile was copied from another "
+                          "computer or user account.") +
+              "\n\n" +
+              QObject::tr("You can unlock the keychain and start the "
+                          "application again. Resetting the key instead lets "
+                          "the application start, but everything it "
+                          "previously encrypted becomes permanently "
+                          "unreadable."),
+          .detail = SystemSecretStoreReason(),
+          .reset_label = QObject::tr("Reset Secure Key"),
+      };
+    case ProfileKeyResetReason::kKEY_FILE_MISSING:
+      return ProfileKeyResetText{
+          .title = QObject::tr("Secure Key Missing"),
+          .text = QObject::tr("The application key file is missing, but this "
+                              "profile still holds settings and data "
+                              "encrypted with it."),
+          .informative =
+              QObject::tr("This usually means the data folder was restored or "
+                          "copied without the key file.") +
+              "\n\n" +
+              QObject::tr("You can quit, put the key file back from your "
+                          "backup, and start the application again. Creating "
+                          "a new key instead lets the application start, but "
+                          "everything it previously encrypted becomes "
+                          "permanently unreadable."),
+          .detail = QObject::tr("Expected key file: %1")
+                        .arg(ProfileSession::Instance().Accessor().PathOf(
+                            ProfileArea::kSecure, kProfileRootKeyName)),
+          .reset_label = QObject::tr("Create New Key"),
+      };
+    case ProfileKeyResetReason::kPIN_FORGOTTEN:
       return std::nullopt;
   }
   return std::nullopt;

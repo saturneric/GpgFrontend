@@ -43,6 +43,8 @@
 #include <memory>
 #include <mutex>
 
+#include "plat/android/AndroidJni.h"
+
 namespace GpgFrontend {
 
 namespace {
@@ -107,17 +109,15 @@ auto ToJava(JNIEnv* env, const QString& value) -> jstring {
                         static_cast<jsize>(value.size()));
 }
 
-/// Run @p work on the application's thread.
-template <typename Work>
-void OnAppThread(Work work) {
-  auto* app = QCoreApplication::instance();
-  if (app == nullptr) return;
-  QMetaObject::invokeMethod(app, std::move(work), Qt::QueuedConnection);
-}
-
 /**
  * The fields of one OpenPgpApiCall object, read and written with the JNI
  * environment of the thread the call came in on.
+ *
+ * A JNI call that fails (no memory for an array, a field that is not there)
+ * leaves an exception pending, and while one is pending JNI allows only the
+ * calls that deal with it. The first failure is therefore remembered and
+ * every read or write after it skipped. Failed() says whether one failed;
+ * Recover() clears the exception, so that the call can still be answered.
  */
 class CallFields {
  public:
@@ -128,11 +128,19 @@ class CallFields {
   CallFields(const CallFields&) = delete;
   auto operator=(const CallFields&) -> CallFields& = delete;
 
+  [[nodiscard]] auto Failed() -> bool { return !Fine(); }
+
+  void Recover() {
+    env_->ExceptionClear();
+    failed_ = false;
+  }
+
   auto String(const char* name) -> QString {
     auto* value = static_cast<jstring>(Object(name, "Ljava/lang/String;"));
+    if (value == nullptr) return {};
     auto text = FromJava(env_, value);
-    if (value != nullptr) env_->DeleteLocalRef(value);
-    return text;
+    env_->DeleteLocalRef(value);
+    return Fine() ? text : QString();
   }
 
   auto Strings(const char* name) -> QStringList {
@@ -141,7 +149,7 @@ class CallFields {
     QStringList texts;
     if (array == nullptr) return texts;
     const auto size = env_->GetArrayLength(array);
-    for (jsize i = 0; i < size; ++i) {
+    for (jsize i = 0; i < size && Fine(); ++i) {
       auto* value = static_cast<jstring>(env_->GetObjectArrayElement(array, i));
       if (value == nullptr) continue;
       texts.append(FromJava(env_, value));
@@ -172,81 +180,101 @@ class CallFields {
       bytes =
           GFBuffer(static_cast<const char*>(data), static_cast<size_t>(size));
       env_->ReleasePrimitiveArrayCritical(array, data, JNI_ABORT);
+    } else {
+      failed_ = true;
     }
     env_->DeleteLocalRef(array);
     return bytes;
   }
 
   auto Long(const char* name) -> qint64 {
-    return env_->GetLongField(call_, Field(name, "J"));
+    const auto field = Field(name, "J");
+    return field != nullptr ? env_->GetLongField(call_, field) : 0;
   }
 
   auto Int(const char* name) -> int {
-    return env_->GetIntField(call_, Field(name, "I"));
+    const auto field = Field(name, "I");
+    return field != nullptr ? env_->GetIntField(call_, field) : 0;
   }
 
   auto Bool(const char* name) -> bool {
-    return env_->GetBooleanField(call_, Field(name, "Z")) != JNI_FALSE;
+    const auto field = Field(name, "Z");
+    return field != nullptr && env_->GetBooleanField(call_, field) != JNI_FALSE;
   }
 
   void SetInt(const char* name, int value) {
-    env_->SetIntField(call_, Field(name, "I"), value);
+    if (const auto field = Field(name, "I"); field != nullptr) {
+      env_->SetIntField(call_, field, value);
+    }
   }
 
   void SetLong(const char* name, qint64 value) {
-    env_->SetLongField(call_, Field(name, "J"), value);
+    if (const auto field = Field(name, "J"); field != nullptr) {
+      env_->SetLongField(call_, field, value);
+    }
   }
 
   void SetBool(const char* name, bool value) {
-    env_->SetBooleanField(call_, Field(name, "Z"),
-                          value ? JNI_TRUE : JNI_FALSE);
+    if (const auto field = Field(name, "Z"); field != nullptr) {
+      env_->SetBooleanField(call_, field, value ? JNI_TRUE : JNI_FALSE);
+    }
   }
 
   void SetString(const char* name, const QString& value) {
-    if (value.isNull()) return;
+    if (value.isNull() || !Fine()) return;
     auto* text = ToJava(env_, value);
-    env_->SetObjectField(call_, Field(name, "Ljava/lang/String;"), text);
-    env_->DeleteLocalRef(text);
+    if (Made(text)) Put(name, "Ljava/lang/String;", text);
+    if (text != nullptr) env_->DeleteLocalRef(text);
   }
 
   void SetStrings(const char* name, const QStringList& values) {
+    if (!Fine()) return;
     auto* strings = env_->FindClass("java/lang/String");
+    if (!Made(strings)) return;
     auto* array = env_->NewObjectArray(static_cast<jsize>(values.size()),
                                        strings, nullptr);
-    for (qsizetype i = 0; i < values.size(); ++i) {
-      auto* text = ToJava(env_, values.at(i));
-      env_->SetObjectArrayElement(array, static_cast<jsize>(i), text);
-      env_->DeleteLocalRef(text);
+    if (Made(array)) {
+      for (qsizetype i = 0; i < values.size(); ++i) {
+        auto* text = ToJava(env_, values.at(i));
+        if (!Made(text)) break;
+        env_->SetObjectArrayElement(array, static_cast<jsize>(i), text);
+        env_->DeleteLocalRef(text);
+      }
+      Put(name, "[Ljava/lang/String;", array);
+      env_->DeleteLocalRef(array);
     }
-    env_->SetObjectField(call_, Field(name, "[Ljava/lang/String;"), array);
-    env_->DeleteLocalRef(array);
     env_->DeleteLocalRef(strings);
   }
 
   void SetLongs(const char* name, const QList<qint64>& values) {
+    if (!Fine()) return;
     auto* array = env_->NewLongArray(static_cast<jsize>(values.size()));
+    if (!Made(array)) return;
     env_->SetLongArrayRegion(array, 0, static_cast<jsize>(values.size()),
                              reinterpret_cast<const jlong*>(values.data()));
-    env_->SetObjectField(call_, Field(name, "[J"), array);
+    Put(name, "[J", array);
     env_->DeleteLocalRef(array);
   }
 
   void SetBools(const char* name, const QList<bool>& values) {
+    if (!Fine()) return;
     auto* array = env_->NewBooleanArray(static_cast<jsize>(values.size()));
+    if (!Made(array)) return;
     for (qsizetype i = 0; i < values.size(); ++i) {
       const jboolean value = values.at(i) ? JNI_TRUE : JNI_FALSE;
       env_->SetBooleanArrayRegion(array, static_cast<jsize>(i), 1, &value);
     }
-    env_->SetObjectField(call_, Field(name, "[Z"), array);
+    Put(name, "[Z", array);
     env_->DeleteLocalRef(array);
   }
 
   void SetBytes(const char* name, const GFBuffer& value) {
+    if (!Fine()) return;
     auto* array = env_->NewByteArray(static_cast<jsize>(value.Size()));
-    if (array == nullptr) return;
+    if (!Made(array)) return;
     env_->SetByteArrayRegion(array, 0, static_cast<jsize>(value.Size()),
                              reinterpret_cast<const jbyte*>(value.Data()));
-    env_->SetObjectField(call_, Field(name, "[B"), array);
+    Put(name, "[B", array);
     env_->DeleteLocalRef(array);
   }
 
@@ -254,13 +282,36 @@ class CallFields {
   JNIEnv* env_;
   jobject call_;
   jclass class_;
+  bool failed_ = false;
+
+  /// Whether no JNI call has failed yet, noting one that just did.
+  auto Fine() -> bool {
+    if (!failed_ && env_->ExceptionCheck() != JNI_FALSE) failed_ = true;
+    return !failed_;
+  }
+
+  /// Fine(), after a call that returns null when it fails: @p made is what
+  /// it returned.
+  auto Made(const void* made) -> bool {
+    if (made == nullptr) failed_ = true;
+    return Fine();
+  }
 
   auto Field(const char* name, const char* signature) -> jfieldID {
-    return env_->GetFieldID(class_, name, signature);
+    if (!Fine()) return nullptr;
+    const auto field = env_->GetFieldID(class_, name, signature);
+    return Made(field) ? field : nullptr;
   }
 
   auto Object(const char* name, const char* signature) -> jobject {
-    return env_->GetObjectField(call_, Field(name, signature));
+    const auto field = Field(name, signature);
+    return field != nullptr ? env_->GetObjectField(call_, field) : nullptr;
+  }
+
+  void Put(const char* name, const char* signature, jobject value) {
+    if (const auto field = Field(name, signature); field != nullptr) {
+      env_->SetObjectField(call_, field, value);
+    }
   }
 };
 
@@ -361,18 +412,40 @@ void WriteReply(CallFields& fields, const OpenPgpApiReply& reply) {
   }
 }
 
+auto Failure(const char* message) -> OpenPgpApiReply {
+  OpenPgpApiReply reply;
+  reply.code = OpenPgpApiResultCode::kERROR;
+  reply.error = OpenPgpApiError::kGENERIC;
+  reply.error_message = QString::fromLatin1(message);
+  return reply;
+}
+
 void JNICALL NativeExecute(JNIEnv* env, jclass, jobject object) {
   CallFields fields(env, object);
   OpenPgpApiReply reply;
   const Call call;
   if (const auto* hooks = call.Hooks(); hooks != nullptr && hooks->execute) {
-    reply = hooks->execute(ReadCall(fields));
+    const auto request = ReadCall(fields);
+    if (fields.Failed()) {
+      // No memory for a copy of the input, most likely: not served with
+      // part of what it asked for.
+      fields.Recover();
+      reply = Failure("The request could not be read");
+    } else {
+      reply = hooks->execute(request);
+    }
   } else {
     // Stopped serving meanwhile: GpgFrontend is to be opened again.
     reply.code = OpenPgpApiResultCode::kINTERACTION;
     reply.interaction = OpenPgpApiInteraction::kSTART;
   }
   WriteReply(fields, reply);
+  if (fields.Failed()) {
+    // No memory for the output, most likely: the caller hears that the call
+    // failed, not that it succeeded with nothing in it.
+    fields.Recover();
+    WriteReply(fields, Failure("Not enough memory for the reply"));
+  }
   env->ExceptionClear();
 }
 
@@ -384,9 +457,10 @@ void Unlocked(int request, bool ok) {
 
 void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jstring caller,
                           jstring action, jint request) {
-  OnAppThread([fpr = FromJava(env, fpr), caller = FromJava(env, caller),
-               action = FromJava(env, action),
-               request = static_cast<int>(request)]() {
+  AndroidJni::OnAppThread([fpr = FromJava(env, fpr),
+                           caller = FromJava(env, caller),
+                           action = FromJava(env, action),
+                           request = static_cast<int>(request)]() {
     const auto hooks = Hooks();
     if (hooks == nullptr || !hooks->unlock) {
       Unlocked(request, false);
@@ -399,8 +473,9 @@ void JNICALL NativeUnlock(JNIEnv* env, jclass, jstring fpr, jstring caller,
 
 void JNICALL NativeAllow(JNIEnv* env, jclass, jstring caller, jstring cert,
                          jstring label) {
-  OnAppThread([caller = FromJava(env, caller), cert = FromJava(env, cert),
-               label = FromJava(env, label)]() {
+  AndroidJni::OnAppThread([caller = FromJava(env, caller),
+                           cert = FromJava(env, cert),
+                           label = FromJava(env, label)]() {
     const auto hooks = Hooks();
     if (hooks != nullptr && hooks->allow) hooks->allow(caller, cert, label);
   });

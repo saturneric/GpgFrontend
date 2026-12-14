@@ -29,51 +29,16 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "core/utils/CommonUtils.h"
+#include "shell/KeyGenProfileTestAlgos.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
-#include "ui/function/KeyGenSettings.h"
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/widgets/ExpiryPicker.h"
 
 namespace GpgFrontend::Test {
 
-namespace {
-
-auto PrimaryAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kPrimaryKeyAlgos +
-         KeyGenerateInfo::kHybridPrimaryKeyAlgo;
-}
-
-auto SubkeyAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kSubKeyAlgos + KeyGenerateInfo::kHybridSubKeyAlgos;
-}
-
-auto Find(const QString& id, const QString& type, const QList<KeyAlgo>& in)
-    -> KeyAlgo {
-  auto [found, algo] = GetAlgoByIdType(id, type, in);
-  return found ? algo : KeyGenerateInfo::kNoneAlgo;
-}
-
-/// The pairings an engine with every algorithm would allow; no channel, so
-/// nothing here touches a key database.
-auto AllPairings(const KeyAlgo& algo) -> QList<KeyAlgo> {
-  if (algo.Id() == u"ky768"_s) {
-    return {Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"kyber1024"_s) {
-    return {Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"mldsa65"_s) {
-    return {Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  if (algo.Id() == u"mldsa87"_s) {
-    return {Find(u"ed448"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  return {};
-}
-
-auto NoPairings(const KeyAlgo&) -> QList<KeyAlgo> { return {}; }
-
-}  // namespace
+using namespace KeyGenTestAlgos;
 
 TEST(KeyGenerateSummaryTest, EveryStepHasATitle) {
   for (int i = 0; i < UI::kKeyGeneratePageCount; ++i) {
@@ -273,68 +238,25 @@ TEST(KeyGenerateSummaryTest, AChoiceThatIsGoneOrOfAnotherKindIsIgnored) {
   }
 }
 
-TEST(KeyGenerateSummaryTest, AProfileIsDescribedWhateverTheEngine) {
-  const auto profiles = MakeDefaultKeyGenProfiles();
-  const auto find = [&profiles](const QString& algo, const QString& s_algo) {
-    for (const auto& p : profiles) {
-      if (p.key_algo == algo && p.s_key_algo == s_algo) return p;
-    }
-    ADD_FAILURE() << "no profile " << algo.toStdString();
-    return KeyGenProfile{};
-  };
-  const auto modern = find(u"ed25519"_s, u"cv25519"_s);
-  const auto rsa = find(u"rsa4096"_s, {});  // no subkey
-  const auto hybrid = find(u"ed25519"_s, u"ky768"_s);
-
-  const auto all = UI::DescribeKeyGenProfileFacts(modern, PrimaryAlgos(),
-                                                  SubkeyAlgos(), AllPairings);
-  EXPECT_EQ(all.signing, u"Ed25519"_s);
-  EXPECT_EQ(all.encryption, u"X25519"_s);
-  EXPECT_EQ(all.algorithms, u"Ed25519 \u00b7 X25519"_s);
-  EXPECT_FALSE(all.validity.isEmpty());
-  EXPECT_TRUE(all.missing.isEmpty());
-
-  // A primary key that encrypts says so, rather than "None".
-  const auto rsa_facts = UI::DescribeKeyGenProfileFacts(
-      rsa, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
-  EXPECT_TRUE(rsa_facts.encryption.contains(u"RSA-4096"_s))
-      << rsa_facts.encryption.toStdString();
-
-  // An engine without hybrids names exactly what it lacks, and still says
-  // what the profile is.
-  const auto lacking =
-      UI::DescribeKeyGenProfileFacts(hybrid, KeyGenerateInfo::kPrimaryKeyAlgos,
-                                     KeyGenerateInfo::kSubKeyAlgos, NoPairings);
-  EXPECT_EQ(lacking.encryption, u"ML-KEM-768 + X25519"_s);
-  EXPECT_EQ(lacking.missing, QStringList{u"ML-KEM-768"_s});
-
-  // Lifetimes that differ are both given.
-  auto split = modern;
-  split.s_key_validity = u"1y"_s;
-  EXPECT_NE(UI::DescribeKeyGenProfileFacts(split, PrimaryAlgos(), SubkeyAlgos(),
-                                           AllPairings)
-                .validity,
-            all.validity);
-}
-
 TEST(KeyGenerateSummaryTest, AlgorithmsGoByTheirOwnNames) {
   const auto none = KeyGenerateInfo::kNoneAlgo;
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()), none),
-      u"Ed25519"_s);
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos()), none),
-      u"X25519"_s);
-  EXPECT_EQ(
-      UI::DescribeKeyAlgo(Find(u"rsa4096"_s, u"RSA"_s, PrimaryAlgos()), none),
-      u"RSA-4096"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos()), none),
+            u"Ed25519"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos()), none),
+            u"X25519"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"rsa4096"_s, u"RSA"_s, PrimaryAlgos()), none),
+            u"RSA-4096"_s);
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
                 Find(u"brainpoolp256r1"_s, u"ECDSA"_s, PrimaryAlgos()), none),
             u"Brainpool P-256"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(Find(u"ky768"_s, {}, SubkeyAlgos()),
-                                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())),
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(
+                Find(u"ky768"_s, {}, SubkeyAlgos()),
+                Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())),
             u"ML-KEM-768 + X25519"_s);
-  EXPECT_EQ(UI::DescribeKeyAlgo(none, none), QObject::tr("None"));
+  EXPECT_EQ(GpgFrontend::DescribeKeyAlgo(none, none), QObject::tr("None"));
 }
 
 TEST(KeyGenerateSummaryTest, TheReviewNamesWhatIsAboutToBeMade) {
@@ -418,6 +340,24 @@ TEST(KeyGenerateSummaryTest, ACustomExpiryStartsWhereTheListWas) {
             now.addDays(90).date());
   EXPECT_EQ(ExpiryPicker::CustomStartFor(u"forever"_s, now), now.addYears(2));
   EXPECT_EQ(ExpiryPicker::CustomStartFor({}, now), now.addYears(2));
+}
+
+// The card key dialog reads its expiry from the picker as key generation
+// does: two years to start with, and "never" is a choice of the list.
+TEST(KeyGenerateSummaryTest, AFreshExpiryPickerOffersTwoYears) {
+  bool non_expired = true;
+  QDateTime expire;
+  bool never_after = false;
+  RunOnMainThread([&]() {
+    UI::ExpiryPicker picker;
+    non_expired = picker.NonExpired();
+    expire = picker.Expire();
+    picker.SetValidity(u"forever"_s);
+    never_after = picker.NonExpired();
+  });
+  EXPECT_FALSE(non_expired);
+  EXPECT_EQ(expire.date(), CurrentDateTime().addYears(2).date());
+  EXPECT_TRUE(never_after);
 }
 
 }  // namespace GpgFrontend::Test

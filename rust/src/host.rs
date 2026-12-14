@@ -43,13 +43,16 @@ unsafe extern "C" {
 
 #[cfg(test)]
 mod host_tests {
-    //! The host free-routine contract.
+    //! The host free-routine contract, as the test binary's stand-ins keep it.
     //!
-    //! In a production build these symbols come from the C++ core; in the test
-    //! binary they are provided once by `crate::testutil`. What is testable
-    //! here is the *contract*: both must tolerate null, `gfc_secure_free_cstr`
-    //! must reclaim a `CString::into_raw` allocation, and
-    //! `gfc_secure_free_buffer` must reclaim a length-delimited one.
+    //! In a production build these symbols come from the C++ core
+    //! (`RustEngineFunctions.cpp`, and `PipeHost.cpp` in gfpipe), which these
+    //! tests never reach; in the test binary they are provided once by
+    //! `crate::testutil`. What is checked here is that the stand-ins keep the
+    //! contract the engine relies on, so the other tests free what they are
+    //! handed: both tolerate null, `gfc_secure_free_cstr` reclaims a
+    //! `CString::into_raw` allocation, and `gfc_secure_free_buffer` a
+    //! length-delimited one.
     //!
     //! The split matters: `gfc_secure_free_cstr` recovers the length with
     //! `strlen`, so calling it on a non-NUL-terminated passphrase buffer reads

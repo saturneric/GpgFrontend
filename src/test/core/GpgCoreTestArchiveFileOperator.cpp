@@ -38,10 +38,14 @@
 #include <thread>
 
 #ifndef Q_OS_WINDOWS
+#include <grp.h>
+#include <pwd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 #include "core/function/ArchiveFileOperator.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace {
 
@@ -346,6 +350,66 @@ TEST(ArchiveFileOperatorTest, TheSynchronousPairRoundTrips) {
 }
 
 #ifndef Q_OS_WINDOWS
+// An encrypted folder carries its tree and contents, not who owns it on the
+// sender's machine: no account or group name, no numeric ids.
+TEST(ArchiveFileOperatorTest, AFolderArchiveCarriesNoOwner) {
+  const auto* account = getpwuid(geteuid());
+  ASSERT_NE(account, nullptr);
+  const QByteArray login(account->pw_name);
+  const auto* group = getgrgid(getegid());
+  const QByteArray group_name(group != nullptr ? group->gr_name : "");
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto src_dir = temp_dir.path() + "/src";
+  QDir().mkpath(src_dir + "/nested");
+  CreateTestFile(src_dir, "a.txt", "x");
+  CreateTestFile(src_dir + "/nested", "b.txt", "y");
+
+  auto exchanger = GpgFrontend::CreateStandardGFDataExchanger();
+  GpgFrontend::GFOperaStatus archive_error = 0;
+  std::thread producer([&]() {
+    archive_error =
+        GpgFrontend::ArchiveFileOperator::NewArchive2DataExchangerSync(
+            src_dir, exchanger, GpgFrontend::ArchiveCompression::kNONE);
+  });
+  QByteArray payload;
+  QByteArray chunk(64 * 1024, Qt::Uninitialized);
+  while (true) {
+    const auto read = exchanger->Read(
+        reinterpret_cast<std::byte*>(chunk.data()), chunk.size());
+    if (read <= 0) break;
+    payload.append(chunk.constData(), static_cast<int>(read));
+  }
+  producer.join();
+  ASSERT_EQ(archive_error, 0);
+  ASSERT_FALSE(payload.isEmpty());
+
+  // A ustar header keeps the owner's name at 265 and the group's at 297, and
+  // a pax header would name them as uname= and gname=.
+  EXPECT_FALSE(payload.contains("uname=")) << payload.toStdString();
+  EXPECT_FALSE(payload.contains("gname=")) << payload.toStdString();
+  constexpr qsizetype kBlock = 512;
+  for (qsizetype at = 0; at + kBlock <= payload.size(); at += kBlock) {
+    const auto header = payload.mid(at, kBlock);
+    if (header.mid(257, 5) != "ustar") continue;
+    EXPECT_EQ(QByteArray(header.constData() + 265), QByteArray())
+        << "owner name at " << at;
+    EXPECT_EQ(QByteArray(header.constData() + 297), QByteArray())
+        << "group name at " << at;
+    EXPECT_EQ(header.mid(108, 7).toInt(nullptr, 8), 0) << "uid at " << at;
+    EXPECT_EQ(header.mid(116, 7).toInt(nullptr, 8), 0) << "gid at " << at;
+  }
+  if (login.size() >= 3) {
+    EXPECT_FALSE(payload.contains(login));
+  }
+  if (group_name.size() >= 3) {
+    EXPECT_FALSE(payload.contains(group_name));
+  }
+}
+#endif
+
+#ifndef Q_OS_WINDOWS
 // SECURE_SYMLINKS makes libarchive judge every component of the pathname it is
 // handed, and that pathname carries the destination prefix. macOS puts the
 // temporary directory under /var, a symlink to /private/var, so an unresolved
@@ -396,7 +460,7 @@ TEST(ArchiveFileOperatorTest, ExtractsIntoADestinationReachedThroughASymlink) {
   const auto extract_error =
       GpgFrontend::ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
           back, linked_root + "/out",
-          GpgFrontend::ArchiveExtractPolicy::Strict(), {}, {}, {}, &reason);
+          GpgFrontend::ArchiveExtractPolicy::Strict(), {}, {}, &reason);
   feeder.join();
 
   ASSERT_EQ(extract_error, 0) << reason.toStdString();
@@ -547,7 +611,7 @@ TEST(ArchiveFileOperatorTest, RefusesAbsoluteEntryName) {
 
 TEST(ArchiveFileOperatorTest, StrictRefusesSymlinkPermissiveAllowsIt) {
   QByteArray tar;
-  tar.append(TarHeader("link", '2', 0, "/etc/passwd"));
+  tar.append(TarHeader("link", '2', 0, "a.txt"));
   tar.append(TarEnd());
 
   {
@@ -712,6 +776,65 @@ TEST(ArchiveFileOperatorTest, EnforcesPerEntryAndTotalSizeLimits) {
   }
 }
 
+// A long extraction can be stopped while it writes: keep_going hears the
+// bytes written so far, and a "no" ends the walk there, said as stopped.
+TEST(ArchiveFileOperatorTest, AnExtractionStopsWhenAskedTo) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  QByteArray tar;
+  for (int i = 0; i < 2; ++i) {
+    tar.append(TarHeader(QByteArray("f") + QByteArray::number(i), '0', 1024));
+    tar.append(TarPad(QByteArray(1024, 'z')));
+  }
+  tar.append(TarEnd());
+  const auto archive = temp_dir.path() + "/two.tar";
+  {
+    QFile file(archive);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_EQ(file.write(tar), tar.size());
+  }
+
+  // Asked all the way: everything is written, the count running on across
+  // entries.
+  auto policy = ArchiveExtractPolicy::Permissive();
+  QList<qint64> heard;
+  policy.keep_going = [&heard](qint64 written) {
+    heard << written;
+    return true;
+  };
+  const auto whole = temp_dir.path() + "/whole";
+  ASSERT_TRUE(QDir().mkpath(whole));
+  EXPECT_EQ(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, whole, policy),
+            0U);
+  ASSERT_FALSE(heard.isEmpty());
+  EXPECT_EQ(heard.last(), 2048);
+  EXPECT_TRUE(QFileInfo::exists(whole + "/f1"));
+
+  // Stopped in the first entry: nothing after it is written.
+  policy.keep_going = [](qint64) { return false; };
+  const auto stopped = temp_dir.path() + "/stopped";
+  ASSERT_TRUE(QDir().mkpath(stopped));
+  QString reason;
+  auto refusal = GpgFrontend::ArchiveRefusal::kNONE;
+  EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, stopped, policy, {}, {}, &reason, &refusal),
+            0U);
+  EXPECT_EQ(reason, "it was stopped");
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kSTOPPED);
+  EXPECT_FALSE(QFileInfo::exists(stopped + "/f1"));
+
+  // More than the policy allows: said as a kind a caller can word.
+  auto small = ArchiveExtractPolicy::Strict(1024);
+  const auto too_much = temp_dir.path() + "/too_much";
+  reason.clear();
+  EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                archive, too_much, small, {}, {}, &reason, &refusal),
+            0U);
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kTOO_LARGE)
+      << reason.toStdString();
+}
+
 TEST(ArchiveFileOperatorTest, StrictRemovesDestinationOnAbort) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());
@@ -730,6 +853,28 @@ TEST(ArchiveFileOperatorTest, StrictRemovesDestinationOnAbort) {
   // a half-extracted tree left behind would later be adopted as a real profile
   EXPECT_FALSE(QFileInfo::exists(dest));
   EXPECT_FALSE(QFileInfo::exists(temp_dir.path() + "/escape.txt"));
+}
+
+// The archive can make a folder read-only before the entry that is refused, and
+// what it put inside still has to go.
+TEST(ArchiveFileOperatorTest, StrictRemovesAReadOnlyFolderOnAbort) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+
+  QByteArray tar;
+  tar.append(TarHeader("d/", '5', 0, {}, 0500));
+  tar.append(TarHeader("d/pubring.kbx", '0', 4));
+  tar.append(TarPad("keys"));
+  tar.append(TarHeader("../escape.txt", '0', 5));
+  tar.append(TarPad("owned"));
+  tar.append(TarEnd());
+
+  EXPECT_NE(
+      ExtractSync(ExchangerWith(tar), dest, ArchiveExtractPolicy::Strict()), 0);
+
+  EXPECT_FALSE(QFileInfo::exists(dest + "/d/pubring.kbx"));
+  EXPECT_FALSE(QFileInfo::exists(dest));
 }
 
 TEST(ArchiveFileOperatorTest, StrictRefusesNonEmptyDestination) {
@@ -770,8 +915,22 @@ TEST(ArchiveFileOperatorTest, StrictCreatesMissingDestination) {
 
 // ------------------------------------------------------------------- legacy
 
-TEST(ArchiveFileOperatorTest, ListArchive) {
-  GpgFrontend::ArchiveFileOperator::ListArchive("/tmp/archive.tar");
+// The note on a damaged archive says how far it was read. The entries were
+// counted only under an entry ceiling, so without one it always said 0.
+TEST(ArchiveFileOperatorTest, ADamagedArchiveSaysHowFarItWasRead) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto tar = TarHeader("a.txt", '0', 3) + TarPad("abc") +
+                   TarHeader("b.txt", '0', 3) + TarPad("def") +
+                   QByteArray(kTarBlock, 'x') + TarEnd();
+
+  QString reason;
+  const auto error =
+      GpgFrontend::ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
+          ExchangerWith(tar), dir.path() + "/out",
+          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, &reason);
+  EXPECT_NE(error, 0U);
+  EXPECT_TRUE(reason.contains("past entry 2")) << reason.toStdString();
 }
 
 TEST(ArchiveFileOperatorTest, HandleInvalidInput) {
@@ -1060,12 +1219,15 @@ TEST(ArchiveZipTest, DeflateAsksNothingOfATar) {
 
 TEST(ArchiveZipTest, ExtractFromFileReportsAnUnreadablePath) {
   QString reason;
+  auto refusal = GpgFrontend::ArchiveRefusal::kNONE;
   const auto error =
       GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
           "/nonexistent/nowhere.zip", QDir::tempPath(),
-          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, {}, &reason);
+          GpgFrontend::ArchiveExtractPolicy::Permissive(), {}, {}, &reason,
+          &refusal);
   EXPECT_NE(error, 0U);
   EXPECT_FALSE(reason.isEmpty());
+  EXPECT_EQ(refusal, GpgFrontend::ArchiveRefusal::kUNREADABLE);
 }
 
 namespace {
@@ -1171,6 +1333,47 @@ TEST(ArchiveZipTest, ACompressionBombIsRefusedByRatio) {
   EXPECT_NE(WalkWithPolicy(gz, generous), 0U);
 }
 
+// A folder decrypted from a message is an uncompressed tar, as every engine
+// writes one. Its sender chose the bytes: a decompression filter would turn a
+// small message into a full disk, so only a plain tar is read, and the files
+// may hold no more than the rPGP engine would decompress from it.
+TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOnly) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QList<QPair<QString, QByteArray>> members = {
+      {"a.txt", QByteArray("alpha")}, {"sub/b.txt", QByteArray(4096, 'b')}};
+
+  constexpr qint64 kGiB = 1024LL * 1024 * 1024;
+  const auto policy = GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024);
+  EXPECT_TRUE(policy.plain_tar_only);
+  EXPECT_EQ(policy.max_total_bytes, 4 * kGiB);
+  const auto large =
+      GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(8 * kGiB);
+  EXPECT_EQ(large.max_total_bytes, 8 * kGiB * 4096);
+  EXPECT_FALSE(policy.allow_escaping_symlinks);
+
+  const auto tar = dir.path() + "/plain.tar";
+  ASSERT_TRUE(
+      PackMembers(members, GpgFrontend::ArchiveFormat::kPAX_RESTRICTED, tar));
+  EXPECT_EQ(WalkWithPolicy(tar, policy), 0U);
+
+  const auto gz = dir.path() + "/packed.tar.gz";
+  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kPAX_RESTRICTED,
+                          gz, GpgFrontend::ArchiveCompression::kGZIP));
+  EXPECT_EQ(WalkWithPolicy(gz, GpgFrontend::ArchiveExtractPolicy::Permissive()),
+            0U);
+  EXPECT_NE(WalkWithPolicy(gz, policy), 0U);
+
+  const auto zip = dir.path() + "/packed.zip";
+  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kZIP, zip));
+  EXPECT_NE(WalkWithPolicy(zip, policy), 0U);
+
+  // A plain tar with more file data than allowed is refused as it streams.
+  auto small = policy;
+  small.max_total_bytes = 1024;
+  EXPECT_NE(WalkWithPolicy(tar, small), 0U);
+}
+
 TEST(ArchiveZipTest, NamesOneFileSystemStoresAsOneFileCollide) {
   // The same name in two Unicode normal forms is one file on macOS, and
   // trailing periods are dropped by Windows; both are the case-collision split
@@ -1244,12 +1447,43 @@ TEST(ArchiveEntryPathTest, RefusesNamesWindowsCannotStoreWhenAsked) {
             ArchiveEntryVerdict::kACCEPT);
 }
 
+// Archive entries, new files and folders, and key database names each kept
+// their own copy of the Windows name rules, and the copies disagreed: COM0,
+// LPT0 and the superscript ports, and a device name after a leading space,
+// passed one copy and not another.
+TEST(ArchiveEntryPathTest, OneWindowsNameRuleForEveryCopy) {
+  for (const auto& name : {u"COM0"_s, u"lpt0.txt"_s, u"COM\u00B9"_s,
+                           u"LPT\u00B3.tar"_s, u" nul"_s, u"Con "_s}) {
+    EXPECT_TRUE(IsOSReservedFileName(name)) << name.toStdString();
+    EXPECT_TRUE(IsWindowsUnsafeFileName(name)) << name.toStdString();
+  }
+  for (const auto& name : {u"COM10"_s, u"LPT"_s, u"CONSOLE"_s}) {
+    EXPECT_FALSE(IsOSReservedFileName(name)) << name.toStdString();
+    EXPECT_FALSE(IsWindowsUnsafeFileName(name)) << name.toStdString();
+  }
+
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"a:b"_s));
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"trailing."_s));
+  EXPECT_TRUE(HasWindowsForbiddenFileNameCharacter(u"tab\there"_s));
+  EXPECT_FALSE(HasWindowsForbiddenFileNameCharacter(u"a.b c"_s));
+
+  // The archive check is that rule, a path component at a time.
+  QString out;
+  auto policy = ArchiveExtractPolicy::Permissive();
+  policy.reject_windows_unsafe_names = true;
+  EXPECT_EQ(ValidateArchiveEntryPath(u"dir/COM0"_s, policy, out),
+            ArchiveEntryVerdict::kREJECT_UNSAFE_NAME);
+  EXPECT_EQ(ValidateArchiveEntryPath(u"LPT\u00B9/x"_s, policy, out),
+            ArchiveEntryVerdict::kREJECT_UNSAFE_NAME);
+}
+
 // A folder someone sent may keep its links, but not one leading out of it:
 // committed into the user's directory, a link to ~/.ssh is a door the sender
-// chose.
-TEST(ArchiveFileOperatorTest, EscapingSymlinksAreRefusedWhenAsked) {
-  auto policy = ArchiveExtractPolicy::Permissive();
-  policy.allow_escaping_symlinks = false;
+// chose. Every policy refuses them unless the caller asks otherwise.
+TEST(ArchiveFileOperatorTest, EscapingSymlinksAreRefusedByDefault) {
+  const auto policy = ArchiveExtractPolicy::Permissive();
+  ASSERT_FALSE(policy.allow_escaping_symlinks);
+  ASSERT_FALSE(ArchiveExtractPolicy{}.allow_escaping_symlinks);
 
   const QList<QPair<QByteArray, QByteArray>> refused = {
       {"link", "/etc/passwd"},
@@ -1326,13 +1560,6 @@ auto FeedFromAnotherThread(
   return finished;
 }
 
-auto WaitFor(const std::atomic<bool>& flag, int ms) -> bool {
-  for (int waited = 0; !flag.load() && waited < ms; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-  return flag.load();
-}
-
 }  // namespace
 
 TEST(ArchiveFileOperatorTest, AFailedExtractionReleasesTheWriter) {
@@ -1347,7 +1574,7 @@ TEST(ArchiveFileOperatorTest, AFailedExtractionReleasesTheWriter) {
   const auto fed = FeedFromAnotherThread(ex, QByteArray(12 * 1024 * 1024, 'x'));
 
   EXPECT_NE(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
-  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+  EXPECT_TRUE(PollUntil([&] { return fed->load(); }, kArchiveWaitMs));
 }
 
 TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
@@ -1368,10 +1595,70 @@ TEST(ArchiveFileOperatorTest, WhatFollowsTheArchiveIsDrained) {
   const auto fed = FeedFromAnotherThread(ex, stream);
 
   EXPECT_EQ(ExtractSync(ex, dest, ArchiveExtractPolicy::Permissive()), 0);
-  EXPECT_TRUE(WaitFor(*fed, kArchiveWaitMs));
+  EXPECT_TRUE(PollUntil([&] { return fed->load(); }, kArchiveWaitMs));
   QFile a(dest + "/a.txt");
   ASSERT_TRUE(a.open(QIODevice::ReadOnly));
   EXPECT_EQ(a.readAll(), QByteArray("abc"));
 }
+
+#ifndef Q_OS_WINDOWS
+// A set-user-id or set-group-id bit in an archive is never something the
+// recipient asked for: whatever the archive says, the file lands without it.
+TEST(ArchiveFileOperatorTest, SetIdBitsAreNeverExtracted) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const auto dest = temp_dir.path() + "/dest";
+  ASSERT_TRUE(QDir().mkpath(dest));
+
+  QByteArray tar;
+  tar.append(TarHeader("tool", '0', 3, {}, 06755));
+  tar.append(TarPad("abc"));
+  tar.append(TarEnd());
+
+  ASSERT_EQ(
+      ExtractSync(ExchangerWith(tar), dest, ArchiveExtractPolicy::Permissive()),
+      0);
+
+  struct stat st{};
+  ASSERT_EQ(::stat(QFile::encodeName(dest + "/tool").constData(), &st), 0);
+  EXPECT_EQ(st.st_mode & S_ISUID, 0U);
+  EXPECT_EQ(st.st_mode & S_ISGID, 0U);
+}
+
+// An entry named in something other than UTF-8 decodes to a replacement
+// character, so two different names can arrive as one. Refused when the
+// policy asks for UTF-8 names, let through when it does not; a valid UTF-8
+// name passes either way. Windows reads names through another path.
+TEST(ArchiveFileOperatorTest, NonUtf8NamesAreRefusedOnlyWhenAsked) {
+  const auto tar_named = [](const QByteArray& name) {
+    QByteArray tar;
+    tar.append(TarHeader(name, '0', 3));
+    tar.append(TarPad("abc"));
+    tar.append(TarEnd());
+    return tar;
+  };
+  const auto extract = [](const QByteArray& tar, bool require_utf8) {
+    QTemporaryDir temp_dir;
+    if (!temp_dir.isValid()) return -1;
+    const auto dest = temp_dir.path() + "/dest";
+    if (!QDir().mkpath(dest)) return -1;
+    auto policy = ArchiveExtractPolicy::Permissive();
+    policy.require_utf8_paths = require_utf8;
+    return ExtractSync(ExchangerWith(tar), dest, policy);
+  };
+
+  const auto latin1 = tar_named(QByteArray("caf\xe9.txt"));
+  EXPECT_NE(extract(latin1, true), 0);
+  EXPECT_EQ(extract(latin1, false), 0);
+
+  const auto stray = tar_named(QByteArray("\xff.txt"));
+  EXPECT_NE(extract(stray, true), 0);
+  EXPECT_EQ(extract(stray, false), 0);
+
+  const auto utf8 = tar_named(QByteArray("caf\xc3\xa9.txt"));
+  EXPECT_EQ(extract(utf8, true), 0);
+  EXPECT_EQ(extract(utf8, false), 0);
+}
+#endif
 
 }  // namespace GpgFrontend::Test

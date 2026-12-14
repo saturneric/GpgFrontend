@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -190,9 +192,10 @@ Item {
             verify(form.offset > height * 0.2, "moved " + form.offset)
             compare(field.height, fieldHeight)
             mouseRelease(root, grab.x, grab.y + height * 0.3)
-            wait(300)
+            // Settled: a sheet that closes stays releasing until it is gone.
+            tryVerify(() => !form.releasing)
             verify(form.visible, "closed when let go short")
-            compare(form.offset, 0)
+            tryCompare(form, "offset", 0)
             compare(form.height, height)
         }
 
@@ -261,7 +264,7 @@ Item {
             verify(middling.height <= middling.naturalHeight + 0.5,
                    middling.height + " over " + middling.naturalHeight)
             mouseRelease(root, grab.x, grab.y - root.height)
-            wait(300)
+            tryVerify(() => !middling.releasing)
             fuzzyCompare(middling.height, middling.naturalHeight, 0.5)
             verify(middling.expanded)
         }
@@ -337,7 +340,7 @@ Item {
             // The finger lifting off: a small move down.
             mouseMove(root, grab.x, grab.y - up + 6, 8)
             mouseRelease(root, grab.x, grab.y - up + 6)
-            wait(300)
+            tryVerify(() => !tall.releasing)
             verify(tall.visible, "closed after a drag up")
             verify(tall.height > tall.halfHeight + up * 0.6,
                    "height " + tall.height + " after a drag of " + up)
@@ -346,7 +349,7 @@ Item {
             // A short drag down from there: still open.
             const grab2 = tall.contentItem.mapToItem(root, root.width / 2, 8)
             mouseDrag(root, grab2.x, grab2.y, 0, 60, Qt.LeftButton, Qt.NoModifier, 50)
-            wait(300)
+            tryVerify(() => !tall.releasing)
             verify(tall.visible, "closed after a short drag down")
 
             // Back brings it to its half height first, then closes it.

@@ -52,18 +52,15 @@ auto ProfileStatus::sections() const -> QVariantList {
     QVariantList rows;
     for (const auto& row : section.rows) {
       // The desktop's captions end in a colon, a form's; a phone's rows
-      // do not. Translated, it may be a full-width one or follow a space.
-      auto label = row.caption.trimmed();
-      while (label.endsWith(u':') || label.endsWith(QChar(0xFF1A))) {
-        label.chop(1);
-        label = label.trimmed();
-      }
-      rows.append(QVariantMap{{QStringLiteral("label"), label},
-                              {QStringLiteral("value"), row.value},
-                              {QStringLiteral("detail"), row.detail},
-                              {QStringLiteral("degraded"), row.degraded},
-                              {QStringLiteral("dimmed"), row.dimmed},
-                              {QStringLiteral("mono"), row.path}});
+      // do not.
+      rows.append(QVariantMap{
+          {QStringLiteral("id"), row.id},
+          {QStringLiteral("label"), CaptionWithoutColon(row.caption)},
+          {QStringLiteral("value"), row.value},
+          {QStringLiteral("detail"), row.detail},
+          {QStringLiteral("degraded"), row.degraded},
+          {QStringLiteral("dimmed"), row.dimmed},
+          {QStringLiteral("mono"), row.path}});
     }
     sections.append(QVariantMap{{QStringLiteral("title"), section.title},
                                 {QStringLiteral("rows"), rows}});

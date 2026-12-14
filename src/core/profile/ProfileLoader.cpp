@@ -122,12 +122,18 @@ auto ProfileLoader::CurrentWrapAccount() -> QString {
 auto ProfileLoader::AppKeyProtectionFromApp() -> AppKeyProtection {
   if (qApp == nullptr) return AppKeyProtection::kNONE;
   return AppKeyProtectionFromString(
-      qApp->property("GFAppKeyProtection").toString());
+      qApp->property(kAppPropAppKeyProtection).toString());
+}
+
+auto ProfileLoader::AppKeyProtectionDecidedInApp() -> bool {
+  if (qApp == nullptr) return false;
+  return qApp->property(kAppPropAppKeyProtectionDecided).toBool();
 }
 
 void ProfileLoader::SetAppKeyProtectionInApp(AppKeyProtection protection) {
   if (qApp == nullptr) return;
-  qApp->setProperty("GFAppKeyProtection", AppKeyProtectionToString(protection));
+  qApp->setProperty(kAppPropAppKeyProtection,
+                    AppKeyProtectionToString(protection));
 }
 
 auto ProfileLoader::ApplyProfilePortabilityRule(AppKeyProtection resolved,
@@ -143,16 +149,22 @@ auto ProfileLoader::ResolveAppKeyProtection(
     const QVariant& env_protection, const QVariant& env_secure_level,
     const QVariant& env_os_secret_store, const QVariant& user_protection,
     const QVariant& user_secure_level, const QVariant& user_os_secret_store,
-    AppKeyProtection fallback) -> AppKeyProtection {
+    AppKeyProtection fallback, bool* decided) -> AppKeyProtection {
   // Each layer is tried in full — its own key, then the two keys it replaced —
   // before falling through, so a marker that says anything at all about the
   // protection always beats a user setting that says something else.
   const auto layer =
       [](const QVariant& protection, const QVariant& secure_level,
          const QVariant& os_secret_store, AppKeyProtection& out) -> bool {
+    // A spelling this build cannot read says nothing: read as "none" it
+    // would take the protection off a sealed key.
     if (protection.isValid()) {
-      out = AppKeyProtectionFromString(protection.toString());
-      return true;
+      if (auto parsed = ParseAppKeyProtection(protection.toString())) {
+        out = *parsed;
+        return true;
+      }
+      LOG_W() << "ignoring an app key protection this build does not know:"
+              << protection.toString();
     }
     // A pre-split profile at this level has a PIN-sealed key file, so it has to
     // keep resolving to kPIN or it would fail to open on the next start. Lower
@@ -173,13 +185,17 @@ auto ProfileLoader::ResolveAppKeyProtection(
   };
 
   auto result = AppKeyProtection::kNONE;
-  if (layer(env_protection, env_secure_level, env_os_secret_store, result)) {
-    return result;
-  }
-  if (layer(user_protection, user_secure_level, user_os_secret_store, result)) {
-    return result;
-  }
-  return fallback;
+  const bool stated =
+      layer(env_protection, env_secure_level, env_os_secret_store, result) ||
+      layer(user_protection, user_secure_level, user_os_secret_store, result);
+  if (decided != nullptr) *decided = stated;
+  return stated ? result : fallback;
+}
+
+auto ProfileLoader::WrapIntentFor(AppKeyProtection protection, bool decided,
+                                  bool key_sealed) -> bool {
+  if (protection == AppKeyProtection::kKEYCHAIN) return true;
+  return protection == AppKeyProtection::kNONE && !decided && key_sealed;
 }
 
 auto ProfileLoader::ActionForWrapStatus(AppKeyWrapStatus status)
@@ -410,6 +426,17 @@ auto ProfileLoader::run_migrations(int schema_version,
     return false;
   }
 
+  // No marker: nothing to climb from, but a profile from before markers may
+  // hold settings under their old names. Before the identity is stamped.
+  if (!marker.has_value() && stage == ProfileMigrationStage::kPRE_KEY) {
+    const auto outcome = MigrateUnmarkedProfileSettings();
+    if (!outcome.ok) {
+      delegate_->Report({ProfileLoadFailure::kUPGRADE_FAILED, path,
+                         outcome.detail, "unmarked-profile-settings"});
+      return false;
+    }
+  }
+
   if (plan.verdict != ProfileMigrationVerdict::kUPGRADE) return true;
 
   const auto result =
@@ -530,8 +557,8 @@ auto ProfileLoader::reset_key_storage() -> bool {
   return true;
 }
 
-auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
-                                   GFBuffer& wrap) -> bool {
+auto ProfileLoader::resolve_secret(AppKeyProtection protection, bool decided,
+                                   GFBuffer& pin, GFBuffer& wrap) -> bool {
   const auto key_path =
       session_->Accessor().PathOf(ProfileArea::kSecure, kProfileRootKeyName);
 
@@ -568,15 +595,27 @@ auto ProfileLoader::resolve_secret(AppKeyProtection protection, GFBuffer& pin,
       return false;
     }
 
+    // Only a stated "none" takes the protection off a sealed key. A default
+    // one -- nothing set, or nothing this build could read -- keeps it sealed
+    // and opens it with its secret: the protection the file really has.
+    const auto stored =
+        session_->Accessor().Read(ProfileArea::kSecure, kProfileRootKeyName);
+    const bool intent =
+        WrapIntentFor(protection, decided,
+                      stored && AESCryptoHelper::IsEncryptedBuffer(*stored));
+    const bool keep_sealed = intent && protection == AppKeyProtection::kNONE;
+
     AppKeyStoreLockedRequest locked;
     while (true) {
       const auto result = ProfileSecureKeyManager::ResolveWrapSecret(
-          key_path, GetSystemSecretStore(),
-          protection == AppKeyProtection::kKEYCHAIN, CurrentWrapAccount());
+          key_path, GetSystemSecretStore(), intent, CurrentWrapAccount());
 
       switch (ActionForWrapStatus(result.status)) {
         case AppKeyWrapAction::kPROCEED:
           wrap = result.secret;
+          if (keep_sealed && result.status == AppKeyWrapStatus::kWRAPPED) {
+            record_protection(AppKeyProtection::kKEYCHAIN);
+          }
           return true;
 
         case AppKeyWrapAction::kPROCEED_UNPROTECTED:
@@ -864,8 +903,13 @@ auto ProfileLoader::Open(int schema_version, bool rotation_requested) -> bool {
     return false;
   }
 
-  const auto protection = ApplyProfilePortabilityRule(
-      AppKeyProtectionFromApp(), profile_->AllowsSystemKeychain());
+  const auto in_app = AppKeyProtectionFromApp();
+  const auto protection =
+      ApplyProfilePortabilityRule(in_app, profile_->AllowsSystemKeychain());
+
+  // The portability rule is a decision too: a profile that travels may not
+  // keep a key the credential store sealed.
+  const bool decided = AppKeyProtectionDecidedInApp() || protection != in_app;
 
   // The three backends are mutually exclusive and stay distinct because their
   // secrets are not alike: a PIN is low entropy and is stretched with Argon2id,
@@ -873,7 +917,7 @@ auto ProfileLoader::Open(int schema_version, bool rotation_requested) -> bool {
   // derivation. Whichever is in use fills exactly one of the two slots below.
   GFBuffer pin;
   GFBuffer wrap;
-  if (!resolve_secret(protection, pin, wrap)) return false;
+  if (!resolve_secret(protection, decided, pin, wrap)) return false;
 
   auto keys =
       QSharedPointer<ProfileSecureKeyManager>::create(profile_->MakeAccessor());

@@ -89,14 +89,6 @@ Page {
             done.show(qsTr("That value could not be set."))
     }
 
-    // Settings of the old operation buttons: the PGP button's menu now
-    // offers every operation, so they decide nothing here. Still kept (a
-    // profile carries them), never shown.
-    readonly property var retired: ["mobile/show_encrypt_sign",
-                                    "mobile/show_decrypt_verify",
-                                    "mobile/default_encrypt_operation",
-                                    "mobile/default_decrypt_operation"]
-
     // The model's rows of one section, each its name and its value.
     component SettingRows: Repeater {
         id: rows
@@ -125,11 +117,17 @@ Page {
             objectName: "setting_" + index
             Layout.fillWidth: true
             visible: section === rows.section && (!named || choices.length > 1)
-                     && !page.retired.includes(key)
             text: title
             // A switch says what it does; a value speaks for itself.
             detail: type === "bool" ? description : ""
             valueText: type === "int" || named ? editor.describe(row.value, unit) : ""
+            // On or off: the row is the one control, its state said with its
+            // name (checkable, so TalkBack reads it), the switch only drawn.
+            // A tap that toggles it gives it back its binding at once: what
+            // shows is what is in effect.
+            checkable: row.type === "bool"
+            checked: row.type === "bool" && row.value === true
+            onToggled: checked = Qt.binding(() => row.type === "bool" && row.value === true)
             onClicked: {
                 if (type === "bool") {
                     page.store(index, !row.value)
@@ -140,6 +138,7 @@ Page {
 
             Switch {
                 visible: row.type === "bool"
+                Accessible.ignored: true
                 checked: row.type === "bool" && row.value === true
                 // Toggling replaces the binding; a refused change puts it
                 // back, so the switch shows what is in effect.

@@ -51,12 +51,6 @@ void GF_UI_EXPORT InitGpgFrontendUI(QApplication *);
 void GF_UI_EXPORT WaitingAllInitializationFinished();
 
 /**
- * @brief Tear the UI library down. Nothing needs it at present.
- *
- */
-void GF_UI_EXPORT DestroyGpgFrontendUI();
-
-/**
  * @brief run main window
  */
 auto GF_UI_EXPORT RunGpgFrontendUI(QApplication *) -> int;
@@ -104,5 +98,20 @@ auto GF_UI_EXPORT ApplicationProxyFromSettings(bool enabled,
                                                const QString& username,
                                                const QString& password)
     -> std::optional<QNetworkProxy>;
+
+/**
+ * @brief The proxy password, from the profile's encrypted settings objects.
+ *
+ * Not in config.ini, where it was plain text. A password an older version
+ * left there is moved over on the first read and removed from the file.
+ *
+ * @return the password, or empty
+ */
+auto GF_UI_EXPORT StoredProxyPassword() -> QString;
+
+/**
+ * @brief Keep @p password in the encrypted settings objects; empty clears it.
+ */
+void GF_UI_EXPORT StoreProxyPassword(const QString& password);
 
 };  // namespace GpgFrontend::UI

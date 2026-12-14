@@ -30,6 +30,7 @@
 
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "ui/dialog/GeneralDialog.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend {
 class GpgImportInformation;
@@ -120,12 +121,12 @@ class KeyImportDetailDialog : public GeneralDialog {
   static auto get_status_string(int) -> QString;
 
   /**
-   * @brief Get the color associated with a key status
+   * @brief Get the text tone associated with a key status
    *
    * @param keyStatus
-   * @return QColor
+   * @return TextTone
    */
-  [[nodiscard]] auto get_status_color(int) const -> QColor;
+  static auto get_status_tone(int) -> TextTone;
 
   QTableWidget* keys_table_{};      ///<
   QDialogButtonBox* button_box_{};  ///<

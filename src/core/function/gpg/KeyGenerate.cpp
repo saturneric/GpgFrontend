@@ -50,9 +50,7 @@ namespace {
 auto ExpiresFromNow(const KeyGenerateInfo& params)
     -> std::optional<unsigned long> {
   if (params.IsNonExpired()) return 0UL;
-  const auto secs = QDateTime::currentDateTime().secsTo(params.GetExpireTime());
-  if (secs <= 0) return std::nullopt;
-  return static_cast<unsigned long>(secs);
+  return GpgmeSecondsFromNow(params.GetExpireTime());
 }
 
 /// The gpgme_op_createkey() / gpgme_op_createsubkey() flags for @p params.
@@ -290,7 +288,8 @@ auto GenerateKeyWithSubkeyGnuPGImpl(
     if (key == nullptr) {
       // gpg made both keys; only the listing has not caught up. Reporting
       // that as a cancel ("Canceled") invited generating the pair again.
-      key_getter.FlushKeyCache();
+      // Marked stale, the lookup below lists the keyring again first.
+      key_getter.MarkStale();
       key = key_getter.GetKeyPtr(result.GetFingerprint());
     }
     if (key == nullptr) {
@@ -319,7 +318,7 @@ auto GenerateKeyWithSubkeyGnuPGImpl(
   auto key = key_getter.GetKeyPtr(result.GetFingerprint());
   if (key == nullptr) {
     // As above: the key exists, only the listing is behind.
-    key_getter.FlushKeyCache();
+    key_getter.MarkStale();
     key = key_getter.GetKeyPtr(result.GetFingerprint());
   }
   if (key == nullptr) {

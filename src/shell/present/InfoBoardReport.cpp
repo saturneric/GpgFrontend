@@ -35,6 +35,7 @@
 #include "core/function/gpg/GpgErrorCodes.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/InfoBoardCardConverter.h"
+#include "shell/present/KeyPresentation.h"
 
 // Translation contexts are spelled out as literals at every call: lupdate
 // reads nothing else. Strings that existed before this model keep the context
@@ -378,19 +379,30 @@ auto ValiditySentence(GpgSigValidity validity) -> QString {
   }
 }
 
-auto HasEngineCode(const QList<GpgOpStageError>& errors, GFErrorCode code)
-    -> bool {
-  return std::any_of(errors.cbegin(), errors.cend(),
-                     [code](const GpgOpStageError& e) -> bool {
-                       return e.FromEngine() && e.error.code == code;
-                     });
-}
-
 auto HasEngineError(const QList<GpgOpStageError>& errors) -> bool {
   return std::any_of(errors.cbegin(), errors.cend(),
                      [](const GpgOpStageError& e) -> bool {
                        return e.FromEngine() && !e.error.Ok();
                      });
+}
+
+/// The first engine failure that has a kind (FailureKindOf()), as a sentence:
+/// what stopped the operation, in the words the phone's report uses. Empty
+/// when no failure has a kind; the engine's own text says it then.
+auto EngineFailureExplanation(const QList<GpgOpStageError>& errors) -> QString {
+  for (const auto& e : errors) {
+    if (!e.FromEngine() || !e.error.Failed()) continue;
+    const auto kind = Shell::FailureKindOf(e.error);
+    if (kind.isEmpty()) continue;
+    // That sentence speaks of decrypting; a missing secret key elsewhere (a
+    // signer) is left to the engine's text.
+    const bool decrypting =
+        (e.scope & (GpgOperation::kDECRYPT | GpgOperation::kDECRYPT_VERIFY)) !=
+        0;
+    if (kind == u"no_secret_key"_s && !decrypting) continue;
+    return Shell::FailureExplanation(kind);
+  }
+  return {};
 }
 
 /// The explanation of an object's outcome. Additive: it opens with what
@@ -460,6 +472,9 @@ auto ComposeReason(const InfoBoardObject& object, const GpgOpResultInfo* info,
         parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
                                              "The engine reported an error.");
         restating = true;
+        // What the error means, as the phone's report says it.
+        const auto explanation = EngineFailureExplanation(object.stage_errors);
+        if (!explanation.isEmpty()) parts << explanation;
       } else if (!object.stage_errors.isEmpty()) {
         parts << QCoreApplication::translate(
             "GpgFrontend::UI::InfoBoardReport",
@@ -784,13 +799,15 @@ void Aggregate(InfoBoardReport& report, const InfoBoardBatchContext& context,
       (counts.Total() > 1 || single_description.isEmpty());
   if (plain_success) {
     if (claims.isEmpty()) {
-      report.summary =
-          counts.Total() == 1
-              ? StandardSuccess(report.operation_label)
-              : QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                            "%1 of %2 items completed.")
-                    .arg(counts.Completed())
-                    .arg(counts.Total());
+      // The count is a variable: lupdate drops every string of a file whose
+      // %n argument is a call.
+      const auto total = counts.Total();
+      report.summary = total == 1
+                           ? StandardSuccess(report.operation_label)
+                           : QCoreApplication::translate(
+                                 "GpgFrontend::UI::InfoBoardReport",
+                                 "%1 of %n items completed.", nullptr, total)
+                                 .arg(counts.Completed());
       report.summary_restates_headline = true;
     } else {
       report.summary = claims.join(u' ');
@@ -819,10 +836,11 @@ void Aggregate(InfoBoardReport& report, const InfoBoardBatchContext& context,
       return;
     }
   } else {
+    const auto total = counts.Total();
     summary << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                           "%1 of %2 items completed.")
-                   .arg(counts.Completed())
-                   .arg(counts.Total());
+                                           "%1 of %n items completed.", nullptr,
+                                           total)
+                   .arg(counts.Completed());
     InfoBoardOutcomeCounts rest = counts;
     rest.succeeded = 0;
     rest.warning = 0;
@@ -898,18 +916,24 @@ auto NormalizeEngineOutcome(int status, const QList<GpgOpStageError>& errors)
   }
   if (status == 0) return {InfoBoardOutcome::kWARNING, false};
 
+  // An operation the active engine lacks is refused before it reaches the
+  // engine, by GpgFrontend's dispatcher, with its own kNOT_SUPPORTED: that
+  // code counts whatever its origin. A cancel counts only from the engine.
+  const auto unsupported = [](const GpgOpStageError& e) {
+    return e.error.code == GFErrorCode::kNOT_SUPPORTED;
+  };
+
   bool any_code = false;
   bool only_stop_codes = true;
   for (const auto& e : errors) {
-    if (!e.FromEngine() || e.error.Ok()) continue;
+    if (e.error.Ok() || (!e.FromEngine() && !unsupported(e))) continue;
     any_code = true;
-    if (e.error.code != GFErrorCode::kCANCELED &&
-        e.error.code != GFErrorCode::kNOT_SUPPORTED) {
+    if (e.error.code != GFErrorCode::kCANCELED && !unsupported(e)) {
       only_stop_codes = false;
     }
   }
   if (!any_code || !only_stop_codes) return {InfoBoardOutcome::kFAILED, false};
-  if (HasEngineCode(errors, GFErrorCode::kNOT_SUPPORTED)) {
+  if (std::any_of(errors.cbegin(), errors.cend(), unsupported)) {
     return {InfoBoardOutcome::kNOT_SUPPORTED, false};
   }
   return {InfoBoardOutcome::kCANCELLED, false};
@@ -1062,42 +1086,41 @@ auto HeadlineText(InfoBoardHeadline headline) -> QString {
 }
 
 auto CountSummaryText(const InfoBoardOutcomeCounts& c) -> QString {
+  // Counts in plural forms; each %n argument is a variable, never a call
+  // (lupdate drops every string of a file that has one).
   QStringList parts;
-  if (c.Completed() > 0) {
+  const auto completed = c.Completed();
+  if (completed > 0) {
     parts << (c.warning > 0
                   ? QCoreApplication::translate(
                         "GpgFrontend::UI::InfoBoardReport",
-                        "%1 completed (%2 with warnings)")
-                        .arg(c.Completed())
+                        "%n completed (%1 with warnings)", nullptr, completed)
                         .arg(c.warning)
                   : QCoreApplication::translate(
-                        "GpgFrontend::UI::InfoBoardReport", "%1 completed")
-                        .arg(c.Completed()));
+                        "GpgFrontend::UI::InfoBoardReport", "%n completed",
+                        nullptr, completed));
   }
   if (c.not_saved > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not saved")
-                 .arg(c.not_saved);
+                                         "%n not saved", nullptr, c.not_saved);
   }
   if (c.failed > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 failed")
-                 .arg(c.failed);
+                                         "%n failed", nullptr, c.failed);
   }
   if (c.cancelled > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 cancelled")
-                 .arg(c.cancelled);
+                                         "%n cancelled", nullptr, c.cancelled);
   }
   if (c.not_supported > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not supported")
-                 .arg(c.not_supported);
+                                         "%n not supported", nullptr,
+                                         c.not_supported);
   }
   if (c.not_reported > 0) {
     parts << QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
-                                         "%1 not reported")
-                 .arg(c.not_reported);
+                                         "%n not reported", nullptr,
+                                         c.not_reported);
   }
   return parts.join(u" · "_s);
 }
@@ -1859,6 +1882,24 @@ auto ReportText(const InfoBoardReport& report, bool engine_reports) -> QString {
 }
 
 }  // namespace
+
+auto CheckModuleOperationAnswer(const QString& ret, const QString& err)
+    -> ModuleOperationAnswer {
+  if (ret == u"-2"_s) return {true, {}};
+  if (ret == u"0"_s && err.isEmpty()) return {};
+  // A failure used to be logged and nothing else: the waiting dialog closed
+  // and the document stayed as it was, without a word. The module's reason is
+  // in its own words.
+  if (err.isEmpty()) {
+    return {true, QCoreApplication::translate(
+                      "GpgFrontend::UI::InfoBoardReport",
+                      "The module could not complete the operation.")};
+  }
+  return {true, QCoreApplication::translate(
+                    "GpgFrontend::UI::InfoBoardReport",
+                    "The module could not complete the operation: %1")
+                    .arg(err)};
+}
 
 auto RenderReportText(const InfoBoardReport& report) -> QString {
   return ReportText(report, false);

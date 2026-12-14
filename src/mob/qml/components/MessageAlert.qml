@@ -12,6 +12,8 @@ import GpgFrontend.Mobile
 //
 // A confirmation sets acceptText: Cancel, and the button that goes ahead,
 // in the danger colour when what it does cannot be undone (destructive).
+// Without it, the platform's OK closes it: never no button at all, which
+// leaves only the tap beside the dialog, one a screen reader does not offer.
 Alert {
     id: alert
 
@@ -20,16 +22,21 @@ Alert {
     property string acceptObjectName
     property bool destructive: false
 
+    readonly property bool confirming: acceptText.length > 0
+
     footer: DialogButtonBox {
-        visible: alert.acceptText.length > 0
+        standardButtons: alert.confirming ? DialogButtonBox.NoButton
+                                          : DialogButtonBox.Ok
 
         Button {
+            visible: alert.confirming
             text: qsTr("Cancel")
             flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
 
         Button {
+            visible: alert.confirming
             objectName: alert.acceptObjectName
             text: alert.acceptText
             flat: true

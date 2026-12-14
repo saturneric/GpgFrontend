@@ -354,7 +354,7 @@ void ProfileManagerDialog::slot_delete() {
   // Taken rather than looked for: a crashed process leaves its lock file
   // behind, and a profile nobody is using must not look open forever. Held
   // until the folder is gone, so no window can open it in the meantime.
-  const auto held = ProfileLock::Hold(entry->root);
+  auto held = ProfileLock::Hold(entry->root);
   if (held == nullptr) {
     QMessageBox::warning(this, tr("Profile Is Open"),
                          tr("\"%1\" is open in another window. Close it first.")
@@ -369,7 +369,8 @@ void ProfileManagerDialog::slot_delete() {
       entry->kind, entry->id, QDir(entry->root).canonicalPath(),
       marker.has_value() ? marker->profile_uuid : QString{});
 
-  if (!DeleteProfile(CurrentProfileRoots().profiles_root, entry->id)) {
+  if (!DeleteProfile(CurrentProfileRoots().profiles_root, entry->id,
+                     std::move(held))) {
     // The credential entry stays: what is left of the profile may still need
     // it to open.
     QMessageBox::critical(

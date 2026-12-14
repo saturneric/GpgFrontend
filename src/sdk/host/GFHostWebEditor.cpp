@@ -127,7 +127,7 @@ auto Create(GFHostContextRef ctx, uint64_t instance, void* slot,
             GFWebEditorEventFn fn, void* user, uint64_t* out_editor) -> int {
   GATE(ctx, kEditorCaps, "web_editor.create", GF_HTML_VIEW_E_DENIED);
   if (out_editor != nullptr) *out_editor = 0;
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   WebEditorService::EventFn events;
   if (fn != nullptr) {
     const auto m = module.toUtf8();
@@ -148,8 +148,8 @@ auto Create(GFHostContextRef ctx, uint64_t instance, void* slot,
 auto Post(GFHostContextRef ctx, uint64_t editor, const char* json, size_t len)
     -> int {
   GATE(ctx, kEditorCaps, "web_editor.post", GF_HTML_VIEW_E_DENIED);
-  return WebEditorService::Instance().Post(
-      gf_sdk_internal::ContextModuleId(ctx), editor, Bytes(json, len));
+  return WebEditorService::Instance().Post(gate.ModuleId(), editor,
+                                           Bytes(json, len));
 }
 
 auto PutResource(GFHostContextRef ctx, uint64_t editor, const char* path,
@@ -162,22 +162,21 @@ auto PutResource(GFHostContextRef ctx, uint64_t editor, const char* path,
     return GF_HTML_VIEW_E_INVALID;
   }
   return WebEditorService::Instance().PutResource(
-      gf_sdk_internal::ContextModuleId(ctx), editor, QString::fromUtf8(path),
-      QString::fromUtf8(mime), std::move(*taken));
+      gate.ModuleId(), editor, QString::fromUtf8(path), QString::fromUtf8(mime),
+      std::move(*taken));
 }
 
 auto RemoveResource(GFHostContextRef ctx, uint64_t editor, const char* path)
     -> int {
   GATE(ctx, kEditorCaps, "web_editor.remove_resource", GF_HTML_VIEW_E_DENIED);
   if (path == nullptr) return GF_HTML_VIEW_E_INVALID;
-  return WebEditorService::Instance().RemoveResource(
-      gf_sdk_internal::ContextModuleId(ctx), editor, QString::fromUtf8(path));
+  return WebEditorService::Instance().RemoveResource(gate.ModuleId(), editor,
+                                                     QString::fromUtf8(path));
 }
 
 auto Destroy(GFHostContextRef ctx, uint64_t editor) -> int {
   GATE(ctx, kEditorCaps, "web_editor.destroy", GF_HTML_VIEW_E_DENIED);
-  return WebEditorService::Instance().Destroy(
-      gf_sdk_internal::ContextModuleId(ctx), editor);
+  return WebEditorService::Instance().Destroy(gate.ModuleId(), editor);
 }
 
 /* --- engines ------------------------------------------------------------- */
@@ -198,7 +197,7 @@ auto RegisterProvider(GFHostContextRef ctx, const GFWebEditorProviderSpec* spec)
   if (ops.create == nullptr || ops.post == nullptr) {
     return GF_HTML_VIEW_E_INVALID;
   }
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   WebEditorProviderInfo info;
   info.owner = module;
   info.name = QString::fromUtf8(s.name);
@@ -214,19 +213,21 @@ auto UnregisterProvider(GFHostContextRef ctx, const char* name) -> int {
        GF_HTML_VIEW_E_DENIED);
   if (name == nullptr) return GF_HTML_VIEW_E_INVALID;
   return WebEditorService::Instance().UnregisterProvider(
-      gf_sdk_internal::ContextModuleId(ctx), QString::fromUtf8(name));
+      gate.ModuleId(), QString::fromUtf8(name));
 }
 
 auto Resolve(GFHostContextRef ctx, uint64_t editor, const char* url,
              GFBufferRef* out_data, GFBufferRef* out_mime) -> int {
-  GATE(ctx, kProviderCaps, "web_editor_provider.resolve",
-       GF_HTML_VIEW_E_DENIED);
+  // Before the gate: a refused caller must not get back what was on its
+  // stack, which it would then release.
   if (out_data != nullptr) *out_data = nullptr;
   if (out_mime != nullptr) *out_mime = nullptr;
+  GATE(ctx, kProviderCaps, "web_editor_provider.resolve",
+       GF_HTML_VIEW_E_DENIED);
   if (url == nullptr || out_data == nullptr || out_mime == nullptr) {
     return GF_HTML_VIEW_E_INVALID;
   }
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   GFBuffer data;
   QString mime;
   const auto rc = WebEditorService::Instance().Resolve(
@@ -242,8 +243,8 @@ auto Message(GFHostContextRef ctx, uint64_t editor, const char* json,
              size_t len) -> int {
   GATE(ctx, kProviderCaps, "web_editor_provider.message",
        GF_HTML_VIEW_E_DENIED);
-  return WebEditorService::Instance().Message(
-      gf_sdk_internal::ContextModuleId(ctx), editor, Bytes(json, len));
+  return WebEditorService::Instance().Message(gate.ModuleId(), editor,
+                                              Bytes(json, len));
 }
 
 auto LinkActivated(GFHostContextRef ctx, uint64_t editor, const char* url)
@@ -251,14 +252,13 @@ auto LinkActivated(GFHostContextRef ctx, uint64_t editor, const char* url)
   GATE(ctx, kProviderCaps, "web_editor_provider.link_activated",
        GF_HTML_VIEW_E_DENIED);
   if (url == nullptr) return GF_HTML_VIEW_E_INVALID;
-  return WebEditorService::Instance().LinkActivated(
-      gf_sdk_internal::ContextModuleId(ctx), editor, QString::fromUtf8(url));
+  return WebEditorService::Instance().LinkActivated(gate.ModuleId(), editor,
+                                                    QString::fromUtf8(url));
 }
 
 auto Ready(GFHostContextRef ctx, uint64_t editor) -> int {
   GATE(ctx, kProviderCaps, "web_editor_provider.ready", GF_HTML_VIEW_E_DENIED);
-  return WebEditorService::Instance().Ready(
-      gf_sdk_internal::ContextModuleId(ctx), editor);
+  return WebEditorService::Instance().Ready(gate.ModuleId(), editor);
 }
 
 }  // namespace

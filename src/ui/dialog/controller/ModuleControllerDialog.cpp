@@ -30,9 +30,7 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
-#include "core/model/SettingsObject.h"
 #include "core/module/ModuleInit.h"
-#include "core/struct/settings_object/ModuleSO.h"
 #include "ui/dialog/controller/ModuleMeta.h"
 #include "ui_ModuleControllerDialog.h"
 
@@ -193,12 +191,7 @@ void ModuleControllerDialog::init_connections() {
             auto module_id = ui_->moduleListView->GetCurrentModuleID();
             if (module_id.isEmpty()) return;
 
-            SettingsObject so(QString("module.%1.so").arg(module_id));
-            ModuleSO module_so(so);
-
-            module_so.auto_activate = checked;
-            module_so.set_by_user = true;
-            so.Store(module_so.ToJson());
+            Module::SetModuleAutoActivateByUser(module_id, checked);
 
             refresh_all();
           });

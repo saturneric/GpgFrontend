@@ -57,7 +57,7 @@ auto HasUsableSubkey(const GpgKey &key, bool need_secret, Cap cap) -> bool {
   auto s_keys = key.SubKeys();
   return std::any_of(
       s_keys.begin(), s_keys.end(), [&](const GpgSubKey &s_key) -> bool {
-        return (!need_secret || s_key.IsSecretKey()) && cap(s_key) &&
+        return (!need_secret || s_key.IsPrivateKey()) && cap(s_key) &&
                !s_key.IsDisabled() && !s_key.IsRevoked() && !s_key.IsExpired();
       });
 }
@@ -159,7 +159,7 @@ auto GpgKey::LastUpdateTime() const -> QDateTime {
 }
 
 auto GpgKey::ExpirationTime() const -> QDateTime {
-  return QDateTime::fromSecsSinceEpoch(Meta(km_ref_).expires_at);
+  return ExpiryFromSecs(Meta(km_ref_).expires_at);
 }
 
 auto GpgKey::CreationTime() const -> QDateTime {
@@ -169,14 +169,6 @@ auto GpgKey::CreationTime() const -> QDateTime {
 auto GpgKey::PrimaryKeyLength() const -> unsigned int {
   return Meta(km_ref_).key_length;
 }
-
-auto GpgKey::IsHasEncrCap() const -> bool { return IsHasActualEncrCap(); }
-
-auto GpgKey::IsHasSignCap() const -> bool { return IsHasActualSignCap(); }
-
-auto GpgKey::IsHasCertCap() const -> bool { return IsHasActualCertCap(); }
-
-auto GpgKey::IsHasAuthCap() const -> bool { return IsHasActualAuthCap(); }
 
 auto GpgKey::IsHasCardKey() const -> bool {
   auto sub_keys = SubKeys();
@@ -222,21 +214,21 @@ auto GpgKey::UIDs() const -> QList<GpgUID> {
   return uids;
 }
 
-auto GpgKey::IsHasActualSignCap() const -> bool {
+auto GpgKey::IsHasSignCap() const -> bool {
   return HasUsableSubkey(
       *this, true, [](const GpgSubKey &s_key) { return s_key.IsHasSignCap(); });
 }
 
-auto GpgKey::IsHasActualAuthCap() const -> bool {
+auto GpgKey::IsHasAuthCap() const -> bool {
   return HasUsableSubkey(
       *this, true, [](const GpgSubKey &s_key) { return s_key.IsHasAuthCap(); });
 }
 
-auto GpgKey::IsHasActualCertCap() const -> bool {
+auto GpgKey::IsHasCertCap() const -> bool {
   return IsHasMasterKey() && !IsExpired() && !IsRevoked() && !IsDisabled();
 }
 
-auto GpgKey::IsHasActualEncrCap() const -> bool {
+auto GpgKey::IsHasEncrCap() const -> bool {
   return HasUsableSubkey(*this, false, [](const GpgSubKey &s_key) {
     return s_key.IsHasEncrCap();
   });

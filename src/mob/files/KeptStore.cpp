@@ -38,6 +38,7 @@
 #include <QSet>
 #include <QUuid>
 
+#include "crypto/ContentKind.h"
 #include "files/StagingArea.h"
 
 namespace GpgFrontend::Mobile {
@@ -175,6 +176,13 @@ auto KeptStore::Recover() const -> QList<KeptRecord> {
       record.name = file.fileName();
       record.origin = QStringLiteral("made");
       record.added = file.lastModified().toUTC();
+      // Whether it was decrypted is not known: unless its bytes are an
+      // encrypted or signed message, or a signature, it is taken for one,
+      // so it is kept an hour when shared and said to be decrypted first.
+      const auto kind = ClassifyFileOf(record.name, file.absoluteFilePath());
+      record.plaintext =
+          !kind.confirmed || (kind.kind != QStringLiteral("message") &&
+                              kind.kind != QStringLiteral("signature"));
       records << record;
     }
   }

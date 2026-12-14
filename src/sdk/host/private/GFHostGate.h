@@ -59,6 +59,22 @@ class Gate {
 
   explicit operator bool() const { return ticket_.record != nullptr; }
 
+  /// The calling module's id, as the gate found it: stable for the life of
+  /// the process. What the thunk would otherwise look up again under the
+  /// registry lock. Only for a gate that let the call in.
+  [[nodiscard]] auto ModuleUtf8() const -> const char* {
+    return ticket_.attribution;
+  }
+
+  /// ModuleUtf8() as a QString.
+  [[nodiscard]] auto ModuleId() const -> QString {
+    return QString::fromUtf8(ticket_.attribution);
+  }
+
+  /// The GF_HOST_CAP_* bits the calling context was granted, read with the
+  /// authorization itself.
+  [[nodiscard]] auto Granted() const -> uint32_t { return ticket_.granted; }
+
  private:
   CallTicket ticket_;
   ScopedContextAttribution attribution_;

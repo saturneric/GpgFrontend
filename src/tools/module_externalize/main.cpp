@@ -31,6 +31,7 @@
 #include <QCoreApplication>
 #include <QTextStream>
 
+#include "../common/ToolArgs.h"
 #include "core/module/ModuleExternalize.h"
 #include "core/module/ModulePublisherKey.h"
 
@@ -60,8 +61,12 @@
 
 namespace {
 
-void PrintUsage(QTextStream& err) {
-  err << "usage: gf_module_externalize --input NAMESPACE_DIR|module.gfmodule\n"
+using GpgFrontend::Tools::TakeValue;
+
+constexpr auto kTool = "gf_module_externalize";
+
+void PrintUsage(QTextStream& out) {
+  out << "usage: gf_module_externalize --input NAMESPACE_DIR|module.gfmodule\n"
       << "                             --publisher-key FILE\n"
       << "                             --output-root DIR\n"
       << "                             [--publisher-name NAME]\n"
@@ -87,8 +92,10 @@ void PrintKey(QTextStream& out, const QByteArray& public_key) {
 auto NewKeyCommand(const QStringList& args, QTextStream& err) -> int {
   QString path;
   for (auto i = 0; i < args.size(); ++i) {
-    if (args.at(i) == "--out" && i + 1 < args.size()) {
-      path = args.at(++i);
+    if (args.at(i) == "--out") {
+      auto missing = false;
+      path = TakeValue(kTool, args, i, missing, err);
+      if (missing) return 2;
     } else {
       err << "gf_module_externalize: unknown argument: " << args.at(i) << "\n";
       return 2;
@@ -118,8 +125,10 @@ auto NewKeyCommand(const QStringList& args, QTextStream& err) -> int {
 auto FingerprintCommand(const QStringList& args, QTextStream& err) -> int {
   QString path;
   for (auto i = 0; i < args.size(); ++i) {
-    if (args.at(i) == "--key" && i + 1 < args.size()) {
-      path = args.at(++i);
+    if (args.at(i) == "--key") {
+      auto missing = false;
+      path = TakeValue(kTool, args, i, missing, err);
+      if (missing) return 2;
     } else {
       err << "gf_module_externalize: unknown argument: " << args.at(i) << "\n";
       return 2;
@@ -159,11 +168,12 @@ auto main(int argc, char** argv) -> int {
   GpgFrontend::Module::ModuleExternalizeSpec spec;
   QString key_path;
 
+  auto missing_value = false;
   for (auto i = 1; i < args.size(); ++i) {
     const auto& flag = args.at(i);
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return TakeValue(kTool, args, i, missing_value, err);
     };
 
     if (flag == "--input") {
@@ -177,7 +187,8 @@ auto main(int argc, char** argv) -> int {
     } else if (flag == "--publisher-url") {
       spec.publisher_url = value();
     } else if (flag == "-h" || flag == "--help") {
-      PrintUsage(err);
+      QTextStream out(stdout);
+      PrintUsage(out);
       return 0;
     } else {
       err << "gf_module_externalize: unknown argument: " << flag << "\n";
@@ -185,6 +196,7 @@ auto main(int argc, char** argv) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   if (spec.input.isEmpty() || key_path.isEmpty() ||
       spec.output_root.isEmpty()) {

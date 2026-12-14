@@ -90,6 +90,19 @@ auto GF_SHELL_EXPORT KeyImportOutcomeOf(const GpgImportInformation& info)
     -> KeyImportOutcome;
 
 /**
+ * @brief How many keys already here gained their secret part.
+ *
+ * A secret part comes in its own count (secret_imported), and its status bit
+ * is set for a new key too; this is the rest: what restoring a backup over
+ * the public key does.
+ *
+ * @param info the import
+ * @return the number, never negative
+ */
+auto GF_SHELL_EXPORT SecretPartsAddedOf(const GpgImportInformation& info)
+    -> int;
+
+/**
  * @brief What a count in an import's report is, for its colour.
  */
 // NOLINTNEXTLINE(performance-enum-size)

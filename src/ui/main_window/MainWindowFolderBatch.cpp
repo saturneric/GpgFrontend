@@ -30,6 +30,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/utils/AsyncUtils.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/widgets/FilePage.h"
@@ -57,7 +58,7 @@ auto ChosenFileCount(const Shell::FolderBatchScan& scan) -> int {
       scan.items.cbegin(), scan.items.cend(), [&scan](const auto& item) {
         return std::none_of(scan.folders.cbegin(), scan.folders.cend(),
                             [&item](const QString& folder) {
-                              return item.input.startsWith(folder + u'/');
+                              return IsPathUnderDirectory(item.input, folder);
                             });
       }));
 }

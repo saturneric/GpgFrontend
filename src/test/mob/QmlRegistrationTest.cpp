@@ -42,6 +42,7 @@
 #include "model/KeyCategoriesController.h"
 #include "model/KeyDatabasesController.h"
 #include "model/KeyListController.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "startup/InteractionBridge.h"
 #include "startup/StartupController.h"
@@ -299,6 +300,32 @@ TEST(QmlRegistrationTest, SettingsNamesTheLanguage) {
   });
 }
 
+// An on-off setting is one control for TalkBack: the row is checkable and
+// checked as the setting is, rather than a plain button with a nameless
+// switch read after it.
+TEST(QmlRegistrationTest, AnOnOffSettingIsOneCheckableRow) {
+  RunOnMainThread([]() {
+    QQmlEngine engine;
+    QQmlComponent page_type(&engine, "GpgFrontend.Mobile", "SettingsPage");
+    std::unique_ptr<QObject> page(page_type.create());
+    ASSERT_NE(page, nullptr) << page_type.errorString().toStdString();
+    int switches = 0;
+    for (int i = 0;; ++i) {
+      auto* row = FindItem(page.get(), QStringLiteral("setting_%1").arg(i));
+      if (row == nullptr) break;
+      const bool on_off = row->property("type").toString() == "bool";
+      EXPECT_EQ(row->property("checkable").toBool(), on_off)
+          << row->property("text").toString().toStdString();
+      if (!on_off) continue;
+      ++switches;
+      EXPECT_EQ(row->property("checked").toBool(),
+                row->property("value").toBool())
+          << row->property("text").toString().toStdString();
+    }
+    EXPECT_GT(switches, 0);
+  });
+}
+
 // Settings names the key database in use, and its sheet offers the others
 // and a new one by name.
 TEST(QmlRegistrationTest, KeyDatabaseSheetOffersTheDatabases) {
@@ -424,6 +451,22 @@ TEST(QmlRegistrationTest, ProfilesPageChecksWhatIsTyped) {
     QMetaObject::invokeMethod(sheet, "submit");
     EXPECT_FALSE(problem().isEmpty());
     EXPECT_EQ(accepted.count(), 1);
+
+    // An import's name: offered, held to the same rule, taken as typed.
+    QMetaObject::invokeMethod(sheet, "askName", Q_ARG(QVariant, "Imported (2)"),
+                              Q_ARG(QVariant, QString()));
+    EXPECT_EQ(FindItem(body, "profileName")->property("text").toString(),
+              "Imported (2)");
+    EXPECT_TRUE(sheet->property("naming").toBool());
+    FindItem(body, "profileName")
+        ->setProperty("text", row->property("text").toString());
+    QMetaObject::invokeMethod(sheet, "submit");
+    EXPECT_FALSE(problem().isEmpty());
+    EXPECT_EQ(accepted.count(), 1);
+    FindItem(body, "profileName")->setProperty("text", "Imported (2)");
+    QMetaObject::invokeMethod(sheet, "submit");
+    ASSERT_EQ(accepted.count(), 2);
+    EXPECT_EQ(accepted.back().front().toString(), "Imported (2)");
   });
 }
 
@@ -507,6 +550,47 @@ TEST(QmlRegistrationTest, ANewCategoryFromAKeyTakesTheKey) {
     EXPECT_FALSE(categories.categoriesOf(key).contains(second));
     categories.remove(first);
     categories.remove(second);
+  });
+}
+
+// A tick the store did not take shows what is stored again, and says so:
+// never a tick for a membership that is not there.
+TEST(QmlRegistrationTest, ACategoryTickNotStoredIsTakenBack) {
+  RunOnMainThread([]() {
+    QQmlEngine engine;
+    GpgFrontend::Mobile::KeyCategoriesController categories;
+    QString made;
+    QObject::connect(&categories,
+                     &GpgFrontend::Mobile::KeyCategoriesController::SignalAdded,
+                     [&made](const QString& id) {
+                       if (made.isEmpty()) made = id;
+                     });
+    ASSERT_EQ(categories.add("Not Stored", categories.suggestColor()), "");
+    ASSERT_FALSE(made.isEmpty());
+
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "KeyCategoriesSheet");
+    std::unique_ptr<QObject> sheet(type.create());
+    ASSERT_NE(sheet, nullptr) << type.errorString().toStdString();
+    sheet->setProperty("categories",
+                       QVariant::fromValue(static_cast<QObject*>(&categories)));
+    // A key the store takes into no category: one without a key ID.
+    QMetaObject::invokeMethod(
+        sheet.get(), "begin",
+        Q_ARG(QVariant, QVariantMap({{"keyId", ""}, {"name", "Nobody"}})));
+    auto* body = sheet->property("body").value<QObject*>();
+    ASSERT_NE(body, nullptr);
+    auto* choice = FindItem(body, "keyCategoryChoice_" + made);
+    ASSERT_NE(choice, nullptr);
+    EXPECT_FALSE(choice->property("checked").toBool());
+
+    // Tapped, as a tap does it: flipped, then told.
+    QMetaObject::invokeMethod(choice, "toggle");
+    QMetaObject::invokeMethod(choice, "toggled");
+    EXPECT_FALSE(choice->property("checked").toBool());
+    auto* problem = FindItem(body, "keyCategoriesProblem");
+    ASSERT_NE(problem, nullptr);
+    EXPECT_FALSE(problem->property("text").toString().isEmpty());
+    categories.remove(made);
   });
 }
 

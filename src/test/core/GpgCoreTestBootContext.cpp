@@ -32,6 +32,7 @@
 #include "GFCoreTest.h"
 #include "boot/BootContext.h"
 #include "boot/BootLog.h"
+#include "boot/Initialize.h"
 #include "core/GFCoreInit.h"
 #include "core/GFCoreLog.h"
 #include "core/function/basic/SingletonStorageCollection.h"
@@ -51,8 +52,18 @@ TEST(BootContextTest, FlagsAreOffUnlessSet) {
 
   EXPECT_FALSE(ctx->unit_test_mode);
   EXPECT_FALSE(ctx->gather_external_gnupg_info);
+  EXPECT_EQ(ctx->rtn, kNonRestartCode);
 
   ctx->~BootContext();
+}
+
+// rtn defaulted to the crash code, and shutdown relaunched on it: a program
+// that forgot to set it started itself again for ever.
+TEST(BootContextTest, OnlyADeepRestartRelaunches) {
+  EXPECT_TRUE(IsRelaunchRequested(kDeepRestartCode));
+  for (const auto rtn : {kNonRestartCode, kRestartCode, kCrashCode, 1, 2}) {
+    EXPECT_FALSE(IsRelaunchRequested(rtn)) << rtn;
+  }
 }
 
 TEST(BootContextTest, CoreInitArgsAreOffUnlessSet) {
@@ -62,6 +73,34 @@ TEST(BootContextTest, CoreInitArgsAreOffUnlessSet) {
 
   EXPECT_FALSE(args->unit_test_mode);
   EXPECT_FALSE(args->gather_external_gnupg_info);
+}
+
+// A package double-clicked on macOS arrives as an event, not in argv. A deep
+// restart passed on argv alone, and came back on the default profile.
+TEST(BootContextTest, ADeepRestartKeepsAHandedOverPackage) {
+  const QStringList args{u"--log-level"_s, u"info"_s};
+  const auto package = u"/Users/me/work.gfp"_s;
+
+  EXPECT_EQ(DeepRestartArguments(args, package),
+            (QStringList{u"--log-level"_s, u"info"_s, package}));
+  // Typed on the command line already: not twice.
+  EXPECT_EQ(DeepRestartArguments({package}, package), QStringList{package});
+  // None handed over: argv as it was.
+  EXPECT_EQ(DeepRestartArguments(args, {}), args);
+}
+
+// `-v` and `-h` print and leave; asked for over SSH without a display, the
+// QApplication made before the command line was read ended the process first.
+TEST(BootContextTest, TheVersionAndTheHelpAreToldApart) {
+  for (const auto& option :
+       {u"-v"_s, u"--version"_s, u"-h"_s, u"--help"_s, u"--help-all"_s}) {
+    EXPECT_TRUE(AsksForVersionOrHelp({u"--profile"_s, u"work"_s, option}))
+        << option.toStdString();
+  }
+  EXPECT_FALSE(AsksForVersionOrHelp({}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"-e"_s}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"--profile"_s, u"-version"_s}));
+  EXPECT_FALSE(AsksForVersionOrHelp({u"/home/me/version.gfp"_s}));
 }
 
 // Teardown that could not stop every thread leaves the singletons to the
@@ -114,6 +153,38 @@ TEST(BootLogTest, RustLogFollowsTheLevelUnlessTheUserSetIt) {
   qputenv("RUST_LOG", "trace");
   ApplyLogLevel(static_cast<int>(GFLogLevel::kINFO));
   EXPECT_EQ(qgetenv("RUST_LOG"), QByteArray("trace"));
+}
+
+// Each level lets through its own messages and the more severe ones. Trace
+// and debug both let everything through: trace is told apart from debug by
+// its Qt category, not by this gate.
+TEST(BootLogTest, TheGateLetsThroughWhatEachLevelAllows) {
+  const std::array types{QtDebugMsg, QtInfoMsg, QtWarningMsg, QtCriticalMsg,
+                         QtFatalMsg};
+  struct Row {
+    int level;
+    std::array<bool, 5> logged;  // in the order of `types`
+  };
+  const std::array rows{
+      Row{static_cast<int>(GFLogLevel::kTRACE), {true, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kDEBUG), {true, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kINFO), {false, true, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kWARNING),
+          {false, false, true, true, true}},
+      Row{static_cast<int>(GFLogLevel::kCRITICAL),
+          {false, false, false, true, true}},
+      Row{static_cast<int>(GFLogLevel::kFATAL),
+          {false, false, false, false, true}},
+      // Not a level: everything but debug, as at the info level.
+      Row{42, {false, true, true, true, true}},
+  };
+
+  for (const auto& row : rows) {
+    for (std::size_t i = 0; i < types.size(); ++i) {
+      EXPECT_EQ(ShouldLogMessage(types[i], row.level), row.logged[i])
+          << "level " << row.level << ", message type " << types[i];
+    }
+  }
 }
 
 }  // namespace GpgFrontend::Test

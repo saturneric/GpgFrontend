@@ -34,13 +34,71 @@
 
 namespace GpgFrontend {
 
-auto IsKeyDatabaseNameText(const QString& name) -> bool {
+namespace {
+
+/// Only kKeyDatabaseNamePattern's characters.
+auto MatchesKeyDatabaseNamePattern(const QString& name) -> bool {
   static const QRegularExpression kAllowed(
       QStringLiteral("^%1$").arg(QLatin1StringView(kKeyDatabaseNamePattern)));
+  return kAllowed.match(name).hasMatch();
+}
+
+}  // namespace
+
+auto IsKeyDatabaseNameText(const QString& name) -> bool {
   // A name Windows keeps for a device ("CON", "nul.txt") cannot be a folder
   // there; ManagedKeyDatabasePath() would refuse it later without a word.
-  return kAllowed.match(name).hasMatch() &&
+  return MatchesKeyDatabaseNamePattern(name) &&
          !IsOSReservedFileName(name.trimmed());
+}
+
+auto CheckKeyDatabaseName(const QString& name,
+                          const QList<KeyDatabaseInfo>& others)
+    -> KeyDatabaseNameProblem {
+  const auto trimmed = name.trimmed();
+  if (trimmed.isEmpty()) return KeyDatabaseNameProblem::kEmpty;
+  if (!MatchesKeyDatabaseNamePattern(trimmed)) {
+    return KeyDatabaseNameProblem::kInvalidText;
+  }
+  if (IsOSReservedFileName(trimmed)) return KeyDatabaseNameProblem::kDeviceName;
+  if (IsReservedKeyDatabaseName(trimmed)) {
+    return KeyDatabaseNameProblem::kReserved;
+  }
+  if (IsKeyDatabaseNameTaken(trimmed, others)) {
+    return KeyDatabaseNameProblem::kTaken;
+  }
+  return KeyDatabaseNameProblem::kNone;
+}
+
+auto DescribeKeyDatabaseNameProblem(KeyDatabaseNameProblem problem) -> QString {
+  // The phone's words, which were first; their context keeps their
+  // translations. Spelled out at each call: lupdate drops a constant one.
+  switch (problem) {
+    case KeyDatabaseNameProblem::kNone:
+      return {};
+    case KeyDatabaseNameProblem::kEmpty:
+      return QCoreApplication::translate(
+          "GpgFrontend::Mobile::KeyDatabasesController",
+          "Give the key database a name.");
+    case KeyDatabaseNameProblem::kInvalidText:
+      return QCoreApplication::translate(
+          "GpgFrontend::Mobile::KeyDatabasesController",
+          "Use only letters A to Z, digits, spaces, \"-\" and \"_\".");
+    case KeyDatabaseNameProblem::kDeviceName:
+      return QCoreApplication::translate(
+          "GpgFrontend::Mobile::KeyDatabasesController",
+          "Windows keeps this name for a device, so no folder can have it. "
+          "Choose another name.");
+    case KeyDatabaseNameProblem::kReserved:
+      return QCoreApplication::translate(
+          "GpgFrontend::Mobile::KeyDatabasesController",
+          "This name is reserved for the built-in key database.");
+    case KeyDatabaseNameProblem::kTaken:
+      return QCoreApplication::translate(
+          "GpgFrontend::Mobile::KeyDatabasesController",
+          "A key database with this name already exists.");
+  }
+  return {};
 }
 
 auto IsKeyDatabaseNameTaken(const QString& name,

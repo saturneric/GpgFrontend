@@ -44,7 +44,6 @@ class Event;
 using EventReference = QSharedPointer<Event>;
 using EventIdentifier = QString;
 using EventTriggerIdentifier = QString;
-using Events = QList<Event>;
 
 /**
  * @brief A named, parameterized event in the module system.
@@ -59,18 +58,12 @@ using Events = QList<Event>;
  */
 class GF_CORE_EXPORT Event {
  public:
-  using ParameterValue = std::any;
   using EventIdentifier = QString;
   using ListenerIdentifier = QString;
   using Params = QMap<QString, GFBuffer>;
 
   using EventCallback =
       std::function<void(EventIdentifier, ListenerIdentifier, Params)>;
-
-  struct ParameterInitializer {
-    QString key;
-    GFBuffer value;
-  };
 
   /**
    * @brief Construct an event with the given identifier, optional parameters,
@@ -160,21 +153,15 @@ class GF_CORE_EXPORT Event {
 /**
  * @brief Construct an EventReference (shared Event) with the given parameters.
  *
- * @tparam Args unused (kept for API compatibility)
  * @param event_id event type identifier
  * @param params key-value parameters
  * @param e_cb optional callback invoked when the event is handled
  * @return shared pointer to the new Event
  */
-template <typename... Args>
-auto MakeEvent(const EventIdentifier& event_id, const Event::Params& params,
-               Event::EventCallback e_cb) -> EventReference {
+inline auto MakeEvent(const EventIdentifier& event_id,
+                      const Event::Params& params, Event::EventCallback e_cb)
+    -> EventReference {
   return GpgFrontend::SecureCreateSharedObject<Event>(event_id, params, e_cb);
 }
-
-// A no-op EventCallback suitable as a default when no callback is needed.
-const Event::EventCallback kEmptyEventCallback =
-    [](const Event::EventIdentifier&, const Event::ListenerIdentifier&,
-       const Event::Params&) {};
 
 }  // namespace GpgFrontend::Module

@@ -133,6 +133,18 @@ pub trait IntoGfrResult<T> {
     fn into_gfr(self) -> Result<T, GfrStatus>;
 }
 
+/// The status [`IntoGfrResult::into_gfr`] gives for `err`, with its message
+/// recorded as it records it. For an error closure that must return a status.
+pub(crate) fn status_of_err<E>(err: E) -> GfrStatus
+where
+    Result<(), E>: IntoGfrResult<()>,
+{
+    Err::<(), E>(err)
+        .into_gfr()
+        .err()
+        .unwrap_or(GfrStatus::ErrorInternal)
+}
+
 /// Record an arbitrary error's message before collapsing it into a `GfrStatus`.
 ///
 /// Use this instead of the lossy `.map_err(|_| GfrStatus::X)` pattern so the
@@ -546,7 +558,7 @@ mod err_tests {
     #[test]
     fn record_err_works_for_any_display_error() {
         // The impl is generic over `E: Display`, which is what lets call sites
-        // use it on anyhow errors, parse errors and rPGP errors alike.
+        // use it on parse errors, I/O errors and rPGP errors alike.
         let r: Result<(), String> = Err("plain string error".to_string());
         assert_eq!(
             r.record_err(GfrStatus::ErrorInternal),

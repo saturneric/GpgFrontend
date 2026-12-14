@@ -202,9 +202,6 @@ TEST(ModuleEventRegistryTest, TheExtensionPointsAreTheOnesThatChangeBehaviour) {
   EXPECT_EQ(extend, (QStringList{
                         "EDIT_TAB_TYPE_<TYPE>_OP_{ENCRYPT|DECRYPT|SIGN|"
                         "VERIFY|ENCRYPT_SIGN|DECRYPT_VERIFY}",
-                        "REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT",
-                        "REQUEST_GET_PUBLIC_KEY_BY_KEY_ID",
-                        "REQUEST_UPLOAD_PUBLIC_KEY",
                     }));
 
   // The observational majority, spot-checked at both ends.
@@ -274,12 +271,16 @@ TEST(ModuleEventRegistryTest, NoBuiltModuleReachesTheHostDirectly) {
   const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
   const QString root = GF_TEST_MODULE_NAMESPACE_ROOT;
 
-  if (!QFile::exists(script)) {
-    GTEST_SKIP() << "boundary script missing: " << script.toStdString();
+  // The script is part of the source tree and the root is this build's own:
+  // a missing one is a broken build, not a reason to skip the check. Only a
+  // build that registers no module has no root to scan.
+  ASSERT_TRUE(QFile::exists(script))
+      << "boundary script missing: " << script.toStdString();
+  if (GF_REGISTERED_MODULE_COUNT == 0 && !QDir(root).exists()) {
+    GTEST_SKIP() << "this build registers no module";
   }
-  if (!QDir(root).exists()) {
-    GTEST_SKIP() << "no module namespace root at " << root.toStdString();
-  }
+  ASSERT_TRUE(QDir(root).exists())
+      << "no module namespace root at " << root.toStdString();
 
   QProcess proc;
   proc.start(script, {"--namespace-root", root, "--expect-count",
@@ -290,6 +291,40 @@ TEST(ModuleEventRegistryTest, NoBuiltModuleReachesTheHostDirectly) {
   EXPECT_EQ(proc.exitCode(), 0)
       << QString::fromUtf8(proc.readAllStandardOutput()).toStdString()
       << QString::fromUtf8(proc.readAllStandardError()).toStdString();
+}
+
+/**
+ * @brief The boundary check sees a host import whatever its name looks like.
+ *
+ * It used to match only names spelled GF*, so a native that bound the host's
+ * C++ API or the rPGP engine's C functions by name passed. The fixture is a
+ * library built without the module link policy, importing one of each.
+ */
+TEST(ModuleEventRegistryTest, TheBoundaryCheckSeesEveryKindOfHostImport) {
+#ifndef GF_TEST_BOUNDARY_OFFENDER
+  GTEST_SKIP() << "the fixture is ELF only";
+#else
+  const QString script = GF_TEST_MODULE_BOUNDARY_SCRIPT;
+  const QString offender = GF_TEST_BOUNDARY_OFFENDER;
+  ASSERT_TRUE(QFile::exists(script))
+      << "boundary script missing: " << script.toStdString();
+  ASSERT_TRUE(QFile::exists(offender)) << offender.toStdString();
+
+  QProcess proc;
+  proc.start(script, {"--quiet", offender});
+  ASSERT_TRUE(proc.waitForStarted(10000));
+  ASSERT_TRUE(proc.waitForFinished(120000));
+
+  const auto err = QString::fromUtf8(proc.readAllStandardError());
+  EXPECT_EQ(proc.exitCode(), 1) << err.toStdString();
+  for (const auto* symbol :
+       {"_ZN11GpgFrontend16ReachIntoTheHostEv",
+        "_ZNK11GpgFrontend8GFBuffer4SizeEv", "gfr_crypto_offender_probe"}) {
+    EXPECT_TRUE(err.contains(QString::fromLatin1(symbol)))
+        << symbol << " was not reported:\n"
+        << err.toStdString();
+  }
+#endif
 }
 
 }  // namespace GpgFrontend::Test

@@ -92,33 +92,64 @@ class GF_SHELL_EXPORT GpgVerifyResultAnalyse : public GpgResultAnalyse {
   void doAnalyse() final;
 
  private:
-  /**
-   * @brief Write signer details for a signature whose key is present in the
-   * keyring.
-   *
-   * Looks up the key via AbstractKeyRepository. If found, writes the signer
-   * UID, key ID, key creation date, public-key algorithm, hash algorithm, and
-   * sign timestamps. If not found, writes the fingerprint and lowers the
-   * status to 0.
-   *
-   * @param stream output stream to write into
-   * @param sign signature to describe
-   * @return true if the key was found, false if the signer is unknown
-   */
-  auto print_signer(QTextStream &stream, GpgSignature sign) -> bool;
+  /// A signing key as found in the keyring, and the key pairs carrying it
+  /// when more than one does (see sharing_key_pairs()).
+  struct Signer {
+    GpgAbstractKeyPtr key;
+    GpgKeyPtrList owners;
+  };
+
+  /// What the signatures came to, for the summary under the report.
+  struct Findings {
+    bool bad_signature = false;   ///< one does not match the data
+    bool not_authorized = false;  ///< the certificate does not let it sign
+    /// A signer's validity comes from a trust model (GnuPG); rPGP has none,
+    /// so its valid signatures must not be summarized as trusted.
+    bool trust_model = false;
+    bool shared_signer = false;  ///< a signing key in several key pairs
+    bool distrusted = false;     ///< GnuPG rated a signing key never valid
+    bool weak_hash = false;      ///< refused for its weak hash algorithm
+    /// Refused for an algorithm that is not a known weak hash.
+    bool unsupported_algo = false;
+  };
+
+  /// Look up the key that made @p sign, once for the whole analysis.
+  auto look_up_signer(const GpgSignature &sign) -> Signer;
 
   /**
-   * @brief Write signer details for a signature whose key is absent from the
-   * keyring.
+   * @brief Grade one signature: write its section of the report and return
+   * what the cards and the phone show for it, from one verdict.
    *
-   * Writes the fingerprint (or "<unknown>"), public-key algorithm, hash
-   * algorithm, and sign timestamps without performing a key lookup.
+   * @param sign the signature
+   * @param findings what the summary needs, added to
+   * @return the signature's record
+   */
+  auto analyse_signature(const GpgSignature &sign, Findings &findings)
+      -> GpgVerifySigInfo;
+
+  /**
+   * @brief Write who made a signature, as far as the keyring knows.
+   *
+   * A key the keyring has gives its UID, key ID and creation date; a signing
+   * key several key pairs carry names all of them; an unknown one gives the
+   * fingerprint. Either of the last two lowers the status to 0. The
+   * signature's algorithms and dates follow.
    *
    * @param stream output stream to write into
    * @param sign signature to describe
-   * @return always true
+   * @param signer its key, from look_up_signer()
+   * @return true if the key was found, false if the signer is unknown
    */
-  auto print_signer_without_key(QTextStream &stream, GpgSignature sign) -> bool;
+  auto print_signer(QTextStream &stream, const GpgSignature &sign,
+                    const Signer &signer) -> bool;
+
+  /// Write the fingerprint of a signer the keyring does not have.
+  static void print_unknown_signer(QTextStream &stream,
+                                   const GpgSignature &sign);
+
+  /// Write a signature's algorithms and its dates.
+  static void print_signature_facts(QTextStream &stream,
+                                    const GpgSignature &sign);
 
   /**
    * @brief The key pairs carrying the key that made @p sign, when more

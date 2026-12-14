@@ -239,20 +239,59 @@ class GF_CORE_EXPORT DataObjectOperator
  * @brief Whether missing-key objects look like a broken application key rather
  * than a set of orphans.
  *
- * A single healthy object proves the active key works, so anything else that
- * cannot find its key really is an orphan and may be collected. Zero healthy
- * objects alongside missing-key ones means the key set changed underneath us --
- * the objects are fine and it is the key that is wrong. Collecting then deletes
- * a working profile.
+ * A single healthy object from an earlier session proves the key set still
+ * opens what was written before, so anything else that cannot find its key
+ * really is an orphan and may be collected. Zero such objects alongside
+ * missing-key ones means the key set changed underneath us -- the objects are
+ * fine and it is the key that is wrong. Collecting then deletes a working
+ * profile. Objects the running session wrote do not count: the application
+ * writes some on every start, under whatever key is active.
  *
  * The asymmetry decides the tie: refusing to collect leaks a few kilobytes,
  * collecting wrongly destroys every setting the user has. A lone orphan on an
  * otherwise empty profile is therefore kept, deliberately.
  *
- * @param ok objects that decrypted successfully
+ * @param ok objects from earlier sessions that decrypted successfully
  * @param missing_key objects referencing a key id we do not hold
  */
 auto GF_CORE_EXPORT IsWholesaleKeyFailure(int ok, int missing_key) -> bool;
+
+/**
+ * @brief What one run of the data object collector found and did.
+ */
+struct DataObjectGCReport {
+  int total = 0;
+  int ok = 0;
+  int ok_from_earlier_sessions = 0;  ///< healthy and older than this session
+  int invalid_name = 0;
+  int missing_key = 0;
+  int decrypt_failed = 0;
+  int file_too_small = 0;
+  int read_failed = 0;
+  int invalid_json = 0;
+  int quarantined = 0;
+  int deleted = 0;
+  bool key_set_suspect = false;  ///< collection of missing-key objects held
+};
+
+#ifdef GF_BUILD_TESTS
+/**
+ * @brief Run the data object collector over @p objects_dir.
+ *
+ * Its quarantine folder and state file sit beside @p objects_dir, as they do
+ * beside the profile's own. Keys are looked up in the open profile session.
+ *
+ * @param objects_dir the folder holding the objects
+ * @param high_security the stricter policy of secure level 2 and above
+ * @param session_start objects written since then do not vouch for the keys
+ * @param now the time grace periods are measured against
+ */
+auto GF_CORE_EXPORT RunDataObjectGCForTesting(const QString &objects_dir,
+                                              bool high_security,
+                                              const QDateTime &session_start,
+                                              const QDateTime &now)
+    -> DataObjectGCReport;
+#endif
 
 /**
  * @brief Whether a file in the data object directory is a save still under way.

@@ -57,7 +57,10 @@ auto CallbackContextOfThisThread() -> QSharedPointer<QObject> {
 class Task::Impl {
  public:
   Impl(Task *parent, QString name)
-      : parent_(parent), uuid_(generate_uuid()), name_(std::move(name)) {
+      : parent_(parent),
+        uuid_(generate_uuid()),
+        name_(std::move(name)),
+        callback_context_(CallbackContextOfThisThread()) {
     init();
   }
 
@@ -193,25 +196,31 @@ class Task::Impl {
     QObject *receiver = callback_context_ != nullptr
                             ? callback_context_.get()
                             : QCoreApplication::instance();
-    //
-    connect(parent_, &Task::SignalTaskShouldEnd, receiver, [this](int rtn) {
-      // set task returning code
-      SetRTN(rtn);
+    // Once: the end deletes the task, and a second end already posted to the
+    // receiver would run on the freed task. A task that holds its life cycle
+    // may end on two paths (done, and stopped from outside), so the first
+    // emission takes the connection with it.
+    connect(
+        parent_, &Task::SignalTaskShouldEnd, receiver,
+        [this](int rtn) {
+          // set task returning code
+          SetRTN(rtn);
 
-      // An exception leaving a slot terminates the process.
-      try {
-        if (callback_) {
-          callback_(rtn_, data_object_);
-        }
-      } catch (...) {
-        LOG_W() << "task: {}, " << GetFullID()
-                << "callback caught exception, rtn: " << rtn;
-      }
+          // An exception leaving a slot terminates the process.
+          try {
+            if (callback_) {
+              callback_(rtn_, data_object_);
+            }
+          } catch (...) {
+            LOG_W() << "task: {}, " << GetFullID()
+                    << "callback caught exception, rtn: " << rtn;
+          }
 
-      LOG_D() << "task" << this->name_
-              << "sending task end signal, rtn:" << rtn;
-      parent_->end();
-    });
+          LOG_D() << "task" << this->name_
+                  << "sending task end signal, rtn:" << rtn;
+          parent_->end();
+        },
+        Qt::SingleShotConnection);
   }
 
   /**

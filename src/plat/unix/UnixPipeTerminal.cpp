@@ -108,8 +108,14 @@ auto PipeAskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
     return Rust::GfrPipeAsk::Unavailable;
   }
 
+  // Room for the answer and a carriage return, reserved up front: grown as it
+  // is typed, every larger buffer would leave the start of the secret behind
+  // in the one it replaced. A longer line is read to its end but not kept.
+  const std::size_t room = cap + 1;
   std::string line;
+  line.reserve(room);
   bool ended = false;
+  bool too_long = false;
   {
     NoEcho no_echo_while(secret != 0 ? fd : -1);
     char c = 0;
@@ -121,16 +127,21 @@ auto PipeAskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
         ended = true;
         break;
       }
-      line.push_back(c);
+      if (line.size() < room) {
+        line.push_back(c);
+      } else {
+        too_long = true;
+      }
     }
+    PipeWipe(&c, sizeof(c));
   }
   close(fd);
 
   if (!line.empty() && line.back() == '\r') line.pop_back();
   // Ctrl-D on an empty line: the user gave up.
   const bool given = ended || !line.empty();
-  const bool fits =
-      given && PipeCopySecret(out, cap, out_len, line.data(), line.size());
+  const bool fits = given && !too_long &&
+                    PipeCopySecret(out, cap, out_len, line.data(), line.size());
   PipeWipe(line.data(), line.size());
   if (!given) return Rust::GfrPipeAsk::Cancelled;
   return fits ? Rust::GfrPipeAsk::Ok : Rust::GfrPipeAsk::Unavailable;

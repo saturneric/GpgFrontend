@@ -30,6 +30,7 @@
 
 #include "core/module/GlobalRegisterTableTreeModel.h"
 #include "core/module/ModuleManager.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -96,9 +97,7 @@ void GRTTreeView::paintEvent(QPaintEvent* event) {
 
   if (proxy_model_->rowCount({}) == 0) {
     QPainter painter(viewport());
-    auto color = palette().color(QPalette::Text);
-    color.setAlpha(140);
-    painter.setPen(color);
+    painter.setPen(MutedTextColor(palette()));
     painter.drawText(viewport()->rect(), Qt::AlignCenter,
                      tr("No runtime values published yet."));
   }

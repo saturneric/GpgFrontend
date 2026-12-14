@@ -34,13 +34,22 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <array>
 
+#include "core/GpgCoreEngineTest.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/rpgp/RpgpContext.h"
+#include "core/model/DataObject.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgKey.h"
+#include "core/model/GpgKeyGroup.h"
+#include "core/model/GpgSignResult.h"
+#include "core/model/GpgSubKey.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/rpgp/RpgpCoreTest.h"
 #include "core/utils/CommonUtils.h"
@@ -50,6 +59,7 @@
 #include "shell/result_analyse/GpgDecryptResultAnalyse.h"
 #include "shell/result_analyse/GpgEncryptResultAnalyse.h"
 #include "shell/result_analyse/GpgOpResultInfo.h"
+#include "shell/result_analyse/GpgSignResultAnalyse.h"
 #include "shell/result_analyse/GpgVerifyResultAnalyse.h"
 #include "shell/result_analyse/InfoBoardCard.h"
 
@@ -117,7 +127,7 @@ TEST_F(RpgpCoreTest, ShellASharedSigningKeyIsNeverAGoodSignature) {
                               "8888888888888888888888888888888888888888"};
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_NE(key_db, nullptr);
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
 
@@ -266,15 +276,83 @@ TEST(ShellResultAnalyseTest, ARefusedRecipientIsNoRecipient) {
 
   GpgOpResultInfo info;
   info.status = 0;
-  AttachEncryptRecipients(info, GpgEncryptResult(raw), {good, refused});
+  AttachEncryptRecipients(kUnusedChannel, info, GpgEncryptResult(raw),
+                          {good, refused});
   ASSERT_EQ(info.recipients.size(), 1);
   EXPECT_EQ(info.recipients.front().uid, u"Good"_s);
 
   // Encrypted to nobody: nobody is named.
   GpgOpResultInfo failed;
   failed.status = -1;
-  AttachEncryptRecipients(failed, GpgEncryptResult(GFEncryptResult{}), {good});
+  AttachEncryptRecipients(kUnusedChannel, failed,
+                          GpgEncryptResult(GFEncryptResult{}), {good});
   EXPECT_TRUE(failed.recipients.isEmpty());
+}
+
+// A subkey picked for a recipient was not matched to the subkey the engine
+// reported, so its card showed only a bare key ID.
+TEST(ShellResultAnalyseTest, APickedSubkeyIsNamedForItsKeyPair) {
+  const auto fpr = u"3333333333333333333333333333333333333333"_s;
+  const auto sub_fpr = u"4444444444444444444444444444444444444444"_s;
+  auto meta = QSharedPointer<GFKeyMetadata>::create();
+  meta->fpr = fpr;
+  meta->key_id = fpr.right(16);
+  meta->user_ids.append(UserId(u"Picked"_s, u"picked@example.org"_s));
+  GFSubKeyMetadata primary;
+  primary.fpr = fpr;
+  primary.key_id = meta->key_id;
+  GFSubKeyMetadata encryption;
+  encryption.fpr = sub_fpr;
+  encryption.key_id = sub_fpr.right(16);
+  encryption.can_encrypt = true;
+  meta->subkeys = {primary, encryption};
+  const GpgAbstractKeyPtr picked =
+      QSharedPointer<GpgSubKey>::create(meta, encryption);
+
+  GFEncryptResult raw;
+  raw.recipients.append({encryption.key_id, u"ECDH"_s, GFError{}});
+
+  GpgOpResultInfo info;
+  info.status = 1;
+  AttachEncryptRecipients(kUnusedChannel, info, GpgEncryptResult(raw),
+                          {picked});
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_EQ(info.recipients.front().uid, u"Picked <picked@example.org>"_s);
+  EXPECT_EQ(info.recipients.front().fingerprint, sub_fpr);
+}
+
+// Encrypting to a key group named the group itself as one recipient, with no
+// algorithm (GnuPG), or its members' subkeys by bare key ID (rPGP): the
+// members are the recipients.
+TEST_P(GpgCoreEngineTest, ShellAKeyGroupsRecipientsAreItsMembers) {
+  auto member = GenerateFullKey("group_recipient");
+  ASSERT_TRUE(member != nullptr);
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("recipients", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  const auto clean_up = qScopeGuard([&]() {
+    groups.Remove(group_id);
+    DeleteKey(member);
+  });
+  ASSERT_TRUE(groups.AddKey2KeyGroup(group_id, member));
+  const GpgAbstractKeyPtr stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSync(
+          {stored}, GFBuffer(QString("for the group")), true);
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgEncryptResult, GFBuffer>()));
+
+  GpgOpResultInfo info;
+  info.status = 1;
+  AttachEncryptRecipients(Channel(), info,
+                          ExtractParams<GpgEncryptResult>(data_object, 0),
+                          {stored});
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_EQ(info.recipients.front().uid, member->UID());
+  EXPECT_FALSE(info.recipients.front().pubkeyAlgo.isEmpty());
 }
 
 // A message encrypted to a passphrase names no recipients, and its file name
@@ -289,6 +367,43 @@ TEST(ShellResultAnalyseTest, APassphraseMessageKeepsItsFacts) {
   EXPECT_EQ(analyse.GetOpInfo().filename, u"notes.txt"_s);
   EXPECT_EQ(analyse.GetOpInfo().symmetricAlgo, u"AES256.OCB"_s);
   EXPECT_TRUE(analyse.GetResultReport().contains(u"notes.txt"_s));
+}
+
+// A message whose sender hid its recipients lists each by the all-zero key
+// ID. Decrypted fine, it was graded a warning that a recipient's key "could
+// not be found in your keyring", though nothing was missing.
+TEST(ShellResultAnalyseTest, AHiddenRecipientIsNoMissingKey) {
+  GFDecryptResult raw;
+  raw.symkey_algo = u"AES256.OCB"_s;
+  raw.recipients.append({QString(16, QChar('0')), u"ECDH"_s, GFError{}});
+  GpgDecryptResultAnalyse analyse(kUnusedChannel, GFError{},
+                                  GpgDecryptResult(raw));
+  analyse.Analyse();
+
+  EXPECT_GT(analyse.GetStatus(), 0) << analyse.GetResultReport().toStdString();
+  const auto& info = analyse.GetOpInfo();
+  ASSERT_EQ(info.recipients.size(), 1);
+  EXPECT_TRUE(info.recipients.front().hidden);
+  EXPECT_FALSE(info.description.contains(u"could not be found"_s))
+      << info.description.toStdString();
+
+  const auto cards = ConvertOpInfoToCards(info);
+  const auto recipient =
+      std::find_if(cards.cbegin(), cards.cend(), [](const InfoBoardCard& c) {
+        return c.kind == InfoBoardCardKind::kRECIPIENT;
+      });
+  ASSERT_NE(recipient, cards.cend());
+  EXPECT_EQ(recipient->status, kINFO_ERROR_OK);
+
+  // A key that is really not there still is.
+  GFDecryptResult other;
+  other.recipients.append({u"1234567890ABCDEF"_s, u"ECDH"_s, GFError{}});
+  GpgDecryptResultAnalyse missing(kUnusedChannel, GFError{},
+                                  GpgDecryptResult(other));
+  missing.Analyse();
+  EXPECT_EQ(missing.GetStatus(), 0);
+  ASSERT_EQ(missing.GetOpInfo().recipients.size(), 1);
+  EXPECT_FALSE(missing.GetOpInfo().recipients.front().hidden);
 }
 
 // The reason field's role was lost on the way through JSON, so a module's
@@ -330,11 +445,74 @@ TEST(ShellResultAnalyseTest, NothingPostedCountsNothing) {
       << report.summary.toStdString();
 }
 
+// The counts were "%1 failed" with arg(): no plural form a translator could
+// give. Every one is a %n string now, and the number is filled in.
+TEST(ShellResultAnalyseTest, EveryCountIsAPluralWithItsNumber) {
+  const auto plural = [](const char* text, int n) {
+    return QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport", text,
+                                       nullptr, n);
+  };
+  InfoBoardOutcomeCounts counts;
+  counts.succeeded = 2;
+  counts.not_saved = 1;
+  counts.failed = 3;
+  counts.cancelled = 1;
+  counts.not_supported = 1;
+  counts.not_reported = 1;
+
+  const auto text = CountSummaryText(counts);
+  EXPECT_EQ(
+      text,
+      QStringList({plural("%n completed", 2), plural("%n not saved", 1),
+                   plural("%n failed", 3), plural("%n cancelled", 1),
+                   plural("%n not supported", 1), plural("%n not reported", 1)})
+          .join(u" · "_s));
+  EXPECT_FALSE(text.contains(u'%')) << text.toStdString();
+}
+
 TEST(ShellResultAnalyseTest, ColoursMixedByNothingStayTheFirst) {
   EXPECT_EQ(BlendReportColor(Qt::red, Qt::blue, 0, 0), QColor(Qt::red));
   EXPECT_EQ(
       BlendReportColor(QColor(0, 0, 0, 0), QColor(0, 0, 0, 255), 1, 1).alpha(),
       127);
+}
+
+// The four analysers wrote their heading each on its own, and the copies had
+// drifted: signing left out the colon after "Failed", verifying put a space
+// in front of the dash.
+TEST(ShellResultAnalyseTest, EveryOperationHeadsAFailureAlike) {
+  const GFError failed{GFErrorCode::kGENERAL, GFErrorOrigin::kRPGP, 0};
+  const auto detail = u"the engine said why"_s;
+
+  GFEncryptResult encrypted;
+  encrypted.error_detail = detail;
+  GFDecryptResult decrypted;
+  decrypted.error_detail = detail;
+  GFSignResult signed_result;
+  signed_result.error_detail = detail;
+  GFVerifyResult verified;
+  verified.error_detail = detail;
+
+  GpgEncryptResultAnalyse encrypt(kUnusedChannel, failed,
+                                  GpgEncryptResult(encrypted));
+  GpgDecryptResultAnalyse decrypt(kUnusedChannel, failed,
+                                  GpgDecryptResult(decrypted));
+  GpgSignResultAnalyse sign(kUnusedChannel, failed,
+                            GpgSignResult(signed_result));
+  GpgVerifyResultAnalyse verify(kUnusedChannel, failed,
+                                GpgVerifyResult(verified));
+  for (GpgResultAnalyse* analyse :
+       std::array<GpgResultAnalyse*, 4>{&encrypt, &decrypt, &sign, &verify}) {
+    analyse->Analyse();
+    const auto heading = analyse->GetResultReport().section(u'\n', 0, 1);
+    EXPECT_TRUE(heading.contains(u") - Failed: "_s)) << heading.toStdString();
+    EXPECT_TRUE(heading.contains(u"    - Detail: "_s + detail))
+        << heading.toStdString();
+    EXPECT_EQ(analyse->GetStatus(), -1);
+  }
+  // The one-sentence description names the engine's reason.
+  EXPECT_TRUE(sign.GetOpInfo().description.contains(detail))
+      << sign.GetOpInfo().description.toStdString();
 }
 
 }  // namespace GpgFrontend::Test

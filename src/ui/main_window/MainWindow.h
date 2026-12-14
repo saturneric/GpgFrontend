@@ -486,9 +486,9 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   /**
    * @brief Runs the operation a mounted tab view asked for.
    *
-   * Routed through the ordinary SlotGeneral* slots rather than reimplemented,
-   * so an operation reached from inside a message behaves exactly like the
-   * same one reached from the menu bar.
+   * Triggers the Operations menu's own entry, and only while it is enabled,
+   * so a request from inside a document is the menu bar's operation, under
+   * the menu bar's conditions, rather than a second way to start one.
    */
   void slot_page_requested_crypto_operation(const QString& operation);
 
@@ -776,6 +776,7 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   QAction* set_owner_trust_of_key_act_{};  ///<
 
   QAction* open_key_management_act_{};  ///< Action to open key management
+  QAction* forget_passphrases_act_{};   ///< Forget every cached passphrase
   QAction* copy_act_{};                 ///< Action to copy text
   QAction* quote_act_{};                ///< Action to quote text
   QAction* cut_act_{};                  ///< Action to cut text
@@ -878,6 +879,13 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
       const char* operation, const std::function<void(FilePage*)>& on_file,
       const std::function<void()>& on_text,
       const std::function<void(const QString&)>& on_custom);
+
+  /// The module event id a tab of @p type is sent for one operation, spelled
+  /// from the same table that decides which menu entries are enabled.
+  /// @param operation one OperationMenu bit, symmetric encryption excluded
+  static auto custom_op_event_id(const QString& type,
+                                 OperationMenu::OperationType operation)
+      -> QString;
 
   /// The tab a custom operation runs on, or nullptr after telling the user why
   /// it cannot: no tab, or no module listening for @p event_id.
@@ -1040,6 +1048,18 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   auto resolve_encrypt_recipients_helper(const GpgAbstractKeyPtrList& keys,
                                          bool& canceled)
       -> GpgAbstractKeyPtrList;
+
+  /**
+   * @brief The checked keys that can sign, telling the user which were left
+   * out and why.
+   *
+   * @param keys the keys checked in the key list.
+   * @param canceled set to true when the user declined to go on without the
+   * keys left out.
+   * @return the usable signing keys, possibly none.
+   */
+  auto usable_sign_keys_helper(const GpgAbstractKeyPtrList& keys,
+                               bool& canceled) -> GpgAbstractKeyPtrList;
 
   /**
    * @brief Let the user pick the signing key(s) or a specific signing subkey

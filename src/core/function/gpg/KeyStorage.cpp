@@ -32,6 +32,7 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/KeyImportExport.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
@@ -77,8 +78,7 @@ auto GetKeyVersionGnuPGImpl(OpenPGPContext& ctx, const QString& fpr) -> int {
   // minimal export: strips third-party signatures, so the blob stays small.
   // armored, because the Rust side requires valid UTF-8.
   auto [err, buffer] = ExportKeysGnuPGImpl(ctx, {key}, /*secret=*/false,
-                                           /*ascii=*/true, /*shortest=*/true,
-                                           /*ssh_mode=*/false);
+                                           /*ascii=*/true, /*shortest=*/true);
   if (CheckGpgError(err) != GPG_ERR_NO_ERROR || buffer.Empty()) {
     LOG_W() << "failed to export key for version detection, fpr:" << fpr;
     return 0;
@@ -132,6 +132,8 @@ auto ListKeysGnuPG(OpenPGPContext& ctx,
 }  // namespace
 
 auto FlushKeyDatabaseGnuPGImpl(OpenPGPContext& ctx) -> bool {
+  // Lists the whole keyring and discards every key: the first key cache flush
+  // lists it again at once through FlushKeyCacheGnuPGImpl.
   return ListKeysGnuPG(ctx, [](gpgme_key_t key) {
     SecureCreateSharedObject<GpgKey>(AdoptGpgmeKey(key));
   });
@@ -157,22 +159,7 @@ auto FlushKeyCacheGnuPGImpl(
     }
 
     keys_cache->push_back(g_key);
-    keys_search_cache->insert(g_key->ID(), g_key);
-    keys_search_cache->insert(g_key->Fingerprint(), g_key);
-
-    for (const auto& s_key : g_key->SubKeys()) {
-      if (s_key.ID() == g_key->ID()) continue;
-
-      // don't add adsk key or it will cause bugs
-      if (s_key.IsADSK()) continue;
-
-      // subkeys should be weaker than primary key
-      if (keys_search_cache->contains(s_key.ID())) continue;
-
-      auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
-      keys_search_cache->insert(s_key.ID(), p_s_key);
-      keys_search_cache->insert(s_key.Fingerprint(), p_s_key);
-    }
+    IndexKeyForSearch(*keys_search_cache, g_key);
   });
 }
 

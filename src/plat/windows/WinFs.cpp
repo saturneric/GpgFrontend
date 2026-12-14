@@ -75,20 +75,20 @@ auto StatRegularFile(const QString &path) -> RegularFileStamp {
   return stamp;
 }
 
-auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
+namespace {
+
+/// A file just written is often opened at once by a virus scanner or the
+/// search indexer, without sharing delete access, and a rename then fails
+/// with a sharing violation or access denied until they let go: tried again
+/// for about a second. Any other failure (the name is taken, the folder is
+/// gone) is final at once.
+auto MoveRetryingWhileBusy(const QString &from, const QString &to, DWORD flags)
     -> bool {
-  // A file just written is often opened at once by a virus scanner or the
-  // search indexer, without sharing delete access, and a rename then fails
-  // with a sharing violation or access denied until they let go: tried again
-  // for about a second. Any other failure (the name is taken, the folder is
-  // gone) is final at once. Never replaces an existing file, like
-  // QFile::rename().
   constexpr int kTries = 20;
   const auto source = QDir::toNativeSeparators(from).toStdWString();
   const auto target = QDir::toNativeSeparators(to).toStdWString();
   for (int attempt = 1;; ++attempt) {
-    if (MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH) !=
-        0) {
+    if (MoveFileExW(source.c_str(), target.c_str(), flags) != 0) {
       return true;
     }
     const auto error = GetLastError();
@@ -98,6 +98,23 @@ auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
     if (!busy || attempt >= kTries) return false;
     Sleep(50);
   }
+}
+
+}  // namespace
+
+auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // Never replaces an existing file, like QFile::rename().
+  return MoveRetryingWhileBusy(from, to, MOVEFILE_WRITE_THROUGH);
+}
+
+auto ReplaceFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // MoveFileExW() never puts a directory over anything, so only the source
+  // needs looking at.
+  if (QFileInfo(from).isDir()) return false;
+  return MoveRetryingWhileBusy(
+      from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
 
 void ExcludeFromIndexAndBackup(const QString &path) {
@@ -116,8 +133,8 @@ void ExcludeFromIndexAndBackup(const QString &path) {
     attributes |= FILE_ATTRIBUTE_TEMPORARY;
   }
   if (SetFileAttributesW(native.c_str(), attributes) == 0) {
-    qWarning() << "cannot keep a folder out of the search index:" << path
-               << GetLastError();
+    LOG_W() << "cannot keep a folder out of the search index:" << path
+            << GetLastError();
   }
 }
 

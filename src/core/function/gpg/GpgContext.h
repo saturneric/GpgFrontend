@@ -221,8 +221,6 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
  private:
   gpgme_ctx_t ctx_ref_ = nullptr;             ///<
   gpgme_ctx_t binary_ctx_ref_ = nullptr;      ///<
-  gpgme_ctx_t cms_ctx_ref_ = nullptr;         ///<
-  gpgme_ctx_t cms_binary_ctx_ref_ = nullptr;  ///<
   OpenPGPContextInitArgs
       init_args_{};  ///< args used to initialise this context
   /// The armored and unarmored contexts of each thread that asked for one,
@@ -268,9 +266,11 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   auto common_ctx_initialize(const gpgme_ctx_t &ctx,
                              const OpenPGPContextInitArgs &args) -> bool;
 
-  auto cms_default_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
-
-  auto cms_binary_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
+  /// A new gpgme context set up from @p args with the given armor, or nullptr
+  /// (nothing left to release) when it could not be made. Every context this
+  /// class hands out is made here; the passphrase callback is the caller's.
+  auto new_configured_ctx(const OpenPGPContextInitArgs &args, int armor)
+      -> gpgme_ctx_t;
 
   auto binary_ctx_initialize(const OpenPGPContextInitArgs &args) -> bool;
 

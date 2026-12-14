@@ -28,6 +28,7 @@
 
 #include "KeyMgmt.h"
 
+#include <algorithm>
 #include <cassert>
 #include <optional>
 
@@ -35,7 +36,6 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
@@ -50,9 +50,10 @@
 #include "shell/models/GpgKeyTableModel.h"
 #include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
+#include "shell/rules/KeyCategoryRules.h"
+#include "shell/rules/KeyGroupRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
-#include "ui/dialog/KeyCategoryEditDialog.h"
 #include "ui/dialog/import_export/ExportKeyPackageDialog.h"
 #include "ui/dialog/import_export/ImportKeyPackageDialog.h"
 #include "ui/dialog/import_export/KeyImportDetailDialog.h"
@@ -65,9 +66,11 @@
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/ImportKey.h"
+#include "ui/function/KeyCategoryMenu.h"
 #include "ui/function/KeyGenerateHelper.h"
 #include "ui/function/SetOwnerTrustLevel.h"
 #include "ui/function/ShowKeyDetails.h"
+#include "ui/function/WindowGeometry.h"
 #include "ui/lua/LuaPlacements.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/main_window/ToolBarHelper.h"
@@ -88,42 +91,45 @@ KeyMgmt::KeyMgmt(QWidget* parent)
   // set, the ToolBox dock is narrow and compact.
   key_list_->SetPersistenceScope("keymgmt");
 
-  key_list_->AddListGroupTab(tr("All"), "all",
+  using C = BuiltinKeyCategory;
+  key_list_->AddListGroupTab(tr("All"), BuiltinKeyCategoryId(C::kAll),
                              GpgKeyTableDisplayMode::kPUBLIC_KEY |
                                  GpgKeyTableDisplayMode::kPRIVATE_KEY);
 
-  // What each built-in tab holds is the core's rule, which the phone's key
+  // What each built-in tab holds is the shell's rule, which the phone's key
   // list shares.
-  const auto builtin = [](const char* id) {
-    return [category = QString::fromLatin1(id)](const GpgAbstractKey* key) {
-      return MatchesBuiltinKeyCategory(category, key).value_or(false);
+  const auto builtin = [](C category) {
+    return [category](const GpgAbstractKey* key) {
+      return MatchesBuiltinKeyCategory(category, key);
     };
   };
 
-  key_list_->AddListGroupTab(tr("Key Group"), "key_group",
-                             GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                             builtin("key_group"));
+  key_list_->AddListGroupTab(
+      tr("Key Group"), BuiltinKeyCategoryId(C::kKeyGroup),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kKeyGroup));
 
-  key_list_->AddListGroupTab(tr("Only Public Key"), "only_public_key",
-                             GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                             builtin("only_public_key"));
+  key_list_->AddListGroupTab(
+      tr("Only Public Key"), BuiltinKeyCategoryId(C::kOnlyPublicKey),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kOnlyPublicKey));
 
-  key_list_->AddListGroupTab(tr("Has Private Key"), "has_private_key",
-                             GpgKeyTableDisplayMode::kPRIVATE_KEY,
-                             builtin("has_private_key"));
+  key_list_->AddListGroupTab(
+      tr("Has Private Key"), BuiltinKeyCategoryId(C::kHasPrivateKey),
+      GpgKeyTableDisplayMode::kPRIVATE_KEY, builtin(C::kHasPrivateKey));
 
   const auto both = GpgKeyTableDisplayMode::kPUBLIC_KEY |
                     GpgKeyTableDisplayMode::kPRIVATE_KEY;
-  key_list_->AddListGroupTab(tr("Expiring Soon"), "expiring_soon", both,
-                             builtin("expiring_soon"));
-  key_list_->AddListGroupTab(tr("No Primary Key"), "no_primary_key", both,
-                             builtin("no_primary_key"));
-  key_list_->AddListGroupTab(tr("Revoked"), "revoked", both,
-                             builtin("revoked"));
-  key_list_->AddListGroupTab(tr("Expired"), "expired", both,
-                             builtin("expired"));
-  key_list_->AddListGroupTab(tr("Disabled"), "disabled", both,
-                             builtin("disabled"));
+  key_list_->AddListGroupTab(tr("Expiring Soon"),
+                             BuiltinKeyCategoryId(C::kExpiringSoon), both,
+                             builtin(C::kExpiringSoon));
+  key_list_->AddListGroupTab(tr("No Primary Key"),
+                             BuiltinKeyCategoryId(C::kNoPrimaryKey), both,
+                             builtin(C::kNoPrimaryKey));
+  key_list_->AddListGroupTab(tr("Revoked"), BuiltinKeyCategoryId(C::kRevoked),
+                             both, builtin(C::kRevoked));
+  key_list_->AddListGroupTab(tr("Expired"), BuiltinKeyCategoryId(C::kExpired),
+                             both, builtin(C::kExpired));
+  key_list_->AddListGroupTab(tr("Disabled"), BuiltinKeyCategoryId(C::kDisabled),
+                             both, builtin(C::kDisabled));
 
   // Per-window order for the integrated (built-in) tabs; custom categories use
   // a separate, shared order (see KeyList).
@@ -193,8 +199,12 @@ KeyMgmt::KeyMgmt(QWidget* parent)
             // The keyring-wide facts have to be current before the pass that
             // reads them.
             refresh_keyring_summary_flags();
+            refresh_generate_actions();
             update_key_action_state();
           });
+  // Another key database shown here may have another engine.
+  connect(key_list_, &KeyList::SignalRefreshDatabase, this,
+          &KeyMgmt::refresh_generate_actions);
 
   refresh_keyring_summary_flags();
   update_key_action_state();
@@ -301,7 +311,6 @@ auto KeyMgmt::make_action(const QString& text, const QString& icon,
 
   action->setToolTip(tip);
   action->setStatusTip(tip);
-  action->setProperty("gfBaseToolTip", tip);
 
   if (!shortcuts.isEmpty()) {
     action->setShortcuts(
@@ -325,8 +334,6 @@ void KeyMgmt::create_actions() {
   generate_key_pair_act_ =
       make_action(tr("New Keypair"), ":/icons/keypair-new.png",
                   tr("Generate KeyPair"), {QKeySequence(Qt::CTRL | Qt::Key_N)});
-  generate_key_pair_act_->setDisabled(
-      !IsOpSupported<GenerateKeyTag>(key_list_->GetCurrentGpgContextChannel()));
   connect(generate_key_pair_act_, &QAction::triggered, this,
           &KeyMgmt::SlotGenerateKeyDialog);
 
@@ -335,7 +342,7 @@ void KeyMgmt::create_actions() {
       tr("Generate a key pair in one click, with the default profile and user "
          "ID pattern from Settings"),
       {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_N)});
-  quick_generate_key_act_->setDisabled(!generate_key_pair_act_->isEnabled());
+  refresh_generate_actions();
   connect(quick_generate_key_act_, &QAction::triggered, this, [this]() {
     QuickGenerateKey(key_list_->GetCurrentGpgContextChannel(), this);
   });
@@ -845,9 +852,19 @@ void KeyMgmt::SlotDeleteCheckedKeys() {
 void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
   if (keys.empty()) return;
 
+  const auto channel = key_list_->GetCurrentGpgContextChannel();
+
   // Every key that goes is listed, whatever its state, and a secret key going
   // with it is said plainly, as the phone says it.
   const auto text = Shell::DescribeKeyDeletion(Shell::KeyDeletionFactsOf(keys));
+  // A key group deleted here leaves the groups holding it, as in the group
+  // dialog, which says so.
+  auto consequence = text.consequence;
+  if (const auto parents = Shell::DescribeKeyGroupDeletionParents(
+          Shell::KeyGroupParentNames(channel, keys));
+      !parents.isEmpty()) {
+    consequence += "\n\n" + parents;
+  }
 
   QStringList labels;
   for (const auto& label : text.keys) labels << label.toHtmlEscaped();
@@ -857,25 +874,42 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
                                   : QMessageBox::Warning);
   box.setWindowTitle(text.title);
   box.setTextFormat(Qt::RichText);
-  box.setText(QStringLiteral("<b>%1</b><br/><br/>%2<br/><br/>%3")
-                  .arg(text.question.toHtmlEscaped(), labels.join("<br/>"),
-                       text.consequence.toHtmlEscaped()));
+  box.setText(
+      QStringLiteral("<b>%1</b><br/><br/>%2<br/><br/>%3")
+          .arg(text.question.toHtmlEscaped(), labels.join("<br/>"),
+               consequence.toHtmlEscaped().replace(u"\n"_s, u"<br/>"_s)));
   box.setStandardButtons(QMessageBox::No | QMessageBox::Yes);
   box.setDefaultButton(QMessageBox::No);
   box.setEscapeButton(QMessageBox::No);
   const int ret = box.exec();
 
-  if (ret == QMessageBox::Yes) {
-    const auto deleted = KeyManagementOperation::GetInstance(
-                             key_list_->GetCurrentGpgContextChannel())
-                             .DeleteKeys(keys);
-    emit SignalKeyStatusUpdated();
-    if (!deleted) {
-      QMessageBox::critical(
-          this, tr("Deleting Keys"),
-          tr("Not every selected key could be deleted. The key list shows "
-             "the ones that are still there."));
-    }
+  if (ret != QMessageBox::Yes) return;
+
+  // On the GPG runner, as the other bulk actions: one gpg run per key, each
+  // waiting on the keyring lock, used to freeze the window for the whole loop.
+  auto deleted = std::make_shared<bool>(false);
+  // The window can be closed while the wait's loop runs.
+  const QPointer<KeyMgmt> self(this);
+  const auto err = GpgOperaHelper::RunOffGuiThread(
+      this, tr("Deleting Keys"), channel, [=]() -> GFError {
+        *deleted =
+            KeyManagementOperation::GetInstance(channel).DeleteKeys(keys);
+        return {};
+      });
+  // Back on the GUI thread, where the categories are read: a deleted key
+  // group leaves them, as it does from the group dialog. Not when the
+  // database was reloaded meanwhile: its repositories are being reclaimed.
+  if (!IsRetiredChannelHandle(channel)) {
+    Shell::ForgetDeletedKeyGroups(channel, keys);
+  }
+  if (self == nullptr) return;
+
+  emit SignalKeyStatusUpdated();
+  if (!err.Ok() || !*deleted) {
+    QMessageBox::critical(
+        this, tr("Deleting Keys"),
+        tr("Not every selected key could be deleted. The key list shows "
+           "the ones that are still there."));
   }
 }
 
@@ -919,7 +953,7 @@ void KeyMgmt::export_keys_to_clipboard(const GpgAbstractKeyPtrList& keys) {
         KeyImportExportOperation::GetInstance(
             key_list_->GetCurrentGpgContextChannel())
             .ExportKeys(
-                keys, false, true, false, false,
+                keys, false, true, false,
                 [=](GFError err, const DataObjectPtr& data_obj) {
                   // stop waiting
                   op_hd();
@@ -965,22 +999,26 @@ void KeyMgmt::bulk_set_owner_trust() {
   auto keys = target_keys();
   if (keys.empty()) return;
 
-  QStringList items;
-  items << tr("Undefined") << tr("Never") << tr("Marginal") << tr("Full")
-        << tr("Ultimate");
+  const auto channel = key_list_->GetCurrentGpgContextChannel();
+  const auto items = SetOwnerTrustLevel::LevelNames();
+
+  // Opens on the keys' level when they share one, as for a single key.
+  QList<int> levels;
+  for (const auto& gpg_key : ConvertKey2GpgKeyList(channel, keys)) {
+    levels << gpg_key->OwnerTrustLevel();
+  }
 
   bool ok = false;
   const int key_count = static_cast<int>(keys.size());
   QString item = QInputDialog::getItem(
       this, tr("Modify Owner Trust Level"),
       tr("Trust level to apply to %n checked key(s):", nullptr, key_count),
-      items, 0, false, &ok);
+      items, OwnerTrustPreselection(levels), false, &ok);
   if (!ok || item.isEmpty()) return;
 
   // The list is in level order, Undefined (1) to Ultimate (5).
   const int trust_level = static_cast<int>(items.indexOf(item)) + 1;
 
-  const auto channel = key_list_->GetCurrentGpgContextChannel();
   // On the GPG runner: each call drives gpg --edit-key, which used to block
   // the GUI thread for the whole loop.
   auto failed_count = std::make_shared<int>(0);
@@ -1158,9 +1196,8 @@ void KeyMgmt::SlotExportAsOpenSSHFormat() {
       this, tr("Exporting"), [this, keys](const OperaWaitingHd& op_hd) {
         KeyImportExportOperation::GetInstance(
             key_list_->GetCurrentGpgContextChannel())
-            .ExportKeys(
-                keys, false, true, false, true,
-                [=](GFError err, const DataObjectPtr& data_obj) {
+            .ExportKeyAsOpenSSH(
+                keys.front(), [=](GFError err, const DataObjectPtr& data_obj) {
                   // stop waiting
                   op_hd();
 
@@ -1228,14 +1265,11 @@ void KeyMgmt::SlotImportKeyPackage() {
         emit self->SignalStatusBarChanged(tr("key(s) imported"));
         emit self->SignalKeyStatusUpdated();
 
-        auto* connection = new QMetaObject::Connection;
-        *connection = connect(
+        connect(
             UISignalStation::GetInstance(),
-            &UISignalStation::SignalKeyDatabaseRefreshDone, self, [=]() {
-              (new KeyImportDetailDialog(channel, info, self));
-              QObject::disconnect(*connection);
-              delete connection;
-            });
+            &UISignalStation::SignalKeyDatabaseRefreshDone, self,
+            [=]() { (new KeyImportDetailDialog(channel, info, self)); },
+            Qt::SingleShotConnection);
       });
   dialog->setModal(true);
   dialog->show();
@@ -1305,6 +1339,19 @@ void KeyMgmt::refresh_keyring_summary_flags() {
       [](const auto& key) { return key != nullptr && key->IsPrivateKey(); });
 }
 
+void KeyMgmt::refresh_generate_actions() {
+  // Read once at construction, it kept the first database's answer after a
+  // switch to one whose engine answers otherwise.
+  const bool supported =
+      IsOpSupported<GenerateKeyTag>(key_list_->GetCurrentGpgContextChannel());
+  if (generate_key_pair_act_ != nullptr) {
+    generate_key_pair_act_->setEnabled(supported);
+  }
+  if (quick_generate_key_act_ != nullptr) {
+    quick_generate_key_act_->setEnabled(supported);
+  }
+}
+
 void KeyMgmt::update_key_action_state() {
   const auto ctx = build_key_action_context();
 
@@ -1317,15 +1364,9 @@ void KeyMgmt::update_key_action_state() {
     action->setVisible(state.supported);
     action->setEnabled(state.enabled);
 
-    // The base text was stashed by make_action(); without it the reason would
-    // accumulate onto the tooltip every time the selection changed.
-    const auto base = action->property("gfBaseToolTip").toString();
-    QString tip = base;
-    if (!state.enabled && !state.reason.isEmpty()) {
-      tip = base.isEmpty() ? state.reason : base + "\n" + state.reason;
-    }
-    action->setToolTip(tip);
-    action->setStatusTip(tip);
+    // As the main window says it; the status bar shows the same.
+    SetActionBlockReason(action, state.enabled ? QString() : state.reason);
+    action->setStatusTip(action->toolTip());
   }
 
   auto targets = key_list_->GetCheckedKeys();
@@ -1415,88 +1456,22 @@ void KeyMgmt::populate_key_category_menu(int channel,
                                          const QString& current_tab_id,
                                          const GpgAbstractKeyPtrList& keys) {
   if (add_key_2_category_menu_ == nullptr) return;
-  add_key_2_category_menu_->clear();
-
-  add_key_2_category_menu_->setDisabled(keys.isEmpty());
-  if (keys.isEmpty()) return;
 
   QStringList key_ids;
   for (const auto& k : keys) {
     if (k != nullptr) key_ids << k->ID();
   }
 
-  const int key_count = static_cast<int>(key_ids.size());
-  add_key_2_category_menu_->setTitle(
-      key_count > 1 ? tr("Category (%n keys)", nullptr, key_count)
-                    : tr("Category"));
-
-  auto& repo = KeyCategoryRepository::GetInstance(channel);
-
-  // Asked when an entry is chosen, as the main window's menu does: a reload of
-  // the key databases can land while the menu or a prompt is open, and the
-  // channel it was filled from is then reclaimed. The same database is found
-  // again by id; -1 when it is gone.
-  const auto database_id = LookupChannelHandle(channel).database_id;
-  const auto live_channel = [channel, database_id]() -> int {
-    if (!IsRetiredChannelHandle(channel)) return channel;
-    return database_id.isEmpty() ? -1 : ResolveDatabaseHandle(database_id);
-  };
-
-  // When viewing a custom category tab, offer to remove the keys from it.
-  if (current_tab_id.startsWith("cat:")) {
-    const bool any_member = std::any_of(
-        key_ids.cbegin(), key_ids.cend(),
-        [&](const QString& id) { return repo.Contains(current_tab_id, id); });
-    if (any_member) {
-      auto* remove_act =
-          add_key_2_category_menu_->addAction(tr("Remove From This Category"));
-      connect(remove_act, &QAction::triggered, this, [=]() {
-        const auto target = live_channel();
-        if (target < 0) return;
-        auto& r = KeyCategoryRepository::GetInstance(target);
-        for (const auto& id : key_ids)
-          r.RemoveKeyFromCategory(current_tab_id, id);
-        emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-      });
-      add_key_2_category_menu_->addSeparator();
-    }
+  if (!keys.isEmpty()) {
+    const int key_count = static_cast<int>(key_ids.size());
+    add_key_2_category_menu_->setTitle(
+        key_count > 1 ? tr("Category (%n keys)", nullptr, key_count)
+                      : tr("Category"));
   }
 
-  for (const auto& c : repo.Fetch()) {
-    if (c.builtin) continue;
-
-    const auto category_id = c.id;
-    const bool all_members = std::all_of(
-        key_ids.cbegin(), key_ids.cend(),
-        [&](const QString& id) { return repo.Contains(category_id, id); });
-
-    auto* act = add_key_2_category_menu_->addAction(c.name);
-    act->setCheckable(true);
-    act->setChecked(all_members);
-    connect(act, &QAction::triggered, this, [=](bool checked) {
-      const auto target = live_channel();
-      if (target < 0) return;
-      auto& r = KeyCategoryRepository::GetInstance(target);
-      for (const auto& id : key_ids) {
-        if (checked) {
-          r.AddKey2Category(category_id, id);
-        } else {
-          r.RemoveKeyFromCategory(category_id, id);
-        }
-      }
-      emit UISignalStation::GetInstance() -> SignalKeyCategoriesChanged();
-    });
-  }
-
-  add_key_2_category_menu_->addSeparator();
-  auto* new_act = add_key_2_category_menu_->addAction(tr("New Category..."));
-  connect(new_act, &QAction::triggered, this, [=]() {
-    const auto target = live_channel();
-    if (target < 0) return;
-    (new KeyCategoryEditDialog(target, {}, key_ids,
-                               key_list_->GetCategoryColors(), this))
-        ->show();
-  });
+  PopulateKeyCategoryMenu(
+      add_key_2_category_menu_, channel, current_tab_id, key_ids, key_list_,
+      this, {tr("Remove From This Category"), tr("New Category...")}, {});
 }
 
 void KeyMgmt::refresh_status_summary() {
@@ -1538,44 +1513,24 @@ void KeyMgmt::refresh_status_summary() {
           : tr("No key expires within the next %1 days.").arg(soon_days));
 }
 
-namespace {
-
-auto ClampInt(int value, int min, int max) -> int {
-  return std::clamp(value, min, max);
-}
-
-auto CurrentAvailableGeometry(QWidget* widget) -> QRect {
-  const auto* screen = widget != nullptr && widget->screen() != nullptr
-                           ? widget->screen()
-                           : QGuiApplication::primaryScreen();
-
-  if (screen == nullptr) {
-    return QRect(0, 0, 1200, 760);
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
-
 void KeyMgmt::apply_default_layout() {
-  const QRect available = CurrentAvailableGeometry(this);
+  const QRect available = AvailableGeometryOf(this);
 
   constexpr double kWindowScale = 0.88;
   constexpr double kTargetAspect = 4.0 / 3.0;
 
   int target_width =
-      ClampInt(static_cast<int>(available.width() * kWindowScale), 800, 1280);
+      std::clamp(static_cast<int>(available.width() * kWindowScale), 800, 1280);
 
   int target_height =
-      ClampInt(static_cast<int>(target_width / kTargetAspect), 600, 960);
+      std::clamp(static_cast<int>(target_width / kTargetAspect), 600, 960);
 
   if (target_height > static_cast<int>(available.height() * kWindowScale)) {
-    target_height =
-        ClampInt(static_cast<int>(available.height() * kWindowScale), 560, 900);
+    target_height = std::clamp(
+        static_cast<int>(available.height() * kWindowScale), 560, 900);
 
     target_width =
-        ClampInt(static_cast<int>(target_height * kTargetAspect), 760, 1280);
+        std::clamp(static_cast<int>(target_height * kTargetAspect), 760, 1280);
   }
 
   setMinimumSize(

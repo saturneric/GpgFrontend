@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -58,6 +59,8 @@ CAPTURE_MODES = ("window", "dialog", "composite")
 # Added to a run's own --timeout before the runner kills the binary.
 TIMEOUT_MARGIN_S = 60
 LIST_TIMEOUT_S = 300
+# How long a killed run's output pipes are still read before giving up on them.
+KILL_GRACE_S = 10
 XVFB_SCREEN = "-screen 0 3200x2000x24"
 # Must not leak from the parent environment into a render.
 SCRUB_ENV = (
@@ -214,6 +217,75 @@ def command(binary: Path, repo: Path, request: Request, out: Path,
         "--out", str(out),
         "--timeout", str(request.timeout_ms),
     ]
+
+
+def end_process_group(proc: subprocess.Popen) -> None:
+    """Kill @p proc and every process it started: its group outside
+    Windows, its process tree (taskkill /T) on Windows."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=KILL_GRACE_S, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    proc.kill()
+
+
+def gnupg_homedirs(work: Path) -> list[Path]:
+    """Every GnuPG home a run left under @p work: the demo homedirs and the
+    key databases, each with its own agent."""
+    homes = {p.parent for pattern in ("S.gpg-agent", "private-keys-v1.d")
+             for p in work.rglob(pattern)}
+    return sorted(homes)
+
+
+def stop_gnupg_agents(work: Path) -> None:
+    """Stop the agents a run started in @p work. A killed run never stopped
+    them, and they kept the next run's homedirs busy."""
+    gpgconf = shutil.which("gpgconf")
+    if gpgconf is None or not work.is_dir():
+        return
+    for home in gnupg_homedirs(work):
+        try:
+            subprocess.run([gpgconf, "--homedir", str(home), "--kill", "all"],
+                           capture_output=True, timeout=KILL_GRACE_S, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def run_process(cmd: list[str], env: dict[str, str],
+                timeout: float) -> subprocess.CompletedProcess:
+    """subprocess.run(capture_output=True), except that a timeout or an
+    interrupt ends the binary's whole process group, not the direct child
+    alone.
+
+    On Linux the direct child is xvfb-run, a shell script. Killed alone, it
+    left Xvfb and the application running in the fixed work dir and session
+    base that the next run empties and reuses. On Windows the binary gets a
+    process group of its own and its whole tree is killed.
+    """
+    group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+             if os.name == "nt" else {"start_new_session": True})
+    with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, **group) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            end_process_group(proc)
+            try:
+                exc.stdout, exc.stderr = proc.communicate(timeout=KILL_GRACE_S)
+            except subprocess.TimeoutExpired:
+                pass  # a process outside the group holds the pipes
+            raise
+        except BaseException:
+            end_process_group(proc)
+            raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
@@ -379,15 +451,17 @@ class Runner:
         return command(self.binary, self.repo, request, out, self.xvfb)
 
     def _cleanup(self, work: Path) -> None:
+        # Even when the work dir is kept: an agent left running would hold
+        # its homedir for the next run.
+        stop_gnupg_agents(work)
         if not self.keep_work:
             shutil.rmtree(work, ignore_errors=True)
 
     def list_scenarios(self) -> dict[str, dict[str, str]]:
         work = self.new_workdir()
         try:
-            proc = subprocess.run([*self.xvfb, str(self.binary), "--screenshot-list"],
-                                  env=self.subprocess_env(work), capture_output=True,
-                                  timeout=LIST_TIMEOUT_S, check=False)
+            proc = run_process([*self.xvfb, str(self.binary), "--screenshot-list"],
+                               self.subprocess_env(work), LIST_TIMEOUT_S)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UsageError(f"--screenshot-list did not run: {exc}") from exc
         finally:
@@ -412,9 +486,8 @@ class Runner:
             cmd = self.command(request, out)
             attempt = Attempt(cmd, None)
             try:
-                proc = subprocess.run(cmd, env=self.subprocess_env(work), capture_output=True,
-                                      timeout=request.timeout_ms / 1000 + TIMEOUT_MARGIN_S,
-                                      check=False)
+                proc = run_process(cmd, self.subprocess_env(work),
+                                   request.timeout_ms / 1000 + TIMEOUT_MARGIN_S)
                 attempt.code = proc.returncode
                 attempt.stderr = proc.stderr.decode("utf-8", "replace")
             except subprocess.TimeoutExpired as exc:

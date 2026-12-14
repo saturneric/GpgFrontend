@@ -39,11 +39,11 @@ extern "C" {
  *
  * @param fpr the fingerprint the engine asks for (NUL-terminated UTF-8)
  * @param user_data the GFKeyDatabase the engine was given
- * @return a NUL-terminated copy of the key block in secure memory (SMAMalloc),
- * which the engine owns and frees with gfc_secure_free_cstr; nullptr when the
- * key is not there or memory runs out.
+ * @return a NUL-terminated copy of the key block in secure memory
+ * (SMASecMalloc), which the engine owns and frees with gfc_secure_free_cstr;
+ * nullptr when the key is not there or memory runs out.
  */
-auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
+auto FetchPublicKeyCallback(const char* fpr, void* user_data) noexcept -> char*;
 
 /**
  * @brief Hand the engine the secret key block of @p fpr from the key database.
@@ -53,10 +53,10 @@ auto FetchPublicKeyCallback(const char* fpr, void* user_data) -> char*;
  *
  * @param fpr the fingerprint or key ID the engine asks for
  * @param user_data the GFKeyDatabase the engine was given
- * @return a NUL-terminated copy in secure memory (SMAMalloc), which the engine
- * owns and frees with gfc_secure_free_cstr; nullptr when there is none.
+ * @return a NUL-terminated copy in secure memory (SMASecMalloc), which the
+ * engine owns and frees with gfc_secure_free_cstr; nullptr when there is none.
  */
-auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
+auto FetchSecretKeyCallback(const char* fpr, void* user_data) noexcept -> char*;
 
 /**
  * @brief Get a passphrase for the engine: a symmetric passphrase given up
@@ -65,8 +65,8 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
  *
  * @param channel the key database channel asking
  * @param state what the passphrase is for (key, retry, new passphrase)
- * @param out_pwd set to the passphrase bytes in secure memory (SMAMalloc), not
- * NUL-terminated; the engine owns them and frees them with
+ * @param out_pwd set to the passphrase bytes in secure memory (SMASecMalloc),
+ * not NUL-terminated; the engine owns them and frees them with
  * gfc_secure_free_buffer(ptr, len). Set to nullptr when there is none.
  * @param out_status Provided, Cancelled (the user declined), Empty (an empty
  * new passphrase was given on purpose) or Failed (anything else)
@@ -75,7 +75,7 @@ auto FetchSecretKeyCallback(const char* fpr, void* user_data) -> char*;
 auto FetchPasswordCallback(int channel, Rust::GfrPassphraseState state,
                            uint8_t** out_pwd,
                            Rust::GfrPasswordFetchStatus* out_status,
-                           void* /*user_data*/) -> int;
+                           void* /*user_data*/) noexcept -> int;
 }
 
 }  // namespace GpgFrontend

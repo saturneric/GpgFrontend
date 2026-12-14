@@ -32,10 +32,13 @@
  * @file PlatformHardening.h
  * @brief Keeping other processes out of this one's memory.
  *
- * Linux and Android only: a process that is not dumpable cannot be attached
- * to with ptrace, nor its /proc/<pid>/mem read, by another process of the
- * same user (root aside), and a crash writes no core file holding its keys
- * and passphrases. Elsewhere nothing is done.
+ * On Linux and Android a process that is not dumpable cannot be attached to
+ * with ptrace, nor its /proc/<pid>/mem read, by another process of the same
+ * user (root aside). On every Unix a crash writes no core file holding its
+ * keys and passphrases. On Windows nothing is done.
+ *
+ * Plain C++ with no Qt, so gfpipe links it too. The desktop application,
+ * the phone application and gfpipe each call HardenProcess() first thing.
  */
 
 namespace GpgFrontend {
@@ -52,13 +55,25 @@ struct ProcessHardening {
  * @brief Harden the process, in a release build only.
  *
  * A debug build is left as it is, so a debugger can still attach (Android
- * Studio attaches with ptrace). Call it first thing in main(), before any
- * secret is in memory.
+ * Studio attaches with ptrace), and so is a build with AddressSanitizer,
+ * whose leak check stops the process's threads with ptrace. Call it first
+ * thing in main(), before any secret is in memory.
  */
 auto HardenProcess() -> ProcessHardening;
 
 /// Harden the process whatever the build: what HardenProcess() does in a
 /// release build. For tests, in a child process.
 auto ApplyProcessHardening() -> ProcessHardening;
+
+/**
+ * @brief Keep Qt from making machine code in memory, on Android.
+ *
+ * The QML engine's JIT and the regular expression JIT both write machine code
+ * into memory they then execute, which GrapheneOS reports (and can refuse) as
+ * dynamic code loading. The phone application's QML is compiled ahead of
+ * time, and the interpreter runs it. Call before the application object
+ * exists; nothing is done elsewhere.
+ */
+void ForbidRuntimeCodeGeneration();
 
 }  // namespace GpgFrontend

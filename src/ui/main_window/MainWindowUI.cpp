@@ -30,6 +30,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/Profile.h"
@@ -349,6 +350,20 @@ void MainWindow::create_actions() {
     invoke_host_command("org.gpgfrontend.keys.open_manager");
   });
 
+  // Whichever engine keeps them: the rPGP engine's cache and gpg-agent's.
+  forget_passphrases_act_ = create_action(
+      "forget_cached_passphrases", tr("Forget Cached Passphrases"), "",
+      tr("Forget every passphrase kept in memory; the next operation asks "
+         "for it again"));
+  connect(forget_passphrases_act_, &QAction::triggered, this, [this]() {
+    const bool told = ForgetCachedPassphrases();
+    statusBar()->showMessage(
+        told ? tr("Cached passphrases forgotten.")
+             : tr("Cached passphrases forgotten, but GnuPG's agent could "
+                  "not be told to forget its own."),
+        5000);
+  });
+
   module_controller_open_act_ =
       create_action("module_controller_open", tr("Open Module Controller"),
                     ":/icons/module.png", tr("Open Module Controller Dialog"));
@@ -557,6 +572,8 @@ void MainWindow::create_menus() {
   import_key_menu_->addAction(import_key_from_edit_act_);
   import_key_menu_->addAction(import_key_from_clipboard_act_);
   key_menu_->addAction(open_key_management_act_);
+  key_menu_->addSeparator();
+  key_menu_->addAction(forget_passphrases_act_);
 
   // A menu of its own rather than a corner of File. A profile is the whole of
   // what this window is looking at — its settings, its keys, its saved state —
@@ -818,37 +835,37 @@ void MainWindow::create_dock_windows() {
                      GpgKeyTableColumn::kEMAIL_ADDRESS |
                      GpgKeyTableColumn::kUSAGE);
 
+  // What each built-in tab holds is the shell's rule, which Key Management
+  // and the phone's key list share.
+  using C = BuiltinKeyCategory;
+  const auto builtin = [](C category) {
+    return [category](const GpgAbstractKey* key) {
+      return MatchesBuiltinKeyCategory(category, key);
+    };
+  };
+
+  m_key_list_->AddListGroupTab(tr("Default"), BuiltinKeyCategoryId(C::kDefault),
+                               GpgKeyTableDisplayMode::kPUBLIC_KEY |
+                                   GpgKeyTableDisplayMode::kPRIVATE_KEY,
+                               builtin(C::kDefault));
+
   m_key_list_->AddListGroupTab(
-      tr("Default"), "default",
-      GpgKeyTableDisplayMode::kPUBLIC_KEY |
-          GpgKeyTableDisplayMode::kPRIVATE_KEY,
+      tr("Key Group"), BuiltinKeyCategoryId(C::kKeyGroup),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY,
       [](const GpgAbstractKey* key) -> bool {
-        return !(key->IsRevoked() || key->IsDisabled() || key->IsExpired());
+        // The working set's groups: a disabled one is left out, as the
+        // Default tab leaves out a disabled key.
+        return MatchesBuiltinKeyCategory(C::kKeyGroup, key) &&
+               MatchesBuiltinKeyCategory(C::kDefault, key);
       });
 
   m_key_list_->AddListGroupTab(
-      tr("Key Group"), "key_group", GpgKeyTableDisplayMode::kPUBLIC_KEY,
-      [](const GpgAbstractKey* key) -> bool {
-        // The working set leaves a disabled group out, as it does a key.
-        return MatchesBuiltinKeyCategory(u"key_group"_s, key).value_or(false) &&
-               !key->IsDisabled();
-      });
+      tr("Only Public Key"), BuiltinKeyCategoryId(C::kOnlyPublicKey),
+      GpgKeyTableDisplayMode::kPUBLIC_KEY, builtin(C::kOnlyPublicKey));
 
-  m_key_list_->AddListGroupTab(tr("Only Public Key"), "only_public_key",
-                               GpgKeyTableDisplayMode::kPUBLIC_KEY,
-                               [](const GpgAbstractKey* key) -> bool {
-                                 return MatchesBuiltinKeyCategory(
-                                            u"only_public_key"_s, key)
-                                     .value_or(false);
-                               });
-
-  m_key_list_->AddListGroupTab(tr("Has Private Key"), "has_private_key",
-                               GpgKeyTableDisplayMode::kPRIVATE_KEY,
-                               [](const GpgAbstractKey* key) -> bool {
-                                 return MatchesBuiltinKeyCategory(
-                                            u"has_private_key"_s, key)
-                                     .value_or(false);
-                               });
+  m_key_list_->AddListGroupTab(
+      tr("Has Private Key"), BuiltinKeyCategoryId(C::kHasPrivateKey),
+      GpgKeyTableDisplayMode::kPRIVATE_KEY, builtin(C::kHasPrivateKey));
 
   // Per-window order for the integrated (built-in) tabs; custom categories use
   // a separate, shared order (see KeyList).
@@ -900,28 +917,8 @@ void MainWindow::create_dock_windows() {
           [=]() { slot_update_operations_menu_by_checked_keys(~0); });
 }
 
-namespace {
-
-auto ClampInt(int value, int min, int max) -> int {
-  return std::clamp(value, min, max);
-}
-
-auto CurrentAvailableGeometry(QWidget* widget) -> QRect {
-  const auto* screen = widget != nullptr && widget->screen() != nullptr
-                           ? widget->screen()
-                           : QGuiApplication::primaryScreen();
-
-  if (screen == nullptr) {
-    return QRect(0, 0, 1200, 760);
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
-
 void MainWindow::apply_default_layout() {
-  const QRect available = CurrentAvailableGeometry(this);
+  const QRect available = AvailableGeometryOf(this);
 
   constexpr double kWindowScale = 0.82;
   constexpr double kTargetAspect = 1.45;
@@ -929,17 +926,17 @@ void MainWindow::apply_default_layout() {
   constexpr double kInfoBoardRatio = 0.30;
 
   int target_width =
-      ClampInt(static_cast<int>(available.width() * kWindowScale), 900, 1360);
+      std::clamp(static_cast<int>(available.width() * kWindowScale), 900, 1360);
 
   int target_height =
-      ClampInt(static_cast<int>(target_width / kTargetAspect), 700, 1000);
+      std::clamp(static_cast<int>(target_width / kTargetAspect), 700, 1000);
 
   if (target_height > static_cast<int>(available.height() * kWindowScale)) {
-    target_height =
-        ClampInt(static_cast<int>(available.height() * kWindowScale), 680, 960);
+    target_height = std::clamp(
+        static_cast<int>(available.height() * kWindowScale), 680, 960);
 
     target_width =
-        ClampInt(static_cast<int>(target_height * kTargetAspect), 900, 1360);
+        std::clamp(static_cast<int>(target_height * kTargetAspect), 900, 1360);
   }
 
   resize(target_width, target_height);
@@ -948,11 +945,11 @@ void MainWindow::apply_default_layout() {
     const int key_min_width = available.width() < 1100 ? 260 : 300;
 
     const int key_max_width =
-        ClampInt(static_cast<int>(target_width * 0.48), 420, 620);
+        std::clamp(static_cast<int>(target_width * 0.48), 420, 620);
 
     const int key_width =
-        ClampInt(static_cast<int>(target_width * kKeyListRatio), key_min_width,
-                 key_max_width);
+        std::clamp(static_cast<int>(target_width * kKeyListRatio),
+                   key_min_width, key_max_width);
 
     key_list_dock_->setMinimumWidth(key_min_width);
     key_list_dock_->setMaximumWidth(QWIDGETSIZE_MAX);
@@ -964,11 +961,11 @@ void MainWindow::apply_default_layout() {
     const int info_min_height = available.height() < 750 ? 110 : 135;
 
     const int info_max_height =
-        ClampInt(static_cast<int>(target_height * 0.34), 220, 340);
+        std::clamp(static_cast<int>(target_height * 0.34), 220, 340);
 
     const int info_height =
-        ClampInt(static_cast<int>(target_height * kInfoBoardRatio),
-                 info_min_height, info_max_height);
+        std::clamp(static_cast<int>(target_height * kInfoBoardRatio),
+                   info_min_height, info_max_height);
 
     // Through the presenter: a panel that is collapsed right now keeps its
     // bar, and gets this geometry when it is expanded.

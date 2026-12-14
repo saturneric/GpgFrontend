@@ -30,13 +30,14 @@
 
 #include <QCborValue>
 #include <QSemaphore>
-#include <QThread>
 #include <atomic>
 
 #include "GpgFrontendTest.h"
 #include "SdkTestContext.h"
 #include "sdk/GFSDKBuffer.h"
 #include "sdk/GFSDKCommand.h"
+#include "sdk/GFSDKHtmlView.h"
+#include "sdk/GFSDKWebEditor.h"
 #include "ui/command/CommandRegistry.h"
 
 /**
@@ -182,11 +183,9 @@ TEST(SdkCommandTest, APayloadChangesOwnerAcrossModules) {
   // The Host lends the provider its context for the length of the handler
   // and takes it back when the handler returns -- which is after the result
   // has already been delivered above, on the provider's thread.
-  for (int i = 0;
-       i < 100 && GFBufferOutstandingCount(provider()) != provider_before;
-       ++i) {
-    QThread::msleep(10);
-  }
+  PollUntil(
+      [&] { return GFBufferOutstandingCount(provider()) == provider_before; },
+      1000);
   EXPECT_EQ(GFBufferOutstandingCount(provider()), provider_before);
 
   EXPECT_EQ(GFCommandUnregister(caller(), kEcho), GF_CMD_E_DENIED);
@@ -291,6 +290,68 @@ TEST(SdkCommandTest, ARefusedCallStillTakesItsBuffers) {
   GFBufferRelease(provider(), stolen);
 
   UI::CommandRegistry::Instance().RemoveAllFor(kProvider);
+}
+
+// A refusal used to leave an out-parameter as the caller's stack had it, or
+// not, depending on which side refused: the host cleared it first, the SDK
+// wrapper refusing for a missing group did not. A caller that released what
+// it got back released its own garbage.
+TEST(SdkCommandTest, ARefusalLeavesEveryOutParameterEmpty) {
+  GFSDKContext no_host{};  // holds no group, so every wrapper refuses
+  no_host.struct_size = sizeof(no_host);
+  constexpr uint64_t kStale = 0xDEADBEEFU;
+
+  uint64_t call = kStale;
+  EXPECT_EQ(GFCommandInvoke(&no_host, kEcho, 0, nullptr, nullptr, 0, nullptr,
+                            nullptr, &call),
+            GF_CMD_E_UNAVAILABLE);
+  EXPECT_EQ(call, 0U);
+  uint32_t bits = 0xFFFFFFFFU;
+  EXPECT_NE(GFCommandQueryState(&no_host, kEcho, &bits), GF_CMD_OK);
+  EXPECT_EQ(bits, 0U);
+
+  uint64_t view = kStale;
+  EXPECT_NE(GFHtmlViewCreate(&no_host, 0, nullptr, GF_HTML_VIEW_PRESET_MAIL,
+                             nullptr, nullptr, &view),
+            GF_HTML_VIEW_OK);
+  EXPECT_EQ(view, 0U);
+  size_t dropped = 7;
+  EXPECT_NE(GFHtmlViewLoad(&no_host, 1, nullptr, nullptr, 0, &dropped),
+            GF_HTML_VIEW_OK);
+  EXPECT_EQ(dropped, 0U);
+  uint64_t request = kStale;
+  EXPECT_NE(GFHtmlProviderRequestPart(&no_host, 1, "s", "c", nullptr, nullptr,
+                                      &request),
+            GF_HTML_VIEW_OK);
+  EXPECT_EQ(request, 0U);
+  uint64_t editor = kStale;
+  EXPECT_NE(GFWebEditorCreate(&no_host, 0, nullptr, nullptr, nullptr, &editor),
+            GF_HTML_VIEW_OK);
+  EXPECT_EQ(editor, 0U);
+
+  // Anything that is not null: what an uninitialised stack slot holds.
+  auto* const garbage = reinterpret_cast<GFBufferRef>(&call);
+  GFBufferRef data = garbage;
+  GFBufferRef mime = garbage;
+  EXPECT_NE(GFWebEditorProviderResolve(&no_host, 1, "u", &data, &mime),
+            GF_HTML_VIEW_OK);
+  EXPECT_EQ(data, nullptr);
+  EXPECT_EQ(mime, nullptr);
+
+  // And the host's own gate, for a module whose grant has been revoked: it
+  // used to refuse before clearing the two buffers.
+  constexpr auto kRevoked = "com.example.sdkcmd.revoked";
+  SdkTestContext revoked(kRevoked, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM |
+                                       GF_HOST_CAP_WEB_EDITOR_PROVIDER);
+  ASSERT_TRUE(revoked.live());
+  ASSERT_NE(revoked()->host->web_editor_provider, nullptr);
+  Module::ModuleSdkReleaseHostApi(kRevoked);
+  data = garbage;
+  mime = garbage;
+  EXPECT_EQ(GFWebEditorProviderResolve(revoked(), 1, "u", &data, &mime),
+            GF_HTML_VIEW_E_DENIED);
+  EXPECT_EQ(data, nullptr);
+  EXPECT_EQ(mime, nullptr);
 }
 
 }  // namespace GpgFrontend::Test

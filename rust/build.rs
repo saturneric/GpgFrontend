@@ -32,25 +32,27 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// Key dependencies surfaced in the "About" dialog. Each name must match a
-/// `[[package]]` entry in `Cargo.lock`; the resolved version is exported as the
-/// `GFR_DEP_<UPPERCASE_NAME>` compile-time environment variable.
+/// Dependencies surfaced in the "About" dialog: the crates the engine's
+/// cryptography and its key package files rest on. Each name must match a
+/// `[[package]]` entry in `Cargo.lock`.
 const TRACKED_DEPS: &[&str] = &[
     "pgp",
     "rsa",
     "rand",
     "zeroize",
-    "anyhow",
+    "argon2",
+    "chacha20poly1305",
+    "blake2",
+    "sha2",
+    "ciborium",
     "tar",
-    "env_logger",
-    "log",
-    "once_cell",
-    "tempfile",
 ];
 
 /// Capture the build environment (rustc version, target, profile) and the
 /// resolved versions of the tracked dependencies, exporting each as a
 /// compile-time environment variable consumed via `option_env!` in the crate.
+/// The dependencies go into one variable, `GFR_DEPS`: `name=version` records
+/// in `TRACKED_DEPS` order, separated by `;`.
 fn emit_build_info(crate_dir: &str) {
     let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let rustc_version = Command::new(rustc)
@@ -72,17 +74,24 @@ fn emit_build_info(crate_dir: &str) {
     );
 
     let deps = resolve_locked_versions(crate_dir);
-    for name in TRACKED_DEPS {
-        let version = deps.get(*name).map(String::as_str).unwrap_or("");
-        let key = name.to_uppercase().replace('-', "_");
-        println!("cargo:rustc-env=GFR_DEP_{key}={version}");
-    }
+    let records: Vec<String> = TRACKED_DEPS
+        .iter()
+        .filter_map(|name| {
+            deps.get(*name)
+                .map(|versions| format!("{name}={}", versions.join(", ")))
+        })
+        .collect();
+    println!("cargo:rustc-env=GFR_DEPS={}", records.join(";"));
 }
 
 /// Parse `Cargo.lock` for the resolved versions of the tracked dependencies.
-/// Returns a map of crate name to version string; absent crates are omitted.
-fn resolve_locked_versions(crate_dir: &str) -> std::collections::HashMap<String, String> {
-    let mut versions = std::collections::HashMap::new();
+/// Returns a map of crate name to its versions (more than one when the lock
+/// holds several); absent crates are omitted. A crate taken from git (the
+/// patched `pgp`) has `+git.<commit>` added, so a fork is not mistaken for
+/// the release it is based on.
+fn resolve_locked_versions(crate_dir: &str) -> std::collections::HashMap<String, Vec<String>> {
+    let mut versions: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
 
     let lock_path = PathBuf::from(crate_dir).join("Cargo.lock");
     println!("cargo:rerun-if-changed={}", lock_path.display());
@@ -91,20 +100,30 @@ fn resolve_locked_versions(crate_dir: &str) -> std::collections::HashMap<String,
         return versions;
     };
 
-    let mut current_name: Option<String> = None;
-    for line in content.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("name = \"") {
-            current_name = rest.strip_suffix('"').map(str::to_string);
-        } else if let Some(rest) = line.strip_prefix("version = \"") {
-            if let Some(name) = current_name.take() {
-                if TRACKED_DEPS.contains(&name.as_str()) {
-                    if let Some(version) = rest.strip_suffix('"') {
-                        versions.insert(name, version.to_string());
-                    }
-                }
-            }
+    for package in content.split("[[package]]").skip(1) {
+        let field = |key: &str| {
+            package.lines().find_map(|line| {
+                line.trim()
+                    .strip_prefix(key)
+                    .and_then(|rest| rest.strip_prefix(" = \""))
+                    .and_then(|rest| rest.strip_suffix('"'))
+            })
+        };
+        let (Some(name), Some(version)) = (field("name"), field("version")) else {
+            continue;
+        };
+        if !TRACKED_DEPS.contains(&name) {
+            continue;
         }
+        let mut version = version.to_string();
+        if let Some(commit) = field("source")
+            .filter(|source| source.starts_with("git+"))
+            .and_then(|source| source.rsplit_once('#'))
+            .map(|(_, commit)| commit)
+        {
+            version.push_str(&format!("+git.{}", &commit[..commit.len().min(12)]));
+        }
+        versions.entry(name.to_string()).or_default().push(version);
     }
 
     versions
@@ -128,10 +147,15 @@ fn main() {
 
     emit_build_info(&crate_dir);
 
-    let mut output_file = PathBuf::from(&crate_dir);
-    output_file.pop();
-    output_file.push("src");
-    output_file.push("core");
+    // The C++ header goes into the build tree that asked for it: CMake points
+    // GFR_HEADER_DIR at its generated core/ directory, so two build trees
+    // never share one copy and a read-only checkout still builds. A plain
+    // cargo build, which no C++ reads, leaves it in OUT_DIR.
+    println!("cargo:rerun-if-env-changed=GFR_HEADER_DIR");
+    let mut output_file = match env::var_os("GFR_HEADER_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => PathBuf::from(env::var("OUT_DIR").unwrap()),
+    };
 
     if !output_file.exists() {
         fs::create_dir_all(&output_file).expect("failed to create include directory");
@@ -141,11 +165,20 @@ fn main() {
 
     let config = cbindgen::Config::from_root_or_default(&crate_dir);
 
-    cbindgen::Builder::new()
+    let written = cbindgen::Builder::new()
         .with_crate(crate_dir)
         .with_config(config)
         .with_language(cbindgen::Language::Cxx)
         .generate()
         .expect("failed to generate binding file")
-        .write_to_file(output_file);
+        .write_to_file(&output_file);
+
+    // A header that is missing, deleted by hand say, makes this script run
+    // again. Watched only when this run left it as it was: cargo takes a file
+    // written while the script runs for a changed input, and would run the
+    // script, and rebuild the crate, once more for nothing. A run that wrote
+    // it watches it from the next run on, which any source change starts.
+    if !written {
+        println!("cargo:rerun-if-changed={}", output_file.display());
+    }
 }

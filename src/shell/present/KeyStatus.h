@@ -32,6 +32,7 @@
 #include "core/model/GpgAbstractKey.h"
 #include "core/model/KeyDatabaseInfo.h"
 #include "core/typedef/GpgTypedef.h"
+#include "shell/rules/KeyCategoryRules.h"
 
 // The one condition worth showing about a key, and the built-in key categories.
 
@@ -70,9 +71,8 @@ auto GF_SHELL_EXPORT GetKeyExpiringSoonDays() -> int;
 auto GF_SHELL_EXPORT IsKeyExpiringSoon(const GpgAbstractKey* key) -> bool;
 
 /**
- * @brief Whether @p id names a built-in key category
- * (MatchesBuiltinKeyCategory()), one decided by what a key is rather than by
- * the keys put into it.
+ * @brief Whether @p id names a built-in key category (kBuiltinKeyCategories),
+ * one decided by what a key is rather than by the keys put into it.
  */
 auto GF_SHELL_EXPORT IsBuiltinKeyCategory(const QString& id) -> bool;
 
@@ -80,10 +80,11 @@ auto GF_SHELL_EXPORT IsBuiltinKeyCategory(const QString& id) -> bool;
  * @brief Whether @p key belongs in the built-in key category @p id, as the
  * desktop's Key Management tabs and the phone's key list decide it.
  *
- * "all", "key_group", "only_public_key", "has_private_key", "expiring_soon",
- * "no_primary_key", "revoked", "expired" and "disabled". A key that is
- * revoked, disabled or expired is in none of "only_public_key",
- * "has_private_key" and "no_primary_key": it needs a different remedy.
+ * "default" (the main window's working set), "all", "key_group",
+ * "only_public_key", "has_private_key", "expiring_soon", "no_primary_key",
+ * "revoked", "expired" and "disabled". A key that is revoked, disabled or
+ * expired is in none of "default", "only_public_key", "has_private_key" and
+ * "no_primary_key": it needs a different remedy.
  *
  * @param id the category's id
  * @param key key or key group to inspect
@@ -92,6 +93,15 @@ auto GF_SHELL_EXPORT IsBuiltinKeyCategory(const QString& id) -> bool;
 auto GF_SHELL_EXPORT MatchesBuiltinKeyCategory(const QString& id,
                                                const GpgAbstractKey* key)
     -> std::optional<bool>;
+
+/**
+ * @brief MatchesBuiltinKeyCategory() for a category known at compile time.
+ *
+ * @return whether @p key belongs; false without a key
+ */
+auto GF_SHELL_EXPORT MatchesBuiltinKeyCategory(BuiltinKeyCategory category,
+                                               const GpgAbstractKey* key)
+    -> bool;
 
 /**
  * @brief The one condition worth reporting about a key, in severity order.

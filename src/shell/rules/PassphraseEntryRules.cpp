@@ -101,6 +101,36 @@ auto DescribePassphraseEntryProblem(PassphraseEntryProblem problem)
   return {};
 }
 
+// The phone's passphrase prompt said these first; its context keeps their
+// translations.
+auto PassphraseRetryLine() -> QString {
+  return QCoreApplication::translate("GpgFrontend::Mobile::PassphraseBroker",
+                                     "That passphrase was wrong. Try again.");
+}
+
+auto DescribePassphrasePurpose(bool ask_for_new, bool for_key,
+                               const QString& info) -> QString {
+  if (!ask_for_new) {
+    if (for_key) return {};
+    return QCoreApplication::translate(
+        "GpgFrontend::Mobile::PassphraseBroker",
+        "The passphrase this message was encrypted with.");
+  }
+  if (for_key) {
+    return QCoreApplication::translate("GpgFrontend::Mobile::PassphraseBroker",
+                                       "To set a new passphrase for this key");
+  }
+  // Nothing else asks for a new passphrase without a key but making one;
+  // which, the engine says only in its own words.
+  return info.contains(QLatin1String("subkey"), Qt::CaseInsensitive)
+             ? QCoreApplication::translate(
+                   "GpgFrontend::Mobile::PassphraseBroker",
+                   "To protect the new subkey")
+             : QCoreApplication::translate(
+                   "GpgFrontend::Mobile::PassphraseBroker",
+                   "To protect the new key");
+}
+
 auto NoPassphraseKeyWarning() -> QString {
   // The desktop's key wizard said it first; its context keeps the
   // translations.

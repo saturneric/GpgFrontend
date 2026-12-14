@@ -66,6 +66,29 @@ void GpgFrontend::GpgResultAnalyse::recordEngineError(
   op_info_.stageErrors.append(e);
 }
 
+void GpgFrontend::GpgResultAnalyse::writeHeader(const QString& title,
+                                                const GFError& err,
+                                                const QString& engine_detail) {
+  stream_ << "# " << title << " (" << EngineInfo() << ") ";
+  if (err.Ok()) {
+    stream_ << "- " << tr("Success") << " " << Qt::endl;
+    return;
+  }
+
+  stream_ << "- " << tr("Failed") << ": " << DescribeGFError(err).second
+          << Qt::endl;
+  if (!engine_detail.isEmpty()) {
+    stream_ << "    - " << tr("Detail") << ": " << engine_detail << Qt::endl;
+  }
+  setStatus(-1);
+}
+
+auto GpgFrontend::GpgResultAnalyse::failureReason(const GFError& err,
+                                                  const QString& engine_detail)
+    -> QString {
+  return engine_detail.isEmpty() ? DescribeGFError(err).second : engine_detail;
+}
+
 void GpgFrontend::GpgResultAnalyse::Analyse() {
   if (!analysed_) {
     doAnalyse();

@@ -38,6 +38,8 @@
 #include <memory>
 #include <new>
 
+#include "GFModuleWipe.h"
+
 /**
  * @file GFModuleMemory.h
  * @brief Who frees what, and the helpers that make it obvious.
@@ -77,26 +79,10 @@ auto GFModuleSdkContext() -> GFSDKContext*;
 /// Takes ownership of an SDK string and returns it as a QString.
 #define UDUP(v) UnStrDup(v)
 
-/// The same, releasing it back to the wiping allocator.
+/// The same, releasing it back to the wiping allocator. The secure copy is
+/// wiped, but the QString it returns is not and cannot be: keep a secret in a
+/// GFBufferRef instead where it matters.
 #define USECDUP(v) UnSecStrDup(v)
-
-/// Takes ownership of a sized SDK buffer and returns its exact octets.
-#define UDUPN(v, n) UnBytesDup(v, n)
-
-/// Takes ownership of a sized SDK buffer and returns its octets verbatim.
-///
-/// The QString forms below decode UTF-8 and stop at the first NUL, which is
-/// right for identifiers and error strings and wrong for message data: a MIME
-/// entity may be 8bit or binary, and a signature covers exact octets. Anything
-/// that crosses the crypto boundary must use this and the matching @c *N SDK
-/// entry points instead.
-inline auto UnBytesDup(const char* s, size_t size) -> QByteArray {
-  if (s == nullptr) return {};
-  QByteArray bytes(s, static_cast<qsizetype>(size));
-  GFMemFree(GFModuleSdkContext(), GF_ARENA_NORMAL,
-            static_cast<void*>(const_cast<char*>(s)));
-  return bytes;
-}
 
 inline auto UnStrDup(const char* s) -> QString {
   auto q_s = QString::fromUtf8(s == nullptr ? "" : s);
@@ -119,11 +105,6 @@ inline auto UnSecStrDup(const char* s) -> QString {
 /// of memory Qt still owns, followed by Qt freeing it again.
 auto UnStrDup(const QByteArray&) -> QString = delete;
 auto UnSecStrDup(const QByteArray&) -> QString = delete;
-auto UnBytesDup(const QByteArray&, size_t) -> QByteArray = delete;
-
-inline auto QSecStrDup(const QString& str) -> char* {
-  return SECDUP(str.toUtf8());
-}
 
 /// Copies @p b into an SDK buffer, NUL-terminated one past the end.
 ///
@@ -137,28 +118,4 @@ inline auto AllocBufferAndCopy(const QByteArray& b) -> char* {
   memcpy(p, b.constData(), b.size());
   p[b.size()] = '\0';
   return p;
-}
-
-/**
- * @brief Construct a T in SDK-allocated memory, freed through the SDK.
- *
- * These allocate from the ORDINARY SDK arena (GF_ARENA_NORMAL), not the
- * wiping one. For anything that must actually be erased, allocate from
- * GF_ARENA_SECURE explicitly or use a GFBuf handle.
- */
-template <typename T, typename... Args>
-auto SdkCreateSharedObject(Args&&... args) -> std::shared_ptr<T> {
-  void* mem = GFMemAlloc(GFModuleSdkContext(), GF_ARENA_NORMAL, sizeof(T));
-  if (!mem) throw std::bad_alloc();
-
-  try {
-    T* obj = new (mem) T(std::forward<Args>(args)...);
-    return std::shared_ptr<T>(obj, [](T* ptr) {
-      ptr->~T();
-      GFMemFree(GFModuleSdkContext(), GF_ARENA_NORMAL, ptr);
-    });
-  } catch (...) {
-    GFMemFree(GFModuleSdkContext(), GF_ARENA_NORMAL, mem);
-    throw;
-  }
 }

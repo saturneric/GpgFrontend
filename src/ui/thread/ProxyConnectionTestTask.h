@@ -36,8 +36,8 @@ class QNetworkReply;
 namespace GpgFrontend::UI {
 
 /**
- * @brief
- *
+ * @brief Tries to reach an address through the current proxy settings and
+ * says whether it answered.
  */
 class ProxyConnectionTestTask : public Thread::Task {
   Q_OBJECT
@@ -59,16 +59,6 @@ class ProxyConnectionTestTask : public Thread::Task {
 
  signals:
   /**
-   * @brief The test's answer as a word, "Reachable" or "Not Reachable".
-   *
-   * Kept for existing listeners; prefer SignalProxyConnectionTestDone(), which
-   * is not a string to compare.
-   *
-   * @param result
-   */
-  void SignalProxyConnectionTestResult(const QString& result);
-
-  /**
    * @brief The test is done: whether the address answered with content.
    */
   void SignalProxyConnectionTestDone(bool reachable);
@@ -83,11 +73,10 @@ class ProxyConnectionTestTask : public Thread::Task {
   void slot_process_network_reply(QNetworkReply* reply);
 
  private:
-  QString url_;                             ///<
-  QString result_;                          ///<
+  QString url_;
   bool processed_ = false;  ///< the reply was answered; once is the only time
-  int timeout_ = 500;                       ///<
-  QNetworkAccessManager* network_manager_;  ///<
+  int timeout_ = 500;       ///< how long to wait, in milliseconds
+  QNetworkAccessManager* network_manager_;
 };
 
 }  // namespace GpgFrontend::UI

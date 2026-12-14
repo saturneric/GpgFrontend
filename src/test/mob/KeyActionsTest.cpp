@@ -37,9 +37,18 @@
 #include <chrono>
 #include <thread>
 
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include "MobileCryptoTest.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/module/GlobalRegisterTableKeys.h"
+#include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
@@ -55,8 +64,11 @@
 #include "model/KeyGroupsController.h"
 #include "model/KeyImportController.h"
 #include "model/KeyListController.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/KeyGroupRules.h"
+#include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -122,7 +134,7 @@ class KeyActionsTest : public ::testing::Test {
            const QString& passphrase = {}) -> Finished {
     const int before = finished_;
     RunOnMainThread([this, &op]() { op(actions_); });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, before, &passphrase]() {
           if (!passphrase.isEmpty() && !CurrentRequest().isEmpty()) {
             Answer(passphrase);
@@ -142,7 +154,7 @@ class KeyActionsTest : public ::testing::Test {
       -> QVariantMap {
     RunOnMainThread([this, &op]() { op(importer_); });
     bool busy = true;
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, &busy]() {
           RunOnMainThread([this, &busy]() { busy = importer_->Busy(); });
           return !busy;
@@ -335,6 +347,8 @@ TEST_F(KeyActionsTest, AnUpdateToAKeyHereIsAnImport) {
   const auto first = Import([&before](auto* i) { i->importText(before); });
   EXPECT_EQ(first.value("imported").toInt(), 1);
   EXPECT_EQ(first.value("updated").toInt(), 0);
+  // Graded by the shell, as the desktop's import report is.
+  EXPECT_EQ(first.value("outcome").toString(), "changed");
 
   // Then its update.
   bool told = false;
@@ -449,7 +463,7 @@ TEST_F(KeyActionsTest, AnImportIsKeyWorkUnderWay) {
   });
   EXPECT_TRUE(during);
   bool busy = true;
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         RunOnMainThread([&]() { busy = importer_->Busy(); });
         return !busy;
@@ -457,6 +471,66 @@ TEST_F(KeyActionsTest, AnImportIsKeyWorkUnderWay) {
       30000));
   EXPECT_FALSE(KeyActionsController::AnyRunning());
 }
+
+// Key work runs as every engine operation runs: admitted on its key
+// database and counted, not posted to the engine's thread past the lease
+// that keeps the database from being reclaimed under it.
+TEST_F(KeyActionsTest, AKeyActionRunsAsAnEngineOperation) {
+  const auto runs = []() {
+    return Module::RetrieveRTValueTypedOrDefault<qint64>(
+        Module::kGRTCoreNamespace,
+        Module::GRTOperationStatKey(QStringLiteral("mobile_key_delete"),
+                                    QStringLiteral("run")),
+        0);
+  };
+  const auto before = runs();
+  const auto done = Act(
+      [](auto* a) { a->remove("0000000000000000000000000000000000000000"); });
+  EXPECT_FALSE(done.succeeded);
+  EXPECT_EQ(runs(), before + 1);
+}
+
+#ifdef Q_OS_UNIX
+// An import holds its key database from the first byte it reads: a picked
+// document that a provider is slow to hand over keeps it held, so a reload
+// cannot reclaim it under the import.
+TEST_F(KeyActionsTest, AnImportHoldsItsKeyDatabaseWhileItReads) {
+  const auto channel = UsableDefaultChannelHandle();
+  ASSERT_TRUE(IsLiveChannelHandle(channel));
+  const auto running = LookupChannelHandle(channel).operations;
+
+  // A pipe: the import's read waits in open() until something writes.
+  QTemporaryDir dir;
+  const auto slow = QFile::encodeName(dir.filePath("slow.asc"));
+  ASSERT_EQ(mkfifo(slow.constData(), 0600), 0);
+  RunOnMainThread([&]() {
+    importer_->importFile(QUrl::fromLocalFile(QFile::decodeName(slow)));
+  });
+  const auto held = PollUntil(
+      [&]() { return LookupChannelHandle(channel).operations > running; },
+      3000);
+
+  // Nothing written: the read ends with nothing in it.
+  int writer = -1;
+  ASSERT_TRUE(PollUntil(
+      [&]() {
+        writer = ::open(slow.constData(), O_WRONLY | O_NONBLOCK);
+        return writer >= 0;
+      },
+      30000));
+  ::close(writer);
+  bool busy = true;
+  ASSERT_TRUE(PollUntil(
+      [&]() {
+        RunOnMainThread([&]() { busy = importer_->Busy(); });
+        return !busy;
+      },
+      30000));
+
+  EXPECT_TRUE(held);
+  EXPECT_EQ(LookupChannelHandle(channel).operations, running);
+}
+#endif
 
 // A post-quantum key's new encryption subkey is a hybrid, both halves of
 // it: ML-KEM alone names no algorithm the engine makes.
@@ -736,6 +810,17 @@ TEST_F(KeyActionsTest, SubkeysAreAddedReDatedRevokedAndDeleted) {
     return list;
   };
   const auto before = subkeys();
+  // What the sheet offers is the desktop's rule: anything this key's engine
+  // can make for the purpose; nothing for a key not found.
+  RunOnMainThread([&]() {
+    KeyGenProfilesController profiles;
+    const auto purposes = profiles.subkeyPurposesFor(fpr);
+    EXPECT_TRUE(purposes.contains("encrypt"));
+    EXPECT_TRUE(purposes.contains("sign"));
+    EXPECT_TRUE(
+        profiles.subkeyPurposesFor("0000000000000000000000000000000000000000")
+            .isEmpty());
+  });
   // The subkey with @p fingerprint, as the key now lists it. The new one is
   // found by its fingerprint: where the engine puts it among the others is
   // its own matter (made in the same second, it went before the key's
@@ -1126,9 +1211,9 @@ TEST_F(KeyActionsTest, AWrongPassphraseIsSaidAndTheUserIdIsAddedOnRetry) {
   ClearRpgpPasswordCache();
   const int before = finished_;
   RunOnMainThread([&]() { add(actions_); });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
@@ -1151,9 +1236,9 @@ TEST_F(KeyActionsTest, AWrongPassphraseIsSaidAndTheUserIdIsAddedOnRetry) {
   RunOnMainThread([&]() {
     actions_->saveRevocation(fpr, QUrl::fromLocalFile(rev_path), 0, {});
   });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
@@ -1375,7 +1460,7 @@ TEST_F(KeyActionsTest, KeyGroupsAreMadeFilledAndEncryptedTo) {
   GpgKeyRepository::GetInstance(UsableDefaultChannelHandle()).FlushKeyCache();
   // A refresh an earlier test began shows what it read when it ends; a
   // group's change is shown at once only outside one.
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       []() {
         bool busy = true;
         RunOnMainThread([&busy]() {
@@ -1486,10 +1571,12 @@ TEST_F(KeyActionsTest, KeyGroupsAreMadeFilledAndEncryptedTo) {
     EXPECT_TRUE(groups.create("Bad Mail Group", "nope").isEmpty());
     // Nested as the desktop may nest it: the group it is in is named, as
     // the one that loses it when it is deleted.
-    EXPECT_TRUE(groups.parentNames(other).isEmpty());
+    EXPECT_TRUE(groups.deletionParents(other).isEmpty());
     auto& repository = KeyGroupRepository::GetInstance(channel);
     ASSERT_TRUE(repository.AddKey2KeyGroup(id, repository.KeyGroup(other)));
-    EXPECT_EQ(groups.parentNames(other), QStringList{"Phone Group"});
+    EXPECT_EQ(groups.deletionParents(other),
+              Shell::DescribeKeyGroupDeletionParents({"Phone Group"}));
+    EXPECT_TRUE(groups.deletionParents(other).contains("Phone Group"));
     EXPECT_TRUE(groups.remove(other));
     EXPECT_FALSE(groups.memberIds(id).contains(other));
 
@@ -1656,7 +1743,7 @@ TEST_F(KeyActionsTest, ARefreshWaitsForAKeyChangeAtItsPassphrase) {
   RunOnMainThread([&]() {
     actions_->addUid(fpr, "Wes Work", "wes.work@mobile.example.invalid", "");
   });
-  ASSERT_TRUE(WaitFor([]() { return !CurrentRequest().isEmpty(); }, 30000));
+  ASSERT_TRUE(PollUntil([]() { return !CurrentRequest().isEmpty(); }, 30000));
   RunOnMainThread([&]() { keys->refresh(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(400));
   RunOnMainThread([&]() {
@@ -1666,14 +1753,14 @@ TEST_F(KeyActionsTest, ARefreshWaitsForAKeyChangeAtItsPassphrase) {
 
   // Once the change is over, a refresh that never reports is said to.
   Decline();
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int now = 0;
         RunOnMainThread([&]() { now = finished_; });
         return now > before;
       },
       30000));
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         bool refreshing = true;
         RunOnMainThread([&]() { refreshing = keys->Refreshing(); });
@@ -1778,6 +1865,21 @@ TEST_F(KeyActionsTest, AKeyIsDescribedWithoutTheActions) {
   EXPECT_TRUE(subkeys.first().toMap().value("primary").toBool());
   EXPECT_TRUE(described.value("can").toMap().value("addUid").isValid());
   EXPECT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
+}
+
+// The phone offers the desktop's default validity and no-passphrase warning,
+// both taken from gf_shell.
+TEST_F(KeyActionsTest, TheDefaultsComeFromTheShell) {
+  QStringList ids;
+  for (const auto& entry : actions_->Validities()) {
+    ids << entry.toMap().value("id").toString();
+  }
+  EXPECT_TRUE(ids.contains(KeyActionsController::DefaultValidity()));
+  EXPECT_EQ(KeyActionsController::DefaultValidity(),
+            QString(GpgFrontend::kDefaultKeyValidity));
+  EXPECT_EQ(KeyActionsController::NoPassphraseWarning(),
+            GpgFrontend::Shell::NoPassphraseKeyWarning());
+  EXPECT_FALSE(KeyActionsController::NoPassphraseWarning().isEmpty());
 }
 
 // OpenKeychain's "Backup key" file is imported directly: its code is asked in

@@ -30,28 +30,12 @@
 # its own, and it starts in about a millisecond.
 add_executable(gfpipe main.cpp PipeHost.cpp)
 
-# The platform part, plain C++ like the rest: the system's key store, which
-# keeps the passphrases of the keys in a package, and the system's prompts.
-# libsecret and gcr are opened at runtime on Linux, so a copy of gfpipe
-# still runs where neither is installed.
-set(GF_PIPE_PLATFORM_DIR ${CMAKE_SOURCE_DIR}/src/plat)
-if(WIN32)
-  target_sources(gfpipe PRIVATE ${GF_PIPE_PLATFORM_DIR}/windows/WinPipeHost.cpp)
-  target_link_libraries(gfpipe PRIVATE advapi32 credui)
-elseif(APPLE)
-  target_sources(gfpipe PRIVATE
-    ${GF_PIPE_PLATFORM_DIR}/macos/MacPipeHost.cpp
-    ${GF_PIPE_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
-  target_link_libraries(gfpipe PRIVATE
-    "-framework Security" "-framework CoreFoundation")
-elseif(CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD")
-  target_sources(gfpipe PRIVATE
-    ${GF_PIPE_PLATFORM_DIR}/linux/LinuxPipeHost.cpp
-    ${GF_PIPE_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
-  target_link_libraries(gfpipe PRIVATE ${CMAKE_DL_LIBS})
-else()
-  target_sources(gfpipe PRIVATE ${GF_PIPE_PLATFORM_DIR}/common/StubPipeHost.cpp)
-endif()
+# The platform part, plain C++ like the rest: process hardening, the system's
+# key store and the system's prompts. Which files is decided with every other
+# binary's platform sources.
+include(${CMAKE_SOURCE_DIR}/src/plat/PlatformSources.cmake)
+target_sources(gfpipe PRIVATE ${GF_PLATFORM_PIPE_SOURCES})
+target_link_libraries(gfpipe PRIVATE ${GF_PLATFORM_PIPE_LIBRARIES})
 # No Qt: nothing for moc, uic or rcc.
 set_target_properties(gfpipe PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 

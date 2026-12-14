@@ -38,6 +38,7 @@
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/IOUtils.h"
+#include "plat/common/PlatformEnv.h"
 
 namespace GpgFrontend {
 
@@ -168,16 +169,12 @@ auto InstalledRootProfile::Kind() const -> ProfileKind {
 auto InstalledRootProfile::Id() const -> QString { return kTokenInstalledRoot; }
 
 auto InstalledRootProfile::SettingsFilePath() const -> QString {
-#ifdef Q_OS_WINDOWS
-  return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
-         "/config.ini";
-#else
-  // The one profile that keeps Qt's native store, keyed by the organization
-  // and application name set in GpgFrontendApplication's constructor. Every
-  // existing installation's settings are already there; migrating them would
-  // silently orphan all of them.
-  return {};
-#endif
+  // Where the platform keeps it. Empty, almost everywhere, is the one profile
+  // that keeps Qt's native store, keyed by the organization and application
+  // name set in GpgFrontendApplication's constructor. Every existing
+  // installation's settings are already there; migrating them would silently
+  // orphan all of them.
+  return Platform::InstalledSettingsFilePath();
 }
 
 auto InstalledRootProfile::LaunchArguments() const -> QStringList { return {}; }
@@ -452,6 +449,13 @@ auto PackagedProfile::Mount(const ProfileMountContext &ctx)
     const auto peeked =
         PeekProfilePackageManifest(package_path_, ctx.passphrase);
     if (peeked.Ok()) declared_bytes_ = peeked.manifest.uncompressed_bytes;
+
+    // The one answer worth acting on here. Provisioned now, the storage would
+    // be kept, sized by the guess, for the right passphrase that follows, and
+    // that one would never get to peek.
+    if (peeked.status == ProfilePackageReadStatus::kBAD_PASSPHRASE) {
+      return {ProfileMountStatus::kBAD_PASSPHRASE, peeked.detail};
+    }
   }
 
   // The storage is what decides where the tree may be unpacked, so it has to
@@ -461,8 +465,9 @@ auto PackagedProfile::Mount(const ProfileMountContext &ctx)
   }
   auto storage = MakeAccessor();
 
-  const auto opened = OpenPackageSession(package_path_, *storage,
-                                         ctx.passphrase, ctx.schema_version);
+  const auto opened =
+      OpenPackageSession(package_path_, *storage, ctx.passphrase,
+                         ctx.schema_version, declared_bytes_);
   if (!opened.Ok()) {
     return {MountStatusFor(opened.status), opened.detail};
   }
@@ -715,17 +720,66 @@ auto EphemeralProfile::Mount(const ProfileMountContext & /*ctx*/)
   return {};
 }
 
+auto ApplicationCommandLineOptions() -> QList<QCommandLineOption> {
+  // The two temporary-profile switches are spelled where the launcher writes
+  // them; the parser wants them without their dashes. An option with one name
+  // is given it alone: an empty name beside it is dropped with a warning.
+  const auto bare = [](const char *option) {
+    return QString::fromLatin1(option).mid(2);
+  };
+  return {
+      {{"v", "version"}, "show version information"},
+      {{"e", "environment"}, "show environment information"},
+      // A testing aid: start, let the module system settle, write what it did
+      // as JSON, and exit. The smoke tests used to grep a log line for this,
+      // which coupled them to a sentence, to a hardcoded module count, and to
+      // knowing where a given flavor puts its log.
+      {QStringLiteral("module-status"),
+       "load modules, write a JSON status report to FILE, and exit", "file"},
+      {{"l", "log-level"},
+       "set the log level (trace, debug, info, warn, error)",
+       "level"},
+      // Resolved long before main()'s parser exists, because where the
+      // settings live is exactly what it decides. Declared to the parser only
+      // so that parser.process() does not reject it as unknown.
+      {QStringLiteral("profile"), "open the named local profile", "id"},
+      {bare(kTemporaryProfileOption),
+       "open an empty profile that is destroyed when its window closes"},
+      {bare(kTemporaryProfileSettingsOption),
+       "settings the temporary profile starts with (written by the launcher)",
+       "token"},
+  };
+}
+
+auto IsValueTakingOption(const QString &arg) -> bool {
+  static const QStringList kValueOptions = [] {
+    QStringList options;
+    for (const auto &option : ApplicationCommandLineOptions()) {
+      if (option.valueName().isEmpty()) continue;
+      for (const auto &name : option.names()) {
+        options << (name.size() == 1 ? "-" + name : "--" + name);
+      }
+    }
+    return options;
+  }();
+  return kValueOptions.contains(arg);
+}
+
 namespace {
 
-/// Options that consume the following argument, so a scan for a positional
-/// never mistakes an option's value for one.
-const QStringList kValueOptions = {"--profile", "--log-level", "-l",
-                                   kTemporaryProfileSettingsOption};
+/// "--" ends the options, as it does for main()'s parser: what follows is
+/// positional, whatever it looks like.
+constexpr auto kEndOfOptions = "--";
 
 auto OptionValue(const QStringList &args, const QString &name) -> QString {
   const auto long_form = "--" + name;
   for (int i = 1; i < args.size(); ++i) {
     const auto &arg = args.at(i);
+    if (arg == kEndOfOptions) break;
+    if (IsValueTakingOption(arg) && arg != long_form) {
+      ++i;  // another option's value
+      continue;
+    }
     if (arg == long_form) {
       return i + 1 < args.size() ? args.at(i + 1) : QString{};
     }
@@ -737,13 +791,20 @@ auto OptionValue(const QStringList &args, const QString &name) -> QString {
 }
 
 auto PositionalPackage(const QStringList &args) -> QString {
+  auto options_ended = false;
   for (int i = 1; i < args.size(); ++i) {
     const auto &arg = args.at(i);
-    if (kValueOptions.contains(arg)) {
-      ++i;  // skip the value
-      continue;
+    if (!options_ended) {
+      if (arg == kEndOfOptions) {
+        options_ended = true;
+        continue;
+      }
+      if (IsValueTakingOption(arg)) {
+        ++i;  // skip the value
+        continue;
+      }
+      if (arg.startsWith('-')) continue;
     }
-    if (arg.startsWith('-')) continue;
     if (arg.endsWith(kProfilePackageExtension, Qt::CaseInsensitive)) return arg;
   }
   return {};

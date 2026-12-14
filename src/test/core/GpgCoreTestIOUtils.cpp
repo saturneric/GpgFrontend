@@ -30,6 +30,8 @@
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <atomic>
+#include <thread>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -113,16 +115,27 @@ TEST(IOUtilsHashTest, FormatFileHashInfoRendersEveryField) {
   }
 }
 
-TEST(IOUtilsHashTest, CalculateHashOnUnreadablePathReportsError) {
+// Calculate Hash can be cancelled: a stop set before the next read ends it,
+// with nothing to report.
+TEST(IOUtilsHashTest, AStoppedHashReportsNothing) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const QString path =
+      WriteTempFile(temp_dir.path(), "big.bin", QByteArray(64 * 1024, 'x'));
+
+  std::atomic_bool stop{true};
+  EXPECT_TRUE(CalculateFileHashInfo(path, &stop).isEmpty());
+
+  stop = false;
+  EXPECT_FALSE(CalculateFileHashInfo(path, &stop).isEmpty());
+}
+
+TEST(IOUtilsHashTest, CalculateFileHashInfoOnUnreadablePathIsEmpty) {
   QTemporaryDir temp_dir;
   ASSERT_TRUE(temp_dir.isValid());
   const QString missing = temp_dir.path() + "/does-not-exist.bin";
 
   EXPECT_TRUE(CalculateFileHashInfo(missing).isEmpty());
-
-  const QString text = CalculateHash(missing);
-  EXPECT_TRUE(
-      text.contains(QCoreApplication::tr("Error: cannot read target file")));
 }
 
 TEST(IOUtilsSafeOutputTest, TempPathIsStagedOutsideTheOutputDirectory) {
@@ -194,6 +207,48 @@ TEST(IOUtilsSafeOutputTest, CommitReplacesAnExistingOutput) {
       QDir(temp_dir.path())
           .entryList({"*gpgfrontend.backup*"}, QDir::Files | QDir::Hidden);
   EXPECT_TRUE(leftovers.isEmpty());
+}
+
+// Moved aside and then replaced, the file was missing from its own name between
+// the two renames, and a crash there left it only under a hidden one. Replaced
+// in one rename, whoever looks finds the old file or the new one.
+TEST(IOUtilsSafeOutputTest, AReplacedFileIsNeverMissingFromItsName) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  const QString final_path = temp_dir.path() + "/report.txt.gpg";
+  ASSERT_TRUE(WriteFile(final_path, QByteArray("0")));
+
+  std::atomic_bool done{false};
+  std::atomic_int missing{0};
+  std::thread watcher([&]() {
+    while (!done.load()) {
+      if (!QFileInfo::exists(final_path)) missing.fetch_add(1);
+    }
+  });
+
+  // No ASSERT until the watcher is joined: a test returning with it running
+  // ends the whole program.
+  constexpr int kCommits = 200;
+  bool committed = true;
+  for (int i = 1; committed && i <= kCommits; ++i) {
+    const QString staged = MakeSafeOutputTempPath(final_path);
+    committed = WriteFile(staged, QByteArray::number(i)) &&
+                CommitSafeOutputFile(staged, final_path);
+    RemoveSafeOutputWorkDir(staged);
+  }
+  done.store(true);
+  watcher.join();
+
+  ASSERT_TRUE(committed);
+  EXPECT_EQ(missing.load(), 0);
+  QByteArray content;
+  ASSERT_TRUE(ReadFile(final_path, content));
+  EXPECT_EQ(content, QByteArray::number(kCommits));
+  EXPECT_TRUE(
+      QDir(temp_dir.path())
+          .entryList({"*gpgfrontend.backup*"}, QDir::Files | QDir::Hidden)
+          .isEmpty());
 }
 
 TEST(IOUtilsSafeOutputTest, CommitOfAMissingStagedFileKeepsTheOriginal) {
@@ -421,6 +476,50 @@ TEST(IOUtilsWriteGFBufferTest, ExistingFileIsReplacedNotTruncatedInPlace) {
                 (QFileDevice::ReadGroup | QFileDevice::ReadOther),
             QFileDevice::Permissions{});
 #endif
+}
+
+// A file system without permissions (FAT on a USB stick) refuses to make a
+// file owner-only. The strict write refuses with it; the tolerant one writes
+// and says so.
+TEST(IOUtilsWriteGFBufferTest, WithoutPermissionsOnlyTheTolerantWriteGoesOn) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  RefuseOwnerOnlyForTesting(true);
+  const auto restore = qScopeGuard([] { RefuseOwnerOnlyForTesting(false); });
+
+  const QString strict = temp_dir.path() + "/strict.asc";
+  EXPECT_FALSE(WriteFileGFBuffer(strict, GFBuffer(QString("secret key"))));
+  EXPECT_FALSE(QFileInfo::exists(strict));
+
+  const QString tolerant = temp_dir.path() + "/tolerant.asc";
+  bool owner_only = true;
+  ASSERT_TRUE(WriteFileGFBufferOwnerOnlyIfPossible(
+      tolerant, GFBuffer(QString("secret key")), owner_only));
+  EXPECT_FALSE(owner_only);
+
+  auto [ok, read_back] = ReadFileGFBuffer(tolerant);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(read_back.ConvertToQByteArray(), QByteArray("secret key"));
+}
+
+TEST(IOUtilsWriteGFBufferTest, TheTolerantWriteSaysWhenItIsOwnerOnly) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  const QString path = temp_dir.path() + "/secret.asc";
+  bool owner_only = false;
+  ASSERT_TRUE(WriteFileGFBufferOwnerOnlyIfPossible(
+      path, GFBuffer(QString("secret key")), owner_only));
+  EXPECT_TRUE(owner_only);
+
+  // Nor does it write through a link.
+  const QString victim = temp_dir.path() + "/victim.txt";
+  ASSERT_TRUE(WriteFile(victim, QByteArray("keep")));
+  const QString link = temp_dir.path() + "/link.asc";
+  ASSERT_TRUE(QFile::link(victim, link));
+  EXPECT_FALSE(WriteFileGFBufferOwnerOnlyIfPossible(
+      link, GFBuffer(QString("secret key")), owner_only));
 }
 
 TEST(IOUtilsWriteGFBufferTest, ALinkAtTheTargetIsNotFollowed) {
@@ -771,9 +870,7 @@ auto ReadWithFileReadTask(const QString& path)
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
       ->PostTask(task);
 
-  for (int waited = 0; !outcome->destroyed.load() && waited < 10000; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return outcome->destroyed.load(); }, 10000);
   return outcome;
 }
 
@@ -840,10 +937,78 @@ TEST(TaskLifeCycleTest, AHeldTaskThatThrowsStillEnds) {
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
       ->PostTask(task);
 
-  for (int waited = 0; !destroyed->load() && waited < 10000; ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return destroyed->load(); }, 10000);
   EXPECT_TRUE(destroyed->load());
+}
+
+// A subclass task (Task(QString)) ignored DeliverCallbacksToThisThread and
+// always ended on the application's thread.
+TEST(TaskLifeCycleTest, ASubclassTaskEndsWhereItWasAskedFor) {
+  class NamedTask : public Thread::Task {
+   public:
+    NamedTask() : Task("named_task") {}
+    auto Run() -> int override { return 0; }
+  };
+
+  auto ended_on = std::make_shared<std::atomic<QThread*>>(nullptr);
+  Thread::Task* task = nullptr;
+  {
+    const Thread::DeliverCallbacksToThisThread here;
+    task = new NamedTask();
+  }
+  QObject::connect(task, &Thread::Task::SignalTaskEnd,
+                   [ended_on]() { ended_on->store(QThread::currentThread()); });
+  QEventLoop loop;
+  QObject::connect(task, &Thread::Task::SignalTaskEnd, &loop, &QEventLoop::quit,
+                   Qt::QueuedConnection);
+  QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+  loop.exec();
+
+  EXPECT_EQ(ended_on->load(), QThread::currentThread());
+}
+
+// A task that holds its life cycle may end on two paths at once (it finished,
+// and it was stopped from outside). Only the first end counts: the second
+// would run the callback again and reach the task after it was deleted.
+TEST(TaskLifeCycleTest, AHeldTaskThatEndsTwiceEndsOnce) {
+  struct Seen {
+    std::atomic<int> callbacks{0};
+    std::atomic<int> rtn{Thread::Task::kInitialRTN};
+    std::atomic<bool> destroyed{false};
+  };
+  class TwiceEndingTask : public Thread::Task {
+   public:
+    explicit TwiceEndingTask(Thread::Task::TaskCallback callback)
+        : Task({}, "twice_ending_task", nullptr, std::move(callback)) {
+      HoldOnLifeCycle(true);
+    }
+    auto Run() -> int override {
+      emit SignalTaskShouldEnd(0);
+      emit SignalTaskShouldEnd(1);
+      return 0;
+    }
+  };
+
+  auto seen = std::make_shared<Seen>();
+  auto* task = new TwiceEndingTask([seen](int rtn, const DataObjectPtr&) {
+    seen->rtn = rtn;
+    ++seen->callbacks;
+  });
+  QObject::connect(task, &QObject::destroyed,
+                   [seen]() { seen->destroyed = true; });
+  Thread::TaskRunnerGetter::GetInstance()
+      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
+      ->PostTask(task);
+
+  PollUntil([&] { return seen->destroyed.load(); }, 10000);
+  // Room for a second end, had it been delivered.
+  PollUntil([] { return false; }, 200);
+  EXPECT_TRUE(seen->destroyed.load());
+  EXPECT_EQ(seen->callbacks.load(), 1);
+  EXPECT_EQ(seen->rtn.load(), 0);
 }
 
 // Cancel drops a task that has not started: its runnable never runs and its
@@ -883,11 +1048,8 @@ TEST(TaskLifeCycleTest, CancelOnlyDropsATaskThatHasNotStarted) {
   started.Start();
   started.Cancel();  // already started: left alone
 
-  for (int waited = 0;
-       !(dropped->destroyed.load() && kept->destroyed.load()) && waited < 10000;
-       ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return dropped->destroyed.load() && kept->destroyed.load(); },
+            10000);
   EXPECT_TRUE(dropped->destroyed.load());
   EXPECT_EQ(dropped->runs.load(), 0);
   EXPECT_EQ(dropped->callbacks.load(), 0);

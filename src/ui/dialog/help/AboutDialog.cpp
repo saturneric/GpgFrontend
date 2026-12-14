@@ -28,17 +28,16 @@
 
 #include "AboutDialog.h"
 
-#include <QDesktopServices>
-#include <functional>
-
 #include "core/function/GlobalSettingStation.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/RustUtils.h"
 #include "shell/present/ProfileStatus.h"
+#include "shell/present/ProjectLinks.h"
 #include "ui/UIModuleManager.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/LinkCard.h"
 #include "ui/widgets/MetaListPanel.h"
 
 namespace GpgFrontend::UI {
@@ -55,85 +54,16 @@ auto CreateBodyLabel(const QString& text, QWidget* parent = nullptr)
   return label;
 }
 
-// A QFrame that invokes a callback when clicked. It needs no signals/slots, so
-// it deliberately omits Q_OBJECT and just overrides the mouse handler.
-class ClickableFrame : public QFrame {
- public:
-  explicit ClickableFrame(std::function<void()> on_click,
-                          QWidget* parent = nullptr)
-      : QFrame(parent), on_click_(std::move(on_click)) {}
-
- protected:
-  void mouseReleaseEvent(QMouseEvent* event) override {
-    if (event->button() == Qt::LeftButton &&
-        rect().contains(event->position().toPoint()) && on_click_) {
-      on_click_();
-    }
-    QFrame::mouseReleaseEvent(event);
-  }
-
- private:
-  std::function<void()> on_click_;
-};
-
-// Open an external URL, degrading gracefully when the system has no browser or
-// URL handler (plausible on a hardened, offline machine): the URL is copied to
-// the clipboard and the user is told, so the link is never a dead end. Nothing
-// is opened unless the user explicitly clicks.
-void OpenExternalUrlWithFallback(QWidget* parent, const QString& url) {
-  if (QDesktopServices::openUrl(QUrl(url))) return;
-
-  QApplication::clipboard()->setText(url);
-  QMessageBox::information(
-      parent, QObject::tr("Open Link"),
-      QObject::tr("Could not open a web browser on this system.\n\n"
-                  "The link has been copied to your clipboard:\n%1")
-          .arg(url));
-}
-
 // A highlighted call-to-action card inviting the user to star the project on
-// GitHub. It carries a GitHub-star amber accent and a star glyph so it stands
-// out from the plain information cards, mirroring the same card in the setup
-// wizard. The whole card is clickable; the URL is opened only on that click,
-// with a clipboard fallback, and nothing is fetched.
-auto CreateStarCard(QWidget* parent = nullptr) -> QFrame* {
-  const auto url = u"https://github.com/saturneric/GpgFrontend"_s;
-
-  auto* frame = new ClickableFrame(
-      [parent, url]() { OpenExternalUrlWithFallback(parent, url); }, parent);
-  frame->setObjectName(u"AboutStarCard"_s);
-  frame->setFrameShape(QFrame::StyledPanel);
-  frame->setCursor(Qt::PointingHandCursor);
-  frame->setStyleSheet(
-      u"QFrame#AboutStarCard {"
-      "  border: 1px solid #e3b341;"
-      "  border-radius: 8px;"
-      "}"_s);
-
-  // The title looks like a link but isn't interactive itself: the parent frame
-  // handles the click so the whole card is the hit target.
-  auto* title_label = new QLabel(
-      u"<span style=\"color:#d29922;\">&#9733;</span> <b>%1</b>"_s.arg(
-          QObject::tr("Star GpgFrontend on GitHub")),
-      frame);
-  title_label->setTextFormat(Qt::RichText);
-  title_label->setWordWrap(true);
-  title_label->setTextInteractionFlags(Qt::NoTextInteraction);
-
-  auto* desc_label = new QLabel(
-      QObject::tr("GpgFrontend is free and open source. A star helps more "
-                  "people discover it and keeps the project moving forward."),
-      frame);
-  desc_label->setWordWrap(true);
-  desc_label->setTextInteractionFlags(Qt::NoTextInteraction);
-
-  auto* layout = new QVBoxLayout(frame);
-  layout->setContentsMargins(14, 10, 14, 10);
-  layout->setSpacing(4);
-  layout->addWidget(title_label);
-  layout->addWidget(desc_label);
-
-  return frame;
+// GitHub, the same card as in the setup wizard. The URL is opened only on a
+// click, and nothing is fetched.
+auto CreateStarCard(QWidget* parent = nullptr) -> LinkCard* {
+  auto* card = new LinkCard(Shell::kProjectSourceUrl.toString(), true, parent);
+  card->SetText(QObject::tr("Star GpgFrontend on GitHub"),
+                QObject::tr("GpgFrontend is free and open source. A star helps "
+                            "more people discover it and keeps the project "
+                            "moving forward."));
+  return card;
 }
 
 auto CreateCopyButton(const QString& text, const QString& content,
@@ -241,13 +171,15 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
 
   auto* developer_label = CreateBodyLabel(
       u"%1<br/><br/>"
-      "<a href=\"https://github.com/saturneric/GpgFrontend/issues\">%2</a>"
+      "<a href=\"%4\">%2</a>"
       "<br/>"
-      "<a href=\"https://gpgfrontend.bktus.com/overview/contact/\">%3</a>"
+      "<a href=\"%5\">%3</a>"
       "<br/>"
-      "<a href=\"mailto:eric@bktus.com\">eric@bktus.com</a>"_s.arg(
+      "<a href=\"mailto:%6\">%6</a>"_s.arg(
           tr("Developed and maintained by Saturneric."),
-          tr("Report an issue on GitHub"), tr("About and contact information")),
+          tr("Report an issue on GitHub"), tr("About and contact information"),
+          Shell::kProjectIssuesUrl, Shell::kProjectContactUrl,
+          Shell::kProjectEmail),
       content);
 
   main_layout->addWidget(CreateCard(tr("Developer"), developer_label, content));
@@ -257,17 +189,17 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
   auto* resources = new MetaListPanel(content);
   resources->SetRows({
       {.caption = tr("Website:"),
-       .value = u"gpgfrontend.bktus.com"_s,
-       .link = u"https://gpgfrontend.bktus.com"_s},
+       .value = Shell::kProjectWebsiteShown.toString(),
+       .link = Shell::kProjectWebsiteUrl.toString()},
       {.caption = tr("Documentation:"),
        .value = tr("User guides and overview"),
-       .link = u"https://gpgfrontend.bktus.com/overview/glance"_s},
+       .link = Shell::kProjectDocsUrl.toString()},
       {.caption = tr("Source code:"),
-       .value = u"github.com/saturneric/GpgFrontend"_s,
-       .link = u"https://github.com/saturneric/GpgFrontend"_s},
+       .value = Shell::kProjectSourceShown.toString(),
+       .link = Shell::kProjectSourceUrl.toString()},
       {.caption = tr("Release notes:"),
        .value = tr("Changelog and downloads"),
-       .link = u"https://github.com/saturneric/GpgFrontend/releases"_s},
+       .link = Shell::kProjectReleasesUrl.toString()},
   });
 
   main_layout->addWidget(CreateCard(tr("Resources"), resources, content));
@@ -275,17 +207,20 @@ InfoTab::InfoTab(QWidget* parent) : QWidget(parent) {
   main_layout->addStretch();
 
   // Footer: license notice and copyright, kept small and muted.
+  const auto muted = MutedTextColor(content->palette()).name();
   auto* license_label = CreateBodyLabel(
-      u"<div align=\"center\" style=\"color:gray;\">%1</div>"_s.arg(
+      u"<div align=\"center\" style=\"color:%2;\">%1</div>"_s.arg(
           tr("GpgFrontend is free software, licensed under "
              "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">"
-             "GPL-3.0-or-later</a>.")),
+             "GPL-3.0-or-later</a>."),
+          muted),
       content);
   license_label->setAlignment(Qt::AlignCenter);
 
   auto* copyright_label = new QLabel(
-      u"<div align=\"center\" style=\"color:gray; font-size:12px;\">"
-      "&copy; 2021-2026 Saturneric &lt;eric@bktus.com&gt;</div>"_s,
+      u"<div align=\"center\" style=\"color:%1; font-size:12px;\">"
+      "%2</div>"_s.arg(muted,
+                       Shell::kProjectCopyright.toString().toHtmlEscaped()),
       content);
   copyright_label->setTextFormat(Qt::RichText);
   copyright_label->setAlignment(Qt::AlignCenter);

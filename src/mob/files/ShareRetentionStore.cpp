@@ -37,6 +37,7 @@
 #include <QSaveFile>
 #include <QUuid>
 
+#include "core/utils/FilesystemUtils.h"
 #include "files/StagingArea.h"
 
 namespace GpgFrontend::Mobile {
@@ -98,13 +99,10 @@ auto ShareRetentionStore::Retain(const QString& staged, const QString& name,
   return entry;
 }
 
-auto ShareRetentionStore::Withdraw(const QString& id, const QString& to)
-    -> bool {
+auto ShareRetentionStore::Drop(const QString& id) -> bool {
   for (auto it = entries_.begin(); it != entries_.end(); ++it) {
     if (it->id != id) continue;
-    if (revoke_) revoke_(it->path);
-    if (!inside_root(it->path) || !MoveFile(it->path, to)) return false;
-    QDir(QFileInfo(it->path).absolutePath()).removeRecursively();
+    drop(*it);
     entries_.erase(it);
     save();
     return true;
@@ -114,11 +112,13 @@ auto ShareRetentionStore::Withdraw(const QString& id, const QString& to)
 
 void ShareRetentionStore::Cleanup(const QDateTime& now) {
   const auto utc = now.toUTC();
-  // Due later than one keep period from now means the clock was wrong when
-  // it was shared (or the record was edited): it is due now, not in years.
-  const auto latest = utc.addSecs(policy_.keep.count());
+  // Due later than its own keep period from now means the clock was wrong
+  // when it was shared (or the record was edited): it is due now, not in
+  // years. A decrypted file's period is the shorter one.
   QList<RetainedFile> kept;
   for (const auto& entry : entries_) {
+    const auto latest = utc.addSecs(
+        (entry.plaintext ? policy_.keep_plaintext : policy_.keep).count());
     if (entry.eligible <= utc || entry.eligible > latest) {
       drop(entry);
     } else {
@@ -201,8 +201,7 @@ void ShareRetentionStore::drop_orphans() {
 }
 
 auto ShareRetentionStore::inside_root(const QString& path) const -> bool {
-  const auto clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-  return clean.startsWith(root_ + QLatin1Char('/'));
+  return IsPathUnderDirectory(path, root_);
 }
 
 void ShareRetentionStore::load() {

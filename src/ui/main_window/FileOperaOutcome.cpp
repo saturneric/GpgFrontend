@@ -32,17 +32,6 @@
 
 namespace GpgFrontend::UI {
 
-auto IsFileOperaSuccessful(const QList<GpgOperaResult>& results,
-                           qsizetype operation_count) -> bool {
-  // A missing result is an operation that may still be writing its output.
-  if (results.empty() || results.size() != operation_count) return false;
-
-  return std::all_of(results.cbegin(), results.cend(),
-                     [](const GpgOperaResult& result) -> bool {
-                       return result.op_info.OutputReleasable();
-                     });
-}
-
 auto KeptFileOutputs(const QList<GpgOperaResult>& results,
                      qsizetype operation_count, const QStringList& staged_paths)
     -> QList<bool> {
@@ -104,6 +93,21 @@ auto DiscardError(const QString& staged_path) -> OutputStageError {
           OutputErrorOrigin::kAPPLICATION};
 }
 
+/// The fate of output @p i, which is not kept; @p removed says whether its
+/// staged copy is gone.
+void RecordDiscardFate(InfoBoardBatchContext& context, int i,
+                       const GpgOperaResult& result, bool removed,
+                       const QString& staged_path) {
+  if (!removed) {
+    context.fates.insert(i, OutputFate::kDISCARD_FAILED);
+    context.output_errors[i].append(DiscardError(staged_path));
+  } else if (!result.op_info.OutputReleasable()) {
+    context.fates.insert(i, OutputFate::kNOT_PRODUCED);
+  } else {
+    context.fates.insert(i, OutputFate::kSTAGED_DISCARDED);
+  }
+}
+
 }  // namespace
 
 auto AssignFileBatchIdentity(QList<GpgOperaResult>& results,
@@ -135,14 +139,7 @@ void RecordDiscardedOutputs(InfoBoardBatchContext& context,
     const auto i = result.input_index;
     if (i < 0 || i >= removed.size()) continue;
 
-    if (!removed.at(i)) {
-      context.fates.insert(i, OutputFate::kDISCARD_FAILED);
-      context.output_errors[i].append(DiscardError(staged_paths.value(i)));
-    } else if (!result.op_info.OutputReleasable()) {
-      context.fates.insert(i, OutputFate::kNOT_PRODUCED);
-    } else {
-      context.fates.insert(i, OutputFate::kSTAGED_DISCARDED);
-    }
+    RecordDiscardFate(context, i, result, removed.at(i), staged_paths.value(i));
   }
 }
 
@@ -158,14 +155,8 @@ void RecordBatchOutputs(InfoBoardBatchContext& context,
     const auto i = result.input_index;
     if (i < 0 || i >= kept.size() || kept.at(i)) continue;
 
-    if (i < removed.size() && !removed.at(i)) {
-      context.fates.insert(i, OutputFate::kDISCARD_FAILED);
-      context.output_errors[i].append(DiscardError(staged_paths.value(i)));
-    } else if (!result.op_info.OutputReleasable()) {
-      context.fates.insert(i, OutputFate::kNOT_PRODUCED);
-    } else {
-      context.fates.insert(i, OutputFate::kSTAGED_DISCARDED);
-    }
+    RecordDiscardFate(context, i, result, i >= removed.size() || removed.at(i),
+                      staged_paths.value(i));
   }
 
   for (int i = 0; i < final_paths.size(); ++i) {
@@ -190,17 +181,6 @@ void RecordBatchOutputs(InfoBoardBatchContext& context,
       context.output_errors[i].append(DiscardError(staged_paths.value(i)));
     }
   }
-}
-
-void RecordCommittedOutputs(InfoBoardBatchContext& context,
-                            const QStringList& final_paths,
-                            qsizetype failed_index,
-                            SafeOutputCommitStep failed_step,
-                            const QStringList& staged_paths,
-                            const QList<bool>& removed) {
-  RecordBatchOutputs(context, {}, QList<bool>(final_paths.size(), true),
-                     final_paths, failed_index, failed_step, staged_paths,
-                     removed);
 }
 
 }  // namespace GpgFrontend::UI

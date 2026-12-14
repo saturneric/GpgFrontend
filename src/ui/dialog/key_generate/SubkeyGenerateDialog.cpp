@@ -35,13 +35,14 @@
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
-#include "ui/function/KeyGenSettings.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/ChoiceTile.h"
 #include "ui/widgets/ExpiryPicker.h"
@@ -79,13 +80,12 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
       current_gpg_context_channel_(channel),
       key_(std::move(key)),
       gen_subkey_info_(SecureCreateSharedObject<KeyGenerateInfo>(true)),
-      supported_subkey_algos_(KeyGenerateInfo::GetSupportedSubkeyAlgo(
+      supported_subkey_algos_(KeyGenerationOperation::GetSupportedSubkeyAlgo(
           current_gpg_context_channel_, *key_)),
       primary_algo_(NormalizeKeyAlgoId(key_->Algo())),
       purpose_group_(new QButtonGroup(this)),
       editor_(new KeyAlgoEditor(channel, supported_subkey_algos_, this)),
       no_passphrase_check_(new QCheckBox(tr("Without a passphrase"), this)) {
-
   // A reload of the key databases replaces the channel this works on; find
   // the database again, or say it is gone.
   KeepBoundToKeyDatabase(
@@ -137,10 +137,13 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
 
   // Each a name and one sentence; the algorithm it picks is in the tooltip
   // and, with Expert Mode, in the editor below.
+  // Which can be chosen is the shell's rule, the phone's as well.
+  const auto offered =
+      AvailableSubkeyPurposes(primary_algo_, supported_subkey_algos_);
   for (const auto& p : purposes) {
     const auto algo =
         SuggestSubkeyAlgo(p.purpose, primary_algo_, supported_subkey_algos_);
-    const auto available = algo != KeyGenerateInfo::kNoneAlgo;
+    const auto available = offered.contains(p.purpose);
     auto* tile = new ChoiceTile(
         p.title, available ? p.detail : tr("Not available for this key."), {},
         easy);
@@ -260,6 +263,9 @@ SubkeyGenerateDialog::SubkeyGenerateDialog(int channel, GpgKeyPtr key,
           [this, show_view](bool on) {
             show_view(on);
             StoreKeyGenExpertMode(on);
+            // A choice made in Expert Mode has no tile here: Generate waits
+            // for one rather than make a subkey nothing on screen shows.
+            refresh_generate();
             fit_height();
           });
 
@@ -348,7 +354,11 @@ void SubkeyGenerateDialog::refresh_generate() {
   const auto usable = gen_subkey_info_->IsAllowEncr() ||
                       gen_subkey_info_->IsAllowSign() ||
                       gen_subkey_info_->IsAllowAuth();
-  generate_button_->setEnabled(editor_->IsComplete() && usable);
+  // The easy view shows only its tiles: with none chosen, what would be made
+  // is whatever Expert Mode last held, which is not on screen.
+  const auto shown =
+      expert_switch_->isChecked() || purpose_group_->checkedId() != -1;
+  generate_button_->setEnabled(editor_->IsComplete() && usable && shown);
 
   const auto weak = KeyAlgoNeedsCurveWarning(gen_subkey_info_->GetAlgo());
   if (curve_warning_->isHidden() == weak) {

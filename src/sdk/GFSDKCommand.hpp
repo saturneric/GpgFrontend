@@ -36,6 +36,7 @@
 #include <QStringList>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -299,9 +300,17 @@ struct Codec<
   static auto Decode(const QCborValue& v, T& out, DecodeState& st) -> bool {
     if (!v.isInteger()) return st.Fail(QStringLiteral("expected an integer"));
     const auto i = v.toInteger();
+    // Refused rather than narrowed: a cast would wrap an out-of-range number
+    // round to a different, valid one -- 2^32 + 1 into an int field is 1.
     if constexpr (std::is_unsigned_v<T>) {
       if (i < 0)
         return st.Fail(QStringLiteral("expected a non-negative integer"));
+    }
+    if constexpr (sizeof(T) < sizeof(qint64)) {
+      if (i < static_cast<qint64>(std::numeric_limits<T>::min()) ||
+          i > static_cast<qint64>(std::numeric_limits<T>::max())) {
+        return st.Fail(QStringLiteral("integer out of range"));
+      }
     }
     out = static_cast<T>(i);
     return true;

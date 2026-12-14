@@ -95,6 +95,14 @@ class GF_CORE_EXPORT GFBuffer {
   [[nodiscard]] auto Right(ssize_t len) const -> GFBuffer;
 
   /**
+   * @brief A copy with storage of its own, not a share of this one.
+   *
+   * Zeroize() wipes through every share, so code that will wipe what it
+   * holds, or hands bytes to code that will, takes a detached copy first.
+   */
+  [[nodiscard]] auto Detached() const -> GFBuffer;
+
+  /**
    * @brief Wipe the buffer contents in place.
    *
    * Deliberately does NOT detach: this is a security primitive meaning "erase

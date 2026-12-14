@@ -28,7 +28,12 @@
 
 #include <gtest/gtest.h>
 
+#include "core/GpgCoreEngineTest.h"
+#include "core/function/openpgp/KeyCategoryRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/model/GpgAbstractKey.h"
+#include "core/model/GpgKeyGroup.h"
 #include "shell/rules/KeyGroupRules.h"
 
 namespace GpgFrontend::Test {
@@ -82,6 +87,119 @@ TEST(ShellKeyGroupRulesTest, AKeyThatCannotEncryptStaysOutOfAGroup) {
 
 TEST(ShellKeyGroupRulesTest, NoKeyJoinsAGroup) {
   EXPECT_FALSE(Shell::CanJoinKeyGroup(kUnusedChannel, u"#&GROUP"_s, nullptr));
+}
+
+TEST(ShellKeyGroupRulesTest, DeletionPromptNamesTheGroup) {
+  const auto text = Shell::DescribeKeyGroupDeletion("Team Alpha", {});
+  EXPECT_TRUE(text.contains("Team Alpha"));
+  // Nothing to warn about when no other group holds it.
+  EXPECT_FALSE(text.contains("member of"));
+}
+
+TEST(ShellKeyGroupRulesTest, DeletionPromptListsEveryParentGroup) {
+  const auto text =
+      Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"});
+  EXPECT_TRUE(text.contains("Ops"));
+  EXPECT_TRUE(text.contains("Release"));
+}
+
+TEST(ShellKeyGroupRulesTest, DeletionPromptDoesNotEscapeTheName) {
+  // The caller shows this as plain text; escaping here would double up.
+  const auto text = Shell::DescribeKeyGroupDeletion("a<b>c", {});
+  EXPECT_TRUE(text.contains("a<b>c"));
+}
+
+TEST(ShellKeyGroupRulesTest, ThePhonesDeletionNamesTheParentsInTheSameWords) {
+  EXPECT_TRUE(Shell::DescribeKeyGroupDeletionParents({}).isEmpty());
+  const auto parents =
+      Shell::DescribeKeyGroupDeletionParents({"Ops", "Release"});
+  EXPECT_TRUE(parents.contains("Ops, Release"));
+  EXPECT_TRUE(Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"})
+                  .endsWith(parents));
+}
+
+// A key group deleted from the key manager's list, with other keys or alone,
+// leaves its categories as it does from the group dialog, and the groups
+// holding it are named before it goes.
+TEST_P(GpgCoreEngineTest, ShellAKeyGroupDeletedFromTheListLeavesItsCategories) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  auto& categories = KeyCategoryRepository::GetInstance(Channel());
+
+  GpgKeyGroup child("listed child", {}, {}, {});
+  const auto child_id = child.ID();
+  groups.AddKeyGroup(child);
+  GpgKeyGroup parent("holding parent", {}, {}, {});
+  const auto parent_id = parent.ID();
+  groups.AddKeyGroup(parent);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(parent_id, groups.KeyGroup(child_id)));
+  const auto category_id = categories.AddCategory(u"Listed Work"_s);
+  ASSERT_FALSE(category_id.isEmpty());
+  ASSERT_TRUE(categories.AddKey2Category(category_id, child_id));
+
+  const GpgAbstractKeyPtrList doomed{groups.KeyGroup(child_id)};
+  EXPECT_EQ(Shell::KeyGroupParentNames(Channel(), doomed),
+            QStringList{u"holding parent"_s});
+  // A parent deleted along with it loses nothing worth naming.
+  EXPECT_TRUE(
+      Shell::KeyGroupParentNames(
+          Channel(), {groups.KeyGroup(child_id), groups.KeyGroup(parent_id)})
+          .isEmpty());
+
+  // Not gone yet: its place stays.
+  Shell::ForgetDeletedKeyGroups(Channel(), doomed);
+  EXPECT_TRUE(categories.Contains(category_id, child_id));
+
+  EXPECT_TRUE(
+      KeyManagementOperation::GetInstance(Channel()).DeleteKeys(doomed));
+  Shell::ForgetDeletedKeyGroups(Channel(), doomed);
+  EXPECT_FALSE(categories.Contains(category_id, child_id));
+
+  categories.Remove(category_id);
+  groups.Remove(parent_id);
+}
+
+// Deleting a group by its id takes it out of every category it was put in,
+// and only it: another key in the same category stays. Its parents are named
+// before, so a front end can say what loses a member.
+TEST_P(GpgCoreEngineTest, ShellDeleteKeyGroupLeavesOnlyItsCategories) {
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  auto& categories = KeyCategoryRepository::GetInstance(Channel());
+
+  GpgKeyGroup child("deleted child", {}, {}, {});
+  const auto child_id = child.ID();
+  groups.AddKeyGroup(child);
+  GpgKeyGroup parent("named parent", {}, {}, {});
+  const auto parent_id = parent.ID();
+  groups.AddKeyGroup(parent);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(parent_id, groups.KeyGroup(child_id)));
+
+  const auto work = categories.AddCategory(u"Delete Work"_s);
+  const auto home = categories.AddCategory(u"Delete Home"_s);
+  ASSERT_FALSE(work.isEmpty());
+  ASSERT_FALSE(home.isEmpty());
+  const auto cleanup = qScopeGuard([&] {
+    categories.Remove(work);
+    categories.Remove(home);
+    groups.Remove(child_id);
+    groups.Remove(parent_id);
+  });
+  ASSERT_TRUE(categories.AddKey2Category(work, child_id));
+  ASSERT_TRUE(categories.AddKey2Category(home, child_id));
+  ASSERT_TRUE(categories.AddKey2Category(work, parent_id));
+
+  EXPECT_EQ(Shell::KeyGroupParentNames(Channel(), child_id),
+            QStringList{u"named parent"_s});
+  EXPECT_TRUE(Shell::KeyGroupParentNames(Channel(), parent_id).isEmpty());
+
+  EXPECT_TRUE(Shell::DeleteKeyGroup(Channel(), child_id));
+  EXPECT_EQ(groups.KeyGroup(child_id), nullptr);
+  EXPECT_FALSE(categories.Contains(work, child_id));
+  EXPECT_FALSE(categories.Contains(home, child_id));
+  EXPECT_TRUE(categories.Contains(work, parent_id));
+
+  // One that is not there is not deleted, and changes nothing.
+  EXPECT_FALSE(Shell::DeleteKeyGroup(Channel(), child_id));
+  EXPECT_TRUE(categories.Contains(work, parent_id));
 }
 
 }  // namespace GpgFrontend::Test

@@ -409,6 +409,34 @@ TEST(KeyDatabaseNameTest, ATakenNameIsTakenWhateverItsCase) {
   EXPECT_FALSE(IsKeyDatabaseNameTaken(u"home"_s, infos));
 }
 
+TEST(KeyDatabaseNameTest, BothInterfacesRefuseANameForTheSameReason) {
+  const QList<KeyDatabaseInfo> others{
+      BuiltIn(), Database("id-work", "work", KeyDatabaseKind::kMANAGED)};
+  EXPECT_EQ(CheckKeyDatabaseName(u"  "_s, others),
+            KeyDatabaseNameProblem::kEmpty);
+  EXPECT_EQ(CheckKeyDatabaseName(u"a/b"_s, others),
+            KeyDatabaseNameProblem::kInvalidText);
+  // Told apart from a wrong character: its characters are all allowed.
+  EXPECT_EQ(CheckKeyDatabaseName(u"CON"_s, others),
+            KeyDatabaseNameProblem::kDeviceName);
+  EXPECT_EQ(
+      CheckKeyDatabaseName(QString::fromLatin1(kDefaultKeyDatabaseName), {}),
+      KeyDatabaseNameProblem::kReserved);
+  EXPECT_EQ(CheckKeyDatabaseName(u" WORK"_s, others),
+            KeyDatabaseNameProblem::kTaken);
+  EXPECT_EQ(CheckKeyDatabaseName(u" Work_keys-2 "_s, others),
+            KeyDatabaseNameProblem::kNone);
+
+  EXPECT_TRUE(
+      DescribeKeyDatabaseNameProblem(KeyDatabaseNameProblem::kNone).isEmpty());
+  for (const auto problem :
+       {KeyDatabaseNameProblem::kEmpty, KeyDatabaseNameProblem::kInvalidText,
+        KeyDatabaseNameProblem::kDeviceName, KeyDatabaseNameProblem::kReserved,
+        KeyDatabaseNameProblem::kTaken}) {
+    EXPECT_FALSE(DescribeKeyDatabaseNameProblem(problem).isEmpty());
+  }
+}
+
 TEST(KeyDatabaseNameTest, TheSuggestionSkipsNamesAndLeftoverFolders) {
   QTemporaryDir app_data;
   ASSERT_TRUE(app_data.isValid());

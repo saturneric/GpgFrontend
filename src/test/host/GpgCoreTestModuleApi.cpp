@@ -158,6 +158,17 @@ TEST(ModuleApiTest, AModuleCanRoundTripBytesThroughTheTableAlone) {
   host->buffer->release(host->context, buf);
 }
 
+// The sensitive copy is offered with the ui group, and refuses what it cannot
+// copy before it touches the clipboard: nothing here runs on the GUI thread.
+TEST(ModuleApiTest, TheUiGroupOffersTheSensitiveCopy) {
+  const MintedTable host("com.example.sensitive", GF_HOST_CAP_UI);
+  ASSERT_NE(host.get(), nullptr);
+  ASSERT_NE(host->ui, nullptr);
+  ASSERT_NE(host->ui->copy_sensitive_text, nullptr);
+
+  EXPECT_EQ(host->ui->copy_sensitive_text(host->context, nullptr, 60), -1);
+}
+
 // A context the host does not recognise is refused WITHOUT being read. This
 // is the reason validity is decided by looking a pointer up in a registry
 // rather than by dereferencing it to check a magic word.
@@ -200,6 +211,8 @@ TEST(ModuleApiTest, ThePrefixLayoutIsFrozen) {
   // Members appended to a group follow the ones it first shipped with.
   EXPECT_EQ(offsetof(GFHostCommandApi, state_changed),
             offsetof(GFHostCommandApi, query_state) + sizeof(void*));
+  EXPECT_EQ(offsetof(GFHostUiApi, copy_sensitive_text),
+            offsetof(GFHostUiApi, theme_color_role) + sizeof(void*));
 
   // Appended groups come strictly after everything an older module reads.
   EXPECT_EQ(offsetof(GFHostApi, command),

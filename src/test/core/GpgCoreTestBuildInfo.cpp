@@ -50,6 +50,25 @@ TEST(BuildInfoTest, TheCopiedTextIsTheListedFacts) {
   }
 }
 
+// The phone shows the commit and the build time its own way. It found their
+// rows by comparing the shown values with what it expected them to be, so a
+// change to how the core writes the time quietly stopped it.
+TEST(BuildInfoTest, EveryFactSaysWhichItIs) {
+  QSet<BuildInfoFactKind> seen;
+  for (const auto& fact : BuildInfoFacts()) {
+    EXPECT_FALSE(seen.contains(fact.kind)) << fact.caption;
+    seen.insert(fact.kind);
+    if (fact.kind == BuildInfoFactKind::kVERSION) {
+      EXPECT_EQ(fact.value, GetProjectVersion());
+    }
+    if (fact.kind == BuildInfoFactKind::kGIT_COMMIT) {
+      EXPECT_EQ(fact.value, GetProjectBuildGitCommitHash());
+    }
+  }
+  EXPECT_TRUE(seen.contains(BuildInfoFactKind::kGIT_COMMIT));
+  EXPECT_TRUE(seen.contains(BuildInfoFactKind::kBUILT_AT));
+}
+
 // The version shown everywhere is the full SemVer cmake/GitVersion.cmake
 // derived from git; the core is its numeric X.Y.Z, which every numeric
 // comparison (module min_host_version, the engine version) takes.

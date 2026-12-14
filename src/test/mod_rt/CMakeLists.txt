@@ -33,10 +33,12 @@
 
 add_executable(gf_module_runtime_test
   ModuleRuntimeTest.cpp
+  ModuleRuntimeHelpersTest.cpp
   ModuleRuntimeStubs.cpp)
 
+# Qt::Widgets for the native widget tests: a native widget is a QWidget.
 target_link_libraries(gf_module_runtime_test PRIVATE
-  GTest::gtest GTest::gtest_main Qt::Core gf_module_runtime)
+  GTest::gtest GTest::gtest_main Qt::Core Qt::Widgets gf_module_runtime)
 
 # Only the module export macro needs neutering: the SDK has no export macro
 # any more, because the public SDK is not in a shared library.

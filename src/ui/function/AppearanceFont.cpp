@@ -43,7 +43,7 @@ constexpr std::array<const char*, 2> kBundledFontPaths{
     ":/fonts/JetBrainsMonoNL-Bold.ttf",
 };
 
-auto bundled_family() -> QString& {
+auto BundledFamily() -> QString& {
   static QString family;
   return family;
 }
@@ -71,18 +71,18 @@ void RegisterBundledFonts() {
       // Read the name back instead of hard-coding it: the family string in the
       // font file is the only authority, and it changes with the cut shipped.
       const auto families = QFontDatabase::applicationFontFamilies(id);
-      if (!families.isEmpty() && bundled_family().isEmpty()) {
-        bundled_family() = families.constFirst();
+      if (!families.isEmpty() && BundledFamily().isEmpty()) {
+        BundledFamily() = families.constFirst();
       }
     }
 
-    LOG_D() << "bundled monospace family:" << bundled_family();
+    LOG_D() << "bundled monospace family:" << BundledFamily();
   });
 }
 
 auto BundledMonospaceFamily() -> QString {
   RegisterBundledFonts();
-  return bundled_family();
+  return BundledFamily();
 }
 
 auto DefaultMonospaceFont(int point_size) -> QFont {

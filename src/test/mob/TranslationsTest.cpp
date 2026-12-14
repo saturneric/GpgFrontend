@@ -80,12 +80,11 @@ TEST(TranslationsTest, TheCoresStringsAreTranslatedOnThePhone) {
 // Language setting itself was English on a German phone, and a sample of
 // two strings could not tell.
 TEST(TranslationsTest, EveryPageStringIsTranslated) {
-  // The same in every language: names, units.
+  // The same in every language: names.
   const QSet<QString> kSameEverywhere = {
       QStringLiteral("GpgFrontend"), QStringLiteral("SHA-256"),
-      QStringLiteral("PIN"),         QStringLiteral("%1 kB"),
-      QStringLiteral("%1 MB"),       QStringLiteral("%1 GB"),
-      QStringLiteral("ZIP"),         QStringLiteral("TAR"),
+      QStringLiteral("PIN"),         QStringLiteral("ZIP"),
+      QStringLiteral("TAR"),
   };
   // One literal, closed at once: no "a" + "b", no plural's comment.
   static const QRegularExpression kLiteral(

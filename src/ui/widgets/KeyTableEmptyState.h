@@ -28,37 +28,14 @@
 
 #pragma once
 
+#include "shell/rules/KeyTableEmptyState.h"
+
 namespace GpgFrontend::UI {
 
-/**
- * @brief Why a key table has no rows to show.
- *
- * All four look identical on screen — a blank table — but they call for
- * completely different next steps, and a user cannot tell them apart without
- * being told.
- */
-enum class KeyTableEmptyReason {
-  kNotEmpty,       ///< there are rows; no message
-  kKeyringEmpty,   ///< no keys at all: generate or import one
-  kNoSearchMatch,  ///< the search excluded everything
-  kCategoryEmpty,  ///< a custom category nothing has been filed under yet
-  kFilteredOut,    ///< a built-in tab no key qualifies for
-};
-
-/**
- * @brief Work out why a table is empty.
- *
- * @param visible_rows rows after filtering
- * @param source_rows rows in the whole keyring, which is what separates "you
- *        have no keys" from "this tab excludes them all"
- * @param has_search_keyword whether the search box holds anything
- * @param has_category_filter whether this tab restricts to a category
- * @return the reason, or kNotEmpty when there is nothing to explain
- */
-auto GF_UI_EXPORT ClassifyKeyTableEmptyState(int visible_rows, int source_rows,
-                                             bool has_search_keyword,
-                                             bool has_category_filter)
-    -> KeyTableEmptyReason;
+// Why a table is empty is the shell's rule, which the phone's key list follows
+// too; only the words are the desktop's.
+using Shell::ClassifyKeyTableEmptyState;
+using Shell::KeyTableEmptyReason;
 
 /**
  * @brief The message to draw over an empty table.

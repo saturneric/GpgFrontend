@@ -29,16 +29,12 @@
 #include "shell/rules/KeyPackageImportRules.h"
 
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "plat/common/PlatformFs.h"
+#include "core/utils/MemoryUtils.h"
+#include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::Shell {
 
 namespace {
-
-auto SamePath(const QString& a, const QString& b) -> bool {
-  return QDir::cleanPath(a).compare(QDir::cleanPath(b),
-                                    Platform::FileNameCaseSensitivity()) == 0;
-}
 
 /// The package path without its extension, for the files beside it.
 auto PackageBase(const QString& package_path) -> QString {
@@ -115,7 +111,7 @@ auto KeyPackageImportProblems(KeyPackageImportStep step,
     }
 
     if (!package.path.isEmpty() && !key_file.path.isEmpty() &&
-        SamePath(package.path, key_file.path)) {
+        FileIdentityKey(package.path) == FileIdentityKey(key_file.path)) {
       problems.append(KeyPackageImportProblem::kSameFile);
     }
   }
@@ -179,32 +175,38 @@ auto DescribeKeyPackageImportProblem(KeyPackageImportProblem problem)
 
 auto DescribeKeyPackageImportError(const QString& error)
     -> KeyPackageImportFailure {
-  // The operator's own strings, stage by stage. Matched exactly: a reworded
-  // stage falls through to the generic message rather than to a wrong one.
-  if (error == u"Decrypt the Key of Key Package Failed"_s) {
+  // The operator's own strings, stage by stage (KeyPackageOperator.h).
+  // Matched exactly: anything else falls through to the generic message
+  // rather than to a wrong one.
+  if (error == QLatin1String(kKeyPackageKeyFileDecryptError)) {
     return {QObject::tr("The PIN is wrong, or this key file belongs to another "
                         "package. Check both and try again."),
             true};
   }
-  if (error == u"Decrypt the Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageDecryptError)) {
     return {QObject::tr("The key file opened, but it does not belong to this "
                         "package. Choose the key file exported with it."),
             false};
   }
-  if (error == u"Read Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageReadError)) {
     return {QObject::tr("The key package could not be read."), false};
   }
-  if (error == u"Read the Key of Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageKeyFileReadError)) {
     return {QObject::tr("The key file could not be read."), false};
   }
-  if (error == u"No Selected Key Found in the Key Package"_s) {
+  if (error == QLatin1String(kKeyPackageNoSelectedKeyError)) {
     return {QObject::tr("None of the ticked keys could be read from the "
                         "package."),
             false};
   }
-  if (error == u"The Key Package Is Damaged"_s) {
+  if (error == QLatin1String(kKeyPackageDamagedError)) {
     return {QObject::tr("This key package is damaged: its header cannot be "
                         "read, so it cannot be opened."),
+            false};
+  }
+  if (error == QLatin1String(kKeyPackageContentDamagedError)) {
+    return {QObject::tr("This key package is damaged: it opened, but some of "
+                        "its content cannot be read."),
             false};
   }
   if (error == QLatin1String(kKeyPackageKeysUnreadableError)) {
@@ -215,7 +217,7 @@ auto DescribeKeyPackageImportError(const QString& error)
   if (error == QLatin1String(kKeyPackageHoldsNoKeysError)) {
     return {QObject::tr("The package opened, but it holds no keys."), false};
   }
-  if (error == u"Import Key Data in the Key Package Failed"_s) {
+  if (error == QLatin1String(kKeyPackageImportKeysError)) {
     return {QObject::tr("The package opened, but its keys could not be "
                         "imported into this key database."),
             false};
@@ -336,6 +338,65 @@ auto ResolveKeyPackageImportKeys(int channel, const QList<KeyPackageKey>& keys)
   return found;
 }
 
+auto KeyPackageOpenerFor(const KeyPackageInfo& info) -> KeyPackageOpener {
+  if (!info.NeedsKey()) return KeyPackageOpener::kNothing;
+  return KeyPackageNeedsKeyFile(info) ? KeyPackageOpener::kKeyFile
+                                      : KeyPackageOpener::kPlainKey;
+}
+
+auto OpenKeyPackageForImport(int channel, const KeyPackageOpenRequest& request)
+    -> std::tuple<QString, GFBuffer> {
+  switch (KeyPackageOpenerFor(request.info)) {
+    case KeyPackageOpener::kNothing:
+      return KeyPackageOperator::OpenPublicKeyPackage(request.package_path);
+    case KeyPackageOpener::kPlainKey:
+      return KeyPackageOperator::OpenKeyPackageWithSecret(request.package_path,
+                                                          request.secret);
+    case KeyPackageOpener::kKeyFile:
+      break;
+  }
+  return KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
+      request.package_path, request.key_path, request.secret);
+}
+
+auto ClassifyKeyPackageOpen(int channel, const KeyPackageInfo& info,
+                            const QString& error, const GFBuffer& key_data)
+    -> KeyPackageOpenOutcome {
+  KeyPackageOpenOutcome outcome;
+
+  if (!error.isEmpty()) {
+    outcome.error = error;
+    // Nothing was typed for a package of public keys only, so nothing typed
+    // can be wrong.
+    outcome.verdict =
+        info.NeedsKey() && DescribeKeyPackageImportError(error).retry_pin
+            ? KeyPackageOpenVerdict::kWrongSecret
+            : KeyPackageOpenVerdict::kFailed;
+    return outcome;
+  }
+
+  const auto keys = KeyPackageOperator::ListKeyPackageKeys(key_data);
+  // How many the header says are inside; only version 3 says.
+  const auto expected = info.IsVersion3OrLater() ? info.key_count : 0;
+  if (keys.isEmpty()) {
+    // The package holds no keys, or none that can be read.
+    outcome.error =
+        QString::fromLatin1(expected > 0 ? kKeyPackageKeysUnreadableError
+                                         : kKeyPackageHoldsNoKeysError);
+    return outcome;
+  }
+
+  outcome.verdict = KeyPackageOpenVerdict::kOpened;
+  outcome.key_data = key_data;
+  // What this key database already holds of each, so each row can say what
+  // importing it would change.
+  outcome.keys = ResolveKeyPackageImportKeys(channel, keys);
+  outcome.unreadable =
+      DescribeKeyPackageUnreadableKeys(expected, static_cast<int>(keys.size()));
+  outcome.unprotected = info.IsVersion3OrLater() && info.secrets_unprotected;
+  return outcome;
+}
+
 auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return {};
@@ -351,15 +412,21 @@ auto ReadKeyPackagePlainKey(const QString& path) -> GFBuffer {
   while (begin < end && is_space(bytes.at(begin))) ++begin;
   while (end > begin && is_space(bytes.at(end - 1))) --end;
   GFBuffer secret(bytes.constData() + begin, static_cast<size_t>(end - begin));
-  bytes.fill('\0');
+  WipeByteArray(bytes);
   return secret;
 }
 
-auto IsKeyPackagePlainKeyText(const QString& text) -> bool {
+auto IsKeyPackagePlainKeyText(QStringView text) -> bool {
   // As the engine's parse_plain_key() reads it.
   static const QRegularExpression kShape(
       QStringLiteral("^(gfkp3:)?[0-9A-Fa-f]{64}$"));
-  return kShape.match(text.trimmed()).hasMatch();
+  return kShape.matchView(text.trimmed()).hasMatch();
+}
+
+auto DescribeKeyPackagePlainKeyShape() -> QString {
+  return QObject::tr(
+      "This is not a key package key. It starts with gfkp3: and has 64 more "
+      "letters and digits.");
 }
 
 auto SortKeyPackagePicks(const QList<KeyPackagePick>& picks,

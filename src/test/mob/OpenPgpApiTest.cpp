@@ -35,6 +35,7 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "crypto/BiometricUnlock.h"
 #include "model/OtherAppsController.h"
@@ -152,6 +153,11 @@ TEST_F(OpenPgpApiTest, AnUnknownCallerIsAskedToBeAllowed) {
   EXPECT_EQ(reply.code, OpenPgpApiResultCode::kINTERACTION);
   EXPECT_EQ(reply.interaction, OpenPgpApiInteraction::kALLOW);
   ASSERT_EQ(reply.texts.size(), 4);
+  // Named by the label it chose and by the package that is allowed: any app
+  // can call itself "Mail".
+  EXPECT_TRUE(reply.texts.value(0).contains(QStringLiteral("Mail")));
+  EXPECT_TRUE(
+      reply.texts.value(1).contains(QStringLiteral("com.example.other")));
 
   // Signed with another certificate: asked again, in other words.
   call.caller = kCaller;
@@ -159,6 +165,7 @@ TEST_F(OpenPgpApiTest, AnUnknownCallerIsAskedToBeAllowed) {
   const auto replaced = Run(call);
   EXPECT_EQ(replaced.interaction, OpenPgpApiInteraction::kALLOW);
   EXPECT_NE(replaced.texts.value(1), reply.texts.value(1));
+  EXPECT_TRUE(replaced.texts.value(1).contains(QString(kCaller)));
 }
 
 TEST_F(OpenPgpApiTest, TurnedOffRefusesEveryCall) {
@@ -242,6 +249,33 @@ TEST_F(OpenPgpApiTest, DecryptingAsksToUnlockThenUsesWhatWasGiven) {
   ClearRpgpPasswordCache();
   now_ += ApiPassphrases::kLifeMs;
   EXPECT_EQ(Run(call).interaction, OpenPgpApiInteraction::kUNLOCK);
+}
+
+// A message to a key whose passphrase is not held and to one that needs
+// none is opened with the second: the first does not stop the decryption,
+// and nobody is asked to unlock it.
+TEST_F(OpenPgpApiTest, ALockedKeyDoesNotHideAnotherThatOpensTheMessage) {
+  auto encrypt = Call("ENCRYPT");
+  // The locked key first, as its packet then comes first.
+  encrypt.user_ids = {"ApiAlice <" + Address("ApiAlice") + ">",
+                      "ApiBob <" + Address("ApiBob") + ">"};
+  encrypt.armor = true;
+  encrypt.input = GFBuffer(QString("for alice and bob"));
+  const auto encrypted = Run(encrypt);
+  ASSERT_EQ(encrypted.code, OpenPgpApiResultCode::kSUCCESS)
+      << encrypted.error_message.toStdString();
+
+  ClearRpgpPasswordCache();
+  auto call = Call("DECRYPT_VERIFY");
+  call.input = encrypted.output.value_or(GFBuffer());
+  call.has_output = true;
+  const auto done = Run(call);
+  ASSERT_EQ(done.code, OpenPgpApiResultCode::kSUCCESS)
+      << done.error_message.toStdString();
+  EXPECT_EQ(done.output.value_or(GFBuffer()).ConvertToQString(),
+            "for alice and bob");
+  EXPECT_FALSE(
+      handler_->Passphrases().WasWrong(KeyOf(alice_)->Fingerprint().toUpper()));
 }
 
 TEST_F(OpenPgpApiTest, APassphraseTheCallerGivesIsUsedAndNeverAsked) {
@@ -496,6 +530,122 @@ TEST_F(OpenPgpApiTest, UnlockingTypesThePassphraseOverTheApiActivity) {
   EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
 }
 
+TEST_F(OpenPgpApiTest, TheBiometricCheckSaysWhoAsksAndWhatFor) {
+  // The platform's sensor sheet, played here; it opens at once.
+  RunOnMainThread([this]() {
+    GpgFrontend::Mobile::UnlockPlatform platform;
+    platform.has_native_prompt = []() { return true; };
+    platform.biometric_available = []() { return true; };
+    platform.has_secret = [](const QString&) { return true; };
+    platform.show_prompt = [](const SecretPromptSpec&, SecretPromptCallback) {
+      ADD_FAILURE() << "typed, though the sensor could open it";
+    };
+    platform.open = [](const QString&, const BiometricTexts& texts,
+                       BiometricCallback done) {
+      EXPECT_TRUE(texts.title.contains(QStringLiteral("K-9 Mail")));
+      EXPECT_TRUE(texts.title.contains(QStringLiteral("sign")));
+      EXPECT_FALSE(texts.subtitle.isEmpty());
+      done({BiometricStatus::kOK, GFBuffer(QString(kAlicePassphrase))});
+    };
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
+
+    bool unlocked = false;
+    OpenPgpApiUnlock::Ask(
+        UsableDefaultChannelHandle(), alice_,
+        OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
+                                  QStringLiteral("org.openintents.openpgp."
+                                                 "action.DETACHED_SIGN")),
+        handler_->Passphrases(), [this]() { return now_; },
+        [&unlocked](bool ok) { unlocked = ok; });
+    EXPECT_TRUE(unlocked);
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
+  });
+  EXPECT_TRUE(handler_->Passphrases().Find(alice_, now_).has_value());
+}
+
+// A saved passphrase the engine turned down is forgotten, as the passphrase
+// sheet forgets one: the next call types it and says why, and once that has
+// expired the sensor is not asked for the old one again.
+TEST_F(OpenPgpApiTest, ASavedPassphraseThatNoLongerWorksIsForgotten) {
+  RunOnMainThread([this]() {
+    bool saved = true;
+    QStringList asked;
+    GpgFrontend::Mobile::UnlockPlatform platform;
+    platform.has_native_prompt = []() { return true; };
+    platform.biometric_available = []() { return true; };
+    platform.has_secret = [&saved](const QString&) { return saved; };
+    platform.forget_secret = [&saved](const QString&) { saved = false; };
+    platform.open = [&asked](const QString&, const BiometricTexts&,
+                             BiometricCallback done) {
+      asked << QStringLiteral("sensor");
+      // Changed on the desktop since it was saved.
+      done({BiometricStatus::kOK, GFBuffer(QStringLiteral("the old one"))});
+    };
+    platform.show_prompt = [&asked](const SecretPromptSpec& spec,
+                                    SecretPromptCallback done) {
+      asked << QStringLiteral("typed:") + spec.error;
+      done({GFBuffer(QString(kAlicePassphrase)), false});
+    };
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(platform);
+    const auto ask = [this]() {
+      bool unlocked = false;
+      OpenPgpApiUnlock::Ask(
+          UsableDefaultChannelHandle(), alice_,
+          OpenPgpApiUnlock::Purpose(QStringLiteral("K-9 Mail"),
+                                    Action("DECRYPT_VERIFY")),
+          handler_->Passphrases(), [this]() { return now_; },
+          [&unlocked](bool ok) { unlocked = ok; });
+      return unlocked;
+    };
+
+    EXPECT_TRUE(ask());
+    // The call it unlocked failed on it (CallPassphrases::Rejected).
+    handler_->Passphrases().MarkWrong(alice_);
+    EXPECT_TRUE(ask());
+    EXPECT_FALSE(saved);
+    // The typed one expires; the next call types it again.
+    now_ += ApiPassphrases::kLifeMs + 1;
+    EXPECT_TRUE(ask());
+    ASSERT_EQ(asked.size(), 3);
+    EXPECT_EQ(asked.at(0), "sensor");
+    EXPECT_TRUE(asked.at(1).contains("no longer works"))
+        << asked.at(1).toStdString();
+    EXPECT_EQ(asked.at(2), "typed:");
+    GpgFrontend::Mobile::SetUnlockPlatformForTest(std::nullopt);
+  });
+}
+
+// ------------------------------------------------------------ passphrases
+
+TEST(OpenPgpApiPassphrasesTest, AnExpiredHoldIsLetGoWithoutBeingAskedFor) {
+  ApiPassphrases held;
+  const auto a = QStringLiteral("AAAA");
+  const auto b = QStringLiteral("BBBB");
+  held.Hold(a, GFBuffer(QStringLiteral("a")), 0);
+  held.Hold(b, GFBuffer(QStringLiteral("b")), ApiPassphrases::kLifeMs / 2);
+  EXPECT_EQ(held.Count(), 2);
+
+  // Only the expired one goes; the other is still found.
+  held.DropExpired(ApiPassphrases::kLifeMs);
+  EXPECT_EQ(held.Count(), 1);
+  EXPECT_TRUE(held.Find(b, ApiPassphrases::kLifeMs).has_value());
+
+  // Holding another for a different key lets go of the expired ones too.
+  held.Hold(a, GFBuffer(QStringLiteral("a")), ApiPassphrases::kLifeMs * 2);
+  EXPECT_EQ(held.Count(), 1);
+  EXPECT_FALSE(held.Find(b, ApiPassphrases::kLifeMs * 2).has_value());
+}
+
+TEST(OpenPgpApiPassphrasesTest, ForgettingThePassphrasesForgetsTheHolds) {
+  ApiPassphrases held;
+  held.Hold(QStringLiteral("AAAA"), GFBuffer(QStringLiteral("a")), 0);
+  const auto name = QStringLiteral("test-openpgp-api");
+  SetPassphraseHolder(name, [&held]() { held.Clear(); });
+  ForgetCachedPassphrases();
+  SetPassphraseHolder(name, {});
+  EXPECT_EQ(held.Count(), 0);
+}
+
 // ----------------------------------------------------------------- helpers
 
 TEST(OpenPgpApiUnlockTest, ThePromptSaysWhoAsksAndWhatFor) {
@@ -531,6 +681,46 @@ TEST(OpenPgpApiKeysTest, AddressesAndKeyIds) {
   EXPECT_EQ(KeyIdOfFingerprint("not hex"), QString());
   // The API's longs are signed: a high bit set is a negative id.
   EXPECT_LT(GpgFrontend::Mobile::ApiKeyIdOf("BDB8BB6BDDFA8497"), 0);
+}
+
+// A mail application is told what the phone's result sheet says: a
+// signature the analysis rejects is invalid, one whose key may be any of
+// several key pairs' is never confirmed, not even for one's own key.
+TEST(OpenPgpApiSignatureTest, AGoodSignatureIsGradedAsTheResultSheetGradesIt) {
+  using GpgFrontend::Mobile::GoodSignatureResult;
+  const auto read = [](GpgSigValidity validity, bool trust_model,
+                       bool rejected = false) {
+    GpgVerifySigInfo info;
+    info.validity = validity;
+    info.trustModel = trust_model;
+    info.rejected = rejected;
+    return info;
+  };
+  // rPGP: no trust model, so only one's own key is confirmed.
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, false), true),
+      OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, false), false),
+      OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  // GnuPG vouches for a fully valid key; not for one not fully trusted.
+  EXPECT_EQ(
+      GoodSignatureResult(read(GpgSigValidity::kFULLY_VALID, true), false),
+      OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_NOT_FULLY_TRUSTED, true), false),
+            OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_NOT_FULLY_TRUSTED, true), true),
+            OpenPgpApiSignature::kVALID_KEY_CONFIRMED);
+  // A signing key several key pairs carry: valid, never confirmed.
+  EXPECT_EQ(GoodSignatureResult(read(GpgSigValidity::kVALID_WITH_ISSUES, false),
+                                true),
+            OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED);
+  // A key GnuPG rates never valid: the sheet calls it bad, so is it here.
+  EXPECT_EQ(GoodSignatureResult(
+                read(GpgSigValidity::kVALID_WITH_ISSUES, true, true), true),
+            OpenPgpApiSignature::kINVALID_SIGNATURE);
 }
 
 TEST(OpenPgpApiAppsTest, AllowedByPackageAndCertificate) {

@@ -47,7 +47,7 @@ namespace GpgFrontend::UI {
  * name is usable and the hint label says what is wrong, rather than letting
  * the user commit and then arguing with them.
  */
-class FileSystemItemNameDialog : public QDialog {
+class GF_UI_EXPORT FileSystemItemNameDialog : public QDialog {
   Q_OBJECT
 
  public:

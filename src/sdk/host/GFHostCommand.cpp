@@ -148,7 +148,7 @@ auto RegisterCommand(GFHostContextRef ctx, const GFCommandSpec* spec) -> int {
     return GF_CMD_E_BAD_ARGS;
   }
 
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto descriptor_bytes =
       gf_sdk_internal::ReadBuffer(spec->descriptor_cbor, "command.register");
   if (!descriptor_bytes.has_value()) return GF_CMD_E_BAD_ARGS;
@@ -163,7 +163,7 @@ auto RegisterCommand(GFHostContextRef ctx, const GFCommandSpec* spec) -> int {
   p.required_caps =
       static_cast<uint32_t>(p.descriptor.value(u"required_caps"_s).toInteger());
   p.flags = static_cast<uint32_t>(p.descriptor.value(u"flags"_s).toInteger());
-  p.owner_caps = gf_sdk_internal::ContextGranted(ctx);
+  p.owner_caps = gate.Granted();
 
   const auto module_utf8 = module.toUtf8();
   const auto gui = (p.flags & gf::cmd::kNeedsGuiThread) != 0;
@@ -231,8 +231,7 @@ auto RegisterCommand(GFHostContextRef ctx, const GFCommandSpec* spec) -> int {
 auto UnregisterCommand(GFHostContextRef ctx, const char* id) -> int {
   GATE(ctx, 0, "command.unregister_command", GF_CMD_E_DENIED);
   if (id == nullptr) return GF_CMD_E_BAD_ARGS;
-  return Registry().Unregister(QString::fromUtf8(id),
-                               gf_sdk_internal::ContextModuleId(ctx));
+  return Registry().Unregister(QString::fromUtf8(id), gate.ModuleId());
 }
 
 auto Invoke(GFHostContextRef ctx, const char* id, uint32_t flags,
@@ -262,8 +261,8 @@ auto Invoke(GFHostContextRef ctx, const char* id, uint32_t flags,
   }
 
   CommandCaller caller;
-  caller.module = gf_sdk_internal::ContextModuleId(ctx);
-  caller.caps = gf_sdk_internal::ContextGranted(ctx);
+  caller.module = gate.ModuleId();
+  caller.caps = gate.Granted();
   caller.source = u"module"_s;
 
   const auto module = caller.module;
@@ -312,20 +311,17 @@ auto Complete(GFHostContextRef ctx, uint64_t call_id, int status,
   } else if (error != nullptr) {
     r.error = QString::fromUtf8(error);
   }
-  return Registry().Finish(call_id, gf_sdk_internal::ContextModuleId(ctx),
-                           std::move(r));
+  return Registry().Finish(call_id, gate.ModuleId(), std::move(r));
 }
 
 auto Cancel(GFHostContextRef ctx, uint64_t call_id) -> int {
   GATE(ctx, 0, "command.cancel", GF_CMD_E_DENIED);
-  return Registry().Cancel(call_id, gf_sdk_internal::ContextModuleId(ctx));
+  return Registry().Cancel(call_id, gate.ModuleId());
 }
 
 auto IsCancelled(GFHostContextRef ctx, uint64_t call_id) -> int {
   GATE(ctx, 0, "command.is_cancelled", 1);
-  return Registry().IsCancelled(call_id, gf_sdk_internal::ContextModuleId(ctx))
-             ? 1
-             : 0;
+  return Registry().IsCancelled(call_id, gate.ModuleId()) ? 1 : 0;
 }
 
 auto Describe(GFHostContextRef ctx, const char* id, GFBufferRef* out) -> int {
@@ -334,8 +330,7 @@ auto Describe(GFHostContextRef ctx, const char* id, GFBufferRef* out) -> int {
   if (id == nullptr || out == nullptr) return GF_CMD_E_BAD_ARGS;
   const auto d = Registry().Describe(QString::fromUtf8(id));
   if (!d.has_value()) return GF_CMD_E_UNKNOWN;
-  *out = IssueMap(*d, gf_sdk_internal::ContextModuleId(ctx),
-                  "command.describe");
+  *out = IssueMap(*d, gate.ModuleId(), "command.describe");
   return *out == nullptr ? GF_CMD_E_FAILED : GF_CMD_OK;
 }
 
@@ -363,8 +358,8 @@ auto QueryState(GFHostContextRef ctx, const char* id, uint32_t* out_bits)
     return GF_CMD_E_UNAVAILABLE;
   }
   CommandCaller caller;
-  caller.module = gf_sdk_internal::ContextModuleId(ctx);
-  caller.caps = gf_sdk_internal::ContextGranted(ctx);
+  caller.module = gate.ModuleId();
+  caller.caps = gate.Granted();
   caller.source = u"module"_s;
   *out_bits = Registry().State(QString::fromUtf8(id), caller, {});
   return GF_CMD_OK;
@@ -373,8 +368,7 @@ auto QueryState(GFHostContextRef ctx, const char* id, uint32_t* out_bits)
 auto StateChanged(GFHostContextRef ctx, const char* id) -> int {
   GATE(ctx, 0, "command.state_changed", GF_CMD_E_DENIED);
   if (id == nullptr) return GF_CMD_E_BAD_ARGS;
-  return Registry().NotifyStateChanged(QString::fromUtf8(id),
-                                       gf_sdk_internal::ContextModuleId(ctx));
+  return Registry().NotifyStateChanged(QString::fromUtf8(id), gate.ModuleId());
 }
 
 }  // namespace

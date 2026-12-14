@@ -30,6 +30,10 @@
 
 #include "GFShellExport.h"
 
+namespace GpgFrontend {
+struct ProfileRegistryData;
+}
+
 namespace GpgFrontend::Shell {
 
 /// The longest profile name either interface takes.
@@ -46,5 +50,66 @@ enum class ProfileNameProblem { kNone, kEmpty, kTooLong, kTaken };
 auto GF_SHELL_EXPORT CheckProfileName(const QString& name,
                                       const QStringList& taken = {})
     -> ProfileNameProblem;
+
+/**
+ * @brief A name CheckProfileName() takes for a profile without asking:
+ * @p name (trimmed), shortened to fit, or else the first of "name (2)",
+ * "name (3)" ... none of @p taken. Empty for an empty @p name.
+ *
+ * @param name the name wanted
+ * @param taken the names not to take (TakenProfileNames())
+ */
+auto GF_SHELL_EXPORT FreeProfileName(const QString& name,
+                                     const QStringList& taken) -> QString;
+
+/**
+ * @brief Why a name is refused, in a sentence both interfaces show.
+ *
+ * @return the sentence; empty for kNone, and for kEmpty, which an interface
+ * says in its own way or not at all
+ */
+auto GF_SHELL_EXPORT DescribeProfileNameProblem(ProfileNameProblem problem)
+    -> QString;
+
+/**
+ * @brief The names a new profile may not take: each profile's own, and the
+ * name a root profile is shown under (ProfileKindName()), so no two rows read
+ * alike on either interface.
+ *
+ * @param registry the profiles listed
+ */
+auto GF_SHELL_EXPORT TakenProfileNames(const ProfileRegistryData& registry)
+    -> QStringList;
+
+/**
+ * @brief The file name a profile called @p display_name is offered to be
+ * exported as: its name in lower case, words joined by dashes, without what a
+ * filesystem does not take (SanitiseFileNameField()), and the package
+ * extension. "profile" when nothing of the name is left.
+ */
+auto GF_SHELL_EXPORT ProfilePackageFileName(const QString& display_name)
+    -> QString;
+
+/// Where a profile file is written for a name a save dialog returned.
+struct ProfilePackageSaveTarget {
+  QString path;  ///< the name, with the package extension when it had none
+  /// The extension was added after the dialog, and a file of that name is
+  /// there: the dialog asked about another name, so replacing this one has
+  /// to be asked separately.
+  bool unasked_replace = false;
+};
+
+/**
+ * @brief The file a profile export writes when the save dialog returned
+ * @p chosen, and whether replacing it was asked about.
+ *
+ * A save dialog asks before replacing what was typed. A name typed without
+ * the extension gets it afterwards, and the file of that name had not been
+ * asked about.
+ *
+ * @param chosen what the save dialog returned, not empty
+ */
+auto GF_SHELL_EXPORT ProfilePackageSaveTargetFor(const QString& chosen)
+    -> ProfilePackageSaveTarget;
 
 }  // namespace GpgFrontend::Shell

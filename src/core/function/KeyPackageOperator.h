@@ -126,7 +126,7 @@ struct KeyPackageV3Written {
   GFBuffer plain_key;
   QString package_id;
   QString gfpipe_path;  ///< the copied gfpipe, when one was asked for
-  /// The plain key file was written, but its file system would not make it
+  /// A key file was written, but its file system would not make it
   /// owner-only (FAT, say): anyone who can read that folder can open it.
   bool key_not_owner_only = false;
   /// Keys the engine could not read, so the package was written without
@@ -136,6 +136,33 @@ struct KeyPackageV3Written {
 
 /// The version of the keys gfpipe cannot use: LibrePGP's version 5.
 inline constexpr int kKeyPackageGfPipeUnreadableKeyVersion = 5;
+
+// What opening or importing a key package reports when a stage fails. Never
+// shown as they are: the import wizards match them to say it in their words
+// (Shell::DescribeKeyPackageImportError()).
+
+/// The package file could not be read.
+inline constexpr auto kKeyPackageReadError = "Read Key Package Failed";
+/// The key file beside the package could not be read.
+inline constexpr auto kKeyPackageKeyFileReadError =
+    "Read the Key of Key Package Failed";
+/// The key file did not open with the PIN, or the package refused the key.
+inline constexpr auto kKeyPackageKeyFileDecryptError =
+    "Decrypt the Key of Key Package Failed";
+/// The key file opened, but the package did not open with what it held.
+inline constexpr auto kKeyPackageDecryptError =
+    "Decrypt the Key Package Failed";
+/// The package starts like a version 3 one, but its header cannot be read.
+inline constexpr auto kKeyPackageDamagedError = "The Key Package Is Damaged";
+/// The package's header reads, but its index or a key in it does not.
+inline constexpr auto kKeyPackageContentDamagedError =
+    "The Key Package Content Is Damaged";
+/// None of the keys asked for is in the package.
+inline constexpr auto kKeyPackageNoSelectedKeyError =
+    "No Selected Key Found in the Key Package";
+/// The package opened, but the key database did not take its keys.
+inline constexpr auto kKeyPackageImportKeysError =
+    "Import Key Data in the Key Package Failed";
 
 /**
  * @brief Singleton operator for creating and importing encrypted key packages.

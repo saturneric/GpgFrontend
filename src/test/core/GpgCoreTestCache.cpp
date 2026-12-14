@@ -26,6 +26,7 @@
  *
  */
 
+#include <QScopeGuard>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -35,6 +36,7 @@
 #include "core/function/CacheManager.h"
 #include "core/function/DataObjectOperator.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
+#include "core/model/CacheObject.h"
 #include "core/profile/ProfilePackage.h"
 
 namespace GpgFrontend::Test {
@@ -78,18 +80,37 @@ TEST_F(GFCoreTest, CoreCacheTestB) {
 TEST_F(GFCoreTest, CoreCacheTestC) {
   // Expiry is lazy and second-granular: SaveCache stores
   // currentSecsSinceEpoch() + ttl and LoadSecCache compares with a strict '>',
-  // so a 1 s ttl needs the wait to cross two second boundaries in the worst
-  // case. 1200 ms does that; the old 4000 ms against a 2 s ttl waited twice as
-  // long as even the worst case required.
+  // so a 1 s ttl needs the wait to cross two second boundaries: a save just
+  // after a boundary expires only up to 2000 ms later. 2100 ms is that worst
+  // case plus a margin.
   CacheManager::GetInstance().SaveCache("ABCDEF", "DEFEEE", 1);
   ASSERT_EQ(CacheManager::GetInstance().LoadCache("ABCDEF"), QString("DEFEEE"));
   std::this_thread::sleep_for(std::chrono::milliseconds(2100));
   ASSERT_EQ(CacheManager::GetInstance().LoadCache("ABCDEF"), QString(""));
 }
 
+// The store was a QCache with a cost limit of 100: the 101st key evicted the
+// least recently used one, even one saved with no expiry.
+TEST_F(GFCoreTest, RuntimeCacheKeepsEveryEntryWithoutExpiry) {
+  auto& cm = CacheManager::GetInstance();
+  constexpr auto kCount = 150;
+  for (auto i = 0; i < kCount; ++i) {
+    cm.SaveCache(QString("keep-%1").arg(i), QString("v%1").arg(i));
+  }
+  auto kept = 0;
+  for (auto i = 0; i < kCount; ++i) {
+    if (cm.LoadCache(QString("keep-%1").arg(i)) == QString("v%1").arg(i)) {
+      ++kept;
+    }
+    cm.ResetCache(QString("keep-%1").arg(i));
+  }
+  EXPECT_EQ(kept, kCount);
+}
+
 TEST_F(GFCoreTest, DurableCacheSaveReachesDisk) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-reaches-disk";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("durable-value"), true);
 
@@ -102,6 +123,7 @@ TEST_F(GFCoreTest, DurableCacheSaveReachesDisk) {
 TEST_F(GFCoreTest, DurableCacheOverwriteUpdatesDiskAndKeepsRegistry) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-overwrite";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("v1"), true);
   ASSERT_TRUE(RegistryContains(key));
@@ -119,6 +141,7 @@ TEST_F(GFCoreTest, DurableCacheOverwriteUpdatesDiskAndKeepsRegistry) {
 TEST_F(GFCoreTest, DurableCacheSkipsWriteWhenValueUnchanged) {
   auto& cm = CacheManager::GetInstance();
   const QString key = "durable-unchanged";
+  const auto forget = qScopeGuard([&cm, &key] { cm.ResetDurableCache(key); });
 
   cm.SaveSecDurableCache(key, GFBuffer("same"), true);
   ASSERT_TRUE(DataObjectForCacheKey(key).has_value());
@@ -189,7 +212,56 @@ TEST_F(GFCoreTest, ResetDurableCacheOnMissingKeyIsHarmless) {
   EXPECT_FALSE(DataObjectForCacheKey("never-saved-key").has_value());
 }
 
-// Modules read and write the runtime cache from their own threads; the QCache
+// The durable cache never writes an empty value, so saving one must remove
+// the key: otherwise the old copy comes back at the next start.
+TEST_F(GFCoreTest, SavingAnEmptyDurableValueRemovesTheKey) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "durable-save-empty";
+
+  cm.SaveSecDurableCache(key, GFBuffer("to-be-emptied"), true);
+  ASSERT_TRUE(DataObjectForCacheKey(key).has_value());
+  ASSERT_TRUE(RegistryContains(key));
+
+  cm.SaveDurableCache(key, QJsonDocument{}, true);
+
+  EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
+  EXPECT_FALSE(RegistryContains(key));
+  EXPECT_TRUE(cm.LoadSecDurableCache(key).Empty());
+}
+
+// Reading a key that is not there must not register it.
+TEST_F(GFCoreTest, ReadingAMissingCacheObjectRegistersNothing) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "cache-object-never-saved";
+  cm.ResetDurableCache(key);
+
+  {
+    const CacheObject cache(key);
+    EXPECT_TRUE(cache.isNull());
+  }
+  cm.FlushCacheStorage();
+
+  EXPECT_FALSE(RegistryContains(key));
+  EXPECT_FALSE(DataObjectForCacheKey(key).has_value());
+}
+
+TEST_F(GFCoreTest, AChangedCacheObjectIsSaved) {
+  auto& cm = CacheManager::GetInstance();
+  const QString key = "cache-object-changed";
+  cm.ResetDurableCache(key);
+
+  {
+    CacheObject cache(key);
+    cache.setArray(QJsonArray{1, 2});
+  }
+  cm.FlushCacheStorage();
+
+  EXPECT_TRUE(RegistryContains(key));
+  EXPECT_EQ(cm.LoadDurableCache(key).array(), (QJsonArray{1, 2}));
+  cm.ResetDurableCache(key);
+}
+
+// Modules read and write the runtime cache from their own threads; the store
 // under it is not thread safe and was used without a lock.
 TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
   auto& cm = CacheManager::GetInstance();
@@ -202,11 +274,9 @@ TEST_F(GFCoreTest, RuntimeCacheTakesWritersAndReadersOnSeveralThreads) {
         const auto value = QString("v%1").arg(i);
         cm.SaveCache(key, value);
         const auto read = cm.LoadCache(key);
-        // Only this thread writes this key, so a value read is this thread's
-        // last one. The cache is bounded (a QCache), and the other threads'
-        // writes may evict the key between the two calls: an empty read is
-        // an eviction, not a race.
-        if (!read.isEmpty() && read != value) ++mismatches;
+        // Only this thread writes this key, and nothing evicts a live entry,
+        // so the value read is this thread's last one.
+        if (read != value) ++mismatches;
         if (i % 7 == 0) cm.ResetCache(key);
       }
     });

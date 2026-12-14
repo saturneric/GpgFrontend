@@ -28,6 +28,9 @@
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
+#include <array>
+
 #include "GpgFrontendTest.h"
 #include "core/model/GpgAbstractKey.h"
 #include "core/model/GpgKey.h"
@@ -39,14 +42,14 @@ namespace GpgFrontend::Test {
 
 namespace {
 
-using UI::IsCustomCategoryId;
+using UI::EncryptionPickerOffers;
 using UI::KeysPickerBuiltinCategories;
 using UI::KeysPickerCategoryAccepts;
 using UI::MergePickedRecipients;
-using UI::OrderIdsBy;
 using UI::PickedKeyOwner;
 using UI::PickedKeySpec;
 using UI::PreferPickedSubkeys;
+using UI::SigningPickerOffers;
 
 /// A primary key with only the facts a category reads.
 class StubKey : public GpgAbstractKey {
@@ -277,19 +280,82 @@ TEST(KeysPickerSubkeyTest, KeysAloneAndGroupsStayInTheOrderPicked) {
   EXPECT_EQ(PickedKeySpec(picked.at(3)), QString(40, u'C'));
 }
 
-TEST(KeyCategoryRailTest, CustomIdsAreTheCatPrefixed) {
-  EXPECT_TRUE(IsCustomCategoryId(u"cat:0A1B"_s));
-  EXPECT_FALSE(IsCustomCategoryId(u"default"_s));
-  EXPECT_FALSE(IsCustomCategoryId(u"has_private_key"_s));
+// Only the subkeys the shell's rule counts can be pinned: the "which
+// subkey?" question is asked by that rule, and the phone offers by it. A
+// revoked, expired or secret-less signing subkey, or an expired or disabled
+// encryption subkey, only fails once pinned -- and looks like its usable
+// successor in the tree.
+TEST(KeysPickerSubkeyTest, OnlyUsableSubkeysCanBePinned) {
+  struct Part {
+    bool sign;
+    bool secret;
+    bool revoked;
+    bool expired;
+    bool disabled;
+    bool offered;
+  };
+  const std::array parts = {
+      Part{true, true, false, false, false, true},    // primary, live
+      Part{true, true, false, true, false, false},    // expired
+      Part{true, true, true, false, false, false},    // revoked
+      Part{true, false, false, false, false, false},  // no secret here
+      Part{false, false, false, false, false, true},  // encrypts, live
+      Part{false, false, false, true, false, false},  // encrypts, expired
+      Part{false, false, false, false, true, false},  // encrypts, disabled
+      Part{false, false, true, false, false, false},  // encrypts, revoked
+  };
+
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'C');
+  meta.key_id = meta.fpr.right(16);
+  meta.key_ver = 4;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    GFSubKeyMetadata part;
+    part.fpr = i == 0
+                   ? meta.fpr
+                   : QString(39, u'C') + QString::number(static_cast<int>(i));
+    part.key_id = part.fpr.right(16);
+    part.can_sign = parts[i].sign;
+    part.can_encrypt = !parts[i].sign;
+    part.has_secret = parts[i].secret;
+    part.is_revoked = parts[i].revoked;
+    part.is_expired = parts[i].expired;
+    part.is_disabled = parts[i].disabled;
+    meta.subkeys.append(part);
+  }
+  const auto key = QSharedPointer<GpgKey>::create(meta);
+  const auto subkeys = key->SubKeys();
+  ASSERT_EQ(static_cast<size_t>(subkeys.size()), parts.size());
+
+  for (size_t i = 0; i < parts.size(); ++i) {
+    const auto* row = &subkeys.at(static_cast<qsizetype>(i));
+    const auto& want = parts[i];
+    EXPECT_EQ(SigningPickerOffers(row), want.sign && want.offered) << i;
+    EXPECT_EQ(EncryptionPickerOffers(row), !want.sign && want.offered) << i;
+  }
+
+  // A key row is offered as before: the key, not one of its parts.
+  EXPECT_EQ(SigningPickerOffers(key.get()), key->IsHasSignCap());
+  EXPECT_EQ(EncryptionPickerOffers(key.get()),
+            key->IsHasEncrCap() && !key->IsRevoked());
+  EXPECT_FALSE(SigningPickerOffers(nullptr));
 }
 
-TEST(KeyCategoryRailTest, OrderFollowsTheSavedOrderThenTheRest) {
-  const QStringList present{u"a"_s, u"b"_s, u"c"_s, u"d"_s};
-  // Saved ids that are gone are skipped; new ones keep their place at the end.
-  EXPECT_EQ(OrderIdsBy(present, {u"c"_s, u"gone"_s, u"a"_s}),
-            (QStringList{u"c"_s, u"a"_s, u"b"_s, u"d"_s}));
-  EXPECT_EQ(OrderIdsBy(present, {}), present);
-  EXPECT_EQ(OrderIdsBy({}, {u"a"_s}), QStringList{});
+// The rail is styled with a transparent background, which leaves its own
+// window colour transparent. The ring around the checked-keys dot was drawn in
+// it and vanished; it takes the solid colour around the rail.
+TEST(KeyCategoryRailTest, TheCheckedKeysDotKeepsItsRing) {
+  RunOnMainThread([] {
+    QWidget window;
+    auto* rail = new UI::KeyCategoryRail(kRpgpChannelForUnitTest, &window);
+    window.show();
+    QApplication::processEvents();
+    rail->ensurePolished();
+
+    const auto ring = UI::CheckedKeysDotRingColor(*rail);
+    EXPECT_EQ(ring.alpha(), 255);
+    EXPECT_EQ(ring, window.palette().color(QPalette::Window));
+  });
 }
 
 }  // namespace GpgFrontend::Test

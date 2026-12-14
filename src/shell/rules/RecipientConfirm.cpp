@@ -29,6 +29,7 @@
 #include "shell/rules/RecipientConfirm.h"
 
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/RecipientRules.h"
 
 namespace GpgFrontend::Shell {
@@ -39,9 +40,8 @@ auto NeedsRecipientConfirmation(qsizetype checked_count, bool setting_on)
 }
 
 auto FormatKeyIdForDisplay(const QString& id) -> QString {
-  QStringList groups;
-  for (qsizetype i = 0; i < id.size(); i += 4) groups.append(id.mid(i, 4));
-  return groups.join(' ');
+  // Grouped in fours, as a fingerprint is: a key ID is never 64 digits long.
+  return FormatFingerprint(id);
 }
 
 auto BuildRecipientConfirmHtml(int channel, const GpgAbstractKeyPtrList& keys,
@@ -79,7 +79,7 @@ auto BuildRecipientConfirmHtml(int channel, const GpgAbstractKeyPtrList& keys,
   return QString("<table cellspacing='0' cellpadding='0'>%1</table>").arg(rows);
 }
 
-auto EncryptQuestions(qsizetype recipient_count,
+auto EncryptQuestions(int channel, qsizetype recipient_count,
                       const GpgAbstractKeyPtrList& keys, bool confirm_many)
     -> QList<EncryptQuestion> {
   // The desktop's main window asked these first; its context keeps their
@@ -109,7 +109,7 @@ auto EncryptQuestions(qsizetype recipient_count,
 
   // Allowed, never silently: every recipient can unwrap the same session
   // key, so the message is only as strong as its weakest recipient.
-  if (RecipientsMixPostQuantumAndClassical(keys)) {
+  if (RecipientsMixPostQuantumAndClassical(channel, keys)) {
     questions.append({
         .kind = EncryptQuestionKind::kMixedRecipients,
         .title = QCoreApplication::translate("GpgFrontend::UI::MainWindow",

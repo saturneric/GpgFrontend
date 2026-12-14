@@ -72,17 +72,6 @@ auto GF_CORE_EXPORT ToGpgError(const GFError& err) -> gpgme_error_t;
 auto GF_CORE_EXPORT CheckGpgError(GpgError err) -> GpgError;
 
 /**
- * @brief Log a warning with the error and an additional comment if @p err is
- * non-zero.
- *
- * @param gpgmeError gpgme error value
- * @param comment additional context string included in the log message
- * @return the original @p gpgmeError value unchanged
- */
-auto GF_CORE_EXPORT CheckGpgError(GpgError gpgmeError, const QString& comment)
-    -> GpgError;
-
-/**
  * @brief Compare @p err against @p predict and log a warning if they differ.
  *
  * @param err gpgme error value to check

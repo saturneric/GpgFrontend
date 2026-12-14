@@ -72,6 +72,12 @@ enum CardKeyColumn {
 
 const char* const kCardHowToUrl = "https://gnupg.org/howtos/card-howto/en/";
 
+/// What the card commands need of the channel's engine: they reach the card
+/// through gpg-agent.
+auto CardEngine() -> QList<EngineSupportIf> {
+  return {{OpenPGPEngine::kGNUPG, kGpgMinimalSupportVersion}};
+}
+
 }  // namespace
 
 SmartCardControllerDialog::SmartCardControllerDialog(QWidget* parent)
@@ -269,43 +275,95 @@ void SmartCardControllerDialog::select_smart_card_by_serial_number(
     return;
   }
 
-  auto [err, status] =
-      GpgSmartCardManager::GetInstance(channel_).SelectCardBySerialNumber(
-          serial_number);
-  if (err != GPG_ERR_NO_ERROR) {
-    LOG_E() << "select card by serial number failed, err:" << CheckGpgError(err)
-            << "status:" << status;
-    RaiseFailureMessageBox(this, err, status);
-    reset_status();
-    return;
-  }
-
-  LOG_D() << "selected smart card by serial number: " << serial_number;
-
-  has_card_ = true;
-  fetch_smart_card_info(serial_number);
+  load_card(serial_number, true);
 }
 
 void SmartCardControllerDialog::fetch_smart_card_info(
     const QString& serial_number) {
   if (!has_card_) return;
 
-  reset_status();
+  load_card(serial_number, false);
+}
 
-  auto card_info =
-      GpgSmartCardManager::GetInstance(channel_).FetchCardInfoBySerialNumber(
-          serial_number);
-  if (card_info == nullptr) {
-    LOG_E() << "card info is nullptr, serial number:" << serial_number;
-    reset_status();
-    return;
-  }
+void SmartCardControllerDialog::load_card(const QString& serial_number,
+                                          bool select) {
+  // On the GPG runner: selecting the card and reading it (SCD LEARN --force)
+  // are round trips to the card, which take seconds on a slow reader. The
+  // controllers stay off until it is read; a newer load supersedes this one.
+  const auto generation = ++load_generation_;
+  slot_disable_controllers(true);
 
-  card_info_ = *card_info;
-  has_card_ = true;
+  struct Loaded {
+    GpgError err = GPG_ERR_NO_ERROR;
+    QString status;
+    QSharedPointer<GpgOpenPGPCard> info;
+  };
+  auto loaded = std::make_shared<Loaded>();
+  const QPointer<SmartCardControllerDialog> self(this);
+  RunGpgOperaAsync(
+      channel_,
+      [channel = channel_, serial_number, select,
+       loaded](const DataObjectPtr&) -> GFError {
+        auto& manager = GpgSmartCardManager::GetInstance(channel);
+        if (select) {
+          std::tie(loaded->err, loaded->status) =
+              manager.SelectCardBySerialNumber(serial_number);
+          if (loaded->err != GPG_ERR_NO_ERROR) return {};
+        }
+        loaded->info = manager.FetchCardInfoBySerialNumber(serial_number);
+        return {};
+      },
+      [self, generation, serial_number, loaded](const GFError& err,
+                                                const DataObjectPtr&) {
+        if (self.isNull() || generation != self->load_generation_) return;
 
-  render_card_info();
-  slot_disable_controllers(!has_card_);
+        if (!err.Ok()) {
+          self->reset_status();
+          return;
+        }
+
+        if (loaded->err != GPG_ERR_NO_ERROR) {
+          LOG_E() << "select card by serial number failed, err:"
+                  << CheckGpgError(loaded->err) << "status:" << loaded->status;
+          self->reset_status();
+          RaiseFailureMessageBox(self, loaded->err, loaded->status);
+          return;
+        }
+
+        if (loaded->info == nullptr) {
+          LOG_E() << "card info is nullptr, serial number:" << serial_number;
+          self->reset_status();
+          return;
+        }
+
+        LOG_D() << "loaded smart card by serial number: " << serial_number;
+        self->card_info_ = *loaded->info;
+        self->has_card_ = true;
+        self->render_card_info();
+        self->slot_disable_controllers(false);
+      },
+      // Unnamed, as the poll that starts it: not counted among the
+      // operations run.
+      {}, CardEngine());
+}
+
+auto SmartCardControllerDialog::run_card_command(
+    const QString& title, const std::function<void(int channel)>& work,
+    GFError* err) -> bool {
+  // The poll stays off meanwhile. The waiting dialog does not keep it off by
+  // itself: it is held back for a moment, and for as long as pinentry has the
+  // focus, and the poll then saw no other dialog over this one.
+  const QPointer<SmartCardControllerDialog> self(this);
+  busy_ = true;
+  const auto ran = GpgOperaHelper::RunOffGuiThread(
+      this, title, channel_, [work, channel = channel_]() -> GFError {
+        work(channel);
+        return {};
+      });
+  if (self.isNull()) return false;
+  busy_ = false;
+  if (err != nullptr) *err = ran;
+  return true;
 }
 
 void SmartCardControllerDialog::render_card_info() {
@@ -342,8 +400,20 @@ void SmartCardControllerDialog::render_identity() {
 
   ui_->languageValueLabel->setText(
       card.display_language.isEmpty() ? tr("Not set") : card.display_language);
-  ui_->sexValueLabel->setText(card.display_sex.isEmpty() ? tr("Not set")
-                                                         : card.display_sex);
+  const auto sex = [&card, this]() -> QString {
+    switch (card.holder_sex) {
+      case GpgCardHolderSex::kNotSet:
+        return tr("Not set");
+      case GpgCardHolderSex::kMale:
+        return tr("Male");
+      case GpgCardHolderSex::kFemale:
+        return tr("Female");
+      case GpgCardHolderSex::kUnknown:
+        break;
+    }
+    return tr("Unknown");
+  };
+  ui_->sexValueLabel->setText(sex());
 
   SetChip(ui_->statusChipLabel, tr("● Ready"), AccentColor(palette(), true));
   SetChip(ui_->manufacturerChipLabel, manufacturer,
@@ -525,19 +595,44 @@ void SmartCardControllerDialog::slot_listen_smart_card_changes() {
   if (IsRetiredChannelHandle(channel_)) return;
 
   // Not while another dialog is up over this one (a PIN prompt, an
-  // operation's wait, whose nested event loop runs this timer too), nor
-  // inside an earlier poll: the card is busy with that, and a poll then
-  // switched cards under it and raised its errors twice.
-  if (polling_) return;
+  // operation's wait, whose nested event loop runs this timer too), nor while
+  // one of this dialog's card commands runs (see run_card_command()), nor
+  // while an earlier poll is still out: the card is busy with that, and a poll
+  // then switched cards under it and raised its errors twice.
+  if (polling_ || busy_) return;
   if (auto* modal = QApplication::activeModalWidget();
       modal != nullptr && modal != this) {
     return;
   }
-  const QScopedValueRollback<bool> polling(polling_, true);
 
-  auto serial_numbers =
-      GpgSmartCardManager::GetInstance(channel_).GetSerialNumbers();
+  // On the GPG runner: two round trips to gpg-agent and the card daemon,
+  // which take seconds on a slow reader.
+  polling_ = true;
+  auto serial_numbers = std::make_shared<QStringList>();
+  const QPointer<SmartCardControllerDialog> self(this);
+  RunGpgOperaAsync(
+      channel_,
+      [channel = channel_, serial_numbers](const DataObjectPtr&) -> GFError {
+        *serial_numbers =
+            GpgSmartCardManager::GetInstance(channel).GetSerialNumbers();
+        return {};
+      },
+      [self, serial_numbers](const GFError& err, const DataObjectPtr&) {
+        if (self.isNull()) return;
+        self->polling_ = false;
+        // A card command started meanwhile has the card now.
+        if (self->busy_) return;
+        // Refused reads as no card, as a failed read always did.
+        if (!err.Ok()) serial_numbers->clear();
+        self->apply_serial_numbers(*serial_numbers);
+      },
+      // Unnamed: it runs every few seconds, and is not counted among the
+      // operations run.
+      {}, CardEngine());
+}
 
+void SmartCardControllerDialog::apply_serial_numbers(
+    const QStringList& serial_numbers) {
   const auto hash = QCryptographicHash::hash(serial_numbers.join(' ').toUtf8(),
                                              QCryptographicHash::Sha1)
                         .toHex();
@@ -580,30 +675,52 @@ void SmartCardControllerDialog::slot_disable_controllers(bool disable) {
 }
 
 void SmartCardControllerDialog::slot_fetch_smart_card_keys() {
+  const auto serial_number = ui_->currentCardComboBox->currentText();
   ui_->fetchButton->setDisabled(true);
 
-  auto err = GpgSmartCardManager::GetInstance(channel_).Fetch(
-      ui_->currentCardComboBox->currentText());
+  // On the GPG runner: the card-edit run fetches the key from the card's URL.
+  auto err = std::make_shared<GpgError>(GPG_ERR_NO_ERROR);
+  GFError ran;
+  if (!run_card_command(
+          tr("Fetch"),
+          [=](int channel) {
+            *err =
+                GpgSmartCardManager::GetInstance(channel).Fetch(serial_number);
+          },
+          &ran)) {
+    return;
+  }
 
-  if (err != GPG_ERR_NO_ERROR) {
+  if (!ran.Ok() || *err != GPG_ERR_NO_ERROR) {
     // re-enable before bailing out, otherwise one failed fetch kills the
     // button for the rest of the dialog's life
     ui_->fetchButton->setDisabled(false);
-    RaiseFailureMessageBox(this, err);
+    if (!ran.Ok()) {
+      RaiseFailureMessageBox(this, ran);
+    } else {
+      RaiseFailureMessageBox(this, *err);
+    }
     return;
   }
 
   QTimer::singleShot(kFetchSettleMs, this, [=]() {
-    // The wait runs an event loop, and the dialog may be closed during it.
-    QPointer<SmartCardControllerDialog> self(this);
-    const auto [exit_code, out, err] =
-        GpgCommandExecutor::GetInstance(channel_).GpgExecuteSync(
-            {{}, {"--card-status"}});
-    if (self.isNull()) return;
+    auto exit_code = std::make_shared<int>(-1);
+    GFError ran;
+    if (!run_card_command(
+            tr("Fetch"),
+            [exit_code](int channel) {
+              const auto [code, out, error_out] =
+                  GpgCommandExecutor::GetInstance(channel).GpgExecuteSync(
+                      {{}, {"--card-status"}});
+              *exit_code = code;
+            },
+            &ran)) {
+      return;
+    }
 
     ui_->fetchButton->setDisabled(false);
-    LOG_D() << "gpg --card--status exit code: " << exit_code;
-    if (exit_code != 0) return;
+    LOG_D() << "gpg --card--status exit code: " << *exit_code;
+    if (!ran.Ok() || *exit_code != 0) return;
     emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
   });
 }
@@ -635,9 +752,17 @@ void SmartCardControllerDialog::slot_move_key_to_card() {
   const auto ring_channel = picker.GetSelectedChannel();
   if (key == nullptr || subkey_index < 0) return;
 
-  if (MoveKeyToCardInteractive(this, ring_channel, key, subkey_index, serial)) {
-    fetch_smart_card_info(serial);
-  }
+  // The poll stays off while the key moves (see run_card_command()): the
+  // move selects the card first and only then sends KEYTOCARD, and a poll in
+  // between could switch the card daemon to another card.
+  const QPointer<SmartCardControllerDialog> self(this);
+  busy_ = true;
+  const auto moved =
+      MoveKeyToCardInteractive(this, ring_channel, key, subkey_index, serial);
+  if (self.isNull()) return;
+  busy_ = false;
+
+  if (moved) fetch_smart_card_info(serial);
 }
 
 namespace {
@@ -712,9 +837,26 @@ void SmartCardControllerDialog::modify_key_attribute(const QString& attr) {
     }
   }
 
-  auto [err, status] =
-      GpgSmartCardManager::GetInstance(channel_).ModifyAttr(attr, value);
+  // On the GPG runner: the card asks for the Admin PIN through pinentry, and
+  // the whole application stopped meanwhile.
+  auto result = std::make_shared<std::tuple<GpgError, QString>>(
+      GPG_ERR_NO_ERROR, QString{});
+  GFError ran;
+  if (!run_card_command(
+          tr("Modify Card Attribute"),
+          [=](int channel) {
+            *result = GpgSmartCardManager::GetInstance(channel).ModifyAttr(
+                attr, value);
+          },
+          &ran)) {
+    return;
+  }
+  if (!ran.Ok()) {
+    RaiseFailureMessageBox(this, ran);
+    return;
+  }
 
+  const auto& [err, status] = *result;
   if (err != GPG_ERR_NO_ERROR) {
     LOG_D() << "SCD SETATTR command failed for attr:" << attr
             << ", err:" << CheckGpgError(err);
@@ -727,9 +869,27 @@ void SmartCardControllerDialog::modify_key_attribute(const QString& attr) {
 }
 
 void SmartCardControllerDialog::modify_key_pin(const QString& pinref) {
-  auto [err, status] =
-      GpgSmartCardManager::GetInstance(channel_).ModifyPin(pinref);
+  // On the GPG runner: SCD PASSWD returns only once pinentry has asked for
+  // the old code and the new one twice, and the whole application stopped
+  // meanwhile.
+  auto result = std::make_shared<std::tuple<GpgError, QString>>(
+      GPG_ERR_NO_ERROR, QString{});
+  GFError ran;
+  if (!run_card_command(
+          tr("Access Codes"),
+          [=](int channel) {
+            *result =
+                GpgSmartCardManager::GetInstance(channel).ModifyPin(pinref);
+          },
+          &ran)) {
+    return;
+  }
+  if (!ran.Ok()) {
+    RaiseFailureMessageBox(this, ran);
+    return;
+  }
 
+  const auto& [err, status] = *result;
   if (err != GPG_ERR_NO_ERROR) {
     RaiseFailureMessageBox(this, err, status);
     return;

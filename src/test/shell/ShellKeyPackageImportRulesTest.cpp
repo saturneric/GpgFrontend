@@ -28,7 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#include <QTemporaryDir>
+
 #include "GpgFrontendTest.h"
+#include "core/GpgCoreEngineTest.h"
+#include "core/function/openpgp/KeyImportExportOperation.h"
 #include "shell/rules/KeyPackageImportRules.h"
 
 namespace GpgFrontend::Test {
@@ -37,6 +41,7 @@ namespace {
 
 using Shell::BuildKeyPackageImportKeyRows;
 using Shell::CanAdvanceKeyPackageImport;
+using Shell::ClassifyKeyPackageOpen;
 using Shell::DescribeKeyPackageImportError;
 using Shell::DescribeKeyPackageImportProblem;
 using Shell::DescribeKeyPackageImportSelection;
@@ -54,9 +59,14 @@ using Shell::KeyPackageImportStep;
 using Shell::KeyPackageImportStepCount;
 using Shell::KeyPackageImportStepNumber;
 using Shell::KeyPackageNeedsKeyFile;
+using Shell::KeyPackageOpener;
+using Shell::KeyPackageOpenerFor;
+using Shell::KeyPackageOpenRequest;
+using Shell::KeyPackageOpenVerdict;
 using Shell::KeyPackagePick;
 using Shell::KeyPackagePickProblem;
 using Shell::NextKeyPackageImportStep;
+using Shell::OpenKeyPackageForImport;
 using Shell::ReadKeyPackagePlainKey;
 using Shell::SortKeyPackagePicks;
 
@@ -190,19 +200,35 @@ TEST(ShellKeyPackageImportRulesTest, ProblemsComeInTheOrderTheStepsAsk) {
 TEST(ShellKeyPackageImportRulesTest, AWrongPinIsAnsweredWithAnotherTry) {
   // The operator's message for a key file that does not open with the PIN.
   const auto failure =
-      DescribeKeyPackageImportError("Decrypt the Key of Key Package Failed");
+      DescribeKeyPackageImportError(kKeyPackageKeyFileDecryptError);
   EXPECT_TRUE(failure.retry_pin);
   EXPECT_TRUE(failure.message.contains("PIN"));
 }
 
 TEST(ShellKeyPackageImportRulesTest, OtherFailuresAreNotBlamedOnThePin) {
-  for (const auto* error :
-       {"Decrypt the Key Package Failed", "Read Key Package Failed",
-        "Read the Key of Key Package Failed",
-        "Import Key Data in the Key Package Failed", "something new"}) {
+  for (const auto* error : {kKeyPackageDecryptError, kKeyPackageReadError,
+                            kKeyPackageKeyFileReadError,
+                            kKeyPackageImportKeysError, "something new"}) {
     const auto failure = DescribeKeyPackageImportError(error);
     EXPECT_FALSE(failure.retry_pin) << error;
     EXPECT_FALSE(failure.message.isEmpty()) << error;
+  }
+}
+
+TEST(ShellKeyPackageImportRulesTest,
+     EveryStageTheOperatorReportsHasItsOwnWords) {
+  // What the operator reports and what is matched here come from one list
+  // (KeyPackageOperator.h): none of them may fall through to the words for an
+  // unknown failure.
+  const auto unknown = DescribeKeyPackageImportError("something new").message;
+  for (const auto* error :
+       {kKeyPackageReadError, kKeyPackageKeyFileReadError,
+        kKeyPackageKeyFileDecryptError, kKeyPackageDecryptError,
+        kKeyPackageDamagedError, kKeyPackageContentDamagedError,
+        kKeyPackageNoSelectedKeyError, kKeyPackageImportKeysError,
+        Shell::kKeyPackageKeysUnreadableError,
+        Shell::kKeyPackageHoldsNoKeysError}) {
+    EXPECT_NE(DescribeKeyPackageImportError(error).message, unknown) << error;
   }
 }
 
@@ -528,10 +554,205 @@ TEST(ShellKeyPackageImportRulesTest, APlainKeysShapeIsCheckedBeforeOpening) {
   // The bare digits are accepted too, as the engine accepts them.
   EXPECT_TRUE(IsKeyPackagePlainKeyText(digits));
 
-  EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:abcd"));
+  EXPECT_FALSE(IsKeyPackagePlainKeyText(u"gfkp3:abcd"));
   EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + QString(64, 'g')));
   EXPECT_FALSE(IsKeyPackagePlainKeyText("gfkp3:" + digits + "a"));
   EXPECT_FALSE(IsKeyPackagePlainKeyText({}));
+
+  // Both interfaces say the same when the shape is wrong.
+  EXPECT_FALSE(Shell::DescribeKeyPackagePlainKeyShape().isEmpty());
+  EXPECT_TRUE(Shell::DescribeKeyPackagePlainKeyShape().contains(u"gfkp3:"));
+}
+
+TEST(ShellKeyPackageImportRulesTest, ThePackagesHeaderChoosesWhatOpensIt) {
+  EXPECT_EQ(KeyPackageOpenerFor(V2()), KeyPackageOpener::kKeyFile);
+  EXPECT_EQ(KeyPackageOpenerFor(V3(KeyPackageProtection::kPIN_FILE)),
+            KeyPackageOpener::kKeyFile);
+  EXPECT_EQ(KeyPackageOpenerFor(V3(KeyPackageProtection::kPLAIN)),
+            KeyPackageOpener::kPlainKey);
+  EXPECT_EQ(KeyPackageOpenerFor(V3(KeyPackageProtection::kPUBLIC_ONLY)),
+            KeyPackageOpener::kNothing);
+}
+
+/// No key database is looked at when nothing opened: no channel is needed.
+constexpr int kNoChannel = 4099;
+
+TEST(ShellKeyPackageImportRulesTest, OnlyAWrongSecretIsAskedForAgain) {
+  const auto wrong = QString::fromLatin1(kKeyPackageKeyFileDecryptError);
+
+  const auto pin = ClassifyKeyPackageOpen(
+      kNoChannel, V3(KeyPackageProtection::kPIN_FILE), wrong, {});
+  EXPECT_EQ(pin.verdict, KeyPackageOpenVerdict::kWrongSecret);
+  EXPECT_EQ(pin.error, wrong);
+  EXPECT_TRUE(pin.keys.isEmpty());
+
+  EXPECT_EQ(ClassifyKeyPackageOpen(kNoChannel, V3(KeyPackageProtection::kPLAIN),
+                                   wrong, {})
+                .verdict,
+            KeyPackageOpenVerdict::kWrongSecret);
+
+  // Nothing was typed for a package of public keys only.
+  EXPECT_EQ(ClassifyKeyPackageOpen(
+                kNoChannel, V3(KeyPackageProtection::kPUBLIC_ONLY), wrong, {})
+                .verdict,
+            KeyPackageOpenVerdict::kFailed);
+
+  const auto other = ClassifyKeyPackageOpen(
+      kNoChannel, V2(), QString::fromLatin1(kKeyPackageReadError), {});
+  EXPECT_EQ(other.verdict, KeyPackageOpenVerdict::kFailed);
+  EXPECT_EQ(other.error, QString::fromLatin1(kKeyPackageReadError));
+}
+
+TEST(ShellKeyPackageImportRulesTest, APackageWithoutReadableKeysSaysWhich) {
+  // Opened, but nothing in it is a key.
+  const GFBuffer junk(QString("not a key block"));
+
+  // The header counts keys, so they are there and cannot be read.
+  auto counted = V3(KeyPackageProtection::kPIN_FILE);
+  counted.key_count = 2;
+  const auto unreadable = ClassifyKeyPackageOpen(kNoChannel, counted, {}, junk);
+  EXPECT_EQ(unreadable.verdict, KeyPackageOpenVerdict::kFailed);
+  EXPECT_EQ(unreadable.error,
+            QString::fromLatin1(Shell::kKeyPackageKeysUnreadableError));
+
+  // A version 2 header does not count them.
+  const auto none = ClassifyKeyPackageOpen(kNoChannel, V2(), {}, junk);
+  EXPECT_EQ(none.verdict, KeyPackageOpenVerdict::kFailed);
+  EXPECT_EQ(none.error,
+            QString::fromLatin1(Shell::kKeyPackageHoldsNoKeysError));
+}
+
+namespace {
+
+/// Write @p key into a version 3 package in @p dir, as the export does.
+auto WriteV3(int channel, const QTemporaryDir& dir, const GpgKeyPtr& key,
+             KeyPackageProtection protection, bool secret)
+    -> KeyPackageV3Written {
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath(
+      protection == KeyPackageProtection::kPLAIN ? "pkg.gfkey" : "pkg.key");
+  request.keys = {key};
+  request.secret = secret;
+  request.protection = protection;
+  if (protection == KeyPackageProtection::kPIN_FILE) {
+    request.pin = GFBuffer(QString("2468"));
+  }
+  return KeyPackageOperator::GetInstance(channel).GenerateKeyPackageV3Sync(
+      request);
+}
+
+/// Open the package in @p dir as the import does, and say what came of it.
+auto OpenForImport(int channel, const QTemporaryDir& dir, const QString& key,
+                   const GFBuffer& secret) -> Shell::KeyPackageOpenOutcome {
+  KeyPackageOpenRequest request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = key.isEmpty() ? QString{} : dir.filePath(key);
+  request.info = KeyPackageOperator::InspectKeyPackage(request.package_path);
+  request.secret = secret;
+  auto [error, key_data] = OpenKeyPackageForImport(channel, request);
+  return ClassifyKeyPackageOpen(channel, request.info, error, key_data);
+}
+
+}  // namespace
+
+TEST_P(GpgCoreEngineTest, ShellKeyPackageOpensWithItsPinForImport) {
+  auto key = GenerateFullKey("shell_key_package_pin");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto written =
+      WriteV3(Channel(), dir, key, KeyPackageProtection::kPIN_FILE, true);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  const auto wrong =
+      OpenForImport(Channel(), dir, "pkg.key", GFBuffer(QString("1357")));
+  EXPECT_EQ(wrong.verdict, KeyPackageOpenVerdict::kWrongSecret);
+  EXPECT_TRUE(wrong.key_data.Empty());
+
+  const auto opened =
+      OpenForImport(Channel(), dir, "pkg.key", GFBuffer(QString("2468")));
+  ASSERT_EQ(opened.verdict, KeyPackageOpenVerdict::kOpened)
+      << opened.error.toStdString();
+  EXPECT_TRUE(opened.error.isEmpty());
+  EXPECT_FALSE(opened.key_data.Empty());
+  ASSERT_EQ(opened.keys.size(), 1);
+  EXPECT_EQ(opened.keys.front().key.fpr.toUpper(),
+            key->Fingerprint().toUpper());
+  // Still in this key database, private key included.
+  EXPECT_TRUE(opened.keys.front().present);
+  EXPECT_TRUE(opened.keys.front().present_private);
+  EXPECT_TRUE(opened.unreadable.isEmpty());
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, ShellKeyPackageOpensWithItsPlainKeyForImport) {
+  auto key = GenerateFullKey("shell_key_package_plain");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto written =
+      WriteV3(Channel(), dir, key, KeyPackageProtection::kPLAIN, true);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  const auto wrong = OpenForImport(
+      Channel(), dir, {}, GFBuffer(QString("gfkp3:") + QString(64, '0')));
+  EXPECT_EQ(wrong.verdict, KeyPackageOpenVerdict::kWrongSecret);
+
+  const auto opened = OpenForImport(Channel(), dir, {}, written.plain_key);
+  ASSERT_EQ(opened.verdict, KeyPackageOpenVerdict::kOpened)
+      << opened.error.toStdString();
+  ASSERT_EQ(opened.keys.size(), 1);
+  // The test key has no passphrase: said before it is imported.
+  EXPECT_TRUE(opened.unprotected);
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, ShellKeyPackageOfPublicKeysOpensForImport) {
+  auto key = GenerateFullKey("shell_key_package_public");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto written =
+      WriteV3(Channel(), dir, key, KeyPackageProtection::kPUBLIC_ONLY, false);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  // Whatever is passed, nothing is needed.
+  const auto opened =
+      OpenForImport(Channel(), dir, {}, GFBuffer(QString("ignored")));
+  ASSERT_EQ(opened.verdict, KeyPackageOpenVerdict::kOpened)
+      << opened.error.toStdString();
+  ASSERT_EQ(opened.keys.size(), 1);
+  EXPECT_FALSE(opened.keys.front().key.has_secret);
+  EXPECT_FALSE(opened.unprotected);
+
+  DeleteKey(key);
+}
+
+TEST_P(GpgCoreEngineTest, ShellKeyPackageNamesKeysThatCouldNotBeRead) {
+  auto key = GenerateFullKey("shell_key_package_unreadable");
+  ASSERT_TRUE(key != nullptr);
+
+  auto [err, key_data] =
+      KeyImportExportOperation::GetInstance(Channel()).ExportKey(key, false,
+                                                                 true, false);
+  ASSERT_TRUE(err.Ok());
+
+  // The header counts three; one is there to read.
+  auto info = V3(KeyPackageProtection::kPIN_FILE);
+  info.key_count = 3;
+  const auto opened = ClassifyKeyPackageOpen(Channel(), info, {}, key_data);
+  ASSERT_EQ(opened.verdict, KeyPackageOpenVerdict::kOpened);
+  ASSERT_EQ(opened.keys.size(), 1);
+  EXPECT_EQ(opened.unreadable, Shell::DescribeKeyPackageUnreadableKeys(3, 1));
+  EXPECT_FALSE(opened.unreadable.isEmpty());
+
+  DeleteKey(key);
 }
 
 }  // namespace GpgFrontend::Test

@@ -26,24 +26,33 @@
  *
  */
 
+#include <QTemporaryDir>
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 #include "RpgpCoreTest.h"
-#include "core//GFCoreRust.h"
+#include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
+#include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/AsyncUtils.h"
@@ -364,6 +373,29 @@ TEST_F(RpgpCoreTest, CoreArgon2ProfileResolvesToRfc9106Parameters) {
   }
 }
 
+TEST_F(RpgpCoreTest, CacheMaxTimeIsNeverShorterThanTheIdleTime) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  QSettings settings(dir.filePath(u"settings.ini"_s), QSettings::IniFormat);
+
+  SettingItems::kPasswordCacheTtl.Write(settings, qint64{1200});
+  SettingItems::kPasswordCacheMaxTtl.Write(settings, qint64{600});
+  ApplyRpgpPasswordCacheSettings(settings);
+  const auto raised = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+
+  SettingItems::kPasswordCacheMaxTtl.Write(settings, qint64{3600});
+  ApplyRpgpPasswordCacheSettings(settings);
+  const auto kept = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+
+  // Process-wide: put the defaults back before any assertion can abort.
+  SetRpgpPasswordCacheTtl(
+      static_cast<uint64_t>(SettingItems::kPasswordCacheTtl.Default()),
+      static_cast<uint64_t>(SettingItems::kPasswordCacheMaxTtl.Default()));
+
+  EXPECT_EQ(raised, 1200);
+  EXPECT_EQ(kept, 3600);
+}
+
 TEST_F(RpgpCoreTest, CoreEncryptSymmetricLowMemoryProfileRoundTrips) {
   SetRpgpArgon2S2kParams(
       RpgpArgon2ParamsOfProfile(kRpgpArgon2ProfileLowMemory));
@@ -420,8 +452,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -448,8 +480,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyDetachTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -476,8 +508,8 @@ TEST_F(RpgpCoreTest, CoreSignVerifyClearTest) {
 
   ASSERT_TRUE(err_0.Ok());
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -492,7 +524,7 @@ TEST_F(RpgpCoreTest, CoreEncryptSignDecryptVerifyTest) {
   auto encrypt_text = GFBuffer(QString("Hello RPGP!"));
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -520,8 +552,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignDecryptVerifyTest) {
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
   ASSERT_EQ(decr_out_buffer, encrypt_text);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
 }
 
@@ -838,6 +870,13 @@ TEST_F(RpgpCoreTest, CoreSignWithRsaUnder2048BitsIsUnusableTest) {
   EXPECT_EQ(err.code, GFErrorCode::kUNUSABLE_SECRET_KEY);
 }
 
+// The engine header is generated at build time; a build tree that links an
+// engine built from other sources would read every result struct at the wrong
+// offsets. Each type the header lays out must match the linked engine.
+TEST(RustEngineAbiTest, TheHeaderLaysOutTypesAsTheEngineDoes) {
+  EXPECT_EQ(RustAbiLayoutMismatches(), QStringList{});
+}
+
 TEST_F(RpgpCoreTest, EngineBuildInfoTest) {
   const auto info = RustEngineBuildInfo();
 
@@ -877,7 +916,8 @@ auto GenerateThrowawayRpgpKey(const QString& email) -> GpgKeyPtr {
 
   auto s_params = QSharedPointer<KeyGenerateInfo>::create();
   s_params->SetIsSubKey(true);
-  auto [s_found, s_algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [s_found, s_algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   if (!s_found) return nullptr;
   s_params->SetAlgo(s_algo);
   s_params->SetNonExpired(true);
@@ -971,7 +1011,8 @@ TEST_F(RpgpCoreTest, CoreEncryptToAPassphraseIsNotSummedUpAsRecipientsTest) {
   analyse.Analyse();
   auto info = analyse.GetOpInfo();
   ASSERT_GT(info.status, 0);
-  AttachEncryptRecipients(info, analyse.GetResult(), {});
+  AttachEncryptRecipients(kRpgpChannelForUnitTest, info, analyse.GetResult(),
+                          {});
   EXPECT_TRUE(info.description.contains("with a passphrase"))
       << info.description.toStdString();
   EXPECT_FALSE(info.description.contains("recipients"))
@@ -984,7 +1025,8 @@ TEST_F(RpgpCoreTest, CoreEncryptToAPassphraseIsNotSummedUpAsRecipientsTest) {
   failed.Analyse();
   auto failure = failed.GetOpInfo();
   const auto said = failure.description;
-  AttachEncryptRecipients(failure, failed.GetResult(), {});
+  AttachEncryptRecipients(kRpgpChannelForUnitTest, failure, failed.GetResult(),
+                          {});
   EXPECT_EQ(failure.description, said);
 }
 
@@ -1104,9 +1146,31 @@ TEST_F(RpgpCoreTest, CoreRecipientMixIsReadFromKeyAlgoMetadataTest) {
   }
   EXPECT_TRUE(found_pq_subkey);
 
-  EXPECT_TRUE(RecipientsMixPostQuantumAndClassical({pq, classical}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({pq}));
-  EXPECT_FALSE(RecipientsMixPostQuantumAndClassical({classical}));
+  const auto mixes = [](const GpgAbstractKeyPtrList& keys) {
+    return RecipientsMixPostQuantumAndClassical(kRpgpChannelForUnitTest, keys);
+  };
+  EXPECT_TRUE(mixes({pq, classical}));
+  EXPECT_FALSE(mixes({pq}));
+  EXPECT_FALSE(mixes({classical}));
+
+  // A group of classical keys beside a post-quantum recipient is a mix: the
+  // engine wraps the session key to each member.
+  auto& groups = KeyGroupRepository::GetInstance(kRpgpChannelForUnitTest);
+  const auto stored_group = [&groups](const QString& name,
+                                      const GpgAbstractKeyPtr& member) {
+    GpgKeyGroup group(name, {}, {}, {});
+    groups.AddKeyGroup(group);
+    EXPECT_TRUE(groups.AddKey2KeyGroup(group.ID(), member));
+    return GpgAbstractKeyPtr(groups.KeyGroup(group.ID()));
+  };
+  const auto team = stored_group(u"Team"_s, classical);
+  ASSERT_TRUE(team != nullptr);
+  EXPECT_TRUE(mixes({pq, team}));
+  const auto pq_team = stored_group(u"PQ Team"_s, pq);
+  ASSERT_TRUE(pq_team != nullptr);
+  EXPECT_FALSE(mixes({pq, pq_team}));
+  groups.Remove(team->ID());
+  groups.Remove(pq_team->ID());
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
       .DeleteKeys({pq, classical});
@@ -1128,7 +1192,8 @@ TEST_F(RpgpCoreTest, CoreAmbiguousSubkeyNeedsTwoUsableSubkeysTest) {
   const auto add_subkey = [&](const QString& algo_id, bool sign) {
     auto params = QSharedPointer<KeyGenerateInfo>::create();
     params->SetIsSubKey(true);
-    auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo(algo_id);
+    auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+        algo_id, kRpgpChannelForUnitTest);
     ASSERT_TRUE(found);
     params->SetAlgo(algo);
     params->SetAllowSign(sign);
@@ -1291,6 +1356,57 @@ TEST_F(RpgpCoreTest, CoreKeyMissingFromDatabaseDeliversResultTest) {
   }
 }
 
+// Two flushes can run at once. One that read the keyring before a key was
+// deleted, but ends after the flush that followed the delete, used to put its
+// older listing in place and bring the key back.
+TEST_F(RpgpCoreTest, CoreStaleKeyListingDoesNotReplaceANewerOneTest) {
+  auto key = GenerateThrowawayRpgpKey("stale-listing@gpgfrontend.bktus.com");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+
+  QSemaphore stale_read;
+  QSemaphore let_stale_end;
+  std::atomic<std::thread::id> stale_id{};
+  SetKeyListingReadHookForTesting([&](int channel) {
+    if (channel != kRpgpChannelForUnitTest ||
+        std::this_thread::get_id() != stale_id.load()) {
+      return;
+    }
+    stale_read.release();
+    let_stale_end.acquire();
+  });
+
+  std::thread stale([&] {
+    stale_id = std::this_thread::get_id();
+    repo.FlushKeyCache();
+  });
+  bool joined = false;
+  const auto end_stale = qScopeGuard([&] {
+    if (!joined) {
+      let_stale_end.release();
+      stale.join();
+    }
+    SetKeyListingReadHookForTesting(nullptr);
+  });
+
+  // Read, with the key still there, and held before it is put in place.
+  EXPECT_TRUE(stale_read.tryAcquire(1, 30000));
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+  repo.FlushKeyCache();
+
+  let_stale_end.release();
+  stale.join();
+  joined = true;
+
+  EXPECT_EQ(repo.GetKeyPtr(fpr), nullptr);
+  const auto keys = repo.Fetch();
+  EXPECT_TRUE(std::none_of(keys.begin(), keys.end(), [&](const auto& k) {
+    return k->Fingerprint() == fpr;
+  }));
+}
+
 // When the secret key is missing, file decryption must still name the
 // recipients it was encrypted to, as message decryption does.
 TEST_F(RpgpCoreTest, CoreFileDecryptWithoutSecretKeyNamesRecipientsTest) {
@@ -1314,6 +1430,53 @@ TEST_F(RpgpCoreTest, CoreFileDecryptWithoutSecretKeyNamesRecipientsTest) {
   ASSERT_TRUE((data_object_0->Check<GpgDecryptResult>()));
   auto decr_result = ExtractParams<GpgDecryptResult>(data_object_0, 0);
   EXPECT_FALSE(decr_result.Recipients().empty());
+}
+
+// A decryption that fails for another reason than a missing key (here: the
+// integrity check) still names its recipients, as GnuPG's failed result does.
+// It used to list them only when no secret key was found.
+TEST_F(RpgpCoreTest, CoreFailedDecryptNamesRecipientsTest) {
+  auto encrypt_key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                         .GetPubkeyPtr(kFixtureFpr);
+  ASSERT_TRUE(encrypt_key != nullptr);
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSync({encrypt_key}, GFBuffer(QString("Hello RPGP!")), false);
+  ASSERT_TRUE(err.Ok());
+
+  // The last byte belongs to the encrypted data, so the session-key packets
+  // still read and only the integrity check fails.
+  auto cipher = ExtractParams<GFBuffer>(data_object, 1).ConvertToQByteArray();
+  ASSERT_FALSE(cipher.isEmpty());
+  cipher[cipher.size() - 1] = static_cast<char>(cipher.back() ^ 0x01);
+
+  // A message's result also carries the (empty) output; a file's does not.
+  auto check = [](const GFError& failed, const DataObjectPtr& obj) {
+    EXPECT_FALSE(failed.Ok());
+    EXPECT_NE(failed.code, GFErrorCode::kNO_SECRET_KEY);
+    ASSERT_TRUE((obj->Check<GpgDecryptResult, GFBuffer>() ||
+                 obj->Check<GpgDecryptResult>()));
+    const auto result = ExtractParams<GpgDecryptResult>(obj, 0);
+    ASSERT_FALSE(result.Recipients().empty());
+    for (const auto& rec : result.Recipients()) {
+      EXPECT_NE(rec.status.code, GFErrorCode::kNO_SECRET_KEY)
+          << rec.keyid.toStdString();
+    }
+  };
+
+  {
+    auto [err_0, data_object_0] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(GFBuffer(cipher));
+    check(err_0, data_object_0);
+  }
+  {
+    auto [err_1, data_object_1] =
+        FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptFileSync(CreateTempFileAndWriteData(GFBuffer(cipher)),
+                             GetTempFilePath());
+    check(err_1, data_object_1);
+  }
 }
 
 // Both halves of a combined operation fail together; each must carry the
@@ -1403,7 +1566,7 @@ TEST_F(RpgpCoreTest, CoreDecryptUnusableStoredSecretIsNotBadPassphraseTest) {
   // Keep the metadata (which says the secret is present) but store a block
   // that is no secret key at all.
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   auto meta = key_db->GetKeyMetadata(kFixtureFpr);
   auto blocks = key_db->GetKeyBlocks(kFixtureFpr);
@@ -1452,7 +1615,7 @@ TEST_F(RpgpCoreTest, CoreVerifySharedSigningKeyNamesEveryKeyPair) {
                               "6666666666666666666666666666666666666666"};
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_NE(key_db, nullptr);
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
 
@@ -1515,6 +1678,111 @@ TEST_F(RpgpCoreTest, CoreVerifySharedSigningKeyNamesEveryKeyPair) {
   EXPECT_FALSE(info.warnings.isEmpty());
   EXPECT_TRUE(analyse.GetOpInfo().description.contains("more than one"))
       << analyse.GetOpInfo().description.toStdString();
+}
+
+namespace {
+
+// Made with GnuPG 2.4: a key whose encryption subkey a message is sent to
+// with --throw-keyids, so the message names no recipient, and a key that can
+// only sign. Each is protected by its own passphrase.
+constexpr auto kHiddenRecipientFpr = "88F3F68C0B95A9A5EE20C3BBA8856EAD57C81011";
+constexpr auto kHiddenRecipientSubkeyFpr =
+    "7F1AD2F3BB8F1F31D38BD19E68BC69FBFF723921";
+constexpr auto kSignOnlyFpr = "3514A3A988C60E7A94A1EFBB4480DEF6825B2DC7";
+
+constexpr auto kHiddenRecipientKey = R"(-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lIYEaxpJcxYJKwYBBAHaRw8BAQdAPYJeDEdPsF/mE64Cupdjfb3H0xzOqHE+zdQt
+RwD91a3+BwMCDUgV6zMepUD/vtX7DOvLCHuGTYi4RhnQ7g4jl6r6iIWpCpPciK4D
+WEY1dw8q7Ja9CGaeMhyiEjIPZeOmTjhHw/FmDqbNtUTHKSTSXbq7Z7QlSGlkZGVu
+IFJlY2lwaWVudCA8aGlkZGVuQGV4YW1wbGUub3JnPoiQBBMWCgA4FiEEiPP2jAuV
+qaXuIMO7qIVurVfIEBEFAmsaSXMCGwMFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AA
+CgkQqIVurVfIEBG8KAD/cqeoq9jVymWnX+JdgLeUxXI5AAxeIu8c/6eLZWBKndwA
+/0WcNJMIjkNfagilgMJJbX4FV4CxHB8etzrVboXphp0KnIsEaxpJcxIKKwYBBAGX
+VQEFAQEHQAwFi47u6lFSsFazExIq7OroYjtFt0WQ6lqZYFcHc1lqAwEIB/4HAwJ8
+CYFCkl9kLf+bc5Ts0RJ0Jed3DWImTA5/ChS6O4yDdGdxLyRFDbBBM84tdDa0Ob98
+ugFDSI9+06+SCsaAGSk7wnnC83g1GtHaTFGyKvBGiHgEGBYKACAWIQSI8/aMC5Wp
+pe4gw7uohW6tV8gQEQUCaxpJcwIbDAAKCRCohW6tV8gQEcwmAQDc7gVMktQHBzqR
+rLNAt1evF5RgV+0PLh998MXvGtrI0gD+KRXapIFWHIpy7w/NfJ5RTUGBzPiTKqe6
+rWsSB9xz8Ak=
+=7MD/
+-----END PGP PRIVATE KEY BLOCK-----)";
+
+constexpr auto kSignOnlyKey = R"(-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lIYEaxpJdhYJKwYBBAHaRw8BAQdACFz6ayDL7oZJ6BVzlkH2XGmJbmyhvHvZObiR
+tMcXYTL+BwMCoCUhMms7Vk//S/njBjc7DkIS7/Tm/qTLRHhA1ozCvG/6KFG78G5C
+qTbjW2HvG6Mz870WYGjVVINYuL+NIs6oIL5MiTjqD/7yUaWQBVmjdLQgU2lnbiBP
+bmx5IDxzaWdub25seUBleGFtcGxlLm9yZz6IkAQTFgoAOBYhBDUUo6mIxg56lKHv
+u0SA3vaCWy3HBQJrGkl2AhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEESA
+3vaCWy3HePsA/REuvsEPz1buPYkKWkEhskT6/5TwBjjFKuNcbiknTKLRAQCBYBzQ
+pYKp/4C4EHJvpghh4uapQvPh0KP7FTT3cGhLBQ==
+=9Zf4
+-----END PGP PRIVATE KEY BLOCK-----)";
+
+constexpr auto kMessageToNobodyNamed = R"(-----BEGIN PGP MESSAGE-----
+
+hF4DAAAAAAAAAAASAQdAmyNDLYb8Rg+AG5rTScjGGal7PNuuN/5qgdGQzJWMrV0w
+HMc6t4KTKj5pKKNzRtf8/3bqxgDeSFcSZX0TKb6+Lze5Q+hf4zVyarf27OOK+ojq
+0l8B1hi2HN9nLIQEDZXp+Z8nxuYK6DyFNzttDF7YJq8eg605wqkoRCXr9Tko46EW
+BLT4oRrzjxcn5qPU5A8TtbDJm9vqn5kz3xk5a2lmPaM69YRtOEhuDgLXs1L3G97k
+wg==
+=aYNt
+-----END PGP MESSAGE-----)";
+
+}  // namespace
+
+// A message that names no recipient is tried with every key that can decrypt
+// it. Only those: a key that can only sign is never offered, so its
+// passphrase is never asked for.
+TEST_F(RpgpCoreTest, AHiddenRecipientIsTriedOnlyWithKeysThatDecrypt) {
+  auto& import = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest);
+  for (const auto* armored : {kHiddenRecipientKey, kSignOnlyKey}) {
+    const auto info = import.ImportKey(GFBuffer(QString::fromLatin1(armored)));
+    ASSERT_NE(info, nullptr);
+  }
+  AbstractKeyRepository::GetInstance(kRpgpChannelForUnitTest).FlushCache();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  for (const auto* fpr : {kSignOnlyFpr, kHiddenRecipientFpr}) {
+    const auto key = repo.GetPubkeyPtr(fpr, false);
+    ASSERT_TRUE(key != nullptr) << fpr;
+    ASSERT_TRUE(key->IsPrivateKey()) << fpr;
+  }
+
+  struct Asked {
+    std::mutex lock;
+    QStringList fprs;
+  };
+  const auto asked = std::make_shared<Asked>();
+  SetChannelPasswordFetcher(
+      kRpgpChannelForUnitTest, [asked](const PassphraseState& state) {
+        {
+          const std::lock_guard<std::mutex> guard(asked->lock);
+          asked->fprs.append(state.fpr.toUpper());
+        }
+        if (state.fpr.compare(kSignOnlyFpr, Qt::CaseInsensitive) == 0) {
+          return GFBuffer(QString("signonly-pass"));
+        }
+        if (state.fpr.compare(kHiddenRecipientFpr, Qt::CaseInsensitive) == 0 ||
+            state.fpr.compare(kHiddenRecipientSubkeyFpr, Qt::CaseInsensitive) ==
+                0) {
+          return GFBuffer(QString("hidden-pass"));
+        }
+        return GFBuffer(QString("123456"));
+      });
+
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .DecryptSync(GFBuffer(QString::fromLatin1(kMessageToNobodyNamed)));
+
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgDecryptResult, GFBuffer>()));
+  EXPECT_EQ(ExtractParams<GFBuffer>(data_object, 1),
+            GFBuffer(QString("a message for nobody named\n")));
+
+  const std::lock_guard<std::mutex> guard(asked->lock);
+  EXPECT_FALSE(asked->fprs.contains(QString(kSignOnlyFpr)))
+      << "asked for: " << asked->fprs.join(u", "_s).toStdString();
 }
 
 }  // namespace GpgFrontend::Test

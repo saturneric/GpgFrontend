@@ -33,8 +33,10 @@
 
 namespace {
 
-/// Account used only to prove the store works. Never holds real key material.
-constexpr auto kProbeAccount = "probe";
+/// Accounts used only to prove the store works, never holding real key
+/// material. Each probe takes its own: every process of a build shares the
+/// service, and two probing one account at once fail each other.
+constexpr auto kProbeAccountPrefix = "probe-";
 
 std::unique_ptr<GpgFrontend::SystemSecretStore> g_store;
 
@@ -110,7 +112,16 @@ auto ProbeSystemSecretStoreDetailed(SystemSecretStore& store)
     return {false, SecretReadStatus::kUNAVAILABLE, u"no random source"_s};
   }
 
-  if (!store.Write(kProbeAccount, *probe)) {
+  const auto suffix = SecureRandomGenerator::Generate(8);
+  if (!suffix) {
+    LOG_W() << "cannot probe secret store: no random source";
+    return {false, SecretReadStatus::kUNAVAILABLE, u"no random source"_s};
+  }
+  const auto account =
+      QString::fromLatin1(kProbeAccountPrefix) +
+      QString::fromLatin1(suffix->ConvertToQByteArray().toHex());
+
+  if (!store.Write(account, *probe)) {
     const auto reason = store.LastError();
     LOG_W() << "secret store probe write failed, backend:" << store.Name()
             << "reason:" << reason;
@@ -121,8 +132,8 @@ auto ProbeSystemSecretStoreDetailed(SystemSecretStore& store)
 
   // Taken before the entry is removed: Remove() records its own outcome over
   // whatever the read left behind.
-  auto read_back = store.ReadDetailed(kProbeAccount);
-  store.Remove(kProbeAccount);
+  auto read_back = store.ReadDetailed(account);
+  store.Remove(account);
 
   if (read_back.status != SecretReadStatus::kOK || !read_back.secret) {
     LOG_W() << "secret store probe read-back failed, backend:" << store.Name()

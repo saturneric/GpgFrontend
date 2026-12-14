@@ -30,9 +30,11 @@
 //
 // These drive the engine end-to-end against sq/gpg-produced known-answer
 // vectors that reproduce the consume-side interop bugs found auditing rPGP
-// against Sequoia and GnuPG (see project_rpgp_rfc9580_verify_gaps, findings
-// B2/B4/B5/B7). Each test names the bug it guards; if the corresponding fix
-// regresses, the vector fails here rather than silently mis-verifying.
+// against Sequoia and GnuPG. B1-B7 are this suite's own labels for those bugs,
+// shared with scripts/gen_rpgp_test_vectors.sh, which describes each vector;
+// B2/B4/B5/B7 are tested here. Each test names the bug it guards; if the
+// corresponding fix regresses, the vector fails here rather than silently
+// mis-verifying.
 //
 // B1 (issuer-Key-ID-only fallback) has no sq/gpg vector -- both tools always put
 // the Issuer Fingerprint subpacket in the hashed area of a v4/v6 signature -- so
@@ -66,7 +68,7 @@ auto RunVerify(const GFBuffer& data, const GFBuffer& sig) -> VerifyOutcome {
   out.err = err;
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    out.sigs = r.GetSignature();
+    out.sigs = r.Signatures();
     out.detail = r.ErrorDetail();
   }
   return out;
@@ -174,8 +176,8 @@ TEST_F(RpgpCoreTest, Rfc9580InteropSameIssuerDetachedStreamOnlyGenuineValid) {
                          .VerifyFileSync(data_file, sig_file);
   ASSERT_TRUE((dobj->Check<GpgVerifyResult>()));
   auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-  EXPECT_EQ(r.GetSignature().size(), 2);
-  EXPECT_EQ(CountValid(r.GetSignature()), 1);
+  EXPECT_EQ(r.Signatures().size(), 2);
+  EXPECT_EQ(CountValid(r.Signatures()), 1);
 }
 
 // --- B5: compressed inline signature must decompress before counting ---------

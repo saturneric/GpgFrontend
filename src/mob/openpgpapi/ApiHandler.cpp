@@ -40,32 +40,34 @@
 #include "core/typedef/GFTypedef.h"
 #include "core/utils/GpgUtils.h"
 #include "openpgpapi/ApiKeys.h"
+#include "shell/result_analyse/GpgVerifyResultAnalyse.h"
 
 namespace GpgFrontend::Mobile {
 
 // ------------------------------------------------------------- passphrases
 
 void ApiPassphrases::Hold(const QString& fpr, const GFBuffer& passphrase,
-                          qint64 now_ms) {
+                          qint64 now_ms, bool saved) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  held_.insert(fpr.toUpper(), {passphrase, now_ms});
+  drop_expired(now_ms);
+  held_.insert(fpr.toUpper(), {passphrase, now_ms, saved});
   wrong_.remove(fpr.toUpper());
+  wrong_saved_.remove(fpr.toUpper());
 }
 
 auto ApiPassphrases::Find(const QString& fpr, qint64 now_ms)
     -> std::optional<GFBuffer> {
   const std::lock_guard<std::mutex> lock(mutex_);
+  drop_expired(now_ms);
   const auto it = held_.find(fpr.toUpper());
   if (it == held_.end()) return std::nullopt;
-  if (now_ms < it->at || now_ms - it->at >= kLifeMs) {
-    held_.erase(it);
-    return std::nullopt;
-  }
   return it->passphrase;
 }
 
 void ApiPassphrases::MarkWrong(const QString& fpr) {
   const std::lock_guard<std::mutex> lock(mutex_);
+  const auto it = held_.constFind(fpr.toUpper());
+  if (it != held_.cend() && it->saved) wrong_saved_.insert(fpr.toUpper());
   held_.remove(fpr.toUpper());
   wrong_.insert(fpr.toUpper());
 }
@@ -75,10 +77,33 @@ auto ApiPassphrases::WasWrong(const QString& fpr) const -> bool {
   return wrong_.contains(fpr.toUpper());
 }
 
+auto ApiPassphrases::TakeWrongSaved(const QString& fpr) -> bool {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return wrong_saved_.remove(fpr.toUpper());
+}
+
 void ApiPassphrases::Clear() {
   const std::lock_guard<std::mutex> lock(mutex_);
   held_.clear();
   wrong_.clear();
+  wrong_saved_.clear();
+}
+
+void ApiPassphrases::DropExpired(qint64 now_ms) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  drop_expired(now_ms);
+}
+
+auto ApiPassphrases::Count() const -> int {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return static_cast<int>(held_.size());
+}
+
+// A clock set back counts as expired too: the hold's age is unknown.
+void ApiPassphrases::drop_expired(qint64 now_ms) {
+  held_.removeIf([now_ms](const auto& it) {
+    return now_ms < it.value().at || now_ms - it.value().at >= kLifeMs;
+  });
 }
 
 // ------------------------------------------------------------------ helpers
@@ -196,6 +221,10 @@ class CallPassphrases {
         keys_(keys),
         outcome_(outcome) {}
 
+  /// A decryption: a key whose passphrase is not held does not stop it, and
+  /// it goes on to the message's other keys (one unprotected, or held).
+  void TryOtherKeys() { try_other_keys_ = true; }
+
   auto Source() -> PassphraseSource {
     return [this](const PassphraseState& state) -> std::optional<GFBuffer> {
       // A new passphrase, or one for no key (a message encrypted to a
@@ -217,8 +246,13 @@ class CallPassphrases {
         outcome_.held_fpr = fpr;
         return passphrase;
       }
-      outcome_.unlock_fpr = fpr;
-      return std::nullopt;
+      if (!try_other_keys_) {
+        outcome_.unlock_fpr = fpr;
+        return std::nullopt;
+      }
+      // The first asked for is the one to unlock, should no key open it.
+      if (outcome_.unlock_fpr.isEmpty()) outcome_.unlock_fpr = fpr;
+      return GFBuffer();
     };
   }
 
@@ -258,6 +292,7 @@ class CallPassphrases {
   const OpenPgpApiCall& call_;
   const GpgKeyPtrList& keys_;
   PassphraseOutcome& outcome_;
+  bool try_other_keys_ = false;
 };
 
 }  // namespace
@@ -289,6 +324,12 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
     if (lookup) return Error(OpenPgpApiError::kGENERIC, QString());
     const auto name =
         call.caller_label.isEmpty() ? call.caller : call.caller_label;
+    // The label is the app's own choice: any app can call itself
+    // "Thunderbird". What is allowed is the package (and its signer), so the
+    // message names it beside the label.
+    const auto who = name == call.caller
+                         ? name
+                         : name + QStringLiteral(" (") + call.caller + ')';
     return Ask(OpenPgpApiInteraction::kALLOW,
                {tr("Allow %1 to use your keys?").arg(name),
                 status == ApiAppStatus::kREPLACED
@@ -296,11 +337,11 @@ auto OpenPgpApiHandler::Execute(const OpenPgpApiCall& call) -> OpenPgpApiReply {
                          "someone else. It could be another app under the "
                          "same name. Allow it only if you installed this "
                          "version yourself.")
-                          .arg(name)
+                          .arg(who)
                     : tr("%1 will be able to encrypt, decrypt and sign with "
                          "your keys. You are asked for a key's passphrase "
                          "before it is used.")
-                          .arg(name),
+                          .arg(who),
                 tr("Allow"), tr("Don't allow")});
   }
 
@@ -715,20 +756,22 @@ auto OpenPgpApiHandler::sign(Context& ctx, bool detached) -> OpenPgpApiReply {
 
 namespace {
 
-auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
-                     const QString& sender) -> OpenPgpApiSignatureResult {
+auto SignatureResult(int channel, const GpgKeyPtrList& keys, const GFError& err,
+                     const GpgVerifyResult& result, const QString& sender)
+    -> OpenPgpApiSignatureResult {
   OpenPgpApiSignatureResult out;
-  const auto signatures = result.GetSignature();
+  const auto signatures = result.Signatures();
   if (signatures.isEmpty()) return out;
 
   // The first good signature speaks for the message; else the first.
-  auto signature = signatures.first();
-  for (const auto& candidate : signatures) {
-    if (candidate.GetStatus().Ok()) {
-      signature = candidate;
+  qsizetype chosen = 0;
+  for (qsizetype i = 0; i < signatures.size(); ++i) {
+    if (signatures.at(i).GetStatus().Ok()) {
+      chosen = i;
       break;
     }
   }
+  const auto& signature = signatures.at(chosen);
 
   const auto key = KeyOfFingerprint(keys, signature.GetFingerprint());
   out.key_id = key != nullptr
@@ -742,18 +785,19 @@ auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
     out.primary_user_id = out.user_ids.value(0);
   }
 
-  // Confirmed: the key is one's own, or GnuPG's trust model vouches for it.
-  // The rPGP engine has none, so another's key is unconfirmed, as an
-  // uncertified key is to OpenKeychain.
   const bool own = key != nullptr && key->IsPrivateKey();
-  const bool trusted = signature.HasTrustModel() &&
-                       (signature.GetSummary() & kSIGSUM_VALID) != 0 &&
-                       (signature.GetSummary() & kSIGSUM_GREEN) != 0;
   switch (signature.GetStatus().code) {
-    case GFErrorCode::kOK:
-      out.result = own || trusted ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
-                                  : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GFErrorCode::kOK: {
+      // Read as the result sheet reads it: what the analysis finds of the
+      // key behind it is said here too.
+      GpgVerifyResultAnalyse analyse(channel, err, result);
+      analyse.Analyse();
+      const auto analysed = analyse.GetOpInfo().signatures;
+      out.result = chosen < analysed.size()
+                       ? GoodSignatureResult(analysed.at(chosen), own)
+                       : OpenPgpApiSignature::kINVALID_SIGNATURE;
       break;
+    }
     case GFErrorCode::kNO_PUBLIC_KEY:
       out.result = OpenPgpApiSignature::kKEY_MISSING;
       break;
@@ -783,14 +827,42 @@ auto SignatureResult(const GpgKeyPtrList& keys, const GpgVerifyResult& result,
     const bool named = std::any_of(
         out.user_ids.begin(), out.user_ids.end(),
         [&address](const QString& id) { return AddressOf(id) == address; });
-    out.sender_status =
-        !named ? OpenPgpApiSenderStatus::kUSER_ID_MISSING
-        : out.result == OpenPgpApiSignature::kVALID_KEY_CONFIRMED
-            ? OpenPgpApiSenderStatus::kUSER_ID_CONFIRMED
-            : OpenPgpApiSenderStatus::kUSER_ID_UNCONFIRMED;
+    if (!named) {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_MISSING;
+    } else if (out.result == OpenPgpApiSignature::kVALID_KEY_CONFIRMED) {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_CONFIRMED;
+    } else {
+      out.sender_status = OpenPgpApiSenderStatus::kUSER_ID_UNCONFIRMED;
+    }
   }
   return out;
 }
+
+}  // namespace
+
+auto GoodSignatureResult(const GpgVerifySigInfo& analysed, bool own)
+    -> OpenPgpApiSignature {
+  if (analysed.rejected) return OpenPgpApiSignature::kINVALID_SIGNATURE;
+  switch (analysed.validity) {
+    case GpgSigValidity::kFULLY_VALID:
+      // Confirmed: the key is one's own, or GnuPG's trust model vouches for
+      // it. The rPGP engine has none, so another's key is unconfirmed, as
+      // an uncertified key is to OpenKeychain.
+      return own || analysed.trustModel
+                 ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
+                 : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GpgSigValidity::kVALID_NOT_FULLY_TRUSTED:
+      return own ? OpenPgpApiSignature::kVALID_KEY_CONFIRMED
+                 : OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    case GpgSigValidity::kVALID_WITH_ISSUES:
+      // Valid, but not to be credited to one identity: not even one's own.
+      return OpenPgpApiSignature::kVALID_KEY_UNCONFIRMED;
+    default:
+      return OpenPgpApiSignature::kINVALID_SIGNATURE;
+  }
+}
+
+namespace {
 
 auto IsClearSigned(const GFBuffer& input) -> bool {
   return input.ConvertToQByteArray().trimmed().startsWith(
@@ -816,13 +888,13 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
                    tr("Not verified: %1").arg(Describe(err)));
     }
     const auto result = ExtractParams<GpgVerifyResult>(data, 0);
-    if (!err.Ok() && result.GetSignature().isEmpty()) {
+    if (!err.Ok() && result.Signatures().isEmpty()) {
       return Error(OpenPgpApiError::kGENERIC,
                    tr("Not verified: %1").arg(Describe(err)));
     }
     auto reply = Success();
-    reply.signature =
-        SignatureResult(ctx.keys, result, ctx.call.sender_address);
+    reply.signature = SignatureResult(ctx.channel, ctx.keys, err, result,
+                                      ctx.call.sender_address);
     reply.decryption = OpenPgpApiDecryption::kNOT_ENCRYPTED;
     const auto content = ExtractParams<GFBuffer>(data, 1);
     if (!metadata_only && signature.Empty()) reply.output = content;
@@ -845,23 +917,27 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
   {
     CallPassphrases asking(passphrases_, config_.now_ms, ctx.call, ctx.keys,
                            ctx.asked);
+    asking.TryOtherKeys();
     const ScopedPassphraseSource source(asking.Source());
     std::tie(err, data) = opera.DecryptVerifySync(input);
     asking.Rejected(err.code);
-  }
-  if (!ctx.asked.unlock_fpr.isEmpty() || ctx.asked.caller_wrong) {
-    return Error(OpenPgpApiError::kNO_OR_WRONG_PASSPHRASE, {});
   }
 
   const bool held = data != nullptr &&
                     data->Check<GpgDecryptResult, GpgVerifyResult, GFBuffer>();
   const bool decrypted = held && (err.Ok() || IsVerifyError(err.code));
+  // Opened with another key: the one whose passphrase is not held is not
+  // asked for.
+  if (decrypted) ctx.asked.unlock_fpr.clear();
+  if (!ctx.asked.unlock_fpr.isEmpty() || ctx.asked.caller_wrong) {
+    return Error(OpenPgpApiError::kNO_OR_WRONG_PASSPHRASE, {});
+  }
   if (!decrypted) {
     // Not encrypted at all: an inline signed message.
     if (!ctx.asked.unanswerable) {
       auto [v_err, v_data] = opera.VerifySync(input, GFBuffer());
       if (v_data->Check<GpgVerifyResult, GFBuffer>() &&
-          !ExtractParams<GpgVerifyResult>(v_data, 0).GetSignature().isEmpty()) {
+          !ExtractParams<GpgVerifyResult>(v_data, 0).Signatures().isEmpty()) {
         return verified(GFBuffer());
       }
     }
@@ -886,8 +962,8 @@ auto OpenPgpApiHandler::decrypt_verify(Context& ctx, bool metadata_only)
   reply.decryption = decrypt_result.MessageIntegrityProtected()
                          ? OpenPgpApiDecryption::kENCRYPTED
                          : OpenPgpApiDecryption::kINSECURE;
-  reply.signature =
-      SignatureResult(ctx.keys, verify_result, ctx.call.sender_address);
+  reply.signature = SignatureResult(ctx.channel, ctx.keys, err, verify_result,
+                                    ctx.call.sender_address);
   reply.metadata = OpenPgpApiMetadata{
       decrypt_result.Filename(), QStringLiteral("application/octet-stream"), 0,
       static_cast<qint64>(plain.Size())};

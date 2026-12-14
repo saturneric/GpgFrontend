@@ -831,6 +831,58 @@ fn a_package_gfpipe_did_not_make_is_never_replaced() {
     }
 }
 
+/// The digest in a package beside a key file is a field anyone who writes the
+/// package fills in. One that someone else could have written is not read: a
+/// package of other keys naming the file's digest would otherwise stand in
+/// for the file.
+#[cfg(unix)]
+#[test]
+fn a_package_beside_a_key_file_that_others_may_write_is_not_trusted() {
+    use sha2::Digest;
+    use std::os::unix::fs::PermissionsExt;
+
+    let keys = V4_SIGN.public_armored.as_bytes();
+    let others = V6_SIGN.public_armored.as_bytes();
+    let made = crate::keypack::public_package_from_key_file(others, 1_700_000_000)
+        .unwrap()
+        .written
+        .package;
+    let (theirs, ours) = (sha2::Sha256::digest(others), sha2::Sha256::digest(keys));
+    let at = made
+        .windows(theirs.len())
+        .position(|w| w == &theirs[..])
+        .expect("the digest is in the header");
+    let mut forged = made.clone();
+    forged[at..at + ours.len()].copy_from_slice(&ours);
+    assert_eq!(keypack_header(&forged).source_digest, Some(ours.to_vec()));
+
+    let folder = Folder::new(&[
+        ("keys.asc", keys),
+        ("keys.gfpack", &forged),
+        ("payload.sig", &v4_signature()),
+    ]);
+    let beside = folder.dir.path().join("keys.gfpack");
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o666)).unwrap();
+
+    let out = verify_in(&folder, Some(&folder.path("keys.asc")), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(out.stderr.text().contains("Good signature"));
+
+    // Made again from the file, and kept where nobody else may write it.
+    let kept = folder.read("keys.gfpack").unwrap();
+    assert_ne!(kept, forged);
+    assert_eq!(keypack_header(&kept).key_count, 1);
+    let mode = std::fs::metadata(&beside).unwrap().permissions().mode();
+    assert_eq!(mode & 0o022, 0, "{mode:o}");
+
+    // That one is read in place from then on.
+    assert_eq!(
+        verify_in(&folder, Some(&folder.path("keys.asc")), &[]).code,
+        0
+    );
+    assert_eq!(folder.read("keys.gfpack").unwrap(), kept);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_key_file_in_a_folder_gfpipe_cannot_write_is_read_in_memory() {
@@ -852,6 +904,30 @@ fn a_key_file_in_a_folder_gfpipe_cannot_write_is_read_in_memory() {
     assert_eq!(out.code, 0, "{}", out.stderr.text());
     assert!(!out.stderr.text().contains("left as it is"));
     assert!(folder.read("keys.gfpack").is_none());
+}
+
+#[test]
+fn a_key_the_engine_cannot_read_in_a_key_file_is_named_in_a_note() {
+    // A v5 primary key packet (GnuPG's LibrePGP keys) between two keys.
+    let mut file = crate::crypto::dearmor_all(V4_SIGN.public_armored.as_bytes()).into_owned();
+    file.extend(crate::testutil::packets::packet(
+        6,
+        &[5, 0x60, 0, 0, 0, 22, 0, 0, 0, 3, 1, 2, 3],
+    ));
+    file.extend(crate::testutil::packets::packet(13, b"x@example.test"));
+    file.extend(crate::crypto::dearmor_all(V6_SIGN.public_armored.as_bytes()).into_owned());
+    let folder = Folder::new(&[("keys.gpg", &file), ("payload.sig", &v4_signature())]);
+    let out = verify_in(&folder, Some(&folder.path("keys.gpg")), &[]);
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(
+        out.stderr.text().contains("left out 1 key in ")
+            && out
+                .stderr
+                .text()
+                .contains("that the rPGP engine cannot read"),
+        "{}",
+        out.stderr.text()
+    );
 }
 
 #[test]
@@ -1177,6 +1253,130 @@ fn a_wrong_or_missing_passphrase_fails_without_asking_again() {
 }
 
 #[test]
+fn a_bad_passphrase_names_the_signer_it_did_not_open() {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    use pgp::ser::Serialize as _;
+    use pgp::types::Password;
+    // Keys of their own: the engine's passphrase cache is process-wide.
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    let key = |uid: &str, passphrase: &str| {
+        let mut key = generate(uid, &cfg(GfrKeyAlgo::ED25519, true, false, v4), &[]);
+        key.primary_key
+            .set_password(rand::thread_rng(), &Password::from(passphrase))
+            .unwrap();
+        key
+    };
+    let first = key("First <first@example.test>", "first");
+    let second = key("Second <second@example.test>", "second");
+    let fpr = |k: &SignedSecretKey| k.primary_key.fingerprint().to_string().to_uppercase();
+    let key_id = |k: &SignedSecretKey| k.primary_key.legacy_key_id().to_string().to_uppercase();
+    let f = Fixture::with(
+        &[first.to_bytes().unwrap(), second.to_bytes().unwrap()],
+        "default",
+    );
+    let pw = f.file("pw.txt", b"first\n");
+    let out = f.run(
+        &[
+            "--status-fd=2",
+            "--passphrase-file",
+            &pw,
+            "-u",
+            &fpr(&first),
+            "-u",
+            &fpr(&second),
+            "-bsa",
+        ],
+        PAYLOAD,
+    );
+    for k in [&first, &second] {
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr(k));
+    }
+    let err = out.stderr.text();
+    assert_eq!(out.code, 2, "{err}");
+    assert!(
+        err.contains(&format!("[GNUPG:] BAD_PASSPHRASE {}\n", key_id(&second))),
+        "{err}"
+    );
+    assert!(
+        !err.contains(&format!("BAD_PASSPHRASE {}", key_id(&first))),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_bad_passphrase_names_the_recipient_key_it_did_not_open() {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    use pgp::ser::Serialize as _;
+    use pgp::types::Password;
+    // The message is to X, then Y; the package holds only Y's secret, locked.
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    let key = |uid: &str| {
+        generate(
+            uid,
+            &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            &[cfg(GfrKeyAlgo::CV25519, false, true, v4)],
+        )
+    };
+    let x = key("X <x@example.test>");
+    let mut y = key("Y <y@example.test>");
+    let pw = Password::from("y passphrase");
+    y.primary_key.set_password(rand::thread_rng(), &pw).unwrap();
+    y.secret_subkeys[0]
+        .key
+        .set_password(rand::thread_rng(), &pw)
+        .unwrap();
+    let public = |k: &SignedSecretKey| {
+        SignedPublicKey::from(k.clone())
+            .to_armored_string(crate::utils::armor_opts())
+            .unwrap()
+    };
+    let msg = crate::crypto::encrypt_internal(0, "", PAYLOAD, &[&public(&x), &public(&y)], true)
+        .expect("encrypt to both")
+        .data;
+    let sub_id = |k: &SignedSecretKey| {
+        k.secret_subkeys[0]
+            .key
+            .legacy_key_id()
+            .to_string()
+            .to_uppercase()
+    };
+    let f = Fixture::with(&[y.to_bytes().unwrap()], "default");
+    let pw_file = f.file("pw.txt", b"wrong\n");
+    let out = f.run(
+        &[
+            "--batch",
+            "--status-fd=2",
+            "--passphrase-file",
+            &pw_file,
+            "--decrypt",
+        ],
+        &msg,
+    );
+    for k in [
+        &y.primary_key.fingerprint(),
+        &y.secret_subkeys[0].key.fingerprint(),
+    ] {
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&k.to_string());
+    }
+    let err = out.stderr.text();
+    assert_eq!(out.code, 2, "{err}");
+    let enc_to: Vec<&str> = err
+        .lines()
+        .filter_map(|l| l.strip_prefix("[GNUPG:] ENC_TO "))
+        .collect();
+    assert!(
+        enc_to[0].starts_with(&sub_id(&x)),
+        "X is listed first: {err}"
+    );
+    assert!(
+        err.contains(&format!("[GNUPG:] BAD_PASSPHRASE {}\n", sub_id(&y))),
+        "{err}"
+    );
+}
+
+#[test]
 fn rpm_signs_a_package_with_a_binary_detached_signature() {
     // rpm's %__gpg_sign_cmd.
     let f = Fixture::new();
@@ -1445,6 +1645,99 @@ fn decrypting_a_message_that_is_only_signed_gives_its_content() {
         assert_eq!(out.stdout.bytes(), b"signed only\n", "{kind}");
         assert!(out.stderr.text().contains("[GNUPG:] GOODSIG"), "{kind}");
     }
+}
+
+#[test]
+fn max_output_stops_the_plaintext_before_it_reaches_the_output() {
+    let f = Fixture::new();
+    let plaintext = vec![b'z'; 256 * 1024];
+    let limit = "65536";
+
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &plaintext);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let signed = f.run(&["-s"], &plaintext);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+
+    for (message, kind) in [
+        (sealed.stdout.bytes(), "encrypted"),
+        (signed.stdout.bytes(), "signed"),
+    ] {
+        // To a pipe: not a byte of it, where the copy out used to let
+        // through all it could before the limit.
+        let out = f.run(&["--max-output", limit, "-d"], &message);
+        assert_eq!(out.code, 2, "{kind}: {}", out.stderr.text());
+        assert!(out.stdout.bytes().is_empty(), "{kind}");
+        assert!(out.stderr.text().contains("--max-output"), "{kind}");
+
+        // To a file: no file.
+        let input = f.file(&format!("{kind}.gpg"), &message);
+        let path = f.dir.path().join(format!("{kind}.out"));
+        let target = path.to_str().unwrap();
+        let out = f.run(&["--max-output", limit, "-o", target, "-d", &input], b"");
+        assert_eq!(out.code, 2, "{kind}: {}", out.stderr.text());
+        assert!(!path.exists(), "{kind}");
+
+        // At the limit, all of it.
+        let whole = plaintext.len().to_string();
+        let out = f.run(&["--max-output", &whole, "-d"], &message);
+        assert_eq!(out.code, 0, "{kind}: {}", out.stderr.text());
+        assert_eq!(out.stdout.bytes(), plaintext, "{kind}");
+    }
+}
+
+/// A key whose user ID would rewrite the terminal: anyone can make one, and
+/// send it, or a message encrypted to it.
+static TERMINAL_UID_KEY: std::sync::LazyLock<SignedSecretKey> = std::sync::LazyLock::new(|| {
+    use crate::testutil::keys::{cfg, generate};
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+    let v4 = GfrOpenPGPKeyVersion::V4;
+    generate(
+        "Evil \u{1b}[31mRED\u{1b}[0m \u{202e}cba <evil@example.test>",
+        &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+        &[cfg(GfrKeyAlgo::ED25519, false, true, v4)],
+    )
+});
+
+/// Whether `text` holds nothing that steers a terminal or reorders text.
+fn inert(text: &str) -> bool {
+    !text.contains('\u{1b}') && !text.contains('\u{202e}')
+}
+
+#[test]
+fn a_user_id_cannot_write_to_the_terminal() {
+    use pgp::ser::Serialize as _;
+    let key = &*TERMINAL_UID_KEY;
+    let f = Fixture::with(&[key.to_bytes().unwrap()], "default");
+    let fpr = key.primary_key.fingerprint().to_string().to_uppercase();
+
+    for list in ["-k", "-K"] {
+        let out = f.run(&[list], b"");
+        assert_eq!(out.code, 0, "{list}: {}", out.stderr.text());
+        let text = out.stdout.text();
+        assert!(text.contains("Evil \\x{1b}[31mRED"), "{list}: {text}");
+        assert!(inert(&text), "{list}: {text}");
+    }
+
+    // The keys of a file, shown as gpg --show-keys shows them.
+    let public = SignedPublicKey::from(key.clone()).to_bytes().unwrap();
+    let file = f.file("evil.gpg", &public);
+    let out = f.run(&[&file], b"");
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    assert!(
+        out.stdout.text().contains("\\x{202e}cba"),
+        "{}",
+        out.stdout.text()
+    );
+    assert!(inert(&out.stdout.text()), "{}", out.stdout.text());
+
+    // The key a message was encrypted to.
+    let sealed = f.run(&["-e", "-r", &fpr], b"x");
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let out = f.run(&["-d"], &sealed.stdout.bytes());
+    assert_eq!(out.code, 0, "{}", out.stderr.text());
+    let err = out.stderr.text();
+    assert!(err.contains("encrypted with"), "{err}");
+    assert!(inert(&err), "{err}");
 }
 
 #[test]
@@ -2212,6 +2505,76 @@ fn a_damaged_message_puts_nothing_into_the_pipe() {
         "no unauthenticated plaintext"
     );
     assert!(opened.stderr.text().contains("[GNUPG:] DECRYPTION_FAILED"));
+}
+
+/// Runs `f` with the pipe's hold-back limit at `limit` bytes on this thread.
+fn with_held_limit<T>(limit: usize, f: impl FnOnce() -> T) -> T {
+    use crate::crypto::TEST_STAGE_MEMORY_LIMIT;
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_STAGE_MEMORY_LIMIT.set(None);
+        }
+    }
+    let _reset = Reset;
+    TEST_STAGE_MEMORY_LIMIT.set(Some(limit));
+    f()
+}
+
+#[test]
+fn a_message_larger_than_is_held_back_streams_into_the_pipe() {
+    let f = Fixture::new();
+    let data = big_payload();
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &data);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let signed = f.run(&["-s"], &data);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+
+    for message in [sealed.stdout.bytes(), signed.stdout.bytes()] {
+        let opened = with_held_limit(64 * 1024, || f.run(&["--status-fd=2", "-d"], &message));
+        assert_eq!(opened.code, 0, "{}", opened.stderr.text());
+        assert!(opened.stdout.bytes() == data);
+        assert!(!opened.stderr.text().contains("must be discarded"));
+    }
+}
+
+#[test]
+fn a_damaged_message_larger_than_is_held_back_fails_and_says_so() {
+    let f = Fixture::new();
+    let data = big_payload();
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &data);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let mut damaged = sealed.stdout.bytes();
+    let at = damaged.len() - 100;
+    damaged[at] ^= 1;
+    let signed = f.run(&["-s"], &data);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+    let bytes = signed.stdout.bytes();
+    let cut = bytes[..bytes.len() - 40].to_vec();
+
+    for (message, status) in [(damaged, "DECRYPTION_FAILED"), (cut, "NODATA 2")] {
+        let opened = with_held_limit(64 * 1024, || f.run(&["--status-fd=2", "-d"], &message));
+        assert_ne!(opened.code, 0, "{status}");
+        // There is no holding back that much: the part read before the
+        // failure is out, and the run says it is worthless.
+        let out = opened.stdout.bytes();
+        assert!(!out.is_empty() && data.starts_with(&out), "{status}");
+        let said = opened.stderr.text();
+        assert!(
+            said.contains("the output written so far is not verified and must be discarded"),
+            "{status}: {said}"
+        );
+        assert!(said.contains(&format!("[GNUPG:] {status}")), "{said}");
+        assert!(!said.contains("no decrypted output was kept"), "{said}");
+
+        // To a file nothing is left behind, and nothing is said about it.
+        let target = f.dir.path().join("out.bin");
+        let path = target.to_string_lossy().into_owned();
+        let opened = with_held_limit(64 * 1024, || f.run(&["-o", &path, "-d"], &message));
+        assert_ne!(opened.code, 0, "{status}");
+        assert!(!target.exists(), "{status}");
+        assert!(!opened.stderr.text().contains("must be discarded"));
+    }
 }
 
 #[test]

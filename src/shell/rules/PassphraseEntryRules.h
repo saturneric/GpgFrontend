@@ -73,6 +73,29 @@ auto GF_SHELL_EXPORT DescribePassphraseEntryProblem(
     PassphraseEntryProblem problem) -> PassphraseEntryProblemText;
 
 /**
+ * @brief The line a passphrase prompt adds when the passphrase typed before
+ * was wrong, the same on the desktop and the phone.
+ */
+auto GF_SHELL_EXPORT PassphraseRetryLine() -> QString;
+
+/**
+ * @brief Why a prompt asks for a passphrase, as far as the prompt itself
+ * tells, in a line: a new passphrase for a key, the passphrase of a new key or
+ * subkey, or, with no key behind it, a message's own.
+ *
+ * Empty for an existing key's passphrase: the key is shown instead, and the
+ * operation that asks is for the interface to say, which knows it.
+ *
+ * @param ask_for_new a new passphrase is chosen
+ * @param for_key the prompt is for a key that exists already
+ * @param info the engine's own words for what it asks (e.g. "Generate Primary
+ * Key"), read here and never shown
+ * @return the line, or empty
+ */
+auto GF_SHELL_EXPORT DescribePassphrasePurpose(bool ask_for_new, bool for_key,
+                                               const QString& info) -> QString;
+
+/**
  * @brief What making a key without a passphrase means, for a warning shown
  * while the choice is made, on the desktop and the phone alike.
  */

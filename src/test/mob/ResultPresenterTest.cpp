@@ -92,6 +92,16 @@ TEST(ResultPresenterTest, AFailedDecryptionSaysWhyAndNoMessageFacts) {
   EXPECT_TRUE(titles.contains("Decryption Recipient"))
       << titles.join(", ").toStdString();
 
+  // Passphrases that differ are not a wrong passphrase: no kind, the
+  // engine's own words.
+  auto mismatch = Info(-1);
+  GpgOpStageError differing;
+  differing.scope = GpgOperation::kDECRYPT;
+  differing.error = {GFErrorCode::kINVALID_PASSPHRASE, GFErrorOrigin::kRPGP, 0};
+  differing.codeText = "Passphrases do not match";
+  mismatch.stageErrors.append(differing);
+  EXPECT_TRUE(PresentResult(mismatch).value("reason").toString().isEmpty());
+
   // Decrypted: its facts are known, and shown.
   auto ok = Info(1);
   ok.recipients.append(recipient);

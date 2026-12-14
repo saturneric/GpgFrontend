@@ -280,18 +280,23 @@ void FileTreeView::paintEvent(QPaintEvent* event) {
   const bool filtered = readable && !name_filter_.isEmpty() &&
                         dir_model_->rowCount(rootIndex()) > 0;
 
-  const auto message = !readable ? tr("This folder cannot be opened")
-                       : filtered
-                           ? tr("No file matches \"%1\"").arg(name_filter_)
-                           : tr("This folder is empty");
+  QString message;
+  QString icon_name;
+  if (!readable) {
+    message = tr("This folder cannot be opened");
+    icon_name = u"dialog-warning"_s;
+  } else if (filtered) {
+    message = tr("No file matches \"%1\"").arg(name_filter_);
+    icon_name = u"edit-find"_s;
+  } else {
+    message = tr("This folder is empty");
+    icon_name = u"folder"_s;
+  }
 
   QPainter painter(viewport());
   painter.setRenderHint(QPainter::Antialiasing, true);
 
-  const auto icon = QIcon::fromTheme(!readable  ? u"dialog-warning"_s
-                                     : filtered ? u"edit-find"_s
-                                                : u"folder"_s,
-                                     QIcon(":/icons/folder.png"));
+  const auto icon = QIcon::fromTheme(icon_name, QIcon(":/icons/folder.png"));
 
   constexpr int kIconSide = 48;
   constexpr int kIconTextGap = 12;
@@ -796,14 +801,19 @@ void FileTreeView::slot_calculate_hash() {
   if (GetSelectedPaths().empty()) return;
   auto selected_path = GetSelectedPaths().front();
 
+  // A large image takes long to hash: Cancel stops it before the next read,
+  // and a stopped hash reports nothing.
+  auto stop = std::make_shared<std::atomic_bool>(false);
   GpgOperaHelper::WaitForOpera(
-      this->parentWidget(), tr("Calculating"), [=](const OperaWaitingHd& hd) {
+      this->parentWidget(), tr("Calculating"),
+      [=](const OperaWaitingHd& hd) {
         RunOperaAsync(
             [=](const DataObjectPtr& data_object) {
               // Hash the file once and carry the structured fields across the
               // async boundary; the card and the report text are both derived
               // from them, so the Info Board never parses formatted text.
-              data_object->Swap({CalculateFileHashInfo(selected_path)});
+              data_object->Swap(
+                  {CalculateFileHashInfo(selected_path, stop.get())});
               return 0;
             },
             [hd, selected_path](int rtn, const DataObjectPtr& data_object) {
@@ -838,7 +848,8 @@ void FileTreeView::slot_calculate_hash() {
                       {}, {});
             },
             "calculate_file_hash");
-      });
+      },
+      [stop]() { *stop = true; });
 }
 
 void FileTreeView::mousePressEvent(QMouseEvent* event) {
@@ -1146,14 +1157,14 @@ void FileTreeView::dropEvent(QDropEvent* event) {
   QMessageBox box(this);
   box.setIcon(QMessageBox::Question);
 
+  const auto source_count = static_cast<int>(source_paths.size());
   if (internal_drag) {
     box.setWindowTitle(tr("Move Items"));
     box.setText(
         source_paths.size() == 1
             ? tr(R"(Move "%1" to "%2"?)")
                   .arg(QFileInfo(source_paths.front()).fileName(), target_dir)
-            : tr("Move %1 items to \"%2\"?")
-                  .arg(source_paths.size())
+            : tr("Move %n item(s) to \"%1\"?", "", source_count)
                   .arg(target_dir));
   } else {
     box.setWindowTitle(tr("Copy Items"));
@@ -1161,8 +1172,7 @@ void FileTreeView::dropEvent(QDropEvent* event) {
         source_paths.size() == 1
             ? tr(R"(Copy "%1" to "%2"?)")
                   .arg(QFileInfo(source_paths.front()).fileName(), target_dir)
-            : tr("Copy %1 items to \"%2\"?")
-                  .arg(source_paths.size())
+            : tr("Copy %n item(s) to \"%1\"?", "", source_count)
                   .arg(target_dir));
   }
 
@@ -1191,9 +1201,12 @@ void FileTreeView::dropEvent(QDropEvent* event) {
   } else {
     // Off the GUI thread: a large folder used to be copied inside dropEvent,
     // with the window frozen until it was done.
+    // A folder dropped by mistake can be large: Cancel stops the copy before
+    // the next file.
     struct CopyOutcome {
       QStringList copied;
       QStringList errors;
+      std::atomic_bool stop{false};
     };
     auto outcome = std::make_shared<CopyOutcome>();
     GpgOperaHelper::WaitForOpera(
@@ -1204,7 +1217,7 @@ void FileTreeView::dropEvent(QDropEvent* event) {
                target_dir](const DataObjectPtr&) -> GFOperaStatus {
                 for (const auto& source_path : source_paths) {
                   if (CopyIntoDirectory(source_path, target_dir,
-                                        outcome->errors)) {
+                                        outcome->errors, 0, &outcome->stop)) {
                     outcome->copied.append(
                         QDir(target_dir)
                             .absoluteFilePath(
@@ -1215,16 +1228,22 @@ void FileTreeView::dropEvent(QDropEvent* event) {
               },
               [hd](GFOperaStatus, const DataObjectPtr&) { hd(); },
               "file_panel_copy");
-        });
+        },
+        [outcome]() { outcome->stop = true; });
     result_paths = outcome->copied;
+    if (outcome->stop) {
+      outcome->errors.prepend(
+          tr("The copy was stopped. What was copied stays in the folder."));
+    }
     all_ok = outcome->errors.isEmpty();
     if (!all_ok) {
       // One report for the whole drop, naming what went wrong; it used to be
       // a dialog per failure, or nothing at all.
       auto shown = outcome->errors.mid(0, 10);
       if (outcome->errors.size() > shown.size()) {
-        shown.append(
-            tr("... and %1 more.").arg(outcome->errors.size() - shown.size()));
+        const auto more =
+            static_cast<int>(outcome->errors.size() - shown.size());
+        shown.append(tr("... and %n more.", "", more));
       }
       WarnAboutFiles(this, tr("Copy Partially Completed"),
                      shown.join(QChar::LineFeed));
@@ -1295,9 +1314,10 @@ void FileTreeView::SlotCopyPath() {
 
   QGuiApplication::clipboard()->setText(paths.join(QChar::LineFeed));
 
+  const auto count = static_cast<int>(paths.size());
   emit UISignalStation::GetInstance() -> SignalRefreshStatusBar(
-      paths.size() == 1 ? tr("Path copied to clipboard.")
-                        : tr("%1 paths copied to clipboard.").arg(paths.size()),
+      count == 1 ? tr("Path copied to clipboard.")
+                 : tr("%n path(s) copied to clipboard.", "", count),
       2000);
 }
 

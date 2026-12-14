@@ -29,9 +29,9 @@
 #pragma once
 
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/dialog/GeneralWizard.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
-#include "ui/struct/settings_object/KeyGenSO.h"
 
 namespace GpgFrontend::UI {
 

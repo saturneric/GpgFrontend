@@ -59,10 +59,8 @@ constexpr auto kProfileStoragePolicyEnv = "GF_PROFILE_PACKAGE_STORAGE";
 /// fix on someone else's machine without building them a new binary first.
 constexpr auto kProfileStorageDirEnv = "GF_PROFILE_PACKAGE_STORAGE_DIR";
 
-/// The setting this policy is read from, on the profile that launched the
-/// session rather than on the session itself.
-constexpr auto kProfileStorageSettingKey =
-    SettingItems::kProfilePackageStorage.key;
+/// The driver token of the profiles folder candidate: what kDISK asks for.
+constexpr auto kProfileStorageDriverDisk = "fs";
 
 /**
  * @brief Canonical stored spelling of a policy.
@@ -89,9 +87,9 @@ auto GF_CORE_EXPORT ProfileStoragePolicyFromString(const QString &s)
 /**
  * @brief The policy in force for this process.
  *
- * A packaged session cannot read its own settings to answer this — its config
- * lives inside the storage being decided — so the answer comes from the
- * environment, and otherwise from the profile that launched it.
+ * A packaged session cannot read its own settings to answer this: its config
+ * lives inside the storage being decided. So the answer comes from the
+ * environment alone; no setting chooses it.
  *
  * @return the policy, kAUTO when nothing says otherwise
  */

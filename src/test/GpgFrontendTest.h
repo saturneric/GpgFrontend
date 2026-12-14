@@ -56,13 +56,11 @@ Q_DECLARE_LOGGING_CATEGORY(test)
 
 #endif
 
-#define WAIT_FOR_TRUE(expr, timeout_ms)                          \
-  {                                                              \
-    int _wait_counter = 0;                                       \
-    while (!(expr) && _wait_counter++ < (timeout_ms)) {          \
-      std::this_thread::sleep_for(std::chrono::milliseconds(1)); \
-    }                                                            \
-    EXPECT_TRUE(expr);                                           \
+#define WAIT_FOR_TRUE(expr, timeout_ms)                                       \
+  {                                                                           \
+    ::GpgFrontend::Test::PollUntil([&]() { return static_cast<bool>(expr); }, \
+                                   (timeout_ms));                             \
+    EXPECT_TRUE(expr);                                                        \
   }
 
 namespace GpgFrontend::Test {
@@ -86,6 +84,17 @@ auto GF_TEST_EXPORT ExecuteAllTestCaseOffMainThread(GpgFrontendContext args)
     -> int;
 
 auto WaitFor(std::function<bool()> cond, int timeout_ms = 5000) -> bool;
+
+/**
+ * @brief Poll @p cond on this thread, sleeping between checks, until it holds
+ * or @p timeout_ms of real time has passed.
+ *
+ * Unlike WaitFor() it runs no event loop, so it is for waiting off the GUI
+ * thread on work other threads do.
+ *
+ * @return whether @p cond held
+ */
+auto PollUntil(const std::function<bool()>& cond, int timeout_ms) -> bool;
 
 #define ASSERT_WITHIN(cond, ms) \
   ASSERT_TRUE(WaitFor([&]() { return (cond); }, ms))
@@ -132,8 +141,25 @@ void RunOnMainThread(const std::function<void()>& op);
   ASSERT_EQ((RunWithin([&]() { return (op); }, (ms))), \
             std::make_optional(false))
 
+/// @brief In CI (CI or GF_REQUIRE_ALL_ENGINES set) every engine must run: an
+/// engine that is missing there is a broken runner, not a reason to skip, or
+/// the suite would silently test rPGP alone.
+auto AllEnginesRequired() -> bool;
+
 const int kGpgChannelForUnitTest = 0;
 const int kRpgpChannelForUnitTest = 1;
+
+/// @brief Dedicated channels for the engine-independent test suite, kept
+/// separate from the single-engine fixtures so each suite owns its own context.
+const int kEngineTestGnupgChannel = 16;
+const int kEngineTestRpgpChannel = 17;
+
+/// @brief The key database id the engine suite builds a channel's context
+/// with: one per channel, so the two engines do not share the state keyed by
+/// it.
+inline auto EngineTestDatabaseId(int channel) -> QString {
+  return QString("test-engine-db-%1").arg(channel);
+}
 
 /**
  * @brief
@@ -142,4 +168,38 @@ const int kRpgpChannelForUnitTest = 1;
  * @return QString
  */
 auto GenerateRandomString(size_t length) -> QString;
+
+/**
+ * @brief Return a fresh path in the system temp directory, for a test's
+ * output.
+ *
+ * Nothing is created there, so another user sharing the directory could
+ * create it first: fine for a test's own output, never for real data.
+ *
+ * @return absolute path to a temporary file (not yet created)
+ */
+auto GetTempFilePath() -> QString;
+
+/**
+ * @brief A new, empty directory under the temporary path for a fixture's key
+ * database.
+ *
+ * Removed with everything in it when the process exits, after the contexts
+ * that use it are shut down.
+ *
+ * @return its canonical path; empty when it could not be made
+ */
+auto MakeFixtureKeyringDir() -> QString;
+
+/**
+ * @brief Import every key file in @p resource_dir into @p channel's key
+ * database, and refresh its key cache.
+ *
+ * @return the fingerprints of the keys imported, unchanged ones included; or
+ * nothing when the directory holds no key file or a file could not be read or
+ * imported, so a fixture missing its keys fails its setup instead of running
+ * without them
+ */
+auto ImportFixtureKeys(const QString& resource_dir, int channel)
+    -> std::optional<QStringList>;
 }  // namespace GpgFrontend::Test

@@ -29,6 +29,7 @@
 #include "MainWindow.h"
 #include "core/GFConstants.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
@@ -57,6 +58,7 @@
 #include "ui/function/ProfileController.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/main_window/KeyMgmt.h"
+#include "ui/main_window/ToolBarHelper.h"
 #include "ui/widgets/KeyList.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/StatusDockPresenter.h"
@@ -369,8 +371,11 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
       module_doc != nullptr &&
       ((module_doc->IsModulePersisted() && !module_doc->ModuleSaveAllowed()) ||
        module_doc->AwaitsModule());
-  save_act_->setDisabled(disable || save_refused);
-  save_as_act_->setDisabled(disable || save_refused);
+  // A file still being read, or one that could not be read, is not the file
+  // yet: it is neither saved over it nor operated on.
+  const bool unread = module_doc != nullptr && !module_doc->ReadDone();
+  save_act_->setDisabled(disable || save_refused || unread);
+  save_as_act_->setDisabled(disable || save_refused || unread);
   cut_act_->setDisabled(disable);
   copy_act_->setDisabled(disable);
   paste_act_->setDisabled(disable);
@@ -455,9 +460,9 @@ void MainWindow::slot_switch_menu_control_mode(int index) {
     // There is nothing to decrypt in a message that is not encrypted.
     tab_type_menu_mask_ &= current_page_state_mask();
 
-    // With no tab at all there is nothing to operate on: checking a key must
-    // not bring back what was disabled above.
-    if (page == nullptr) tab_type_menu_mask_ = 0;
+    // With no tab at all, or a file not yet read in full, there is nothing to
+    // operate on: checking a key must not bring back what was disabled above.
+    if (page == nullptr || unread) tab_type_menu_mask_ = 0;
 
     slot_update_operations_menu_by_checked_keys(operations_menu_mask_);
   }
@@ -562,6 +567,12 @@ auto CryptoOperationTable() -> const std::array<CryptoOperation, 6>& {
   return kOperations;
 }
 
+auto CustomOpEventIdFor(const QString& type, const CryptoOperation& operation)
+    -> QString {
+  return QString("EDIT_TAB_TYPE_%1_OP_%2")
+      .arg(type.toUpper(), operation.suffix);
+}
+
 /// The mask for a set of operation names, ignoring any name we do not know.
 auto MaskFromOperationNames(const QStringList& names) -> unsigned int {
   unsigned int mask = MainWindow::OperationMenu::kNone;
@@ -586,14 +597,24 @@ auto MainWindow::OperationsMaskForTabType(
   // ignore the menu; this makes the menu the truth.
   unsigned int mask = OperationMenu::kNone;
   for (const auto& operation : CryptoOperationTable()) {
-    const auto event_id =
-        QString("EDIT_TAB_TYPE_%1_OP_%2").arg(type.toUpper(), operation.suffix);
-    if (is_listening(event_id)) mask |= operation.bit;
+    if (is_listening(CustomOpEventIdFor(type, operation))) {
+      mask |= operation.bit;
+    }
   }
 
   // Never symmetric encryption: there is no module event to route it to, so
   // it could only ever be performed against the raw document.
   return mask & ~static_cast<unsigned int>(OperationMenu::kSymmetricEncrypt);
+}
+
+auto MainWindow::custom_op_event_id(const QString& type,
+                                    OperationMenu::OperationType operation)
+    -> QString {
+  for (const auto& entry : CryptoOperationTable()) {
+    if (entry.bit == operation) return CustomOpEventIdFor(type, entry);
+  }
+  assert(false && "not a routed crypto operation");
+  return {};
 }
 
 void MainWindow::slot_page_crypto_operations_changed() {
@@ -618,12 +639,28 @@ auto MainWindow::current_page_state_mask() const -> unsigned int {
 
 void MainWindow::slot_page_requested_crypto_operation(
     const QString& operation) {
-  if (operation == "encrypt") return SlotGeneralEncrypt(false);
-  if (operation == "decrypt") return SlotGeneralDecrypt(false);
-  if (operation == "sign") return SlotGeneralSign(false);
-  if (operation == "verify") return SlotGeneralVerify(false);
-  if (operation == "encrypt_sign") return SlotGeneralEncryptSign(false);
-  if (operation == "decrypt_verify") return SlotGeneralDecryptVerify(false);
+  // Through the Operations menu's own entry, and only while it is enabled: a
+  // view asking for an operation gets exactly what the menu and the toolbar
+  // would give it now, the checked keys included, and never a second way in.
+  const std::array<std::pair<const char*, QAction*>, 6> actions = {{
+      {"encrypt", encrypt_act_},
+      {"decrypt", decrypt_act_},
+      {"sign", sign_act_},
+      {"verify", verify_act_},
+      {"encrypt_sign", encrypt_sign_act_},
+      {"decrypt_verify", decrypt_verify_act_},
+  }};
+
+  for (const auto& [name, action] : actions) {
+    if (operation != QLatin1StringView(name)) continue;
+    if (action == nullptr || !action->isEnabled()) {
+      LOG_I() << "a tab view asked for" << operation
+              << "while the Operations menu does not offer it";
+      return;
+    }
+    action->trigger();
+    return;
+  }
 
   LOG_W() << "a tab view asked for an unknown operation:" << operation;
 }
@@ -849,39 +886,13 @@ void MainWindow::slot_update_operations_menu_by_checked_keys(
   set_action_context_tip(decrypt_act_, decrypt_tip);
 }
 
-namespace {
-
-constexpr const char* kBaseToolTip = "gf_base_tool_tip";
-constexpr const char* kContextToolTip = "gf_context_tool_tip";
-constexpr const char* kBlockReason = "gf_block_reason";
-
-/// The action's tooltip from its parts: what it does here (the context tip,
-/// else its usual tooltip) and why it is unavailable, if it is.
-void RefreshActionToolTip(QAction* act) {
-  if (!act->property(kBaseToolTip).isValid()) {
-    act->setProperty(kBaseToolTip, act->toolTip());
-  }
-  const auto context = act->property(kContextToolTip).toString();
-  const auto base =
-      context.isEmpty() ? act->property(kBaseToolTip).toString() : context;
-  const auto reason = act->property(kBlockReason).toString();
-  act->setToolTip(reason.isEmpty() ? base
-                                   : QString("%1\n\n%2").arg(base, reason));
-}
-
-}  // namespace
-
 void MainWindow::set_action_block_reason(QAction* act, const QString& reason) {
-  if (act == nullptr) return;
-  act->setProperty(kBlockReason, reason);
-  RefreshActionToolTip(act);
+  SetActionBlockReason(act, reason);
 }
 
 void MainWindow::set_action_context_tip(QAction* act,
                                         const std::optional<QString>& tip) {
-  if (act == nullptr) return;
-  act->setProperty(kContextToolTip, tip.value_or(QString()));
-  RefreshActionToolTip(act);
+  SetActionContextTip(act, tip.value_or(QString()));
 }
 
 void MainWindow::slot_update_engine_status() {
@@ -913,11 +924,22 @@ void MainWindow::slot_update_engine_status() {
 
   if (engine_versions_.contains(channel)) return;
 
+  // Held by the probe, so a reload of the key databases cannot reclaim the
+  // context while it asks; a database that is already gone is not asked. A
+  // handle nothing ever registered is asked as before, as RunGpgOperaAsync()
+  // does.
+  EngineAccessError why{};
+  const auto lease = TryAcquireEngineLease(channel, &why);
+  if (!lease.has_value() && why != EngineAccessError::kUNKNOWN) return;
+
   const auto generation = ++engine_status_generation_;
   auto version = QSharedPointer<QString>::create();
 
+  // Not through RunGpgOperaAsync(): its engine check asks for this very
+  // version, on this thread, which is the wait this probe keeps off it.
   auto* task = new Thread::Task(
-      [channel, version](const DataObjectPtr&) -> int {
+      [channel, version, lease](const DataObjectPtr&) -> int {
+        (void)lease;
         *version = OpenPGPContext::GetInstance(channel).EngineVersion();
         return 0;
       },

@@ -32,12 +32,14 @@
 #include <QFont>
 #include <QHash>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QWidget>
 #include <list>
 
 #include "GFModuleRuntimeBoot.h"
 #include "include/GFModule.h"
 #include "include/GFModuleNativeWidget.h"
+#include "include/GFModuleWipe.h"
 
 /**
  * @file GFModuleRuntimeNative.cpp
@@ -100,153 +102,236 @@ auto Buffer(const QByteArray& bytes) -> GFBufferRef {
                               static_cast<size_t>(bytes.size()));
 }
 
+// Every op below is reached from the Host through a C table, so whatever the
+// module's view throws is stopped here with Contain(). What the Host is told
+// then is chosen per op to fail closed: nothing is offered, taken, saved or
+// closed on the word of a view that just failed. That is not always what a
+// missing instance answers. For prepare_save, say, the Host writes the
+// original bytes when the module is gone, but a view that threw cancels.
+
 // --- lifecycle
 
 auto Create(void* user, uint64_t instance, GFBufferView args) -> void* {
-  auto* reg = static_cast<Registration*>(user);
-  NativeWidgetBase* base = nullptr;
-  auto* widget = reg->make(
-      QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap(), &base);
-  if (widget == nullptr || base == nullptr) return nullptr;
-  gf::ui::NativeWidgetAccess::SetInstance(base, instance);
-  Instances().insert(instance, Live{widget, base});
-  return widget;
+  // No widget: the Host mounts nothing for this instance.
+  return gf::runtime::Contain(
+      "native_widget.create", static_cast<void*>(nullptr), [&]() -> void* {
+        auto* reg = static_cast<Registration*>(user);
+        NativeWidgetBase* base = nullptr;
+        auto* widget = reg->make(
+            QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap(), &base);
+        if (widget == nullptr || base == nullptr) return nullptr;
+        gf::ui::NativeWidgetAccess::SetInstance(base, instance);
+        Instances().insert(instance, Live{widget, base});
+        return widget;
+      });
 }
 
 void Destroyed(void* /*user*/, uint64_t instance) {
-  Instances().remove(instance);
+  gf::runtime::Contain("native_widget.destroyed",
+                       [&]() { Instances().remove(instance); });
 }
 
 // --- documents
 
 void DocLoad(void*, uint64_t i, GFBufferView bytes) {
-  if (auto* d = As<DocumentWidget>(i)) d->Load(gf::runtime::ViewBytes(bytes));
+  gf::runtime::Contain("document.load", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) {
+      d->Load(gf::runtime::ViewBytes(bytes));
+    }
+  });
 }
 auto DocSave(void*, uint64_t i) -> GFBufferRef {
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return nullptr;
-  const auto saved = d->Save();
-  return saved.has_value() ? Buffer(*saved) : nullptr;
+  // NULL is all the table can say, and it reads as "unchanged": the Host
+  // keeps the bytes it already has rather than anything half made.
+  return gf::runtime::Contain(
+      "document.save", GFBufferRef{nullptr}, [&]() -> GFBufferRef {
+        auto* d = As<DocumentWidget>(i);
+        if (d == nullptr) return nullptr;
+        const auto saved = d->Save();
+        return saved.has_value() ? Buffer(*saved) : nullptr;
+      });
 }
 auto DocIsDirty(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->IsDirty() ? 1 : 0;
+  // Dirty: closing the tab then asks, rather than dropping edits unasked.
+  return gf::runtime::Contain("document.is_dirty", 1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->IsDirty() ? 1 : 0;
+  });
 }
 auto DocCryptoOps(void*, uint64_t i, uint32_t* out) -> int {
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr || out == nullptr) return -1;
-  const auto ops = d->CryptoOperations();
-  if (!ops.has_value()) return -1;
-  *out = *ops;
-  return 0;
+  if (out == nullptr) return -1;
+  // A view that cannot say offers nothing. "No opinion" would offer every
+  // operation on a document the view may be showing wrongly.
+  *out = 0;
+  return gf::runtime::Contain("document.crypto_ops", 0, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    if (d == nullptr) return -1;
+    const auto ops = d->CryptoOperations();
+    if (!ops.has_value()) return -1;
+    *out = *ops;
+    return 0;
+  });
 }
 auto DocSuggestedFileName(void*, uint64_t i) -> GFBufferRef {
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return nullptr;
-  const auto name = d->SuggestedFileName();
-  return name.isEmpty() ? nullptr : Buffer(name.toUtf8());
+  return gf::runtime::Contain("document.suggested_file_name",
+                              GFBufferRef{nullptr}, [&]() -> GFBufferRef {
+                                auto* d = As<DocumentWidget>(i);
+                                if (d == nullptr) return nullptr;
+                                const auto name = d->SuggestedFileName();
+                                return name.isEmpty() ? nullptr
+                                                      : Buffer(name.toUtf8());
+                              });
 }
 void DocApplyVerification(void*, uint64_t i, GFBufferView json) {
-  if (auto* d = As<DocumentWidget>(i))
-    d->ApplyVerification(gf::runtime::ViewBytes(json));
+  gf::runtime::Contain("document.apply_verification", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) {
+      d->ApplyVerification(gf::runtime::ViewBytes(json));
+    }
+  });
 }
 auto DocAppendText(void*, uint64_t i, GFBufferView utf8) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr &&
-                 d->AppendText(QString::fromUtf8(gf::runtime::ViewBytes(utf8)))
-             ? 1
-             : 0;
+  return gf::runtime::Contain("document.append_text", 0, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->AppendText(
+                               QString::fromUtf8(gf::runtime::ViewBytes(utf8)))
+               ? 1
+               : 0;
+  });
 }
 auto DocAttachPublicKey(void*, uint64_t i, GFBufferView key, const char* name)
     -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->AttachPublicKey(gf::runtime::ViewBytes(key),
-                                            QString::fromUtf8(name))
-             ? 1
-             : 0;
+  return gf::runtime::Contain("document.attach_public_key", 0, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->AttachPublicKey(gf::runtime::ViewBytes(key),
+                                              QString::fromUtf8(name))
+               ? 1
+               : 0;
+  });
 }
 void DocApplyFont(void*, uint64_t i, const char* family, int size) {
-  if (auto* d = As<DocumentWidget>(i)) {
-    d->ApplyFont(QFont(QString::fromUtf8(family), size));
-  }
+  gf::runtime::Contain("document.apply_font", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) {
+      d->ApplyFont(QFont(QString::fromUtf8(family), size));
+    }
+  });
 }
 void DocWipe(void*, uint64_t i) {
-  if (auto* d = As<DocumentWidget>(i)) d->WipeContent();
+  gf::runtime::Contain("document.wipe_content", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) d->WipeContent();
+  });
 }
 auto DocPrepareSave(void*, uint64_t i, GFBufferView bytes, GFBufferRef* out)
     -> int {
   if (out != nullptr) *out = nullptr;
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return 0;
-  const auto decision = d->PrepareSave(gf::runtime::ViewBytes(bytes));
-  if (decision.cancelled) return 1;
-  if (decision.bytes.has_value() && out != nullptr)
-    *out = Buffer(*decision.bytes);
-  return 0;
+  // Cancelled: the Host writes nothing, rather than bytes the view did not
+  // get to check.
+  return gf::runtime::Contain("document.prepare_save", 1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    if (d == nullptr) return 0;
+    const auto decision = d->PrepareSave(gf::runtime::ViewBytes(bytes));
+    if (decision.cancelled) return 1;
+    if (decision.bytes.has_value() && out != nullptr) {
+      *out = Buffer(*decision.bytes);
+    }
+    return 0;
+  });
 }
 
 auto DocSourcePolicy(void*, uint64_t i, GFBufferRef* reason) -> int {
   if (reason != nullptr) *reason = nullptr;
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return 1;
-  const auto why = d->SourceLockReason();
-  if (!why.has_value()) return 1;
-  if (reason != nullptr) *reason = Buffer(why->toUtf8());
-  return 0;
+  // May not be edited, with no reason to show.
+  return gf::runtime::Contain("document.source_policy", 0, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    if (d == nullptr) return 1;
+    const auto why = d->SourceLockReason();
+    if (!why.has_value()) return 1;
+    if (reason != nullptr) *reason = Buffer(why->toUtf8());
+    return 0;
+  });
 }
 
 auto DocOpenPath(void*, uint64_t i, const char* path) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->OpenPath(QString::fromUtf8(path)) ? 0 : -1;
+  return gf::runtime::Contain("document.open_path", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->OpenPath(QString::fromUtf8(path)) ? 0 : -1;
+  });
 }
 auto DocSaveRequested(void*, uint64_t i, int save_as) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->SaveRequested(save_as != 0) ? 0 : -1;
+  return gf::runtime::Contain("document.save_requested", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->SaveRequested(save_as != 0) ? 0 : -1;
+  });
 }
 auto DocCloseRequested(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d == nullptr || d->CloseRequested() ? 0 : 1;
+  // -1, the view failed: its edits are not dropped on its word. The Host
+  // keeps the tab unless the user says otherwise; an older Host just keeps
+  // it. Deactivating the module still closes it.
+  return gf::runtime::Contain("document.close_requested", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d == nullptr || d->CloseRequested() ? 0 : 1;
+  });
 }
 void DocFindRequested(void*, uint64_t i) {
-  if (auto* d = As<DocumentWidget>(i)) d->FindRequested();
+  gf::runtime::Contain("document.find_requested", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) d->FindRequested();
+  });
 }
 auto DocEncryptRequested(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->EncryptRequested() ? 0 : -1;
+  return gf::runtime::Contain("document.encrypt_requested", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->EncryptRequested() ? 0 : -1;
+  });
 }
 auto DocDecryptRequested(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->DecryptRequested() ? 0 : -1;
+  return gf::runtime::Contain("document.decrypt_requested", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->DecryptRequested() ? 0 : -1;
+  });
 }
 auto DocCryptoOpTip(void*, uint64_t i, uint32_t op, GFBufferRef* out) -> int {
   if (out != nullptr) *out = nullptr;
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr || out == nullptr) return -1;
-  const auto tip = d->CryptoOperationTip(op);
-  if (!tip.has_value()) return -1;
-  *out = Buffer(tip->toUtf8());
-  return 0;
+  return gf::runtime::Contain("document.crypto_op_tip", -1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    if (d == nullptr || out == nullptr) return -1;
+    const auto tip = d->CryptoOperationTip(op);
+    if (!tip.has_value()) return -1;
+    *out = Buffer(tip->toUtf8());
+    return 0;
+  });
 }
 auto DocSaveAllowed(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d == nullptr || d->SaveAllowed() ? 1 : 0;
+  return gf::runtime::Contain("document.save_allowed", 0, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d == nullptr || d->SaveAllowed() ? 1 : 0;
+  });
 }
 auto DocCloseDecided(void*, uint64_t i, int save) -> int {
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return 0;
-  const auto may = d->CloseDecided(save != 0);
-  if (!may.has_value()) return -1;
-  return *may ? 0 : 1;
+  // -2, the view failed, as for close_requested: the save the user chose did
+  // not happen. Not -1, which sends the Host to close_requested; an older
+  // Host reads -2 that way too, and keeps the tab on what that answers.
+  return gf::runtime::Contain("document.close_decided", -2, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    if (d == nullptr) return 0;
+    const auto may = d->CloseDecided(save != 0);
+    if (!may.has_value()) return -1;
+    return *may ? 0 : 1;
+  });
 }
 auto DocPrepareRecovery(void*, uint64_t i) -> int {
-  auto* d = As<DocumentWidget>(i);
-  return d != nullptr && d->PrepareRecovery() ? 0 : 1;
+  // Not ready: the user is asked, as for any close.
+  return gf::runtime::Contain("document.prepare_recovery", 1, [&]() {
+    auto* d = As<DocumentWidget>(i);
+    return d != nullptr && d->PrepareRecovery() ? 0 : 1;
+  });
 }
 auto DocPreferredSigner(void*, uint64_t i) -> GFBufferRef {
-  auto* d = As<DocumentWidget>(i);
-  if (d == nullptr) return nullptr;
-  const auto fpr = d->PreferredSigner();
-  return fpr.isEmpty() ? nullptr : Buffer(fpr.toUtf8());
+  return gf::runtime::Contain(
+      "document.preferred_signer", GFBufferRef{nullptr}, [&]() -> GFBufferRef {
+        auto* d = As<DocumentWidget>(i);
+        if (d == nullptr) return nullptr;
+        const auto fpr = d->PreferredSigner();
+        return fpr.isEmpty() ? nullptr : Buffer(fpr.toUtf8());
+      });
 }
 
 const GFDocumentWidgetOps kDocumentOps = {
@@ -279,11 +364,15 @@ const GFDocumentWidgetOps kDocumentOps = {
 // --- settings
 
 void SetLoad(void*, uint64_t i) {
-  if (auto* s = As<SettingsWidget>(i)) s->LoadSettings();
+  gf::runtime::Contain("settings.load", [&]() {
+    if (auto* s = As<SettingsWidget>(i)) s->LoadSettings();
+  });
 }
 auto SetApply(void*, uint64_t i) -> int {
-  auto* s = As<SettingsWidget>(i);
-  return s == nullptr || s->ApplySettings() ? 0 : -1;
+  return gf::runtime::Contain("settings.apply", -1, [&]() {
+    auto* s = As<SettingsWidget>(i);
+    return s == nullptr || s->ApplySettings() ? 0 : -1;
+  });
 }
 
 const GFSettingsWidgetOps kSettingsOps = {sizeof(GFSettingsWidgetOps), &SetLoad,
@@ -292,13 +381,19 @@ const GFSettingsWidgetOps kSettingsOps = {sizeof(GFSettingsWidgetOps), &SetLoad,
 // --- dialogs
 
 void DlgOpened(void*, uint64_t i, GFBufferView args) {
-  if (auto* d = As<DialogWidget>(i)) {
-    d->Opened(QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap());
-  }
+  gf::runtime::Contain("dialog.opened", [&]() {
+    if (auto* d = As<DialogWidget>(i)) {
+      d->Opened(QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap());
+    }
+  });
 }
 auto DlgCloseRequested(void*, uint64_t i) -> int {
-  auto* d = As<DialogWidget>(i);
-  return d == nullptr || d->CloseRequested() ? 1 : 0;
+  // Allowed: a dialog holds no document, and one that cannot be closed
+  // would keep its frame over the window.
+  return gf::runtime::Contain("dialog.close_requested", 1, [&]() {
+    auto* d = As<DialogWidget>(i);
+    return d == nullptr || d->CloseRequested() ? 1 : 0;
+  });
 }
 
 const GFDialogWidgetOps kDialogOps = {sizeof(GFDialogWidgetOps), &DlgOpened,
@@ -307,61 +402,85 @@ const GFDialogWidgetOps kDialogOps = {sizeof(GFDialogWidgetOps), &DlgOpened,
 // --- pages
 
 void PageOpened(void*, uint64_t i, GFBufferView args) {
-  if (auto* p = As<PageWidget>(i)) {
-    p->Opened(QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap());
-  }
+  gf::runtime::Contain("page.opened", [&]() {
+    if (auto* p = As<PageWidget>(i)) {
+      p->Opened(QCborValue::fromCbor(gf::runtime::ViewBytes(args)).toMap());
+    }
+  });
 }
 auto PageCloseRequested(void*, uint64_t i) -> int {
-  auto* p = As<PageWidget>(i);
-  return p == nullptr || p->CloseRequested() ? 1 : 0;
+  // Allowed, as for a dialog: the Host saves nothing of a page.
+  return gf::runtime::Contain("page.close_requested", 1, [&]() {
+    auto* p = As<PageWidget>(i);
+    return p == nullptr || p->CloseRequested() ? 1 : 0;
+  });
 }
 void PageWipe(void*, uint64_t i) {
-  if (auto* p = As<PageWidget>(i)) p->WipeContent();
+  gf::runtime::Contain("page.wipe_content", [&]() {
+    if (auto* p = As<PageWidget>(i)) p->WipeContent();
+  });
 }
 auto PageCryptoOps(void*, uint64_t i, uint32_t* out) -> int {
-  auto* p = As<PageWidget>(i);
-  if (p == nullptr || out == nullptr) return -1;
-  const auto ops = p->CryptoOperations();
-  if (!ops.has_value()) return -1;
-  *out = *ops;
-  return 0;
+  // No subject, so nothing is offered.
+  return gf::runtime::Contain("page.crypto_ops", -1, [&]() {
+    auto* p = As<PageWidget>(i);
+    if (p == nullptr || out == nullptr) return -1;
+    const auto ops = p->CryptoOperations();
+    if (!ops.has_value()) return -1;
+    *out = *ops;
+    return 0;
+  });
 }
 auto PageCryptoSubject(void*, uint64_t i, uint64_t* token) -> GFBufferRef {
-  auto* p = As<PageWidget>(i);
-  if (p == nullptr) return nullptr;
-  const auto subject = p->CryptoSubject();
-  if (!subject.has_value()) return nullptr;
-  if (token != nullptr) *token = subject->token;
-  return Buffer(subject->bytes);
+  return gf::runtime::Contain("page.crypto_subject", GFBufferRef{nullptr},
+                              [&]() -> GFBufferRef {
+                                auto* p = As<PageWidget>(i);
+                                if (p == nullptr) return nullptr;
+                                const auto subject = p->CryptoSubject();
+                                if (!subject.has_value()) return nullptr;
+                                if (token != nullptr) *token = subject->token;
+                                return Buffer(subject->bytes);
+                              });
 }
 void PageApplyOutput(void*, uint64_t i, uint64_t token, GFBufferView bytes) {
-  if (auto* p = As<PageWidget>(i)) {
+  gf::runtime::Contain("page.apply_output", [&]() {
+    auto* p = As<PageWidget>(i);
+    if (p == nullptr) return;
     // An operation's output, a decrypted message say: the copy made here
-    // does not outlive the call.
+    // does not outlive the call, not even when the page throws.
     auto output = gf::runtime::ViewBytes(bytes);
+    const auto wipe =
+        qScopeGuard([&output]() { gf::sdk::WipeIfDetached(output); });
     p->ApplyOutput(token, output);
-    output.fill('\0');
-  }
+  });
 }
 void PageApplyVerification(void*, uint64_t i, uint64_t token,
                            GFBufferView json) {
-  if (auto* p = As<PageWidget>(i)) {
-    p->ApplyVerification(token, gf::runtime::ViewBytes(json));
-  }
+  gf::runtime::Contain("page.apply_verification", [&]() {
+    if (auto* p = As<PageWidget>(i)) {
+      p->ApplyVerification(token, gf::runtime::ViewBytes(json));
+    }
+  });
 }
 auto PageCryptoOpTip(void*, uint64_t i, uint32_t op, GFBufferRef* out) -> int {
   if (out != nullptr) *out = nullptr;
-  auto* p = As<PageWidget>(i);
-  if (p == nullptr || out == nullptr) return -1;
-  const auto tip = p->CryptoOperationTip(op);
-  if (!tip.has_value()) return -1;
-  *out = Buffer(tip->toUtf8());
-  return 0;
+  return gf::runtime::Contain("page.crypto_op_tip", -1, [&]() {
+    auto* p = As<PageWidget>(i);
+    if (p == nullptr || out == nullptr) return -1;
+    const auto tip = p->CryptoOperationTip(op);
+    if (!tip.has_value()) return -1;
+    *out = Buffer(tip->toUtf8());
+    return 0;
+  });
 }
 
 auto PageCryptoRequested(void*, uint64_t i, uint32_t op) -> int {
-  auto* p = As<PageWidget>(i);
-  return p != nullptr && p->CryptoRequested(op) ? 1 : 0;
+  // Taken, so the Host does nothing more: it does not run the operation on
+  // the subject of a page that just failed.
+  return gf::runtime::Contain("page.crypto_requested", 1, [&]() {
+    auto* p = As<PageWidget>(i);
+    return p != nullptr && p->CryptoRequested(op) ? 1 : 0;
+  });
 }
 
 const GFPageWidgetOps kPageOps = {

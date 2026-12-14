@@ -38,6 +38,47 @@
 
 namespace GpgFrontend {
 
+#ifdef GF_BUILD_TESTS
+namespace {
+std::mutex g_listing_read_hook_mutex;
+std::function<void(int)> g_listing_read_hook;
+
+void CallListingReadHook(int channel) {
+  std::function<void(int)> hook;
+  {
+    const std::lock_guard<std::mutex> lock(g_listing_read_hook_mutex);
+    hook = g_listing_read_hook;
+  }
+  if (hook) hook(channel);
+}
+}  // namespace
+
+void SetKeyListingReadHookForTesting(std::function<void(int)> hook) {
+  const std::lock_guard<std::mutex> lock(g_listing_read_hook_mutex);
+  g_listing_read_hook = std::move(hook);
+}
+#endif
+
+void IndexKeyForSearch(QMap<QString, GpgAbstractKeyPtr>& index,
+                       const GpgKeyPtr& key) {
+  index.insert(key->ID(), key);
+  index.insert(key->Fingerprint(), key);
+
+  for (const auto& s_key : key->SubKeys()) {
+    if (s_key.ID() == key->ID()) continue;
+
+    // don't add adsk key or it will cause bugs
+    if (s_key.IsADSK()) continue;
+
+    // subkeys should be weaker than primary key
+    if (index.contains(s_key.ID())) continue;
+
+    auto p_s_key = SecureCreateSharedObject<GpgSubKey>(s_key);
+    index.insert(s_key.ID(), p_s_key);
+    index.insert(s_key.Fingerprint(), p_s_key);
+  }
+}
+
 auto IndexKeysSharedByKeyPairs(const GpgKeyPtrList& keys)
     -> QHash<QString, GpgKeyPtrList> {
   auto by_fpr = QHash<QString, GpgKeyPtrList>{};
@@ -84,6 +125,7 @@ class GpgKeyRepository::Impl
   auto GetKeyPtr(const QString& key_id, bool cache) -> GpgKeyPtr {
     // find in cache first
     if (cache) {
+      refresh_if_stale();
       if (auto key = get_gpg_key_in_cache(key_id); key != nullptr) return key;
       if (is_known_missing(key_id)) return nullptr;
 
@@ -91,10 +133,9 @@ class GpgKeyRepository::Impl
               << "from cache failed, channel: " << GetChannel();
     }
 
+    // Asked for the secret key, every engine answers with the public key
+    // when that is all it holds (GetKeyPtrOpTag), so one call is enough.
     auto key_ptr = RunRegisteredForward<GetKeyPtrOpTag>(ctx_, key_id, true);
-    if (key_ptr == nullptr) {
-      key_ptr = RunRegisteredForward<GetKeyPtrOpTag>(ctx_, key_id, false);
-    }
     if (key_ptr == nullptr && cache) remember_missing(key_id);
     return key_ptr;
   }
@@ -116,6 +157,7 @@ class GpgKeyRepository::Impl
   auto GetPubkeyPtr(const QString& key_id, bool cache) -> GpgKeyPtr {
     // find in cache first
     if (cache) {
+      refresh_if_stale();
       if (auto key = get_gpg_key_in_cache(key_id); key != nullptr) return key;
       if (is_known_missing(key_id)) return nullptr;
 
@@ -129,7 +171,7 @@ class GpgKeyRepository::Impl
   }
 
   auto FetchKey() -> GpgKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
+    if (needs_listing()) FlushKeyCache();
 
     auto keys_list = GpgKeyPtrList{};
     {
@@ -139,21 +181,6 @@ class GpgKeyRepository::Impl
         keys_list.push_back(key);
       }
     }
-    return keys_list;
-  }
-
-  auto FetchGpgKeyList() -> GpgAbstractKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
-
-    auto keys_list = GpgAbstractKeyPtrList{};
-    {
-      // get the lock
-      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
-      for (const auto& key : *keys_cache_) {
-        keys_list.push_back(key);
-      }
-    }
-
     return keys_list;
   }
 
@@ -169,6 +196,17 @@ class GpgKeyRepository::Impl
       RunRegisteredForward<FlushKeyDatabaseOpTag>(ctx_);
     }
 
+    // Numbered before the listing starts: of two flushes running at once,
+    // the one numbered later read the keyring later.
+    std::uint64_t ticket = 0;
+    {
+      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+      ticket = ++flushes_started_;
+      // This listing reads every change made so far; one made from now on
+      // marks the cache stale again.
+      stale_ = false;
+    }
+
     // Read into fresh containers and swapped in whole: a reader on another
     // thread -- a page resolving a fingerprint while a key is generated --
     // sees the old keyring or the new one, never one being cleared or filled.
@@ -176,6 +214,10 @@ class GpgKeyRepository::Impl
     auto search = QSharedPointer<QMap<QString, GpgAbstractKeyPtr>>::create();
     const auto flushed =
         RunRegisteredForward<FlushKeyCacheOpTag>(ctx_, keys, search);
+
+#ifdef GF_BUILD_TESTS
+    CallListingReadHook(GetChannel());
+#endif
 
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
     // Tried once per flush, whatever came of it: an empty keyring is a
@@ -191,6 +233,15 @@ class GpgKeyRepository::Impl
       return false;
     }
 
+    // A listing that started before the one already in place, but ended
+    // after it, would bring back a key deleted in between.
+    if (ticket < flush_applied_) {
+      LOG_D() << "a newer key listing is already in place, channel:"
+              << GetChannel();
+      return true;
+    }
+    flush_applied_ = ticket;
+
     keys_cache_ = keys;
     keys_search_cache_ = search;
     shared_keys_ = QSharedPointer<QHash<QString, GpgKeyPtrList>>::create(
@@ -198,8 +249,13 @@ class GpgKeyRepository::Impl
     return true;
   }
 
+  void MarkStale() {
+    std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+    stale_ = true;
+  }
+
   auto KeyPairsSharingKey(const QString& key_id) -> GpgKeyPtrList {
-    if (cache_empty()) FlushKeyCache();
+    if (needs_listing()) FlushKeyCache();
 
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
     return shared_keys_->value(key_id);
@@ -222,12 +278,25 @@ class GpgKeyRepository::Impl
   }
 
   auto GetKeyORSubkeyPtr(const QString& key_id) -> GpgAbstractKeyPtr {
+    refresh_if_stale();
     auto key = get_key_in_cache(key_id);
     if (key != nullptr) return key;
     if (is_known_missing(key_id)) return nullptr;
 
     // The same lookup GetKeyPtr() makes: a public key is found too.
-    return GetKeyPtr(key_id, true);
+    auto key_ptr = GetKeyPtr(key_id, true);
+    if (key_ptr == nullptr) return nullptr;
+
+    // Resolved as the cache does once the key is listed: a subkey's own ID or
+    // fingerprint names that subkey, not the key pair carrying it.
+    for (const auto& s_key : key_ptr->SubKeys()) {
+      if (s_key.ID() == key_ptr->ID() || s_key.IsADSK()) continue;
+      if (s_key.ID().compare(key_id, Qt::CaseInsensitive) == 0 ||
+          s_key.Fingerprint().compare(key_id, Qt::CaseInsensitive) == 0) {
+        return SecureCreateSharedObject<GpgSubKey>(s_key);
+      }
+    }
+    return key_ptr;
   }
 
   auto GetKeyVersion(const QString& fpr) -> int {
@@ -250,7 +319,6 @@ class GpgKeyRepository::Impl
   OpenPGPContext& ctx_ =
       OpenPGPContext::GetInstance(SingletonFunctionObject::GetChannel());
   std::atomic<bool> first_flush_ = true;
-  mutable std::mutex ctx_mutex_;
   QSharedPointer<QMap<QString, GpgAbstractKeyPtr>> keys_search_cache_;
   QSharedPointer<GpgKeyPtrList> keys_cache_;
   /// key ID and fingerprint -> the key pairs carrying that key, for the
@@ -260,6 +328,13 @@ class GpgKeyRepository::Impl
   mutable std::mutex keys_cache_mutex_;
   /// Whether a flush has run. Under keys_cache_mutex_.
   bool loaded_ = false;
+  /// Whether the keyring changed after the listing in place was read
+  /// (MarkStale()). Under keys_cache_mutex_; cleared when a flush starts.
+  bool stale_ = false;
+  /// The number the last flush started was given, and the number of the
+  /// one whose listing is in place. Under keys_cache_mutex_.
+  std::uint64_t flushes_started_ = 0;
+  std::uint64_t flush_applied_ = 0;
   /// Ids the engine did not know, with when it was asked, so a page asking
   /// for a deleted group member on every repaint costs one engine lookup per
   /// few seconds, not one per repaint. Short-lived on purpose: a key imported
@@ -275,11 +350,23 @@ class GpgKeyRepository::Impl
   QMap<QString, int> key_version_cache_;
   mutable std::mutex key_version_cache_mutex_;
 
-  /// Whether nothing has been read into the cache yet. Not the same as an
+  /// Whether the keyring has to be listed before the cache is read: nothing
+  /// was read into it yet, or the keyring changed since. Not the same as an
   /// empty cache: an empty keyring would be listed again on every read.
-  auto cache_empty() const -> bool {
+  auto needs_listing() const -> bool {
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
-    return !loaded_;
+    return !loaded_ || stale_;
+  }
+
+  /// Lists the keyring again when it changed since the cache was read. A
+  /// cache never read is left alone: a lookup then asks the engine for the
+  /// one key, as it always did.
+  void refresh_if_stale() {
+    {
+      std::lock_guard<std::mutex> lock(keys_cache_mutex_);
+      if (!loaded_ || !stale_) return;
+    }
+    FlushKeyCache();
   }
 
   auto is_known_missing(const QString& key_id) const -> bool {
@@ -332,7 +419,6 @@ class GpgKeyRepository::Impl
     std::lock_guard<std::mutex> lock(keys_cache_mutex_);
 
     if (keys_search_cache_->contains(key_id)) {
-      std::lock_guard<std::mutex> lock(ctx_mutex_);
       // return a copy of the key in cache
       return keys_search_cache_->value(key_id);
     }
@@ -368,6 +454,18 @@ auto GpgKeyRepository::GetPubkeyPtr(const QString& key_id, bool use_cache)
 }
 
 auto GpgKeyRepository::FlushKeyCache() -> bool { return p_->FlushKeyCache(); }
+
+void GpgKeyRepository::MarkStale() { p_->MarkStale(); }
+
+auto MarkingKeysStale(int channel, GpgOperaRunnable runnable)
+    -> GpgOperaRunnable {
+  return [channel, runnable = std::move(runnable)](
+             const DataObjectPtr& data_object) -> GFError {
+    auto err = runnable(data_object);
+    GpgKeyRepository::GetInstance(channel).MarkStale();
+    return err;
+  };
+}
 
 auto GpgKeyRepository::GetKeys(const KeyIdArgsList& ids) -> GpgKeyList {
   return p_->GetKeys(ids);

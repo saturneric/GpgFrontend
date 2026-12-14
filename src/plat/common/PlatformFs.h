@@ -115,6 +115,16 @@ auto GF_CORE_EXPORT CloseFd(int fd) -> int;
 auto GF_CORE_EXPORT FileNameCaseSensitivity() -> Qt::CaseSensitivity;
 
 /**
+ * @brief Whether this platform refuses the names Windows cannot store: device
+ * names (CON, NUL.txt, ...), forbidden characters, and a trailing dot or space.
+ *
+ * True only on Windows. The rule itself (IsWindowsUnsafeFileName()) can be
+ * asserted anywhere; this only says whether it applies here, so callers need
+ * no #ifdef of their own.
+ */
+auto GF_CORE_EXPORT RefusesWindowsUnsafeNames() -> bool;
+
+/**
  * @brief @p path folded to one case where the platform's filesystems never
  * tell case apart (Windows), unchanged everywhere else.
  *
@@ -133,6 +143,20 @@ auto GF_CORE_EXPORT CaseFoldedPath(const QString &path) -> QString;
  */
 auto GF_CORE_EXPORT RenameFileRetryingWhileBusy(const QString &from,
                                                 const QString &to) -> bool;
+
+/**
+ * @brief Rename the file @p from over the file @p to in one step.
+ *
+ * Whoever looks at @p to finds the old file or the new one, never neither,
+ * even if the process dies part way: rename(2), or MoveFileExW() with
+ * MOVEFILE_REPLACE_EXISTING on Windows, retried there while busy like
+ * RenameFileRetryingWhileBusy(). For files only: a directory is never
+ * replaced.
+ *
+ * @return whether @p to now holds what @p from held
+ */
+auto GF_CORE_EXPORT ReplaceFileRetryingWhileBusy(const QString &from,
+                                                 const QString &to) -> bool;
 
 /**
  * @brief Whether owner-only permission bits (QFile::setPermissions() with
@@ -197,5 +221,31 @@ auto GF_CORE_EXPORT IsFscryptCapableOrigin(const QString &path, QString &reason)
  */
 auto GF_CORE_EXPORT EncryptDirectory(const QString &path, QString &reason)
     -> bool;
+
+/**
+ * @brief Which places this platform has for a session's unpacked profile,
+ * beside the temporary folder and the profiles folder that every platform
+ * has.
+ *
+ * Only which rungs exist here. Whether one can be used on this machine is
+ * asked of the questions above when the storage is probed.
+ */
+struct SessionStorageRungs {
+  /// A per-user folder on a filesystem in memory ($XDG_RUNTIME_DIR,
+  /// /dev/shm): Linux and FreeBSD.
+  bool memory = false;
+  /// The temporary folder with an fscrypt policy on it, where the build has
+  /// fscrypt at all (FscryptAvailable()): asked on Linux and FreeBSD.
+  bool fscrypt = false;
+  /// The temporary folder with NTFS file encryption on it: Windows.
+  bool efs = false;
+  /// The temporary folder is shared by every account on the machine, so a
+  /// session goes into a base of this user's own, made private first: Linux
+  /// and FreeBSD. Elsewhere the temporary folder already is per user.
+  bool shared_temp_folder = false;
+};
+
+/// The session storage rungs of this platform; see SessionStorageRungs.
+auto GF_CORE_EXPORT AvailableSessionStorageRungs() -> SessionStorageRungs;
 
 }  // namespace GpgFrontend::Platform

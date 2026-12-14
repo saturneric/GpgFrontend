@@ -30,8 +30,6 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
-#include <chrono>
-#include <thread>
 
 #include "MobileTest.h"
 #include "core/profile/ProfileRegistry.h"
@@ -71,6 +69,7 @@ class ProfilesTest : public ::testing::Test {
  protected:
   ProfilesController* profiles_ = nullptr;
   QStringList events_;  ///< "exported:1", "passphrase:<error>", ...
+  QString offered_name_;  ///< the name the last SignalNameNeeded offered
   QString imported_id_;
   QString imported_note_;
   QStringList made_;  ///< profiles to delete afterwards
@@ -92,6 +91,11 @@ class ProfilesTest : public ::testing::Test {
       QObject::connect(
           profiles_, &ProfilesController::SignalPassphraseNeeded,
           [this](const QString& error) { events_ << "passphrase:" + error; });
+      QObject::connect(profiles_, &ProfilesController::SignalNameNeeded,
+                       [this](const QString& name, const QString& error) {
+                         offered_name_ = name;
+                         events_ << "name:" + error;
+                       });
       QObject::connect(profiles_, &ProfilesController::SignalImported,
                        [this](bool ok, const QString& error, const QString& id,
                               const QString&, const QString& note) {
@@ -121,7 +125,7 @@ class ProfilesTest : public ::testing::Test {
       before = static_cast<int>(events_.size());
       op(profiles_);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, before, count]() {
           int now = 0;
           RunOnMainThread(
@@ -193,6 +197,19 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(events.front().startsWith("exported:0:"));
   EXPECT_FALSE(QFile::exists(url.toLocalFile()));
 
+  // Counted in characters, as the desktop counts them: four emoji are four,
+  // not the eight UTF-16 units they are stored as.
+  const auto emoji =
+      QString::fromUcs4(U"\U0001F511\U0001F511\U0001F511\U0001F511");
+  ASSERT_GE(emoji.size(), kMinSecretLength);
+  int counted = 0;
+  RunOnMainThread([&]() { counted = profiles_->secretLength(emoji); });
+  EXPECT_EQ(counted, 4);
+  events = Act([&](auto* p) { p->exportTo(url, emoji); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:0:"));
+  EXPECT_FALSE(QFile::exists(url.toLocalFile()));
+
   events = Act([&](auto* p) { p->exportTo(url, "a good passphrase"); });
   ASSERT_EQ(events.size(), 1);
   EXPECT_TRUE(events.front().startsWith("exported:1"))
@@ -209,7 +226,24 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(events.front().startsWith("passphrase:"));
   EXPECT_GT(events.front().size(), QString("passphrase:").size());
 
+  // Read: its name asked for, as the desktop asks, one free here offered.
   events = Act([&](auto* p) { p->importWith("a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_EQ(events.front(), "name:");
+  QString open_name;
+  RunOnMainThread([&]() { open_name = profiles_->CurrentName(); });
+  EXPECT_EQ(offered_name_, open_name + " (2)");
+  const auto free_name = offered_name_;
+
+  // A name already here is refused, and asked for again, the name typed kept.
+  const auto taken = " " + open_name.toUpper();
+  events = Act([&](auto* p) { p->importAs(taken); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("name:"));
+  EXPECT_GT(events.front().size(), QString("name:").size());
+  EXPECT_EQ(offered_name_, taken);
+
+  events = Act([&](auto* p) { p->importAs(free_name); });
   ASSERT_EQ(events.size(), 1);
   EXPECT_TRUE(events.front().startsWith("imported:1"))
       << events.front().toStdString();
@@ -237,6 +271,79 @@ TEST_F(ProfilesTest, ExportsAndImportsAPackage) {
   EXPECT_TRUE(cache.entryList(QDir::Files).isEmpty());
 }
 
+// Dropped while its name is asked for: nothing is added, and the profile
+// unpacked for it is not left behind.
+TEST_F(ProfilesTest, AnImportDroppedAtItsNameAddsNothing) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto url = QUrl::fromLocalFile(dir.filePath("dropped.gfp"));
+  auto events = Act([&](auto* p) { p->exportTo(url, "a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_TRUE(events.front().startsWith("exported:1"));
+
+  int before = 0;
+  RunOnMainThread(
+      [&]() { before = static_cast<int>(profiles_->Profiles().size()); });
+  const auto unpacked = [&]() {
+    return QDir(ProfilesRoot())
+        .entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)
+        .size();
+  };
+  const auto folders = unpacked();
+
+  events = Act([&](auto* p) { p->importFrom(url); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_EQ(events.front(), "passphrase:");
+  events = Act([&](auto* p) { p->importWith("a good passphrase"); });
+  ASSERT_EQ(events.size(), 1);
+  ASSERT_EQ(events.front(), "name:");
+
+  RunOnMainThread([&]() { profiles_->cancelImport(); });
+  int after = 0;
+  RunOnMainThread(
+      [&]() { after = static_cast<int>(profiles_->Profiles().size()); });
+  EXPECT_EQ(after, before);
+  EXPECT_TRUE(PollUntil([&]() { return unpacked() == folders; }, 10000));
+
+  // Nothing waits for a name any more.
+  events = Act([&](auto* p) { p->importAs("Too Late"); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("imported:0:"));
+}
+
+// The page hands the export's passphrase over before the save picker opens:
+// held here, in secure memory, until the picker answers.
+TEST_F(ProfilesTest, AnExportsPassphraseIsHeldUntilThePickerAnswers) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto url = QUrl::fromLocalFile(dir.filePath("held.gfp"));
+
+  // Cancelled: forgotten, and nothing can be written with it.
+  bool held = false;
+  RunOnMainThread([&]() {
+    profiles_->holdExportPassphrase("a good passphrase");
+    held = profiles_->HoldsExportPassphrase();
+    profiles_->dropExportPassphrase();
+  });
+  EXPECT_TRUE(held);
+  auto events = Act([&](auto* p) { p->exportHeldTo(url); });
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:0:"));
+  EXPECT_FALSE(QFile::exists(url.toLocalFile()));
+
+  // Saved: written with it, and it is held no longer.
+  events = Act([&](auto* p) {
+    p->holdExportPassphrase("a good passphrase");
+    p->exportHeldTo(url);
+    held = p->HoldsExportPassphrase();
+  });
+  EXPECT_FALSE(held);
+  ASSERT_EQ(events.size(), 1);
+  EXPECT_TRUE(events.front().startsWith("exported:1"))
+      << events.front().toStdString();
+  EXPECT_TRUE(QFile::exists(url.toLocalFile()));
+}
+
 TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -244,8 +351,9 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   const auto scratch =
       QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
       "/profile-packages";
+  // Hidden ones too: the package is written under a hidden name first.
   const auto packages = [&scratch]() {
-    return QDir(scratch).entryList(QDir::Files).size();
+    return QDir(scratch).entryList(QDir::Files | QDir::Hidden).size();
   };
   ProfilesController::RemoveLeftPackages();
 
@@ -255,10 +363,12 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
     delete profiles_;
     profiles_ = nullptr;
   });
-  // Written (an export here takes well under a second), then gone with
-  // the work, though nobody heard how it went: before, it stayed for good.
-  std::this_thread::sleep_for(std::chrono::seconds(3));
-  EXPECT_TRUE(WaitFor([&]() { return packages() == 0; }, 30000))
+  // Written (it is there for two Argon2id derivations at least: sealing
+  // and reading back), then gone with the work, though nobody heard how it
+  // went: before, it stayed for good.
+  ASSERT_TRUE(PollUntil([&]() { return packages() > 0; }, 30000))
+      << "no package was written in " << scratch.toStdString();
+  EXPECT_TRUE(PollUntil([&]() { return packages() == 0; }, 30000))
       << "a package stayed in " << scratch.toStdString();
 
   // One left by a run that ended: gone at the next start.
@@ -268,6 +378,32 @@ TEST_F(ProfilesTest, APageLeftWhileExportingLeavesNoPackageBehind) {
   left.close();
   ProfilesController::RemoveLeftPackages();
   EXPECT_EQ(packages(), 0);
+}
+
+TEST_F(ProfilesTest, AProfileLeftUnpackedIsGoneAtTheNextStart) {
+  // An import waiting for its name when the application was killed: the
+  // profile unpacked, its key in it unprotected.
+  const auto left = ProfilesRoot() + "/.gfp-extract-left";
+  ASSERT_TRUE(QDir().mkpath(left + "/profile/secure"));
+  QFile key(left + "/profile/secure/app.key");
+  ASSERT_TRUE(key.open(QIODevice::WriteOnly));
+  key.write("unprotected");
+  key.close();
+  // Beside it, what is not an unpacked import: a profile's folder, and the
+  // scratch of another purpose.
+  const auto profile = ProfilesRoot() + "/sweep-neighbour";
+  const auto staging = ProfilesRoot() + "/.gfp-staging-left";
+  ASSERT_TRUE(QDir().mkpath(profile));
+  ASSERT_TRUE(QDir().mkpath(staging));
+
+  ProfilesController::RemoveLeftPackages();
+
+  EXPECT_FALSE(QFileInfo::exists(left));
+  EXPECT_TRUE(QFileInfo::exists(profile));
+  EXPECT_TRUE(QFileInfo::exists(staging));
+
+  QDir(profile).removeRecursively();
+  QDir(staging).removeRecursively();
 }
 
 TEST_F(ProfilesTest, ImportRefusesWhatIsNotAPackage) {

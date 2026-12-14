@@ -88,7 +88,9 @@ if(BUILD_AND_STATIC_LINK_GPGME)
   # if we need to static link gpgme
   target_link_libraries(${LIBRARY_TARGET} PUBLIC GnuPGDeps)
 elseif(GF_ENGINE_GNUPG)
-  target_link_libraries(${LIBRARY_TARGET} PUBLIC gpgme assuan gpg-error)
+  # Found in src/CMakeLists.txt (cmake/FindGpgme.cmake), with libassuan and
+  # libgpg-error.
+  target_link_libraries(${LIBRARY_TARGET} PUBLIC Gpgme::Gpgme)
 endif()
 
 # The generated module-build trust root: the public key this Host verifies
@@ -104,12 +106,12 @@ else()
   target_compile_definitions(${LIBRARY_TARGET} PRIVATE GF_NO_MODULE_BUILD_KEY)
 endif()
 
-# The integrated module native-binding policy this build was configured with.
-# Generated for the same reason the trust root is: one definition, compiled in,
-# so gf_core and gf_module_packager cannot hold different answers.
-set_source_files_properties("${GF_MODULE_HOST_POLICY_SOURCE}"
-  PROPERTIES GENERATED TRUE SKIP_PRECOMPILE_HEADERS ON)
-target_sources(${LIBRARY_TARGET} PRIVATE "${GF_MODULE_HOST_POLICY_SOURCE}")
+# The integrated module native-binding policy this build was configured with,
+# read by module/ModuleHostPolicy.cpp alone. PRIVATE is enough: the packager
+# and the tests ask gf_core's HostIntegratedBindingRequirement(), so there is
+# one compiled answer and nothing else that could hold a different one.
+target_compile_definitions(${LIBRARY_TARGET} PRIVATE
+  GF_INTEGRATED_MODULE_BINDING_REQUIRED=${GF_INTEGRATED_MODULE_BINDING_REQUIRED})
 
 # link libsodium
 target_link_libraries(${LIBRARY_TARGET} PUBLIC sodium)
@@ -123,21 +125,22 @@ if(APPLE)
   endif()
 endif()
 
-# Android builds it from source instead (third_party/CMakeLists.txt).
-if(NOT TARGET archive)
+# link libarchive: the one third_party/CMakeLists.txt builds from source for
+# Android, else the one cmake/FindLibArchive.cmake finds, with its headers.
+if(TARGET archive)
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
+else()
   find_package(LibArchive REQUIRED)
-  target_include_directories(${LIBRARY_TARGET} PRIVATE ${LibArchive_INCLUDE_DIR})
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE LibArchive::LibArchive)
 endif()
-
-# link libarchive
-target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
 
 # link qt
 target_link_libraries(${LIBRARY_TARGET} PUBLIC Qt::Core Qt::Gui Qt::Sql)
 
 if(MINGW)
-  # link bcrypt for windows bcrypt is required for the bcrypt implementation of
-  # AES, which is used by rpgp engine for crypto operations.
+  # The rPGP engine calls Windows CNG (bcrypt.dll): for AES, and through
+  # getrandom for its random numbers. Declared on gf_rust, so whatever links
+  # the engine, gf_core first of all, links bcrypt with it.
   target_link_libraries(gf_rust INTERFACE bcrypt)
 elseif(ANDROID)
   # The engine's log goes to logcat.
@@ -149,8 +152,6 @@ target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_rust)
 target_compile_definitions(${LIBRARY_TARGET} PRIVATE HAS_RUST_SUPPORT)
 
 if(MINGW)
-  # bcypt uuid generation
-  target_link_libraries(${LIBRARY_TARGET} PRIVATE "-lbcrypt")
   # ImageGetDigestStream, for the Authenticode digest in
   # plat/windows/WinModule.cpp
   target_link_libraries(${LIBRARY_TARGET} PRIVATE imagehlp)

@@ -76,6 +76,18 @@
 #include "private/GFSDKPrivate.h"
 #include "shell/present/KeyStatus.h"
 
+// GFGpgKeyBriefRow::usability is a GpgKeyStatus passed through as a number.
+static_assert(GF_KEY_USABLE ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kOk));
+static_assert(GF_KEY_EXPIRING_SOON ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kExpiringSoon));
+static_assert(GF_KEY_EXPIRED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kExpired));
+static_assert(GF_KEY_REVOKED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kRevoked));
+static_assert(GF_KEY_DISABLED ==
+              static_cast<int>(GpgFrontend::GpgKeyStatus::kDisabled));
+
 namespace {
 
 // Convert an analysed result into the Info Board card JSON modules forward to
@@ -89,7 +101,7 @@ void EmitResultCards(const GpgFrontend::GpgOpResultInfo& info,
   const GpgFrontend::InfoBoardSource source{
       GpgFrontend::InfoBoardSource::kOPERATION, u"op:"_s + label, label, label};
   const auto card_list = GpgFrontend::BuildOpInfoCards(info, source);
-  *cards = GFStrDup(
+  *cards = SdkStrDup(
       QString::fromUtf8(GpgFrontend::encode_info_board_cards(card_list)));
 }
 
@@ -119,35 +131,28 @@ auto GFGpgPublicKey(int channel, const char* key_id, int ascii) -> GFBufferRef {
   return GFBufferNewFromBytes(buffer.Data(), buffer.Size());
 }
 
-auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id, char** name,
-                             char** email, char** comment) -> int {
+auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id)
+    -> std::optional<std::array<QString, 3>> {
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
-  if (!lease) return -1;
+  if (!lease) return std::nullopt;
   auto key = GpgFrontend::GpgKeyRepository::GetInstance(channel).GetKey(
       GFStrView(key_id));
 
-  if (!key.IsGood()) return -1;
+  if (!key.IsGood()) return std::nullopt;
 
   auto uids = key.UIDs();
-  if (uids.empty()) return -1;
+  if (uids.empty()) return std::nullopt;
   const auto& primary_uid = uids.front();
-
-  // Three independent out-parameters rather than one struct whose three
-  // char* members the caller had to free one by one. A caller that wants
-  // only the address asks for only the address.
-  if (name != nullptr) *name = GFStrDup(primary_uid.GetName());
-  if (email != nullptr) *email = GFStrDup(primary_uid.GetEmail());
-  if (comment != nullptr) *comment = GFStrDup(primary_uid.GetComment());
-  return 0;
+  return std::array<QString, 3>{primary_uid.GetName(), primary_uid.GetEmail(),
+                                primary_uid.GetComment()};
 }
 
-auto GFGpgImportKeys(int channel, const char* data, int size) -> int {
+auto GFGpgImportKeys(int channel, const GpgFrontend::GFBuffer& data) -> int {
   const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
   if (!lease) return -1;
-  auto in_buffer = GpgFrontend::GFBuffer(QByteArray::fromRawData(data, size));
   // The Host parents its own import dialog; nothing from a module is ever
   // taken for a widget.
-  GpgFrontend::UI::ImportKeys(nullptr, channel, in_buffer);
+  GpgFrontend::UI::ImportKeys(nullptr, channel, data);
   return 0;
 }
 
@@ -289,7 +294,7 @@ auto OpInfoToJson(const GpgFrontend::GpgOpResultInfo& info) -> QByteArray {
 void EmitResultInfo(const GpgFrontend::GpgOpResultInfo& info,
                     const char** info_json) {
   if (info_json == nullptr) return;
-  *info_json = GFStrDup(QString::fromUtf8(OpInfoToJson(info)));
+  *info_json = SdkStrDup(QString::fromUtf8(OpInfoToJson(info)));
 }
 
 /// The error a module hands back, the GnuPG value it was given, read as the
@@ -340,7 +345,7 @@ auto AnalyseResultInfoByCapsule(int channel, uint32_t err,
 
   AnalyseT ra(channel, ModuleErrorOf(channel, err), *result);
   ra.Analyse();
-  *analyse = GFStrDup(ra.GetResultReport());
+  *analyse = SdkStrDup(ra.GetResultReport());
   EmitResultCards(ra.GetOpInfo(), cards);
   EmitResultInfo(ra.GetOpInfo(), info_json);
   return ra.GetStatus();
@@ -479,8 +484,8 @@ auto FindKeyBriefRows(int channel, const QString& email)
       // address is a separate question, answered by the matched_uid_* fields
       // and by the caller -- never folded into this number.
       row.usability = static_cast<int>(GpgFrontend::GetKeyStatus(key.get()));
-      row.can_encrypt = key->IsHasActualEncrCap() ? 1 : 0;
-      row.can_sign = key->IsHasActualSignCap() ? 1 : 0;
+      row.can_encrypt = key->IsHasEncrCap() ? 1 : 0;
+      row.can_sign = key->IsHasSignCap() ? 1 : 0;
       row.matched_uid_is_primary = i == 0 ? 1 : 0;
       row.matched_uid_revoked = uid.GetRevoked() ? 1 : 0;
       rows.append(row);

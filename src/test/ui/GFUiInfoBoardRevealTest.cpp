@@ -58,13 +58,6 @@ using GpgFrontend::kINFO_ERROR_OK;
 using GpgFrontend::kINFO_ERROR_WARN;
 using UI::InfoBoardWidget;
 
-/// Run @p work on the GUI thread and wait for it.
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
-
 /// A never-shown main window with the board in a dock, wired as MainWindow
 /// wires it. Build and use it on the GUI thread only.
 struct RevealFixture {
@@ -96,7 +89,7 @@ TEST(GFUiInfoBoardRevealTest, EmptyPostingsAreNotResults) {
 }
 
 TEST(GFUiInfoBoardRevealTest, NewResultRevealsAClosedPanel) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     f.UserCloses();
     ASSERT_TRUE(f.dock->isHidden());
@@ -109,7 +102,7 @@ TEST(GFUiInfoBoardRevealTest, NewResultRevealsAClosedPanel) {
 }
 
 TEST(GFUiInfoBoardRevealTest, NewResultLeavesAnOpenPanelOpen) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     ASSERT_FALSE(f.dock->isHidden());
 
@@ -120,7 +113,7 @@ TEST(GFUiInfoBoardRevealTest, NewResultLeavesAnOpenPanelOpen) {
 }
 
 TEST(GFUiInfoBoardRevealTest, OldContentNeverOverridesAUserClose) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     f.board->SetInfoBoard(u"first"_s, kINFO_ERROR_WARN);
     f.UserCloses();
@@ -140,7 +133,7 @@ TEST(GFUiInfoBoardRevealTest, OldContentNeverOverridesAUserClose) {
 }
 
 TEST(GFUiInfoBoardRevealTest, ResetNeitherHidesNorShows) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     f.board->SetInfoBoard(u"ok"_s, kINFO_ERROR_OK);
     const int posted = f.posted;
@@ -156,7 +149,7 @@ TEST(GFUiInfoBoardRevealTest, ResetNeitherHidesNorShows) {
 }
 
 TEST(GFUiInfoBoardRevealTest, EmptyUpdatesDoNotReveal) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     f.UserCloses();
 
@@ -171,7 +164,7 @@ TEST(GFUiInfoBoardRevealTest, EmptyUpdatesDoNotReveal) {
 }
 
 TEST(GFUiInfoBoardRevealTest, CardsAloneAreAResult) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     f.UserCloses();
 
@@ -189,7 +182,7 @@ TEST(GFUiInfoBoardRevealTest, CardsAloneAreAResult) {
 // does not refresh the tool strip, so the magnifier must not depend on the
 // document being on screen. The fixture's window is never shown.
 TEST(GFUiInfoBoardRevealTest, MagnifierEnabledForDocumentPostedOffScreen) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     // Status view, without persisting the choice to the settings.
     f.board->findChild<QStackedWidget*>(u"stackedWidget"_s)->setCurrentIndex(0);
@@ -210,7 +203,7 @@ TEST(GFUiInfoBoardRevealTest, MagnifierEnabledForDocumentPostedOffScreen) {
 }
 
 TEST(GFUiInfoBoardRevealTest, StructuredPostingsAnnounceExactlyOnce) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
 
     GpgOpResultInfo info;
@@ -228,7 +221,7 @@ TEST(GFUiInfoBoardRevealTest, StructuredPostingsAnnounceExactlyOnce) {
 }
 
 TEST(GFUiInfoBoardRevealTest, AnotherCurrentTabClearsTheLastTabsResult) {
-  OnGuiThread([] {
+  RunOnMainThread([] {
     RevealFixture f;
     QTabWidget tabs;
     tabs.addTab(new QWidget(), u"a"_s);

@@ -133,6 +133,30 @@ TEST(ShellFolderBatchRulesTest, EncryptingPutsEachResultBesideItsFile) {
   EXPECT_TRUE(armored.items.at(0).output.endsWith("Photos/a.jpg.asc"));
 }
 
+// A folder batch takes symmetric encryption, but named each result
+// "<file>.out", as no operation does.
+TEST(ShellFolderBatchRulesTest,
+     SymmetricEncryptionNamesItsResultsAsEncrypting) {
+  QTemporaryDir tmp;
+  ASSERT_TRUE(tmp.isValid());
+  const auto photos = tmp.path() + "/Photos";
+  Touch(photos + "/a.jpg");
+  Touch(photos + "/sub/b.txt");
+
+  const auto binary =
+      ScanSelectionForBatch({photos}, kSYMMETRIC_ENCRYPT, false, kBeside, 1000);
+  EXPECT_EQ(Outputs(binary, photos),
+            (QStringList{"a.jpg.gpg", "sub/b.txt.gpg"}));
+
+  const auto armored =
+      ScanSelectionForBatch({photos}, kSYMMETRIC_ENCRYPT, true, kBeside, 1000);
+  EXPECT_EQ(Outputs(armored, photos),
+            (QStringList{"a.jpg.asc", "sub/b.txt.asc"}));
+
+  EXPECT_EQ(FolderBatchOutputRoot(photos, kSYMMETRIC_ENCRYPT),
+            QDir::cleanPath(photos) + " (encrypted)");
+}
+
 TEST(ShellFolderBatchRulesTest, InAMirrorTheResultsKeepTheirPlaceInTheTree) {
   QTemporaryDir tmp;
   ASSERT_TRUE(tmp.isValid());

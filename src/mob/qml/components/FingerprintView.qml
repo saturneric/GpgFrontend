@@ -6,19 +6,21 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import GpgFrontend.Mobile
 
-// A whole fingerprint, in groups of four, in even rows: five groups to a
-// row for a v4 key (its two halves, as `gpg --fingerprint` splits it), eight
-// for a v6 key's sixteen -- two rows on a phone too, in a smaller type, never
-// smaller than identifiers are shown elsewhere; fewer only where the width or
-// the text size leaves no room even so -- never a row cut off or scrolled
-// sideways. A button copies it whole, without the spaces.
+// A whole fingerprint, in the groups the desktop shows (fours for a v4 key,
+// fives for a v6 one), in rows as even as they can be: five groups to a row
+// for a v4 key (its two halves, as `gpg --fingerprint` splits it), seven and
+// six for a v6 key's thirteen, as the desktop splits it -- two rows on a
+// phone too, in a smaller type, never smaller than identifiers are shown
+// elsewhere; more rows only where the width or the text size leaves no room
+// even so -- never a row cut off or scrolled sideways. A button copies it
+// whole, without the spaces.
 ColumnLayout {
     id: view
 
     property string fingerprint
     property string title: qsTr("Fingerprint")
 
-    readonly property var groups: Theme.fingerprintGroups(fingerprint)
+    readonly property var groups: KeyListController.fingerprintGroups(fingerprint)
     // The room beside the copy button, and a gap each side of the spacer
     // before it.
     readonly property real room: view.width - copyButton.implicitWidth
@@ -31,25 +33,32 @@ ColumnLayout {
         const group = Math.ceil(groupWidth.implicitWidth * s / Theme.bodySize) + 1
         return k * group + (k - 1) * Math.round(s * 0.6)
     }
-    // The groups' size: the text's own, unless a v6 key's eight a row need
+    // How many groups a row takes for a fingerprint in @p rows rows: as
+    // even as they can be, the first the longest.
+    function rowsOf(rows) {
+        return Math.ceil(groups.length / rows)
+    }
+    // The groups' size: the text's own, unless a v6 key's two rows need
     // smaller -- then the largest that fits, down to the label size; below
-    // that, the text's own again, and fewer a row.
+    // that, the text's own again, and more rows.
     readonly property int groupSize: {
-        if (groups.length < 16 || groups.length % 8 !== 0) return Theme.bodySize
+        if (groups.length <= 10) return Theme.bodySize
         for (let s = Theme.bodySize; s >= Theme.labelSize; --s) {
-            if (rowWidth(8, s) <= room) return s
+            if (rowWidth(rowsOf(2), s) <= room) return s
         }
         return Theme.bodySize
     }
     // How many groups a row takes: the most of these that fits, tried in
-    // order, each a divisor of the whole so every row is as long as the
-    // others -- a v4 key's ten in two rows of five (four would leave two
-    // alone), a v6 key's sixteen in two of eight, else four of four.
+    // order -- a v4 key's ten in two rows of five (four would leave two
+    // alone), else the fewest rows that fit (a v6 key's thirteen: seven and
+    // six, then five, five and three).
     readonly property int perRow: {
         const n = groups.length
-        const tried = n % 5 === 0 ? [5, 2, 1] : n % 8 === 0 ? [8, 4, 2, 1] : [4, 2, 1]
+        const tried = []
+        if (n === 10) tried.push(5, 2, 1)
+        else for (let rows = 2; rows <= n; ++rows) tried.push(rowsOf(rows))
         for (const k of tried) {
-            if (k <= Math.max(1, n) && rowWidth(k, groupSize) <= room) return k
+            if (rowWidth(k, groupSize) <= room) return k
         }
         return 1
     }
@@ -67,8 +76,8 @@ ColumnLayout {
         font.pixelSize: Theme.labelSize
     }
 
-    // A group as the grid lays it out, at the text's own size: measured,
-    // never shown.
+    // The longest group as the grid lays it out, at the text's own size:
+    // measured, never shown.
     Label {
         id: groupWidth
         visible: false
@@ -76,7 +85,7 @@ ColumnLayout {
         Layout.preferredHeight: 0
         font.family: Theme.mono
         font.pixelSize: Theme.bodySize
-        text: "0000"
+        text: "0".repeat(Math.max(4, view.groups.length > 0 ? view.groups[0].length : 4))
     }
 
     // The groups, and beside them the button that copies them: no row of

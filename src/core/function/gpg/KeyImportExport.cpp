@@ -136,23 +136,18 @@ auto ImportKeyGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
       ImportInformationOf(result));
 }
 
-auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
-                         bool secret, bool ascii, bool shortest, bool ssh_mode)
+namespace {
+
+/// gpgme's export of @p keys in @p mode (GPGME_EXPORT_MODE_*).
+auto ExportKeysInMode(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
+                      gpgme_export_mode_t mode, bool ascii)
     -> std::tuple<GpgError, GFBuffer> {
   if (keys.empty()) return {GPG_ERR_CANCELED, {}};
 
-  int mode = 0;
-  if (secret) mode |= GPGME_EXPORT_MODE_SECRET;
-  if (shortest) mode |= GPGME_EXPORT_MODE_MINIMAL;
-  if (ssh_mode) mode |= GPGME_EXPORT_MODE_SSH;
+  const bool secret = (mode & GPGME_EXPORT_MODE_SECRET) != 0;
 
   auto recipients = Convert2GpgKeyList(ctx.GetChannel(), keys);
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   auto& g_ctx = GpgCtx(ctx);
   GpgData data_out;
@@ -179,12 +174,31 @@ auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   return {err, buffer};
 }
 
+}  // namespace
+
+auto ExportKeysGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
+                         bool secret, bool ascii, bool shortest)
+    -> std::tuple<GpgError, GFBuffer> {
+  gpgme_export_mode_t mode = 0;
+  if (secret) mode |= GPGME_EXPORT_MODE_SECRET;
+  if (shortest) mode |= GPGME_EXPORT_MODE_MINIMAL;
+  return ExportKeysInMode(ctx, keys, mode, ascii);
+}
+
 auto ExportKeysAsyncGnuPGImpl(OpenPGPContext& ctx,
                               const GpgAbstractKeyPtrList& keys, bool secret,
-                              bool ascii, bool shortest, bool ssh_mode,
+                              bool ascii, bool shortest,
                               const DataObjectPtr& data_object) -> GpgError {
-  auto [err, buffer] =
-      ExportKeysGnuPGImpl(ctx, keys, secret, ascii, shortest, ssh_mode);
+  auto [err, buffer] = ExportKeysGnuPGImpl(ctx, keys, secret, ascii, shortest);
+  data_object->Swap({buffer});
+  return err;
+}
+
+auto ExportKeyAsOpenSSHGnuPGImpl(OpenPGPContext& ctx,
+                                 const GpgAbstractKeyPtr& key,
+                                 const DataObjectPtr& data_object) -> GpgError {
+  auto [err, buffer] = ExportKeysInMode(ctx, {key}, GPGME_EXPORT_MODE_SSH,
+                                        /*ascii=*/true);
   data_object->Swap({buffer});
   return err;
 }
@@ -193,17 +207,15 @@ auto ExportAllKeysGnuPGImpl(OpenPGPContext& ctx,
                             const GpgAbstractKeyPtrList& keys, bool secret,
                             bool ascii, const DataObjectPtr& data_object)
     -> GpgError {
-  // 1. Export public keys first (secret=false, shortest=false,
-  // ssh_mode=false)
-  auto [err, buffer] =
-      ExportKeysGnuPGImpl(ctx, keys, false, ascii, false, false);
+  // 1. Export public keys first (secret=false, shortest=false)
+  auto [err, buffer] = ExportKeysGnuPGImpl(ctx, keys, false, ascii, false);
   if (gpgme_err_code(err) != GPG_ERR_NO_ERROR) return err;
 
   // 2. If requested, export secret keys and append them to the public
   // keys buffer
   if (secret) {
     auto [sec_err, sec_buffer] =
-        ExportKeysGnuPGImpl(ctx, keys, true, ascii, false, false);
+        ExportKeysGnuPGImpl(ctx, keys, true, ascii, false);
     // None of the keys having a secret part is the one refusal that leaves the
     // public keys a complete answer. A secret key gpg skipped is not.
     if (gpgme_err_code(sec_err) != GPG_ERR_NO_ERROR &&

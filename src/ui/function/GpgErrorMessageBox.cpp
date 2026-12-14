@@ -53,7 +53,7 @@ void ShowFailure(QWidget* parent, qint64 code, const GpgErrorDesc& desc,
   QMessageBox::critical(
       parent, QCoreApplication::translate("GpgFrontend::UI", "Failure"),
       (lead.isEmpty() ? QCoreApplication::translate("GpgFrontend::UI",
-                                                    "Gpg Operation failed.")
+                                                    "The operation failed.")
                       : lead) +
           "\n\n" +
           QCoreApplication::translate("GpgFrontend::UI", "Error code: %1")

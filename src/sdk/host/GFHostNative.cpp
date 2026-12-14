@@ -56,24 +56,18 @@
 
 namespace {
 
+using gf_sdk_internal::EnterModule;
 using GpgFrontend::GFBuffer;
+using GpgFrontend::UI::NativeCloseAnswer;
 using GpgFrontend::UI::NativeInstances;
 using GpgFrontend::UI::NativeWidgetEntry;
 using GpgFrontend::UI::NativeWidgetKind;
 using GpgFrontend::UI::NativeWidgetRegistry;
-using gf_sdk_internal::EnterModule;
 
 /// Borrowed bytes, as a handle the module may read for one call.
-struct Lent {
+struct Lent : gf_sdk_internal::LentBuffer {
   Lent(const QByteArray& bytes, const QString& module)
-      : ref(gf_sdk_internal::NewBufferFor(GFBuffer(bytes), module,
-                                          "native.lent")) {}
-  ~Lent() {
-    if (ref != nullptr) gf_host::GFBufferRelease(ref);
-  }
-  Lent(const Lent&) = delete;
-  auto operator=(const Lent&) -> Lent& = delete;
-  GFBufferRef ref;
+      : LentBuffer(GFBuffer(bytes), module, "native.lent") {}
 };
 
 /// A handle the module returned, taken over by the Host.
@@ -82,6 +76,47 @@ auto Take(GFBufferRef ref) -> std::optional<QByteArray> {
   const auto b = gf_sdk_internal::TakeBufferForTransfer(ref, "native.return");
   if (!b.has_value()) return std::nullopt;
   return b->ConvertToQByteArray();
+}
+
+/// The kinds' shared `crypto_ops`: the operations instance @c i offers, or
+/// nothing when the module does not answer.
+template <typename Fn>
+auto CryptoOpsAdapter(Fn fn, void* user, const QByteArray& m) {
+  return [=](quint64 i) -> std::optional<uint32_t> {
+    std::optional<uint32_t> out;
+    EnterModule(m, [&] {
+      uint32_t bits = 0;
+      if (fn(user, i, &bits) == 0) out = bits;
+    });
+    return out;
+  };
+}
+
+/// The kinds' shared `crypto_op_tip`: the module's tip for one operation.
+template <typename Fn>
+auto CryptoOpTipAdapter(Fn fn, void* user, const QByteArray& m) {
+  return [=](quint64 i, uint32_t op) -> std::optional<QString> {
+    std::optional<QString> tip;
+    EnterModule(m, [&] {
+      GFBufferRef text = nullptr;
+      const bool given = fn(user, i, op, &text) == 0;
+      const auto b = Take(text);
+      if (given && b.has_value()) tip = QString::fromUtf8(*b);
+    });
+    return tip;
+  };
+}
+
+/// The kinds' shared `opened`: the arguments, lent as CBOR for the call.
+template <typename Fn>
+auto OpenedAdapter(Fn fn, void* user, const QByteArray& m,
+                   const QString& module) {
+  return [=](quint64 i, const QCborMap& args) {
+    EnterModule(m, [&] {
+      const Lent lent(QCborValue(args).toCbor(), module);
+      fn(user, i, lent.ref);
+    });
+  };
 }
 
 auto Kind(int k) -> std::optional<NativeWidgetKind> {
@@ -99,8 +134,11 @@ auto Kind(int k) -> std::optional<NativeWidgetKind> {
   }
 }
 
-auto Text(const char* s) -> QString {
-  return s == nullptr ? QString() : QString::fromUtf8(s);
+/// What close_requested and close_decided answer, but for close_decided's
+/// "not supported": 0 it may, positive it stays, negative the view failed.
+auto CloseAnswer(int r) -> NativeCloseAnswer {
+  if (r == 0) return NativeCloseAnswer::kMAY;
+  return r > 0 ? NativeCloseAnswer::kKEEP : NativeCloseAnswer::kFAILED;
 }
 
 void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
@@ -131,14 +169,7 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
     };
   }
   if (ops.crypto_ops != nullptr) {
-    d.crypto_ops = [=](quint64 i) -> std::optional<uint32_t> {
-      std::optional<uint32_t> out;
-      EnterModule(m, [&] {
-        uint32_t bits = 0;
-        if (ops.crypto_ops(user, i, &bits) == 0) out = bits;
-      });
-      return out;
-    };
+    d.crypto_ops = CryptoOpsAdapter(ops.crypto_ops, user, m);
   }
   if (ops.suggested_file_name != nullptr) {
     d.suggested_file_name = [=](quint64 i) {
@@ -232,9 +263,10 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
   if (ops.close_requested != nullptr) {
     d.close_requested = [=](quint64 i) {
       // A module that cannot be entered any more cannot object.
-      bool may = true;
-      EnterModule(m, [&] { may = ops.close_requested(user, i) == 0; });
-      return may;
+      auto answer = NativeCloseAnswer::kMAY;
+      EnterModule(m,
+                  [&] { answer = CloseAnswer(ops.close_requested(user, i)); });
+      return answer;
     };
   }
   if (ops.find_requested != nullptr) {
@@ -257,16 +289,7 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
     };
   }
   if (ops.crypto_op_tip != nullptr) {
-    d.crypto_op_tip = [=](quint64 i, uint32_t op) -> std::optional<QString> {
-      std::optional<QString> tip;
-      EnterModule(m, [&] {
-        GFBufferRef text = nullptr;
-        const bool given = ops.crypto_op_tip(user, i, op, &text) == 0;
-        const auto b = Take(text);
-        if (given && b.has_value()) tip = QString::fromUtf8(*b);
-      });
-      return tip;
-    };
+    d.crypto_op_tip = CryptoOpTipAdapter(ops.crypto_op_tip, user, m);
   }
   if (ops.save_allowed != nullptr) {
     d.save_allowed = [=](quint64 i) {
@@ -277,14 +300,16 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
     };
   }
   if (ops.close_decided != nullptr) {
-    d.close_decided = [=](quint64 i, bool save) -> std::optional<bool> {
+    d.close_decided = [=](quint64 i,
+                          bool save) -> std::optional<NativeCloseAnswer> {
       // A module that cannot be entered any more cannot object.
-      std::optional<bool> may = true;
+      std::optional<NativeCloseAnswer> answer = NativeCloseAnswer::kMAY;
       EnterModule(m, [&] {
         const int r = ops.close_decided(user, i, save ? 1 : 0);
-        may = r < 0 ? std::nullopt : std::optional<bool>(r == 0);
+        // -1 alone is "not supported"; see the op's comment.
+        answer = r == -1 ? std::nullopt : std::optional(CloseAnswer(r));
       });
-      return may;
+      return answer;
     };
   }
   if (ops.preferred_signer != nullptr) {
@@ -328,12 +353,7 @@ void AdaptPage(NativeWidgetEntry& e, const GFPageWidgetOps ops, void* user,
   const auto module = QString::fromUtf8(m);
   auto& p = e.page;
   if (ops.opened != nullptr) {
-    p.opened = [=](quint64 i, const QCborMap& args) {
-      EnterModule(m, [&] {
-        const Lent lent(QCborValue(args).toCbor(), module);
-        ops.opened(user, i, lent.ref);
-      });
-    };
+    p.opened = OpenedAdapter(ops.opened, user, m, module);
   }
   if (ops.close_requested != nullptr) {
     p.close_requested = [=](quint64 i) {
@@ -349,14 +369,7 @@ void AdaptPage(NativeWidgetEntry& e, const GFPageWidgetOps ops, void* user,
     };
   }
   if (ops.crypto_ops != nullptr) {
-    p.crypto_ops = [=](quint64 i) -> std::optional<uint32_t> {
-      std::optional<uint32_t> out;
-      EnterModule(m, [&] {
-        uint32_t bits = 0;
-        if (ops.crypto_ops(user, i, &bits) == 0) out = bits;
-      });
-      return out;
-    };
+    p.crypto_ops = CryptoOpsAdapter(ops.crypto_ops, user, m);
   }
   if (ops.crypto_subject != nullptr) {
     p.crypto_subject =
@@ -388,16 +401,7 @@ void AdaptPage(NativeWidgetEntry& e, const GFPageWidgetOps ops, void* user,
     };
   }
   if (ops.crypto_op_tip != nullptr) {
-    p.crypto_op_tip = [=](quint64 i, uint32_t op) -> std::optional<QString> {
-      std::optional<QString> tip;
-      EnterModule(m, [&] {
-        GFBufferRef text = nullptr;
-        const bool given = ops.crypto_op_tip(user, i, op, &text) == 0;
-        const auto b = Take(text);
-        if (given && b.has_value()) tip = QString::fromUtf8(*b);
-      });
-      return tip;
-    };
+    p.crypto_op_tip = CryptoOpTipAdapter(ops.crypto_op_tip, user, m);
   }
   if (ops.crypto_requested != nullptr) {
     p.crypto_requested = [=](quint64 i, uint32_t op) {
@@ -436,18 +440,18 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
     return -1;
   }
 
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto m = module.toUtf8();
   NativeWidgetEntry e;
   e.owner = module;
-  e.id = module + "." + Text(spec->name);
+  e.id = module + "." + GFStrView(spec->name);
   e.kind = *kind;
   e.multi_instance = spec->multi_instance != 0;
-  e.title = Text(spec->title);
-  e.keywords = Text(spec->keywords);
-  e.suffix = Text(spec->suffix);
-  e.filter = Text(spec->filter);
-  e.icon = Text(spec->icon);
+  e.title = GFStrView(spec->title);
+  e.keywords = GFStrView(spec->keywords);
+  e.suffix = GFStrView(spec->suffix);
+  e.filter = GFStrView(spec->filter);
+  e.icon = GFStrView(spec->icon);
   e.width = spec->width;
   e.height = spec->height;
 
@@ -488,12 +492,7 @@ auto RegisterWidget(GFHostContextRef ctx, const GFNativeWidgetSpec* spec)
   if (spec->dialog != nullptr) {
     const auto ops = gf_sdk_internal::CopyVersioned(*spec->dialog);
     if (ops.opened != nullptr) {
-      e.dialog.opened = [=](quint64 i, const QCborMap& args) {
-        EnterModule(m, [&] {
-          const Lent lent(QCborValue(args).toCbor(), module);
-          ops.opened(user, i, lent.ref);
-        });
-      };
+      e.dialog.opened = OpenedAdapter(ops.opened, user, m, module);
     }
     if (ops.close_requested != nullptr) {
       e.dialog.close_requested = [=](quint64 i) {
@@ -515,7 +514,7 @@ auto UnregisterWidget(GFHostContextRef ctx, const char* name) -> int {
   GATE(ctx, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM,
        "native.unregister_widget", -1);
   if (name == nullptr) return -1;
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   return NativeWidgetRegistry::Instance().Unregister(
              module, module + "." + QString::fromUtf8(name))
              ? 0
@@ -585,9 +584,10 @@ auto DocumentOpsChanged(GFHostContextRef ctx, uint64_t instance) -> int {
 auto DocumentSaved(GFHostContextRef ctx, uint64_t instance, const char* path,
                    const char* title) -> int {
   NATIVE_GATE("native.document_saved");
-  return Notify(
-      ctx, instance, NativeWidgetKind::kDOCUMENT,
-      [p = Text(path), t = Text(title)](auto* c) { c->OnSaved(p, t); });
+  return Notify(ctx, instance, NativeWidgetKind::kDOCUMENT,
+                [p = GFStrView(path), t = GFStrView(title)](auto* c) {
+                  c->OnSaved(p, t);
+                });
 }
 
 auto DocumentResult(GFHostContextRef ctx, uint64_t instance,
@@ -595,8 +595,8 @@ auto DocumentResult(GFHostContextRef ctx, uint64_t instance,
   NATIVE_GATE("native.document_result");
   if (in == nullptr || in->struct_size == 0) return -1;
   const auto r = gf_sdk_internal::CopyVersioned(*in);
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
-  const auto reason = Text(r.reason);
+  const auto module = gate.ModuleId();
+  const auto reason = GFStrView(r.reason);
   // Analysed here, for the calling module, whose capsule it must be; which
   // view it is for is checked on delivery, as for every notification.
   auto info = gf_host::AnalyseDocumentResult(r.channel, r.operation, r.err,
@@ -605,7 +605,7 @@ auto DocumentResult(GFHostContextRef ctx, uint64_t instance,
 
   GpgFrontend::GpgOperaResult result(*info);
   result.input_index = 0;
-  result.op_info.inputHash = Text(r.input_hash);
+  result.op_info.inputHash = GFStrView(r.input_hash);
 
   // What became of the output, as the Host's own Encrypt and Decrypt record
   // it for the document they work on.

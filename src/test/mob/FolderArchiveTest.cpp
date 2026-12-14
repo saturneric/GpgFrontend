@@ -31,6 +31,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <atomic>
 
 #include "MobileTest.h"
@@ -41,6 +42,7 @@
 namespace GpgFrontend::Test::Mobile {
 
 using GpgFrontend::Mobile::ArchivePaths;
+using GpgFrontend::Mobile::DescribeArchiveRefusal;
 using GpgFrontend::Mobile::ExtractArchiveToFolder;
 using GpgFrontend::Mobile::FolderArchiveFormat;
 using GpgFrontend::Mobile::FolderArchiveFormatNamed;
@@ -164,6 +166,12 @@ TEST(FolderArchiveTest, AnUnsafeArchiveExtractsNothing) {
                                                  staging, 1 << 20, stop);
       EXPECT_FALSE(result.ok) << name;
       EXPECT_FALSE(result.reason.isEmpty()) << name;
+      // In the app's words, never the core's diagnosis of the entry.
+      EXPECT_FALSE(result.reason.contains('"')) << result.reason.toStdString();
+      if (QString::fromLatin1(name) == "../escaped.txt") {
+        EXPECT_EQ(result.reason,
+                  DescribeArchiveRefusal(ArchiveRefusal::kBAD_NAME));
+      }
       EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty()) << name;
       EXPECT_FALSE(QFile::exists(dir.filePath("escaped.txt"))) << name;
       EXPECT_FALSE(QFile::exists(staging)) << name;
@@ -183,7 +191,98 @@ TEST(FolderArchiveTest, AnUnsafeArchiveExtractsNothing) {
       ExtractArchiveToFolder(dir.filePath("link.tar"), destination, "out",
                              dir.filePath("staging"), 1 << 20, stop);
   EXPECT_FALSE(result.ok);
+  EXPECT_EQ(result.reason, DescribeArchiveRefusal(ArchiveRefusal::kLINK));
   EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty());
+}
+
+// Stopped, an extraction stops while it unpacks: it says it was stopped,
+// not that the archive was refused for what comes later in it, and leaves
+// nothing.
+TEST(FolderArchiveTest, AStoppedExtractionStopsAsItUnpacks) {
+  QTemporaryDir dir;
+  const auto archive = dir.filePath("twice.tar");
+  {
+    QFile out(archive);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    int given = 0;
+    // The second entry is refused (a name twice), once the first is out.
+    const auto status = ArchiveFileOperator::NewArchiveFromMembersToSink(
+        [&given](ArchiveMemberEntry& member) {
+          if (given == 2) return false;
+          ++given;
+          member.relative_path = QStringLiteral("a.txt");
+          member.bytes = GFBuffer(QByteArray(4096, 'a'));
+          return true;
+        },
+        [&out](const char* data, qint64 size) {
+          return out.write(data, size) == size;
+        },
+        ArchiveCompression::kNONE, ArchiveFormat::kPAX_RESTRICTED);
+    ASSERT_EQ(status, 0);
+  }
+  ASSERT_TRUE(QDir().mkpath(dir.filePath("dest")));
+  const auto destination = QUrl::fromLocalFile(dir.filePath("dest"));
+  const auto staging = dir.filePath("staging");
+
+  std::atomic_bool stop{false};
+  auto result = ExtractArchiveToFolder(archive, destination, "out", staging,
+                                       1 << 20, stop);
+  EXPECT_FALSE(result.cancelled);
+  EXPECT_EQ(result.reason, DescribeArchiveRefusal(ArchiveRefusal::kNAME_TWICE));
+
+  stop = true;
+  result = ExtractArchiveToFolder(archive, destination, "out", staging, 1 << 20,
+                                  stop);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.cancelled);
+  EXPECT_TRUE(result.reason.isEmpty()) << result.reason.toStdString();
+  EXPECT_TRUE(QDir(dir.filePath("dest")).isEmpty());
+  EXPECT_FALSE(QFile::exists(staging));
+}
+
+// The unpacking is shown too, not only the copy over: the first half of the
+// way, then the copy the second, never going back.
+TEST(FolderArchiveTest, AnExtractionShowsHowFarItIsInBothPasses) {
+  QTemporaryDir dir;
+  const auto archive = dir.filePath("large.tar");
+  {
+    QFile out(archive);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    bool given = false;
+    const auto status = ArchiveFileOperator::NewArchiveFromMembersToSink(
+        [&given](ArchiveMemberEntry& member) {
+          if (given) return false;
+          given = true;
+          member.relative_path = QStringLiteral("large.bin");
+          member.bytes = GFBuffer(QByteArray(3 * 1024 * 1024, 'l'));
+          return true;
+        },
+        [&out](const char* data, qint64 size) {
+          return out.write(data, size) == size;
+        },
+        ArchiveCompression::kNONE, ArchiveFormat::kPAX_RESTRICTED);
+    ASSERT_EQ(status, 0);
+  }
+  ASSERT_TRUE(QDir().mkpath(dir.filePath("dest")));
+  const auto destination = QUrl::fromLocalFile(dir.filePath("dest"));
+
+  QList<double> shares;
+  std::atomic_bool stop{false};
+  const auto result = ExtractArchiveToFolder(
+      archive, destination, "out", dir.filePath("staging"), 16 << 20, stop,
+      [&shares](qint64 done, qint64 total) {
+        ASSERT_GT(total, 0);
+        shares.append(static_cast<double>(done) / static_cast<double>(total));
+      });
+  ASSERT_TRUE(result.ok) << result.reason.toStdString();
+  EXPECT_EQ(result.files, 1);
+
+  ASSERT_FALSE(shares.isEmpty());
+  EXPECT_LT(shares.front(), 0.5);  // heard while it unpacks
+  EXPECT_TRUE(shares.contains(0.5));
+  EXPECT_GT(shares.back(), 0.5);  // and while it is copied over
+  EXPECT_LE(shares.back(), 1.0);
+  EXPECT_TRUE(std::is_sorted(shares.begin(), shares.end()));
 }
 
 // What is not a TAR archive is not taken for one, whatever it is called.

@@ -117,6 +117,19 @@ auto SummaryOf(gpgme_sigsum_t summary) -> std::uint32_t {
   return flags;
 }
 
+/// Why the cipher of gpgme's "<cipher>.<mode>" deserves a warning, or empty.
+/// RFC 9580 9.3: IDEA, TripleDES and CAST5 are deprecated. Worded as the
+/// rPGP engine words it, so a message reads the same on either engine.
+auto CipherWarningOf(const QString& symkey_algo) -> QString {
+  const auto cipher = symkey_algo.section('.', 0, 0).toUpper();
+  QString name;
+  if (cipher == "IDEA" || cipher == "CAST5") name = cipher;
+  if (cipher == "3DES") name = "TripleDES";
+  if (name.isEmpty()) return {};
+  return u"the message is encrypted with %1, a deprecated cipher whose "
+         u"confidentiality is suspect (RFC 9580 \u00A79.3)"_s.arg(name);
+}
+
 }  // namespace
 
 auto ConvertSubKey(gpgme_subkey_t s_key) -> GFSubKeyMetadata {
@@ -280,6 +293,7 @@ auto DecryptResultOf(gpgme_decrypt_result_t result) -> GpgDecryptResult {
   GFDecryptResult out;
   out.filename = QString::fromUtf8(result->file_name);
   out.symkey_algo = QString::fromUtf8(result->symkey_algo);
+  out.cipher_warning = CipherWarningOf(out.symkey_algo);
   out.unsupported_algorithm = QString::fromUtf8(result->unsupported_algorithm);
   out.is_mime = result->is_mime != 0;
   out.integrity_protected = result->legacy_cipher_nomdc == 0;
@@ -327,6 +341,31 @@ auto ImportInformationOf(gpgme_import_result_t result) -> GpgImportInformation {
 
 auto GpgmeKeyOf(const GpgKey& key) -> gpgme_key_t {
   return static_cast<gpgme_key_t>(key.Native().get());
+}
+
+auto GpgmeSecondsFromNow(const QDateTime& expires)
+    -> std::optional<unsigned long> {
+  const auto secs = QDateTime::currentDateTime().secsTo(expires);
+  if (secs <= 0) return std::nullopt;
+  return static_cast<unsigned long>(secs);
+}
+
+auto GnuPGDaysFromNow(const QDateTime& expires) -> std::optional<qint64> {
+  const auto secs = GpgmeSecondsFromNow(expires);
+  if (!secs) return std::nullopt;
+  constexpr qint64 kDay = 24LL * 3600;
+  return (static_cast<qint64>(*secs) + kDay - 1) / kDay;
+}
+
+auto GpgmeKeyArray(const QList<GpgKey>& keys) -> QList<gpgme_key_t> {
+  QList<gpgme_key_t> array;
+  array.reserve(keys.size() + 1);
+  for (const auto& key : keys) {
+    LOG_D() << "recipient key fpr: " << key.Fingerprint();
+    array.push_back(GpgmeKeyOf(key));
+  }
+  array.push_back(nullptr);
+  return array;
 }
 
 }  // namespace GpgFrontend

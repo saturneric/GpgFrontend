@@ -91,14 +91,9 @@ auto GFBufferNewFromBytes(const void* data, size_t size) -> GFBufferRef {
     auto buffer =
         size == 0 ? GpgFrontend::GFBuffer()
                   : GpgFrontend::GFBuffer(static_cast<const char*>(data), size);
-
-    auto* mem = GpgFrontend::SMAMalloc(sizeof(GFBufferImpl));
-    if (mem == nullptr) return nullptr;
-
-    auto* impl = new (mem) GFBufferImpl(std::move(buffer));
-    GFHandleRegistry<GFBufferImpl>::Instance().Register(
-        impl, gf_sdk_internal::CurrentModuleId(), "GFBufferNewFromBytes");
-    return impl;
+    return gf_sdk_internal::NewBufferFor(std::move(buffer),
+                                         gf_sdk_internal::CurrentModuleId(),
+                                         "GFBufferNewFromBytes");
   } catch (...) {
     // No C++ exception may cross the C ABI.
     LOG_E() << "GFBufferNewFromBytes: allocation failed";
@@ -198,6 +193,14 @@ auto ReadBuffer(GFBufferView buf, const char* what)
   const auto* impl = ResolveLive(buf, what);
   if (impl == nullptr) return std::nullopt;
   return impl->buf;
+}
+
+LentBuffer::LentBuffer(GpgFrontend::GFBuffer bytes, const QString& module_id,
+                       const char* origin)
+    : ref(NewBufferFor(std::move(bytes), module_id, origin)) {}
+
+LentBuffer::~LentBuffer() {
+  if (ref != nullptr) gf_host::GFBufferRelease(ref);
 }
 
 auto SweepBufferHandles(const QString& module_id) -> QList<const char*> {

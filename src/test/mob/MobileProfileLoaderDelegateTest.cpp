@@ -35,6 +35,7 @@
 #include "MobileTest.h"
 #include "core/profile/ProfileLock.h"
 #include "crypto/BiometricUnlock.h"
+#include "shell/present/ProfileLoadErrorText.h"
 #include "startup/InteractionBridge.h"
 #include "startup/MobileProfileLoaderDelegate.h"
 
@@ -139,7 +140,7 @@ TEST(MobileProfileLoaderDelegateTest, ASavedPinOpensWithBiometrics) {
   auto retried = std::async(std::launch::async, [&]() {
     return delegate.AskAppKeyPin({.failures = 1, .key_path = kKeyPath});
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   EXPECT_TRUE(vault.With<QStringList>([](PinVault& v) { return v.forgotten; })
                   .contains(PinEntryName(kKeyPath)));
   EXPECT_EQ(vault.With<int>([](PinVault& v) { return v.checks; }), 1);
@@ -162,7 +163,7 @@ TEST(MobileProfileLoaderDelegateTest, ATurnedDownCheckAsksForThePin) {
   auto answered = std::async(std::launch::async, [&]() {
     return delegate.AskAppKeyPin({.key_path = kKeyPath});
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   EXPECT_TRUE(bridge.Current().value("biometric").toBool());
   bridge.decline(bridge.Current().value("id").toInt());
   EXPECT_EQ(answered.get().action, AppKeyPinAnswer::Action::kQuit);
@@ -180,7 +181,7 @@ TEST(MobileProfileLoaderDelegateTest, ARememberedPinIsSavedOnceItOpened) {
       return delegate.AskAppKeyPin(
           {.failures = failures, .key_path = kKeyPath});
     });
-    EXPECT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+    EXPECT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
     EXPECT_TRUE(bridge.Current().value("biometric").toBool());
     bridge.answer(
         bridge.Current().value("id").toInt(),
@@ -194,7 +195,7 @@ TEST(MobileProfileLoaderDelegateTest, ARememberedPinIsSavedOnceItOpened) {
       [&entry](PinVault& v) { return v.saved.count(entry) > 0; }));
 
   delegate.ProfileOpened();
-  ASSERT_TRUE(WaitFor([&vault, &entry]() {
+  ASSERT_TRUE(PollUntil([&vault, &entry]() {
     return vault.With<bool>(
         [&entry](PinVault& v) { return v.saved.count(entry) > 0; });
   }));
@@ -214,7 +215,7 @@ TEST(MobileProfileLoaderDelegateTest, ForcingIsAlwaysAsked) {
   auto decided = std::async(std::launch::async, [&]() {
     return delegate.ConfirmForceUnlock(HeldBy(root.path()));
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   bridge.CancelAll();
   EXPECT_FALSE(decided.get());
 }
@@ -232,10 +233,15 @@ TEST(MobileProfileLoaderDelegateTest, ALiveLockIsOnlyForcedByAPerson) {
     auto decided = std::async(std::launch::async, [&]() {
       return delegate.ConfirmForceUnlock(HeldBy(root.path()));
     });
-    ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+    ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
     const auto question = bridge.Current();
     EXPECT_EQ(question.value("kind").toString(), "confirm_force_unlock");
     EXPECT_EQ(question.value("host").toString(), "elsewhere");
+    // In the desktop's words, from the shell.
+    const auto texts = BuildProfileLockConflictTexts(HeldBy(root.path()));
+    EXPECT_EQ(question.value("text").toString(), texts.subtitle);
+    EXPECT_EQ(question.value("note").toString(), texts.note);
+    EXPECT_EQ(question.value("rows").toList().size(), texts.rows.size());
     bridge.answer(question.value("id").toInt(), choice);
     EXPECT_EQ(decided.get(), choice);
   }
@@ -244,9 +250,69 @@ TEST(MobileProfileLoaderDelegateTest, ALiveLockIsOnlyForcedByAPerson) {
   auto declined = std::async(std::launch::async, [&]() {
     return delegate.ConfirmForceUnlock(HeldBy(root.path()));
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   bridge.CancelAll();
   EXPECT_FALSE(declined.get());
+}
+
+// A lost key is explained before it is reset, in the desktop's words.
+TEST(MobileProfileLoaderDelegateTest, AResetIsExplainedInTheDesktopsWords) {
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  auto decided = std::async(std::launch::async, [&]() {
+    return delegate.ConfirmKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  });
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
+  const auto question = bridge.Current();
+  const auto words =
+      DescribeProfileKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  ASSERT_TRUE(words.has_value());
+  EXPECT_EQ(question.value("reason").toString(), "key_file_missing");
+  EXPECT_EQ(question.value("text").toString(), words->text);
+  EXPECT_EQ(question.value("informative").toString(), words->informative);
+  EXPECT_EQ(question.value("detail").toString(), words->detail);
+  bridge.answer(question.value("id").toInt(), false);
+  EXPECT_FALSE(decided.get());
+}
+
+// The key is reset only when the person says yes twice, as on the desktop:
+// a single tap on the reset never destroys the profile key.
+TEST(MobileProfileLoaderDelegateTest, AResetIsConfirmedTwice) {
+  InteractionBridge bridge(nullptr);
+  MobileProfileLoaderDelegate delegate(&bridge);
+
+  for (const bool confirm : {false, true}) {
+    auto decided = std::async(std::launch::async, [&]() {
+      return delegate.ConfirmKeyReset(
+          ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST);
+    });
+    ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
+    const auto first = bridge.Current();
+    EXPECT_FALSE(first.value("again").toBool());
+    bridge.answer(first.value("id").toInt(), true);
+
+    ASSERT_TRUE(PollUntil([&bridge, &first]() {
+      return bridge.Current().value("id") != first.value("id") &&
+             !bridge.Current().isEmpty();
+    }));
+    const auto second = bridge.Current();
+    EXPECT_EQ(second.value("kind").toString(), "confirm_key_reset");
+    EXPECT_EQ(second.value("reason").toString(), "keychain_secret_lost");
+    EXPECT_TRUE(second.value("again").toBool());
+    EXPECT_TRUE(second.value("text").toString().contains("permanently"));
+    bridge.answer(second.value("id").toInt(), confirm);
+    EXPECT_EQ(decided.get(), confirm);
+  }
+
+  // Turned down the first time: not asked again.
+  auto declined = std::async(std::launch::async, [&]() {
+    return delegate.ConfirmKeyReset(ProfileKeyResetReason::kKEY_FILE_MISSING);
+  });
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
+  bridge.decline(bridge.Current().value("id").toInt());
+  EXPECT_FALSE(declined.get());
+  EXPECT_TRUE(bridge.Current().isEmpty());
 }
 
 TEST(MobileProfileLoaderDelegateTest, ThePinIsWhatThePersonTyped) {
@@ -256,7 +322,7 @@ TEST(MobileProfileLoaderDelegateTest, ThePinIsWhatThePersonTyped) {
   auto answered = std::async(std::launch::async, [&]() {
     return delegate.AskAppKeyPin({.creating = false, .failures = 1});
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   const auto question = bridge.Current();
   EXPECT_EQ(question.value("kind").toString(), "app_key_pin");
   EXPECT_EQ(question.value("failures").toInt(), 1);
@@ -274,7 +340,7 @@ TEST(MobileProfileLoaderDelegateTest, ADeclinedPinQuits) {
 
   auto answered = std::async(std::launch::async,
                              [&]() { return delegate.AskAppKeyPin({}); });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   bridge.decline(bridge.Current().value("id").toInt());
   EXPECT_EQ(answered.get().action, AppKeyPinAnswer::Action::kQuit);
 }
@@ -287,16 +353,27 @@ TEST(MobileProfileLoaderDelegateTest, AForgottenPinIsResetOnlyWhenConfirmed) {
     auto answered = std::async(std::launch::async, [&]() {
       return delegate.AskAppKeyPin({.creating = false, .failures = 3});
     });
-    ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+    ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
     bridge.answer(bridge.Current().value("id").toInt(),
                   QVariantMap{{"action", "reset"}});
 
     // The loader takes a reset as decided, so it is asked here.
-    ASSERT_TRUE(WaitFor([&bridge]() {
+    ASSERT_TRUE(PollUntil([&bridge]() {
       return bridge.Current().value("kind").toString() == "confirm_key_reset";
     }));
     EXPECT_EQ(bridge.Current().value("reason").toString(), "pin_forgotten");
-    bridge.answer(bridge.Current().value("id").toInt(), confirm);
+    // Asked for, so not explained: the sheet says only what it costs.
+    EXPECT_FALSE(bridge.Current().contains("text"));
+    const auto first = bridge.Current().value("id").toInt();
+    bridge.answer(first, confirm);
+    if (confirm) {
+      // And confirmed once more.
+      ASSERT_TRUE(PollUntil([&bridge, first]() {
+        return bridge.Current().value("id").toInt() != first &&
+               bridge.Current().value("again").toBool();
+      }));
+      bridge.answer(bridge.Current().value("id").toInt(), true);
+    }
 
     // Declined: the PIN is asked again. Never as an empty PIN, which the
     // loader once took as a key file needing no secret at all.
@@ -332,7 +409,7 @@ TEST(MobileProfileLoaderDelegateTest, ALockedStoreSaysWhy) {
     return delegate.AskRetryLockedStore(
         {.device_locked = false, .attempts = 0, .detail = "keystore busy"});
   });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   EXPECT_EQ(bridge.Current().value("detail").toString(), "keystore busy");
   bridge.answer(bridge.Current().value("id").toInt(), false);
   EXPECT_FALSE(answered.get());
@@ -352,7 +429,7 @@ TEST(MobileProfileLoaderDelegateTest, ALockedStoreIsRetriedNeverReset) {
       return delegate.AskRetryLockedStore(
           {.device_locked = true, .attempts = 2, .detail = "locked"});
     });
-    ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+    ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
     const auto question = bridge.Current();
     EXPECT_EQ(question.value("kind").toString(), "store_locked");
     EXPECT_TRUE(question.value("device_locked").toBool());
@@ -368,7 +445,7 @@ TEST(MobileProfileLoaderDelegateTest, ALockedStoreIsRetriedNeverReset) {
   // Cancelled by a shutdown: stop, which costs nothing.
   auto cancelled = std::async(
       std::launch::async, [&]() { return delegate.AskRetryLockedStore({}); });
-  ASSERT_TRUE(WaitFor([&bridge]() { return !bridge.Current().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([&bridge]() { return !bridge.Current().isEmpty(); }));
   EXPECT_NE(bridge.Current().value("kind").toString(), "confirm_key_reset");
   bridge.CancelAll();
   EXPECT_FALSE(cancelled.get());

@@ -32,6 +32,7 @@
 
 #include <QObject>
 #include <QVariantList>
+#include <QVariantMap>
 
 namespace GpgFrontend::Mobile {
 
@@ -70,6 +71,11 @@ class AboutInfo : public QObject {
   /// Who translated GpgFrontend (the bundled TRANSLATORS); empty when the
   /// list is not there.
   [[nodiscard]] Q_INVOKABLE QString translators() const;
+
+  /// Where the project lives and who makes it (Shell's ProjectLinks.h):
+  /// website, websiteShown, docs, contact, source, sourceShown, issues,
+  /// releases, email and copyright.
+  [[nodiscard]] Q_INVOKABLE QVariantMap links() const;
 };
 
 }  // namespace GpgFrontend::Mobile

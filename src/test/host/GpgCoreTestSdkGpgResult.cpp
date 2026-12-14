@@ -29,6 +29,7 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <algorithm>
 #include <array>
 
 #include "GpgFrontendTest.h"
@@ -37,8 +38,10 @@
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/module/ModuleSdkBridge.h"
 #include "core/utils/GpgUtils.h"
 #include "host/SdkTestContext.h"
+#include "sdk/GFSDK.hpp"
 #include "sdk/GFSDKBuffer.h"
 #include "sdk/GFSDKBuffer.hpp"
 #include "sdk/GFSDKGpg.h"
@@ -84,6 +87,16 @@ TEST(SdkGpgResultTest, ANullOutParameterIsRejectedRatherThanDereferenced) {
 // A refused analysis used to return without touching the struct, so a caller
 // freeing its parts freed whatever was on its stack; and the host wrote its
 // own struct_size and every field whatever room the caller had.
+// An import shares the module's bytes rather than copying them through an
+// int, so it has no 2 GiB ceiling of its own; what it still refuses is a
+// handle the module may not read, before anything is imported.
+TEST(SdkGpgResultTest, AnImportFromAHandleTheModuleMayNotReadIsRefused) {
+  SdkTestContext other("com.example.sdk.gpgresult.other");
+  auto foreign = GFBuf::Copy(other.get(), QByteArray("data"));
+  EXPECT_EQ(GFGpgImportKeys(Ctx(), 0, nullptr), -1);
+  EXPECT_EQ(GFGpgImportKeys(Ctx(), 0, foreign.View()), -1);
+}
+
 TEST(SdkGpgResultTest, ARefusedAnalysisLeavesEveryPartNull) {
   static SdkTestContext no_gpg("com.example.sdk.gpgresult.nogpg",
                                GF_HOST_CAP_UI);
@@ -355,6 +368,71 @@ TEST_P(GpgCoreEngineTest, AResultModelIsItsHoldersAndIsConsumedOnce) {
   DeleteKey(key);
 }
 
+// A module that never analyses what it asks for keeps at most 64 results for
+// it: the oldest goes first. Unloading it takes the rest, and nobody else's.
+// The store is the same for every engine, so it is run on the fast one.
+TEST_P(GpgCoreEngineTest, AModuleKeepsItsNewestResultsAndLosesThemAtUnload) {
+  if (GetParam().engine != OpenPGPEngine::kRPGP) {
+    GTEST_SKIP() << "engine independent; run on rPGP only";
+  }
+  static SdkTestContext capped("com.example.sdk.gpgresult.capped");
+  static SdkTestContext bystander("com.example.sdk.gpgresult.bystander");
+  // A repeated run starts with none held.
+  Module::ModuleSdkSweepHandles("com.example.sdk.gpgresult.capped");
+
+  auto key = GenerateFullKey("sdk_capsule_cap");
+  ASSERT_TRUE(key != nullptr);
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+
+  // Only the capsule id is kept: the result and its input are released at
+  // once, so the sweep below finds no handle to reclaim but the capsules.
+  const auto encrypt = [&](GFSDKContext* ctx) -> QByteArray {
+    auto in = GFBuf::Copy(ctx, QByteArray("one of many"));
+    GFGpgResult r(ctx);
+    if (GFGpgEncrypt(ctx, Channel(), ids.data(), ids.size(), in.View(), 1,
+                     r.Out()) != GF_GPG_OK) {
+      return {};
+    }
+    return r.CapsuleId().toUtf8();
+  };
+  const auto analyse = [&](GFSDKContext* ctx, const QByteArray& capsule) {
+    GFGpgAnalysis a{};
+    a.struct_size = sizeof(a);
+    const auto rc =
+        GFGpgAnalyseResult(ctx, Channel(), GF_GPG_ANALYSE_ENCRYPT, 0,
+                           capsule.constData(), GF_GPG_ANALYSE_WANT_REPORT, &a);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.report);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.cards);
+    GFMemFree(ctx, GF_ARENA_NORMAL, a.info_json);
+    return rc;
+  };
+
+  const auto theirs = encrypt(bystander());
+  ASSERT_FALSE(theirs.isEmpty());
+
+  constexpr int kCap = 64;
+  QList<QByteArray> mine;
+  for (int i = 0; i <= kCap; ++i) {
+    mine.append(encrypt(capped()));
+    ASSERT_FALSE(mine.back().isEmpty()) << "encryption " << i << " failed";
+  }
+
+  EXPECT_LT(analyse(capped(), mine.front()), 0)
+      << "the oldest goes once the module holds more than it may";
+  EXPECT_GE(analyse(capped(), mine[1]), 0) << "the next oldest stays";
+  EXPECT_GE(analyse(capped(), mine.back()), 0) << "the newest stays";
+
+  const auto held = encrypt(capped());
+  ASSERT_FALSE(held.isEmpty());
+  Module::ModuleSdkSweepHandles("com.example.sdk.gpgresult.capped");
+  EXPECT_LT(analyse(capped(), held), 0) << "unloading takes what it held";
+  EXPECT_GE(analyse(bystander(), theirs), 0)
+      << "and only what that module held";
+
+  DeleteKey(key);
+}
+
 // A recipient id that named no key used to be dropped: the message went to
 // the others and the call reported success. A stale input handle read as no
 // bytes, and the empty message was encrypted.
@@ -437,6 +515,57 @@ TEST_P(GpgCoreEngineTest, SdkASignerRowNamesTheSigningKeyWithoutVerifying) {
   EXPECT_EQ(QString::fromUtf8(row->primary_fingerprint), key->Fingerprint());
   GFGpgRecipientRelease(Ctx(), list);
 
+  DeleteKey(key);
+}
+
+// The C++ forms of the key lists: every row copied out, the appended field
+// read where the host's row has it, and every list released.
+TEST_P(GpgCoreEngineTest, SdkTheListWrappersCopyTheRowsAndReleaseTheLists) {
+  auto key = GenerateFullKey("sdk_list_wrappers");
+  ASSERT_TRUE(key != nullptr);
+  const auto before = GFListOutstandingCount(Ctx());
+
+  const auto briefs = gf::sdk::FindKeys(Ctx(), Channel(), key->Email());
+  const auto brief =
+      std::find_if(briefs.cbegin(), briefs.cend(), [&](const auto& b) {
+        return b.fingerprint.toUpper() == key->Fingerprint().toUpper();
+      });
+  ASSERT_NE(brief, briefs.cend());
+  EXPECT_EQ(brief->usability, GF_KEY_USABLE);
+  EXPECT_TRUE(brief->can_encrypt);
+  EXPECT_TRUE(brief->matched_uid_is_primary);
+  EXPECT_FALSE(brief->matched_uid_revoked);
+
+  const auto mine = gf::sdk::ListAddresses(Ctx(), Channel(), true);
+  EXPECT_TRUE(std::any_of(mine.cbegin(), mine.cend(), [&](const auto& a) {
+    return a.contains(key->Email(), Qt::CaseInsensitive);
+  }));
+
+  const auto id = key->ID().toUtf8();
+  const std::array<const char*, 1> ids = {id.constData()};
+  auto in = GFBuf::Copy(Ctx(), QByteArray("listed"));
+  GFGpgResult enc(Ctx());
+  ASSERT_EQ(GFGpgEncrypt(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1,
+                         enc.Out()),
+            GF_GPG_OK);
+  const auto recipients =
+      gf::sdk::SniffRecipients(Ctx(), Channel(), enc.DataCopy());
+  ASSERT_EQ(recipients.size(), 1);
+  EXPECT_TRUE(recipients.front().key_found);
+  EXPECT_TRUE(recipients.front().has_secret);
+  EXPECT_FALSE(recipients.front().hidden);
+  EXPECT_EQ(recipients.front().primary_fingerprint, key->Fingerprint());
+
+  GFGpgResult sig(Ctx());
+  ASSERT_EQ(GFGpgSign(Ctx(), Channel(), ids.data(), ids.size(), in.View(), 1, 1,
+                      sig.Out()),
+            GF_GPG_OK);
+  const auto signers = gf::sdk::SniffSigners(Ctx(), Channel(), sig.DataCopy());
+  ASSERT_EQ(signers.size(), 1);
+  EXPECT_TRUE(signers.front().has_secret);
+  EXPECT_EQ(signers.front().primary_fingerprint, key->Fingerprint());
+
+  EXPECT_EQ(GFListOutstandingCount(Ctx()), before) << "a list was kept";
   DeleteKey(key);
 }
 

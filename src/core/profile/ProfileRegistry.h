@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <QLockFile>
+#include <memory>
 #include <optional>
 
 #include "core/profile/Profile.h"
@@ -206,5 +208,18 @@ auto GF_CORE_EXPORT NewProfileMarker(const QString &id,
  */
 auto GF_CORE_EXPORT DeleteProfile(const QString &profiles_root,
                                   const QString &id) -> bool;
+
+/**
+ * @brief DeleteProfile(), for a profile whose root the caller holds with
+ * ProfileLock::Hold(), so no window can open it while it goes.
+ *
+ * @param profiles_root where profiles live
+ * @param id profile to delete
+ * @param held the root's lock; released here, once all else is gone
+ * @return true when the directory is gone
+ */
+auto GF_CORE_EXPORT DeleteProfile(const QString &profiles_root,
+                                  const QString &id,
+                                  std::unique_ptr<QLockFile> held) -> bool;
 
 }  // namespace GpgFrontend

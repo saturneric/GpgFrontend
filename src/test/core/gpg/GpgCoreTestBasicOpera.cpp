@@ -184,8 +184,8 @@ TEST_F(GpgCoreTest, CoreSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "467F14220CE8DCF780CF4BAD8465C55B25C9B7D1");
 }
 
@@ -211,8 +211,8 @@ TEST_F(GpgCoreTest, CoreSignVerifyDetachTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "467F14220CE8DCF780CF4BAD8465C55B25C9B7D1");
 }
 
@@ -238,8 +238,8 @@ TEST_F(GpgCoreTest, CoreSignVerifyClearTest) {
 
   ASSERT_TRUE(err_0.Ok());
   auto verify_reult = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_reult.GetSignature().empty());
-  ASSERT_EQ(verify_reult.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_reult.Signatures().empty());
+  ASSERT_EQ(verify_reult.Signatures().at(0).GetFingerprint(),
             "467F14220CE8DCF780CF4BAD8465C55B25C9B7D1");
 }
 
@@ -253,7 +253,7 @@ TEST_F(GpgCoreTest, CoreEncryptSignDecrVerifyTest) {
   auto encrypt_text = GFBuffer(QString("Hello GpgFrontend!"));
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       MessageCryptoOperation::GetInstance().EncryptSignSync(
@@ -281,8 +281,8 @@ TEST_F(GpgCoreTest, CoreEncryptSignDecrVerifyTest) {
   ASSERT_FALSE(decrypt_result.Recipients().empty());
   ASSERT_EQ(decr_out_buffer, encrypt_text);
   ASSERT_EQ(decrypt_result.Recipients()[0].keyid, "F89C95A05088CC93");
-  ASSERT_FALSE(verify_reult.GetSignature().empty());
-  ASSERT_EQ(verify_reult.GetSignature().at(0).GetFingerprint(),
+  ASSERT_FALSE(verify_reult.Signatures().empty());
+  ASSERT_EQ(verify_reult.Signatures().at(0).GetFingerprint(),
             "8933EB283A18995F45D61DAC021D89771B680FFB");
 }
 

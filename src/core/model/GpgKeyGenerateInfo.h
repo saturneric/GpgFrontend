@@ -202,16 +202,6 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
   static auto GetSupportedSubkeyAlgo(int channel) -> QList<KeyAlgo>;
 
   /**
-   * @brief get supported subkey algorithms based on the primary key
-   *
-   * @param channel
-   * @param key
-   * @return auto
-   */
-  static auto GetSupportedSubkeyAlgo(int channel, const GpgKey &key)
-      -> QList<KeyAlgo>;
-
-  /**
    * @brief The primary key algorithm @p algo_id, hybrids included, whether or
    * not an engine in use offers it.
    *
@@ -219,32 +209,6 @@ class GF_CORE_EXPORT KeyGenerateInfo : public QObject {
    * @return whether it was found, and the algorithm
    */
   static auto SearchPrimaryKeyAlgo(const QString &algo_id)
-      -> std::tuple<bool, KeyAlgo>;
-
-  /**
-   * @brief
-   *
-   * @param algo_id
-   * @return std::tuple<bool, KeyAlgo>
-   */
-  static auto SearchSubKeyAlgo(const QString &algo_id)
-      -> std::tuple<bool, KeyAlgo>;
-
-  /**
-   * @brief The subkey algorithm @p algo_id as the engine on @p channel
-   * offers it.
-   *
-   * Use it for the engine in use (UsableDefaultChannelHandle()): the overload
-   * without a channel asks channel 0, the first Runtime's, which a key
-   * database switch retires and reclaims. The channel is leased while it is
-   * asked, so it is not reclaimed under the lookup; a retired channel offers
-   * nothing.
-   *
-   * @param algo_id
-   * @param channel
-   * @return std::tuple<bool, KeyAlgo>
-   */
-  static auto SearchSubKeyAlgo(const QString &algo_id, int channel)
       -> std::tuple<bool, KeyAlgo>;
 
   /**

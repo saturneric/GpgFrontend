@@ -36,6 +36,7 @@
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/MessageCryptoOperation.h"
 #include "core/function/gpg/ScopedLoopbackPassphrase.h"
+#include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgSignResult.h"
@@ -48,16 +49,16 @@ namespace GpgFrontend {
 
 namespace {
 
-auto ExtractArchiveHelper(const QString& out_path,
+auto ExtractArchiveHelper(const QString& out_path, qint64 ciphertext_bytes,
                           std::function<void(GFOperaStatus)> on_done)
     -> QSharedPointer<GFDataExchanger> {
   auto ex = CreateStandardGFDataExchanger();
 
   // The archive came from whoever encrypted the file. Its links may stay, as
-  // the folder had them, but not one that points out of the folder: committed
-  // into the user's directory, a link to ~/.ssh is a door the sender chose.
-  auto policy = ArchiveExtractPolicy::Permissive();
-  policy.allow_escaping_symlinks = false;
+  // the folder had them, but not one that points out of the folder (the
+  // policy's default): committed into the user's directory, a link to ~/.ssh
+  // is a door the sender chose. Nor may a few bytes unpack to a full disk.
+  const auto policy = ArchiveExtractPolicy::DecryptedFolder(ciphertext_bytes);
 
   ArchiveFileOperator::ExtractArchiveFromDataExchanger(
       ex, out_path,
@@ -170,21 +171,10 @@ auto EncryptFileGpgDataImpl(OpenPGPContext& ctx_,
   }
 
   auto& g_ctx = GpgCtx(ctx_);
-  // Converting leaves disabled and missing keys out without a word, and the
-  // file would be encrypted without them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable)});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (FileCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   auto* ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
 
@@ -229,7 +219,8 @@ auto EncryptDirGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
         return EncryptFileGpgDataImpl(c, keys, data_in, ascii, data_out,
                                       data_object);
       },
-      "gpgme_op_encrypt", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      OpSupportTraits<DirEncryptOpTag>::kOpName,
+      OpSupportTraits<DirEncryptOpTag>::Versions());
 }
 
 auto EncryptSymmetricFileGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
@@ -257,8 +248,8 @@ auto EncryptSymmetricDirGnuPGImpl(OpenPGPContext& ctx, const QString& in_path,
         return EncryptFileGpgDataImpl(c, {}, data_in, ascii, data_out,
                                       data_object, passphrase);
       },
-      "gpgme_op_encrypt_symmetric",
-      {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}});
+      OpSupportTraits<DirEncryptSymmetricOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSymmetricOpTag>::Versions());
 }
 
 namespace {
@@ -303,7 +294,8 @@ using GpgDataOpera = GpgError (*)(OpenPGPContext&, GpgData&, GpgData&,
 /// reads the plaintext from the exchanger and writes the files to disk.
 auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
                         const QString& out_path, const GFOperationCallback& cb,
-                        GpgDataOpera opera, const QString& name) -> GpgError {
+                        GpgDataOpera opera, const QString& name,
+                        const QList<EngineSupportIf>& support_ifs) -> GpgError {
   // gpgme finishing only means all bytes have been pushed into the queue; the
   // extractor may still be draining it and writing the trailing files. Join on
   // the extractor so the opera does not report completion (and the caller does
@@ -312,9 +304,9 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
   std::shared_future<GFOperaStatus> extract_future =
       extract_done->get_future().share();
 
-  auto ex = ExtractArchiveHelper(out_path, [extract_done](GFOperaStatus err) {
-    extract_done->set_value(err);
-  });
+  auto ex = ExtractArchiveHelper(
+      out_path, QFileInfo(in_path).size(),
+      [extract_done](GFOperaStatus err) { extract_done->set_value(err); });
 
   RunGpgOperaAsync(
       ctx_.GetChannel(),
@@ -335,7 +327,7 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
         ex->CloseWrite();
         if (cb) cb(err, data_object);
       },
-      name, {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      name, support_ifs);
   return GPG_ERR_NO_ERROR;  // The actual result will be delivered via callback
 }
 }  // namespace
@@ -343,9 +335,10 @@ auto DecryptIntoArchive(OpenPGPContext& ctx_, const QString& in_path,
 auto DecryptVerifyArchiveGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
                                    const QString& out_path,
                                    const GFOperationCallback& cb) -> GpgError {
-  return DecryptIntoArchive(ctx_, in_path, out_path, cb,
-                            DecryptVerifyFileGpgDataImpl,
-                            "gpgme_op_decrypt_verify");
+  return DecryptIntoArchive(
+      ctx_, in_path, out_path, cb, DecryptVerifyFileGpgDataImpl,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::Versions());
 }
 
 namespace {
@@ -381,7 +374,8 @@ auto DecryptArchiveGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
                              const QString& out_path,
                              const GFOperationCallback& cb) -> GpgError {
   return DecryptIntoArchive(ctx_, in_path, out_path, cb, DecryptFileGpgDataImpl,
-                            "gpgme_op_decrypt");
+                            OpSupportTraits<ArchiveDecryptOpTag>::kOpName,
+                            OpSupportTraits<ArchiveDecryptOpTag>::Versions());
 }
 
 auto SignFileGpgDataGnuPGImpl(OpenPGPContext& ctx_,
@@ -442,13 +436,6 @@ auto VerifyFileGnuPGImpl(OpenPGPContext& ctx_, const QString& data_path,
     data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
     return data_err;
   }
-  // A combined file: gpg verifies the armored block in it and skips anything
-  // around it, as for text (see MessageCryptoOperation's verify).
-  if (sign_path.isEmpty() && HasTextOutsideSignedArmorInFile(data_path)) {
-    LOG_W() << "refusing to verify: the file has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
-    return GPG_ERR_BAD_DATA;
-  }
   if (!sign_path.isEmpty()) {
     GpgData sig_data(sign_path, true);
     if (sig_data.Error() != GPG_ERR_NO_ERROR) {
@@ -482,20 +469,8 @@ auto EncryptSignFileGpgDataGnuPGImpl(
         {GpgEncryptResult(GFEncryptResult{}), GpgSignResult(GFSignResult{})});
     return data_err;
   }
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap(
-        {GpgEncryptResult(unusable), GpgSignResult(GFSignResult{})});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   err = SetSignersGnuPGImpl(ctx_, signer_keys, ascii);
   if (err != GPG_ERR_NO_ERROR) {
@@ -546,7 +521,8 @@ auto EncryptSignDirGnuPGImpl(OpenPGPContext& ctx,
         return EncryptSignFileGpgDataGnuPGImpl(c, keys, signer_keys, data_in,
                                                ascii, data_out, data_object);
       },
-      "gpgme_op_encrypt_sign_dir", {{OpenPGPEngine::kGNUPG, "2.2.0"}});
+      OpSupportTraits<DirEncryptSignOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSignOpTag>::Versions());
 }
 
 }  // namespace GpgFrontend

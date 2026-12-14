@@ -79,11 +79,6 @@ using namespace gf_host;  // NOLINT(build/namespaces)
 
 namespace {
 
-using gf_sdk_internal::BeginCall;
-using gf_sdk_internal::CallTicket;
-using gf_sdk_internal::EndCall;
-using gf_sdk_internal::ScopedContextAttribution;
-
 /// The GF_HOST_CAP_* values and ModuleCapability must agree; they are written
 /// down in two places because gf_core must not include the SDK's headers.
 static_assert(GF_HOST_CAP_GPG == 1U << 0, "capability bits moved");
@@ -98,10 +93,6 @@ static_assert(GF_HOST_CAP_HTML_PROVIDER == 1U << 8, "capability bits moved");
 static_assert(GF_HOST_CAP_WEB_EDITOR == 1U << 9, "capability bits moved");
 static_assert(GF_HOST_CAP_WEB_EDITOR_PROVIDER == 1U << 10,
               "capability bits moved");
-
-auto ModuleIdOf(GFHostContextRef ctx) -> QByteArray {
-  return gf_sdk_internal::ContextModuleId(ctx).toUtf8();
-}
 
 /* --- buffer -------------------------------------------------------------- */
 
@@ -133,8 +124,7 @@ void BufRelease(GFHostContextRef ctx, GFBufferRef buf) {
 
 auto BufOutstanding(GFHostContextRef ctx) -> size_t {
   GATE(ctx, 0, "buffer.outstanding_count", 0);
-  const auto id = ModuleIdOf(ctx);
-  return GFBufferOutstandingCount(id.constData());
+  return GFBufferOutstandingCount(gate.ModuleUtf8());
 }
 
 /// Whether @p arena is one the SDK defines. Anything else used to be served
@@ -197,14 +187,12 @@ const GFHostBufferApi kBufferApi = {
 void LogWrite(GFHostContextRef ctx, int severity, const char* file, int line,
               const char* function, const char* msg) {
   GATE_VOID(ctx, 0, "log.write");
-  const auto id = ModuleIdOf(ctx);
-  GFModuleLogAt(id.constData(), severity, file, line, function, msg);
+  GFModuleLogAt(gate.ModuleUtf8(), severity, file, line, function, msg);
 }
 
 auto LogEnabled(GFHostContextRef ctx, int severity) -> int {
   GATE(ctx, 0, "log.enabled", 0);
-  const auto id = ModuleIdOf(ctx);
-  return GFModuleLogEnabled(id.constData(), severity);
+  return GFModuleLogEnabled(gate.ModuleUtf8(), severity);
 }
 
 const GFHostLogApi kLogApi = {sizeof(GFHostLogApi), &LogWrite, &LogEnabled};
@@ -281,7 +269,7 @@ auto EventSubscribe(GFHostContextRef ctx, const char* event_id) -> int {
   // subscribing on another module's behalf is not a thing that should be
   // expressible. The result is the manager's: a refused subscription says so.
   return GpgFrontend::Module::ModuleManager::GetInstance().ListenEvent(
-             gf_sdk_internal::ContextModuleId(ctx), QString::fromUtf8(event_id))
+             gate.ModuleId(), QString::fromUtf8(event_id))
              ? 0
              : -1;
 }
@@ -299,8 +287,7 @@ auto EventAnswer(GFHostContextRef ctx, const GFModuleEventAnswer* answer)
   if (answer == nullptr || answer->trigger_id == nullptr) return -1;
 
   return GpgFrontend::Module::ModuleManager::GetInstance().AnswerEvent(
-             QString::fromUtf8(answer->trigger_id),
-             gf_sdk_internal::ContextModuleId(ctx), params)
+             QString::fromUtf8(answer->trigger_id), gate.ModuleId(), params)
              ? 0
              : -1;
 }
@@ -316,7 +303,7 @@ auto BootRegisterTranslatorReader(GFHostContextRef ctx, const char* id,
   // The module id comes from the context, as in EventSubscribe: a module must
   // not be able to replace another module's translations. @p id stays in the
   // signature for the ABI and is only checked.
-  const auto module_id = ModuleIdOf(ctx);
+  const QByteArray module_id(gate.ModuleUtf8());
   if (module_id.isEmpty() || reader == nullptr) return -1;
   if (id != nullptr && module_id != QByteArray(id)) {
     LOG_W() << "bootstrap.register_translator_reader: module" << module_id
@@ -419,8 +406,7 @@ void GpgResultRelease(GFHostContextRef ctx, GFGpgResultRef r) {
 
 auto GpgResultOutstanding(GFHostContextRef ctx) -> size_t {
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.result_outstanding_count", 0);
-  const auto id = ModuleIdOf(ctx);
-  return GFGpgResultOutstandingCount(id.constData());
+  return GFGpgResultOutstandingCount(gate.ModuleUtf8());
 }
 
 auto GpgAnalyseResult(GFHostContextRef ctx, int channel, int operation,
@@ -527,27 +513,23 @@ auto GpgKeyPrimaryUid(GFHostContextRef ctx, int channel, const char* key_id,
   }
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.key_primary_uid", -1);
 
-  char* n = nullptr;
-  char* e = nullptr;
-  char* c = nullptr;
-  const auto rc = GFGpgKeyPrimaryUidParts(
-      channel, key_id, name == nullptr ? nullptr : &n,
-      email == nullptr ? nullptr : &e, comment == nullptr ? nullptr : &c);
-  if (rc != 0) return rc;
+  const auto parts = GFGpgKeyPrimaryUidParts(channel, key_id);
+  if (!parts) return -1;
 
   // A part that could not be handed over fails the call: reporting success
-  // with a NULL part would read as "this UID has no such part".
+  // with a NULL part would read as "this UID has no such part". A caller that
+  // wants only the address asks for only the address.
   auto ok = true;
-  const auto adopt = [&ok](char* text, GFBufferRef* out) {
+  const auto adopt = [&ok](const QString& text, GFBufferRef* out) {
     if (out == nullptr) return;
-    *out = text == nullptr ? GFBufferNewFromBytes("", 0)
-                           : GFBufferNewFromBytes(text, strlen(text));
-    GFFreeMemory(text);
+    const auto bytes = text.toUtf8();
+    *out = GFBufferNewFromBytes(bytes.constData(),
+                                static_cast<size_t>(bytes.size()));
     if (*out == nullptr) ok = false;
   };
-  adopt(n, name);
-  adopt(e, email);
-  adopt(c, comment);
+  adopt((*parts)[0], name);
+  adopt((*parts)[1], email);
+  adopt((*parts)[2], comment);
   if (ok) return 0;
   for (auto* out : {name, email, comment}) {
     if (out != nullptr && *out != nullptr) {
@@ -571,17 +553,12 @@ auto GpgImportKeys(GFHostContextRef ctx, int channel, void* parent,
   // The parent is ignored: the Host parents its own import dialog, and a
   // pointer from a module is never taken for a widget.
   (void)parent;
-  // A stale or foreign handle is a refusal, not an empty import; and the
-  // size goes through int, so anything larger is refused rather than cut.
+  // A stale or foreign handle is a refusal, not an empty import. The bytes
+  // are shared, as for GpgImportKeysMatching, so no size is narrowed on the
+  // way and there is no 2 GiB ceiling for it to need.
   const auto bytes = gf_sdk_internal::ReadBuffer(data, "gpg.import_keys");
   if (!bytes) return -1;
-  if (bytes->Size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
-    LOG_W() << "gpg.import_keys: refusing" << bytes->Size()
-            << "bytes; the import takes at most 2 GiB";
-    return -1;
-  }
-  return GFGpgImportKeys(channel, static_cast<const char*>(bytes->Data()),
-                         static_cast<int>(bytes->Size()));
+  return GFGpgImportKeys(channel, *bytes);
 }
 
 auto GpgImportKeysMatching(GFHostContextRef ctx, int channel, GFBufferView data,
@@ -719,8 +696,7 @@ void ListStringRelease(GFHostContextRef ctx, GFStringListRef l) {
 
 auto ListOutstanding(GFHostContextRef ctx) -> size_t {
   GATE(ctx, 0, "list.outstanding_count", 0);
-  const auto id = ModuleIdOf(ctx);
-  return GFGpgListOutstandingCount(id.constData());
+  return GFGpgListOutstandingCount(gate.ModuleUtf8());
 }
 
 const GFHostListApi kListApi = {sizeof(GFHostListApi), &ListStringCount,
@@ -738,12 +714,11 @@ auto PgpInspect(GFHostContextRef ctx, GFBufferView in, GFBufferRef* out)
   // The reference case for the whole arrangement: the public SDK function is
   // module-side and calls this; this is the only code that may name
   // GpgFrontend::InspectOpenPGPData, and it does so one layer down.
-  char* json = nullptr;
-  const auto rc = GFPgpInspectData(in, &json);
-  if (rc != 0 || json == nullptr) return rc == 0 ? -1 : rc;
+  const auto json = GFPgpInspectData(in);
+  if (!json) return -1;
 
-  *out = GFBufferNewFromBytes(json, strlen(json));
-  GFFreeMemory(json);
+  *out = GFBufferNewFromBytes(json->constData(),
+                              static_cast<size_t>(json->size()));
   return *out == nullptr ? -1 : 0;
 }
 
@@ -804,13 +779,17 @@ auto UiThemeColorRole(GFHostContextRef ctx, int role) -> uint32_t {
   return GFUIPaletteColor(role);
 }
 
+auto UiCopySensitiveText(GFHostContextRef ctx, GFBufferView text,
+                         int64_t expiry_seconds) -> int {
+  GATE(ctx, GF_HOST_CAP_UI, "ui.copy_sensitive_text", -1);
+  return GFUICopySensitiveText(text, expiry_seconds);
+}
+
 auto UiUserFilePath(GFHostContextRef ctx) -> GFBufferRef {
   GATE(ctx, GF_HOST_CAP_UI, "ui.user_file_path", nullptr);
-  auto* path = GFUIDefaultUserFilePath();
-  if (path == nullptr) return nullptr;
-  auto* buf = GFBufferNewFromBytes(path, strlen(path));
-  GFFreeMemory(path);
-  return buf;
+  const auto path = GFUIDefaultUserFilePath().toUtf8();
+  return GFBufferNewFromBytes(path.constData(),
+                              static_cast<size_t>(path.size()));
 }
 
 auto UiRegisterSettingsPage(GFHostContextRef ctx, const GFUISettingsPageSpec*)
@@ -859,6 +838,7 @@ const GFHostUiApi kUiApi = {
     &UiUnregisterTabView,
     &UiRegisterFileExtension,
     &UiThemeColorRole,
+    &UiCopySensitiveText,
 };
 
 /* --- editor -------------------------------------------------------------- */
@@ -902,8 +882,8 @@ auto StorageCacheGet(GFHostContextRef ctx, int store, const char* key,
   // QString, so an embedded NUL or invalid UTF-8 survives, and a secret goes
   // from one wiping buffer to another without an ordinary copy in between.
   GpgFrontend::GFBuffer value;
-  if (!GFModuleCacheGet(gf_sdk_internal::ContextModuleId(ctx), store,
-                        QString::fromUtf8(key), &value)) {
+  if (!GFModuleCacheGet(gate.ModuleId(), store, QString::fromUtf8(key),
+                        &value)) {
     return -1;
   }
 
@@ -932,8 +912,8 @@ auto StorageCacheSet(GFHostContextRef ctx, int store, const char* key,
     LOG_W() << "storage.cache_set: unknown store" << store;
     return -1;
   }
-  return GFModuleCacheSet(gf_sdk_internal::ContextModuleId(ctx), store,
-                          QString::fromUtf8(key), bytes, ttl_seconds)
+  return GFModuleCacheSet(gate.ModuleId(), store, QString::fromUtf8(key), bytes,
+                          ttl_seconds)
              ? 0
              : -1;
 }
@@ -942,8 +922,7 @@ auto StorageCacheRemove(GFHostContextRef ctx, int store, const char* key)
     -> int {
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.cache_remove", -1);
   if (key == nullptr) return -1;
-  return GFModuleCacheRemove(gf_sdk_internal::ContextModuleId(ctx), store,
-                             QString::fromUtf8(key))
+  return GFModuleCacheRemove(gate.ModuleId(), store, QString::fromUtf8(key))
              ? 0
              : -1;
 }
@@ -964,14 +943,15 @@ auto StorageCacheRemove(GFHostContextRef ctx, int store, const char* key)
  * `core.env` wrote straight into the host's `core.env.*` values. Folded, every
  * module's namespace is one segment no other id, and not `core`, can reach.
  */
-auto StateAddress(GFHostContextRef ctx, const char* ns, const char* key,
-                  bool write, QString& out_ns, QString& out_key) -> bool {
+auto StateAddress(const gf_sdk_internal::Gate& gate, const char* ns,
+                  const char* key, bool write, QString& out_ns,
+                  QString& out_key) -> bool {
   if (ns == nullptr || key == nullptr) return false;
   out_ns = GpgFrontend::Module::GRTSegment(QString::fromUtf8(ns));
   out_key = QString::fromUtf8(key).toLower();
   if (out_ns.isEmpty()) return false;
   if (!write) return true;
-  const auto own = gf_sdk_internal::ContextModuleId(ctx);
+  const auto own = gate.ModuleId();
   if (!own.isEmpty() && out_ns == GpgFrontend::Module::GRTSegment(own)) {
     return true;
   }
@@ -987,7 +967,7 @@ auto StorageStateGetText(GFHostContextRef ctx, const char* ns, const char* key,
   if (out == nullptr) return -1;
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, false, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, false, n, k)) return -1;
 
   // std::optional, not "or a default": the register table really can be asked
   // for something it does not hold, and collapsing that into the caller's
@@ -1006,7 +986,7 @@ auto StorageStateSetText(GFHostContextRef ctx, const char* ns, const char* key,
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.state_set_text", -1);
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, true, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, true, n, k)) return -1;
 
   // A stale or foreign handle is a refusal: it used to read as no bytes and
   // overwrite the value with "".
@@ -1024,7 +1004,7 @@ auto StorageStateGetBool(GFHostContextRef ctx, const char* ns, const char* key,
   if (out == nullptr) return -1;
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, false, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, false, n, k)) return -1;
 
   const auto value = GpgFrontend::Module::RetrieveRTValueTyped<bool>(n, k);
   if (!value.has_value()) return -1;
@@ -1037,7 +1017,7 @@ auto StorageStateSetBool(GFHostContextRef ctx, const char* ns, const char* key,
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.state_set_bool", -1);
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, true, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, true, n, k)) return -1;
   return GpgFrontend::Module::UpsertRTValue(n, k, value != 0) ? 0 : -1;
 }
 
@@ -1047,7 +1027,7 @@ auto StorageStateGetInt(GFHostContextRef ctx, const char* ns, const char* key,
   if (out == nullptr) return -1;
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, false, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, false, n, k)) return -1;
 
   // Every integer width the host publishes is one answer here; anything else
   // -- text that happens to hold digits included -- is a miss, as for the
@@ -1081,18 +1061,18 @@ auto StorageStateListChildren(GFHostContextRef ctx, const char* ns,
   if (out == nullptr) return -1;
   QString n;
   QString k;
-  if (!StateAddress(ctx, ns, key, false, n, k)) return -1;
+  if (!StateAddress(gate, ns, key, false, n, k)) return -1;
   return gf_sdk_internal::NewStringList(
       GpgFrontend::Module::ListRTChildKeys(n, k), out);
 }
 
 /// The full settings key a module may use, or empty -- which is a refusal,
 /// logged once here so the policy's answer is visible where it bites.
-auto SettingKey(GFHostContextRef ctx, int scope, const char* key, bool write)
-    -> QString {
+auto SettingKey(const gf_sdk_internal::Gate& gate, int scope, const char* key,
+                bool write) -> QString {
   if (key == nullptr) return {};
   if (scope != GF_SETTING_MODULE && scope != GF_SETTING_HOST) return {};
-  const auto module = gf_sdk_internal::ContextModuleId(ctx);
+  const auto module = gate.ModuleId();
   const auto full = GpgFrontend::Module::ResolveModuleSettingKey(
       module, static_cast<GpgFrontend::Module::ModuleSettingScope>(scope),
       QString::fromUtf8(key), write);
@@ -1103,17 +1083,36 @@ auto SettingKey(GFHostContextRef ctx, int scope, const char* key, bool write)
   return full;
 }
 
+/// A setting as the settings file is to keep it. A module's own values are
+/// stored typed, as CBOR: the file keeps a boolean or a number only as text,
+/// so after a restart false read back as the string "false" and 5 as "5".
+/// The Host's shared settings stay plain, for the Host's own readers.
+auto StoredSetting(int scope, const QCborValue& value) -> QVariant {
+  if (scope != GF_SETTING_MODULE) return value.toVariant();
+  return QVariant::fromValue(value);
+}
+
+/// What StoredSetting() kept: typed CBOR, or a plain value -- a Host setting,
+/// or one written before module settings were stored typed -- which reads as
+/// it always did.
+auto SettingValue(const QVariant& stored) -> QCborValue {
+  if (stored.metaType().id() == QMetaType::QCborValue) {
+    return stored.value<QCborValue>();
+  }
+  return QCborValue::fromVariant(stored);
+}
+
 auto StorageSettingGet(GFHostContextRef ctx, int scope, const char* key,
                        GFBufferRef* out) -> int {
   if (out != nullptr) *out = nullptr;
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.setting_get", -1);
   if (out == nullptr) return -1;
-  const auto full = SettingKey(ctx, scope, key, false);
+  const auto full = SettingKey(gate, scope, key, false);
   if (full.isEmpty()) return -1;
 
   const auto settings = GpgFrontend::GetSettings();
   if (!settings.contains(full)) return -1;
-  const auto bytes = QCborValue::fromVariant(settings.value(full)).toCbor();
+  const auto bytes = SettingValue(settings.value(full)).toCbor();
   *out = GFBufferNewFromBytes(bytes.constData(),
                               static_cast<size_t>(bytes.size()));
   return *out == nullptr ? -1 : 0;
@@ -1122,28 +1121,29 @@ auto StorageSettingGet(GFHostContextRef ctx, int scope, const char* key,
 auto StorageSettingSet(GFHostContextRef ctx, int scope, const char* key,
                        GFBufferView cbor) -> int {
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.setting_set", -1);
-  const auto full = SettingKey(ctx, scope, key, true);
+  const auto full = SettingKey(gate, scope, key, true);
   if (full.isEmpty()) return -1;
 
-  const auto* data = static_cast<const char*>(GFBufferData(cbor));
-  const auto size = GFBufferSize(cbor);
-  if (data == nullptr || size == 0) return -1;
+  const auto bytes = gf_sdk_internal::ReadBuffer(cbor, "storage.setting_set");
+  if (!bytes || bytes->Empty()) return -1;
   QCborParserError error{};
   const auto value = QCborValue::fromCbor(
-      QByteArray(data, static_cast<qsizetype>(size)), &error);
+      QByteArray::fromRawData(bytes->Data(),
+                              static_cast<qsizetype>(bytes->Size())),
+      &error);
   if (error.error != QCborError::NoError) return -1;
 
   // A fresh QSettings per call: the object is not thread-safe, and a module
   // calls from its own threads. It writes on destruction, which is here.
   auto settings = GpgFrontend::GetSettings();
-  settings.setValue(full, value.toVariant());
+  settings.setValue(full, StoredSetting(scope, value));
   return 0;
 }
 
 auto StorageSettingRemove(GFHostContextRef ctx, int scope, const char* key)
     -> int {
   GATE(ctx, GF_HOST_CAP_STORAGE, "storage.setting_remove", -1);
-  const auto full = SettingKey(ctx, scope, key, true);
+  const auto full = SettingKey(gate, scope, key, true);
   if (full.isEmpty()) return -1;
   auto settings = GpgFrontend::GetSettings();
   settings.remove(full);
@@ -1168,7 +1168,7 @@ auto ProcessExecute(GFHostContextRef ctx, GFCommandExecuteContext** contexts,
       count > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
     return -1;
   }
-  GFExecuteCommandBatchSync(ModuleIdOf(ctx), contexts,
+  GFExecuteCommandBatchSync(QByteArray(gate.ModuleUtf8()), contexts,
                             static_cast<int32_t>(count));
   return 0;
 }
@@ -1202,19 +1202,19 @@ void FillHostApiGroups(GFHostApi& table, uint32_t granted) {
   // Always present: every command states the capabilities its CALLER needs,
   // and the registry checks them per call.
   table.command = &kCommandApi;
-  table.script = (granted & GF_HOST_CAP_UI) != 0 ? &kScriptApi : nullptr;
-  constexpr uint32_t kCustom = GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM;
-  table.native = (granted & kCustom) == kCustom ? &kNativeApi : nullptr;
-  constexpr uint32_t kView = kCustom | GF_HOST_CAP_HTML_VIEW;
-  table.html_view = (granted & kView) == kView ? &kHtmlViewApi : nullptr;
-  constexpr uint32_t kProvider = kCustom | GF_HOST_CAP_HTML_PROVIDER;
+  // The groups that need more than one capability get them all or nothing.
+  const auto has = [granted](uint32_t needs) {
+    return (granted & needs) == needs;
+  };
+  table.script = has(GF_HOST_GROUP_NEEDS_SCRIPT) ? &kScriptApi : nullptr;
+  table.native = has(GF_HOST_GROUP_NEEDS_NATIVE) ? &kNativeApi : nullptr;
+  table.html_view =
+      has(GF_HOST_GROUP_NEEDS_HTML_VIEW) ? &kHtmlViewApi : nullptr;
   table.html_provider =
-      (granted & kProvider) == kProvider ? &kHtmlProviderApi : nullptr;
-  constexpr uint32_t kEditor = kCustom | GF_HOST_CAP_WEB_EDITOR;
-  table.web_editor = (granted & kEditor) == kEditor ? &kWebEditorApi : nullptr;
-  constexpr uint32_t kEditorProvider =
-      kCustom | GF_HOST_CAP_WEB_EDITOR_PROVIDER;
-  table.web_editor_provider = (granted & kEditorProvider) == kEditorProvider
+      has(GF_HOST_GROUP_NEEDS_HTML_PROVIDER) ? &kHtmlProviderApi : nullptr;
+  table.web_editor =
+      has(GF_HOST_GROUP_NEEDS_WEB_EDITOR) ? &kWebEditorApi : nullptr;
+  table.web_editor_provider = has(GF_HOST_GROUP_NEEDS_WEB_EDITOR_PROVIDER)
                                   ? &kWebEditorProviderApi
                                   : nullptr;
 }

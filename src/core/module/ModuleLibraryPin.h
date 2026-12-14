@@ -38,9 +38,14 @@ namespace GpgFrontend::Module {
  *
  * A module that provides an HTML renderer has loaded an engine -- Chromium,
  * under QtWebEngine -- whose threads and statics cannot be torn out of a
- * live process. Deactivating such a module withdraws everything it provides
- * and closes its gate as usual; it only skips the unmap. A later activation
- * maps the same image again, which the loader treats as a no-op.
+ * live process, so its library must never be unmapped.
+ *
+ * Today no library is unmapped at all: deactivation leaves the image mapped,
+ * a module rejected while loading drops its handle without unloading, and the
+ * shutdown unmap is switched off (kUnloadLibrariesAtShutdown in
+ * ModuleInit.cpp). A pin therefore changes nothing yet. It is kept, and still
+ * taken by the HTML view and web editor services, so that turning the unmap
+ * path back on cannot unmap an engine that must stay.
  *
  * Process-wide and append-only: a pin is never lifted.
  */

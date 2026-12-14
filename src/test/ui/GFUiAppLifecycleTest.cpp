@@ -34,6 +34,8 @@
 
 #include "GpgFrontendTest.h"
 #include "core/GFConstants.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "core/model/KeyDatabaseInfo.h"
 #include "plat/common/PlatformProcess.h"
 #include "ui/GpgFrontendUIInit.h"
@@ -73,6 +75,27 @@ TEST(ApplicationProxyTest, NoProxyWhenItIsTurnedOff) {
       UI::ApplicationProxyFromSettings(false, "System Default", {}, 0, {}, {});
   ASSERT_TRUE(proxy.has_value());
   EXPECT_EQ(proxy->type(), QNetworkProxy::NoProxy);
+}
+
+// The proxy password was plain text in config.ini. It is now in the encrypted
+// settings objects, and one an older version left in the file moves there.
+TEST(ApplicationProxyTest, ThePasswordLeavesTheSettingsFile) {
+  auto settings = GetSettings();
+  SettingItems::kProxyPassword.Write(settings, "old secret");
+  settings.sync();
+
+  EXPECT_EQ(UI::StoredProxyPassword(), "old secret");
+  settings.sync();
+  EXPECT_FALSE(settings.contains(SettingItems::kProxyPassword.key));
+  EXPECT_EQ(UI::StoredProxyPassword(), "old secret");
+
+  UI::StoreProxyPassword("new secret");
+  EXPECT_EQ(UI::StoredProxyPassword(), "new secret");
+  settings.sync();
+  EXPECT_FALSE(settings.contains(SettingItems::kProxyPassword.key));
+
+  UI::StoreProxyPassword({});
+  EXPECT_TRUE(UI::StoredProxyPassword().isEmpty());
 }
 
 // The environment guard used to say "restart" as soon as Retry was clicked,

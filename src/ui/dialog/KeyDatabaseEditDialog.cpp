@@ -91,7 +91,7 @@ KeyDatabaseEditDialog::KeyDatabaseEditDialog(
 
 void KeyDatabaseEditDialog::init_ui() {
   ui_->convert2RelativePathCheckBox->setChecked(
-      GlobalSettingStation::GetInstance().IsProtableMode());
+      GlobalSettingStation::GetInstance().IsPortableMode());
   ui_->keyDBNameLineEdit->setText(default_name_);
   // A relative path is relative to the application's folder (portable mode
   // stores it so), not to wherever the process was started: resolved against
@@ -346,42 +346,47 @@ void KeyDatabaseEditDialog::slot_button_box_accepted() {
   // and on Windows a folder that cannot be created at all.
   name_ = ui_->keyDBNameLineEdit->text().trimmed();
 
-  if (name_.isEmpty()) {
-    slot_show_err_msg(tr("The key database name cannot be empty."));
-    return;
-  }
-
-  // The name belongs to the derived database, which is not one the user makes:
-  // a second thing answering to it would be found first by every lookup that
-  // goes by name, and would take the default engine along with the identity.
-  // There is no mode here that can produce it -- it is a checkbox in settings.
-  if (IsReservedKeyDatabaseName(name_)) {
-    slot_show_err_msg(tr("\"%1\" is reserved for the Built-in Key Database. "
-                         "Turn that one on in its section of the Key "
-                         "Databases settings, or pick another name.")
-                          .arg(name_));
-    return;
-  }
-
-  if (path_.isEmpty()) {
-    slot_show_err_msg(tr("The key database path cannot be empty."));
-    return;
-  }
-
-  // Case-insensitively, for the same reason the reserved name is: the name
-  // becomes a folder, and "Work" and "work" are one folder on Windows and on
-  // macOS. Two entries agreeing only in case would name the same keyring while
-  // looking like two.
   // The shell's rule, which the phone uses too; the entry being edited may
   // keep its own name.
   auto others = key_database_infos_;
   if (is_editing() && channel_ >= 0 && channel_ < others.size()) {
     others.removeAt(channel_);
   }
-  if (IsKeyDatabaseNameTaken(name_, others)) {
-    slot_show_err_msg(tr("A key database with the name '%1' already exists. "
-                         "Please choose a different name.")
-                          .arg(name_));
+  switch (const auto problem = CheckKeyDatabaseName(name_, others)) {
+    case KeyDatabaseNameProblem::kNone:
+      break;
+    case KeyDatabaseNameProblem::kEmpty:
+      slot_show_err_msg(tr("The key database name cannot be empty."));
+      return;
+    // The name becomes a folder: what one may not be called.
+    case KeyDatabaseNameProblem::kInvalidText:
+    case KeyDatabaseNameProblem::kDeviceName:
+      slot_show_err_msg(DescribeKeyDatabaseNameProblem(problem));
+      return;
+    // The name belongs to the derived database, which is not one the user
+    // makes: a second thing answering to it would be found first by every
+    // lookup that goes by name, and would take the default engine along with
+    // the identity. There is no mode here that can produce it -- it is a
+    // checkbox in settings.
+    case KeyDatabaseNameProblem::kReserved:
+      slot_show_err_msg(tr("\"%1\" is reserved for the Built-in Key Database. "
+                           "Turn that one on in its section of the Key "
+                           "Databases settings, or pick another name.")
+                            .arg(name_));
+      return;
+    // Case-insensitively, for the same reason the reserved name is: the name
+    // becomes a folder, and "Work" and "work" are one folder on Windows and
+    // on macOS. Two entries agreeing only in case would name the same keyring
+    // while looking like two.
+    case KeyDatabaseNameProblem::kTaken:
+      slot_show_err_msg(tr("A key database with the name '%1' already exists. "
+                           "Please choose a different name.")
+                            .arg(name_));
+      return;
+  }
+
+  if (path_.isEmpty()) {
+    slot_show_err_msg(tr("The key database path cannot be empty."));
     return;
   }
 

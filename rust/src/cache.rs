@@ -43,14 +43,19 @@
 //! The global `PASSWORD_CACHE` singleton defaults to a 10-minute sliding window
 //! and a 2-hour hard cap; both are reconfigurable at runtime via
 //! [`PasswordCache::set_ttl`]. The cache is bypassed when no fingerprint is known.
+//!
+//! An entry is dropped when its deadline passes, not when the cache is next
+//! used: while a cache holds entries, a sweeper thread of its own wakes at
+//! the earliest deadline, or when entries or windows change, and ends once
+//! the cache is empty.
 
-use once_cell::sync::Lazy;
 use std::io;
+use std::sync::LazyLock;
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        Arc, Condvar, Mutex, Weak,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -136,57 +141,121 @@ fn unlock_memory(_buf: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// A passphrase buffer that zeroes its memory when dropped.
-pub struct CachedSecret {
-    data: Vec<u8>,
-    locked: bool, // if locked, the secret is currently in use and should not be evicted from the cache
+/// The granularity of memory locks.
+#[cfg(unix)]
+fn page_size() -> usize {
+    // SAFETY: sysconf only reads a system value.
+    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    usize::try_from(size)
+        .ok()
+        .filter(|&s| s > 0)
+        .unwrap_or(4096)
 }
+
+/// The granularity of memory locks: 4 KiB on every Windows this runs on.
+#[cfg(not(unix))]
+fn page_size() -> usize {
+    4096
+}
+
+/// A passphrase buffer that zeroes its memory when dropped.
+///
+/// Kept on pages of its own: memory locks do not stack, so unlocking one
+/// secret's page, when it is dropped or replaced, would unlock every other
+/// secret that shared the page.
+pub struct CachedSecret {
+    data: std::ptr::NonNull<u8>,
+    len: usize,
+    layout: std::alloc::Layout,
+    /// Whether the pages were locked, so dropping unlocks them.
+    locked: bool,
+}
+
+// SAFETY: the pages are owned by this value alone and only read through
+// `&self`, as a Vec<u8> would be.
+unsafe impl Send for CachedSecret {}
+// SAFETY: as above; nothing mutates them through a shared reference.
+unsafe impl Sync for CachedSecret {}
 
 /// Never prints the passphrase: a derived `Debug` did, into any log or
 /// panic message that formatted the cache.
 impl std::fmt::Debug for CachedSecret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CachedSecret")
-            .field("len", &self.data.len())
+            .field("len", &self.len)
             .field("locked", &self.locked)
             .finish()
     }
 }
 
 impl CachedSecret {
-    pub fn new(data: Vec<u8>) -> Self {
-        let locked = lock_memory(&data).is_ok();
-        Self { data, locked }
+    pub fn new(mut data: Vec<u8>) -> Self {
+        let page = page_size();
+        let size = data.len().div_ceil(page).max(1) * page;
+        let layout = std::alloc::Layout::from_size_align(size, page)
+            .expect("a whole number of pages is a valid layout");
+        // SAFETY: the layout's size is not zero.
+        let pages = unsafe { std::alloc::alloc_zeroed(layout) };
+        let Some(pages) = std::ptr::NonNull::new(pages) else {
+            std::alloc::handle_alloc_error(layout)
+        };
+        // SAFETY: `pages` holds `size` >= `data.len()` bytes, and the two do
+        // not overlap.
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), pages.as_ptr(), data.len()) };
+        let len = data.len();
+        data.zeroize();
+        let mut secret = Self {
+            data: pages,
+            len,
+            layout,
+            locked: false,
+        };
+        secret.locked = len > 0 && lock_memory(secret.pages()).is_ok();
+        secret
     }
 
     pub fn as_slice(&self) -> &[u8] {
-        &self.data.as_slice()
+        // SAFETY: the first `len` bytes of the pages hold the secret.
+        unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.len) }
+    }
+
+    /// Every byte of the pages, the unused tail included.
+    fn pages(&self) -> &[u8] {
+        // SAFETY: the allocation is `layout.size()` bytes.
+        unsafe { std::slice::from_raw_parts(self.data.as_ptr(), self.layout.size()) }
     }
 }
 
 impl Drop for CachedSecret {
     fn drop(&mut self) {
-        // Zero the bytes where they are, keeping the length: `Vec::zeroize`
-        // also empties the Vec, and unlocking an empty one unlocked nothing,
-        // so every cached passphrase left its pages locked.
-        self.data.as_mut_slice().zeroize();
+        // SAFETY: the allocation is `layout.size()` bytes, owned by `self`.
+        unsafe { std::slice::from_raw_parts_mut(self.data.as_ptr(), self.layout.size()) }.zeroize();
 
         // Unlock the memory if it was successfully locked. This is a best-effort attempt;
         if self.locked {
-            let _ = unlock_memory(&self.data);
+            let _ = unlock_memory(self.pages());
         }
-        self.data.zeroize();
+        // SAFETY: allocated in `new` with this layout.
+        unsafe { std::alloc::dealloc(self.data.as_ptr(), self.layout) };
     }
 }
 
 #[derive(Debug)]
 struct PasswordCacheEntry {
     secret: CachedSecret,
+    /// When the entry was put, which the absolute cap counts from.
+    inserted_at: Instant,
     /// Sliding deadline, renewed on each cache hit; never extended past `hard_expires_at`.
     expires_at: Instant,
     /// Absolute deadline from first insertion; the sliding window cannot exceed it.
     hard_expires_at: Instant,
 }
+
+/// The longest a sweeper sleeps without being woken, so a cache dropped while
+/// it waits is let go of within this.
+const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
+
+type Entries = HashMap<PasswordCacheKey, PasswordCacheEntry>;
 
 /// The longest a passphrase is kept, whatever the setting asks: a hundred
 /// years is "never forget" for any run. A longer one (the setting is any
@@ -203,8 +272,38 @@ fn deadline(now: Instant, ttl: Duration) -> Instant {
 
 /// Drop (and so wipe) every entry whose sliding window or absolute cap has
 /// passed at `now`.
-fn evict_expired(entries: &mut HashMap<PasswordCacheKey, PasswordCacheEntry>, now: Instant) {
+fn evict_expired(entries: &mut Entries, now: Instant) {
     entries.retain(|_, entry| entry.expires_at > now && entry.hard_expires_at > now);
+}
+
+/// The earliest deadline of any entry, or `None` for an empty cache.
+fn next_deadline(entries: &Entries) -> Option<Instant> {
+    entries
+        .values()
+        .map(|entry| entry.expires_at.min(entry.hard_expires_at))
+        .min()
+}
+
+/// Drop each expired entry of `inner` as it falls due, until the cache is
+/// empty or gone. It waits on `wake` with the cache's lock released, so a put
+/// or a change of the windows wakes it at once. `sweeping` is cleared under
+/// that lock, so a put that finds it set has its entry seen by this sweep.
+fn sweep_until_empty(inner: Weak<Mutex<Entries>>, wake: Arc<Condvar>, sweeping: Arc<AtomicBool>) {
+    loop {
+        let Some(inner) = inner.upgrade() else {
+            sweeping.store(false, Ordering::Release);
+            return;
+        };
+        let mut guard = inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        evict_expired(&mut guard, now);
+        let Some(due) = next_deadline(&guard) else {
+            sweeping.store(false, Ordering::Release);
+            return;
+        };
+        let wait = due.saturating_duration_since(now).min(SWEEP_INTERVAL);
+        drop(wake.wait_timeout(guard, wait));
+    }
 }
 
 /// Controls how the passphrase cache is consulted for a given operation.
@@ -217,10 +316,6 @@ pub enum PasswordCachePolicy {
     /// Used for symmetric operations where no fingerprint is available to key
     /// the cache on, and for the "set new password" flow.
     Bypass,
-    /// Evict the existing entry, re-prompt the user, then store the new value.
-    ///
-    /// Used after a bad-passphrase error to force the user to re-enter.
-    Refresh,
 }
 
 /// Cache lookup key: a combination of resource scope, key fingerprint, and operation context.
@@ -241,9 +336,13 @@ pub struct PasswordCacheKey {
 /// without rebuilding the cache or losing existing entries.
 #[derive(Clone)]
 pub struct PasswordCache {
-    inner: Arc<Mutex<HashMap<PasswordCacheKey, PasswordCacheEntry>>>,
+    inner: Arc<Mutex<Entries>>,
     ttl_secs: Arc<AtomicU64>,
     max_ttl_secs: Arc<AtomicU64>,
+    /// Whether a sweeper runs for this cache ([`sweep_until_empty`]).
+    sweeping: Arc<AtomicBool>,
+    /// Wakes the sweeper when entries or windows change.
+    wake: Arc<Condvar>,
 }
 
 impl PasswordCache {
@@ -253,6 +352,28 @@ impl PasswordCache {
             ttl_secs: Arc::new(AtomicU64::new(ttl.as_secs())),
             // The hard cap can never be shorter than the sliding window.
             max_ttl_secs: Arc::new(AtomicU64::new(max_ttl.as_secs().max(ttl.as_secs()))),
+            sweeping: Arc::new(AtomicBool::new(false)),
+            wake: Arc::new(Condvar::new()),
+        }
+    }
+
+    /// Wake the sweeper, or start one unless one runs. Called after an entry
+    /// went in, so a sweeper that is just ending has already seen the cache
+    /// empty.
+    fn ensure_sweeper(&self) {
+        if self.sweeping.swap(true, Ordering::AcqRel) {
+            self.wake.notify_all();
+            return;
+        }
+        let inner = Arc::downgrade(&self.inner);
+        let wake = Arc::clone(&self.wake);
+        let sweeping = Arc::clone(&self.sweeping);
+        let spawned = std::thread::Builder::new()
+            .name("gfr-password-sweep".into())
+            .spawn(move || sweep_until_empty(inner, wake, sweeping));
+        if spawned.is_err() {
+            // Expiry then falls back to the next get or put, as before.
+            self.sweeping.store(false, Ordering::Release);
         }
     }
 
@@ -273,13 +394,34 @@ impl PasswordCache {
     }
 
     /// Reconfigure the cache timeouts. `max_ttl` is clamped up to at least `ttl`
-    /// so the absolute cap can never be shorter than the sliding window. Only
-    /// affects entries inserted or refreshed after this call.
+    /// so the absolute cap can never be shorter than the sliding window.
+    ///
+    /// Shorter windows apply to the entries already cached too: none is kept
+    /// longer than the new windows allow, counted from its last use and from
+    /// when it was put. Longer ones lengthen none of them until it is used.
     pub fn set_ttl(&self, ttl: Duration, max_ttl: Duration) {
-        let ttl = ttl.as_secs();
-        self.ttl_secs.store(ttl, Ordering::Relaxed);
-        self.max_ttl_secs
-            .store(max_ttl.as_secs().max(ttl), Ordering::Relaxed);
+        let ttl_secs = ttl.as_secs();
+        let max_secs = max_ttl.as_secs().max(ttl_secs);
+        self.ttl_secs.store(ttl_secs, Ordering::Relaxed);
+        self.max_ttl_secs.store(max_secs, Ordering::Relaxed);
+
+        let now = Instant::now();
+        let ttl = Duration::from_secs(ttl_secs);
+        let max_ttl = Duration::from_secs(max_secs);
+        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        for entry in guard.values_mut() {
+            entry.hard_expires_at = entry
+                .hard_expires_at
+                .min(deadline(entry.inserted_at, max_ttl));
+            entry.expires_at = entry
+                .expires_at
+                .min(deadline(now, ttl))
+                .min(entry.hard_expires_at);
+        }
+        evict_expired(&mut guard, now);
+        drop(guard);
+        // An earlier deadline than the one the sweeper sleeps towards.
+        self.wake.notify_all();
     }
 
     pub fn get(&self, key: &PasswordCacheKey) -> Option<Zeroizing<Vec<u8>>> {
@@ -307,18 +449,24 @@ impl PasswordCache {
         let max_ttl = self.max_ttl();
         // The initial sliding deadline must also respect the hard cap.
         let ttl = self.ttl().min(max_ttl);
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        evict_expired(&mut guard, now);
-        guard.insert(
-            key,
-            PasswordCacheEntry {
-                secret: CachedSecret::new(value),
-                expires_at: deadline(now, ttl),
-                hard_expires_at: deadline(now, max_ttl),
-            },
-        );
+        {
+            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            evict_expired(&mut guard, now);
+            guard.insert(
+                key,
+                PasswordCacheEntry {
+                    secret: CachedSecret::new(value),
+                    inserted_at: now,
+                    expires_at: deadline(now, ttl),
+                    hard_expires_at: deadline(now, max_ttl),
+                },
+            );
+        }
+        self.ensure_sweeper();
     }
 
+    /// Production evicts by key ([`Self::remove_by_fpr`]) or by scope.
+    #[cfg(test)]
     pub fn remove(&self, key: &PasswordCacheKey) {
         let mut key = key.clone();
         key.fpr = key.fpr.to_uppercase(); // Ensure FPR is case-insensitive
@@ -347,7 +495,8 @@ impl PasswordCache {
 }
 
 /// The key database resource each channel opens, as the host registered it.
-static CHANNEL_SCOPES: Lazy<Mutex<HashMap<i32, String>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static CHANNEL_SCOPES: LazyLock<Mutex<HashMap<i32, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Record which key database resource `channel` opens, or forget it with `None`.
 ///
@@ -377,139 +526,11 @@ pub fn channel_scope(channel: i32) -> String {
 
 /// Global passphrase cache: 10-minute sliding window, 2-hour absolute cap,
 /// mirroring gpg-agent's `default-cache-ttl` / `max-cache-ttl` defaults.
-pub static PASSWORD_CACHE: Lazy<PasswordCache> =
-    Lazy::new(|| PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200)));
+pub static PASSWORD_CACHE: LazyLock<PasswordCache> =
+    LazyLock::new(|| PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200)));
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn key() -> PasswordCacheKey {
-        PasswordCacheKey {
-            scope: "channel:0".to_string(),
-            fpr: "DEADBEEF".to_string(),
-            info: "decrypt".to_string(),
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_dropped_secret_unlocks_what_it_locked() {
-        // An odd size, so the bytes counted below are this secret's own.
-        const LEN: usize = 4099;
-        let secret = CachedSecret::new(vec![0x5a; LEN]);
-        if !secret.locked {
-            // mlock refused (RLIMIT_MEMLOCK): there is nothing to unlock.
-            return;
-        }
-        let before = UNLOCKED_BYTES.load(Ordering::SeqCst);
-        drop(secret);
-        let after = UNLOCKED_BYTES.load(Ordering::SeqCst);
-        assert!(after - before >= LEN as u64, "unlocked {}", after - before);
-    }
-
-    #[test]
-    fn get_returns_stored_value() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn fpr_lookup_is_case_insensitive() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut lower = key();
-        lower.fpr = "deadbeef".to_string();
-        cache.put(lower, b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn entry_expires_after_sliding_window() {
-        let cache = PasswordCache::new(Duration::from_millis(0), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        // A zero-length idle window means the entry is already stale on next access.
-        assert_eq!(cache.get(&key()), None);
-    }
-
-    #[test]
-    fn new_clamps_hard_cap_up_to_sliding_window() {
-        // A hard cap shorter than the sliding window is nonsensical; the
-        // constructor must raise it so the cap is never the shorter of the two.
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(60));
-        assert_eq!(cache.ttl(), Duration::from_secs(600));
-        assert_eq!(cache.max_ttl(), Duration::from_secs(600));
-    }
-
-    #[test]
-    fn fresh_entry_within_both_windows_is_returned() {
-        // ttl < max_ttl: a just-inserted entry is inside both deadlines and a
-        // read both returns it and slides the idle window forward.
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.put(key(), b"secret".to_vec());
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-        assert_eq!(
-            cache.get(&key()).as_deref().map(Vec::as_slice),
-            Some(b"secret".as_ref())
-        );
-    }
-
-    #[test]
-    fn set_ttl_clamps_max_below_ttl() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        cache.set_ttl(Duration::from_secs(900), Duration::from_secs(300));
-        // max_ttl is clamped up to ttl, so it can never be the shorter of the two.
-        assert_eq!(cache.max_ttl(), Duration::from_secs(900));
-        assert_eq!(cache.ttl(), Duration::from_secs(900));
-    }
-
-    #[test]
-    fn remove_by_fpr_evicts_all_matching_entries() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut other_info = key();
-        other_info.info = "sign".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(other_info, b"b".to_vec());
-        cache.remove_by_fpr("deadbeef");
-        assert_eq!(cache.get(&key()), None);
-    }
-
-    #[test]
-    fn remove_scope_evicts_only_that_resource() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut gone = key();
-        gone.scope = "rpgp:/dbs/gone".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(gone.clone(), b"b".to_vec());
-        cache.remove_scope("rpgp:/dbs/gone");
-        assert_eq!(cache.get(&gone), None);
-        assert!(cache.get(&key()).is_some());
-    }
-
-    #[test]
-    fn clear_evicts_every_entry() {
-        let cache = PasswordCache::new(Duration::from_secs(600), Duration::from_secs(7200));
-        let mut other_key = key();
-        other_key.fpr = "CAFEBABE".to_string();
-        cache.put(key(), b"a".to_vec());
-        cache.put(other_key.clone(), b"b".to_vec());
-        cache.clear();
-        assert_eq!(cache.get(&key()), None);
-        assert_eq!(cache.get(&other_key), None);
-    }
-}
-
-#[cfg(test)]
-mod cache_more_tests {
     //! The gpg-agent-style passphrase cache: sliding idle window, absolute
     //! cap, case-insensitive fingerprints, and zeroing on eviction.
     //!
@@ -531,6 +552,22 @@ mod cache_more_tests {
     }
 
     // -- keying ------------------------------------------------------------
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dropped_secret_unlocks_what_it_locked() {
+        // An odd size, so the bytes counted below are this secret's own.
+        const LEN: usize = 4099;
+        let secret = CachedSecret::new(vec![0x5a; LEN]);
+        if !secret.locked {
+            // mlock refused (RLIMIT_MEMLOCK): there is nothing to unlock.
+            return;
+        }
+        let before = UNLOCKED_BYTES.load(Ordering::SeqCst);
+        drop(secret);
+        let after = UNLOCKED_BYTES.load(Ordering::SeqCst);
+        assert!(after - before >= LEN as u64, "unlocked {}", after - before);
+    }
 
     #[test]
     fn a_miss_returns_none_rather_than_panicking() {
@@ -831,6 +868,7 @@ mod cache_more_tests {
         // A cap shorter than the idle window is nonsense; it is raised rather
         // than silently making every entry expire at once.
         let c = cache(600, 60);
+        assert_eq!(c.ttl(), Duration::from_secs(600));
         assert_eq!(c.max_ttl(), Duration::from_secs(600));
     }
 
@@ -846,21 +884,107 @@ mod cache_more_tests {
     fn set_ttl_clamps_the_cap_up_to_the_window() {
         let c = cache(60, 600);
         c.set_ttl(Duration::from_secs(900), Duration::from_secs(30));
+        assert_eq!(c.ttl(), Duration::from_secs(900));
         assert_eq!(c.max_ttl(), Duration::from_secs(900));
     }
 
     #[test]
-    fn set_ttl_does_not_disturb_existing_entries() {
-        // Documented behaviour: only entries inserted or refreshed after the
-        // call use the new windows.
+    fn lowered_windows_apply_to_existing_entries() {
+        // A passphrase cached under long windows does not outlive the shorter
+        // ones the user picked afterwards.
         let c = cache(600, 3600);
         let k = key_for(0, "AABB", "Decryption");
         c.put(k.clone(), b"v".to_vec());
         c.set_ttl(Duration::from_secs(0), Duration::from_secs(0));
-        assert!(
-            c.get(&k).is_some(),
-            "an entry already in the cache keeps its own deadlines"
-        );
+        assert!(c.get(&k).is_none(), "an entry past the new windows is gone");
+        let guard = c.inner.lock().expect("lock");
+        assert!(guard.is_empty(), "and wiped, not merely hidden");
+    }
+
+    #[test]
+    fn a_lowered_cap_counts_from_when_the_entry_was_put() {
+        let c = cache(600, 3600);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        let inserted_at = {
+            let guard = c.inner.lock().expect("lock");
+            guard.get(&k).expect("entry").inserted_at
+        };
+        c.set_ttl(Duration::from_secs(60), Duration::from_secs(120));
+        let guard = c.inner.lock().expect("lock");
+        let entry = guard.get(&k).expect("still within the new windows");
+        assert!(entry.hard_expires_at <= inserted_at + Duration::from_secs(120));
+        assert!(entry.expires_at <= entry.hard_expires_at);
+    }
+
+    #[test]
+    fn raised_windows_do_not_lengthen_existing_entries() {
+        let c = cache(60, 120);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        let before = {
+            let guard = c.inner.lock().expect("lock");
+            let entry = guard.get(&k).expect("entry");
+            (entry.expires_at, entry.hard_expires_at)
+        };
+        c.set_ttl(Duration::from_secs(600), Duration::from_secs(3600));
+        let guard = c.inner.lock().expect("lock");
+        let entry = guard.get(&k).expect("entry");
+        assert_eq!((entry.expires_at, entry.hard_expires_at), before);
+    }
+
+    // -- the sweeper ---------------------------------------------------------
+
+    /// Poll `cond` for up to five seconds.
+    fn eventually(cond: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            if cond() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cond()
+    }
+
+    #[test]
+    fn an_expired_entry_goes_without_the_cache_being_used_again() {
+        // Lazy expiry kept a passphrase nobody asked for again until the
+        // next get or put, which may be hours after its deadline.
+        let c = cache(600, 3600);
+        let k = key_for(0, "AABB", "Decryption");
+        c.put(k.clone(), b"v".to_vec());
+        {
+            let mut guard = c.inner.lock().expect("lock");
+            guard.get_mut(&k).expect("entry").expires_at = Instant::now();
+        }
+        // As a put or a change of the windows does: the deadline moved.
+        c.wake.notify_all();
+        assert!(eventually(|| c.inner.lock().expect("lock").is_empty()));
+    }
+
+    #[test]
+    fn the_sweeper_ends_with_the_last_entry_and_comes_back_with_the_next() {
+        let c = cache(0, 0);
+        c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
+        assert!(eventually(|| !c.sweeping.load(Ordering::Acquire)));
+        assert!(c.inner.lock().expect("lock").is_empty());
+
+        c.put(key_for(0, "CCDD", "Decryption"), b"v".to_vec());
+        assert!(eventually(|| !c.sweeping.load(Ordering::Acquire)));
+        assert!(c.inner.lock().expect("lock").is_empty(), "swept again");
+    }
+
+    #[test]
+    fn a_sweeper_lets_go_of_a_dropped_cache() {
+        let c = cache(1, 1);
+        c.put(key_for(0, "AABB", "Decryption"), b"v".to_vec());
+        assert!(c.sweeping.load(Ordering::Acquire), "an entry has a sweeper");
+        let sweeping = Arc::clone(&c.sweeping);
+        let inner = Arc::downgrade(&c.inner);
+        drop(c);
+        assert!(eventually(|| inner.upgrade().is_none()));
+        assert!(eventually(|| !sweeping.load(Ordering::Acquire)));
     }
 
     // -- eviction ----------------------------------------------------------
@@ -906,6 +1030,20 @@ mod cache_more_tests {
     }
 
     #[test]
+    fn remove_scope_evicts_only_that_resource() {
+        let c = cache(60, 600);
+        let gone = PasswordCacheKey {
+            scope: "rpgp:/dbs/gone".to_string(),
+            ..key_for(0, "AABB", "Decryption")
+        };
+        c.put(key_for(0, "AABB", "Decryption"), b"a".to_vec());
+        c.put(gone.clone(), b"b".to_vec());
+        c.remove_scope("rpgp:/dbs/gone");
+        assert!(c.get(&gone).is_none());
+        assert!(c.get(&key_for(0, "AABB", "Decryption")).is_some());
+    }
+
+    #[test]
     fn remove_by_fpr_is_case_insensitive() {
         let c = cache(60, 600);
         c.put(key_for(0, "AABB", "Decryption"), b"a".to_vec());
@@ -939,6 +1077,24 @@ mod cache_more_tests {
     fn a_cached_secret_exposes_its_bytes() {
         let s = CachedSecret::new(b"passphrase".to_vec());
         assert_eq!(s.as_slice(), b"passphrase");
+    }
+
+    #[test]
+    fn each_cached_secret_has_pages_of_its_own() {
+        // Locks do not stack: a page two secrets shared was unlocked by the
+        // first one dropped, the other still on it.
+        let page = page_size();
+        let secrets: Vec<CachedSecret> = (0..8).map(|i| CachedSecret::new(vec![i; 16])).collect();
+        let mut starts: Vec<usize> = secrets
+            .iter()
+            .map(|s| s.as_slice().as_ptr() as usize)
+            .collect();
+        for (i, s) in secrets.iter().enumerate() {
+            assert_eq!(starts[i] % page, 0);
+            assert_eq!(s.as_slice(), vec![i as u8; 16]);
+        }
+        starts.sort_unstable();
+        assert!(starts.windows(2).all(|w| w[1] - w[0] >= page));
     }
 
     #[test]

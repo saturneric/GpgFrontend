@@ -169,15 +169,13 @@ auto KeyRoleModel::StatusFacts(const GpgAbstractKey* key) -> QVariantMap {
 }
 
 auto KeyRoleModel::SecretState(const GpgAbstractKey* key) -> QString {
-  const auto* gpg_key = dynamic_cast<const GpgKey*>(key);
-  if (gpg_key == nullptr) return {};
-  if (!gpg_key->IsPrivateKey()) return QStringLiteral("none");
-  if (!gpg_key->IsHasMasterKey()) return QStringLiteral("partial");
-  const auto subkeys = gpg_key->SubKeys();
-  // The primary is surfaced as the first of them.
-  if (!subkeys.isEmpty() && subkeys.front().IsCardKey()) {
-    return QStringLiteral("card");
-  }
+  if (dynamic_cast<const GpgKey*>(key) == nullptr) return {};
+  // As GnuPG's listing marks the key line: "sec>" only for a primary on a
+  // card; the desktop's lists read the same state (Shell::KeyTypeMark).
+  const auto state = Shell::KeySecretStateOf(key);
+  if (!state.secret) return QStringLiteral("none");
+  if (!state.primary_secret) return QStringLiteral("partial");
+  if (state.primary_on_card) return QStringLiteral("card");
   return QStringLiteral("full");
 }
 
@@ -191,7 +189,12 @@ auto KeyRoleModel::Capabilities(const GpgAbstractKey* key) -> QString {
     if (status != GpgKeyStatus::kOk && status != GpgKeyStatus::kExpiringSoon) {
       return {};
     }
-    return GetUsagesByAbstractKey(key);
+    Shell::KeyCapabilities own;
+    own.certify = key->IsHasCertCap();
+    own.encrypt = key->IsHasEncrCap();
+    own.sign = key->IsHasSignCap();
+    own.authenticate = key->IsHasAuthCap();
+    return Shell::CapabilityLetters(own);
   }
   // What its usable parts can do together, whoever holds their secrets; a
   // key that cannot be used gives nothing. The desktop's rule, with "R" for

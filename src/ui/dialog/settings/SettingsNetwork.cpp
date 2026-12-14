@@ -85,8 +85,7 @@ void GpgFrontend::UI::NetworkTab::SetSettings() {
   ui_->proxyServerAddressEdit->setText(proxy_host);
   auto username = SettingItems::kProxyUsername.Read(settings);
   ui_->usernameEdit->setText(username);
-  auto password = SettingItems::kProxyPassword.Read(settings);
-  ui_->passwordEdit->setText(password);
+  ui_->passwordEdit->setText(StoredProxyPassword());
 
   auto port = SettingItems::kProxyPort.Read(settings);
   ui_->portSpin->setValue(port);
@@ -120,7 +119,7 @@ void GpgFrontend::UI::NetworkTab::restore_stored_proxy() {
       SettingItems::kProxyHost.Read(settings),
       SettingItems::kProxyPort.Read(settings),
       SettingItems::kProxyUsername.Read(settings),
-      SettingItems::kProxyPassword.Read(settings)));
+      StoredProxyPassword()));
 }
 
 void GpgFrontend::UI::NetworkTab::ApplySettings() {
@@ -128,7 +127,7 @@ void GpgFrontend::UI::NetworkTab::ApplySettings() {
 
   SettingItems::kProxyHost.Write(settings, ui_->proxyServerAddressEdit->text());
   SettingItems::kProxyUsername.Write(settings, ui_->usernameEdit->text());
-  SettingItems::kProxyPassword.Write(settings, ui_->passwordEdit->text());
+  StoreProxyPassword(ui_->passwordEdit->text());
   SettingItems::kProxyPort.Write(settings, ui_->portSpin->value());
   SettingItems::kProxyType.Write(settings,
                                  ui_->proxyTypeComboBox->currentText());

@@ -65,10 +65,10 @@ TEST_F(RpgpCoreTest, GpgKeyTest) {
   ASSERT_TRUE(key.IsHasEncrCap());
   ASSERT_TRUE(key.IsHasSignCap());
   ASSERT_TRUE(key.IsHasAuthCap());
-  ASSERT_TRUE(key.IsHasActualCertCap());
-  ASSERT_TRUE(key.IsHasActualEncrCap());
-  ASSERT_TRUE(key.IsHasActualSignCap());
-  ASSERT_TRUE(key.IsHasActualAuthCap());
+  ASSERT_TRUE(key.IsHasCertCap());
+  ASSERT_TRUE(key.IsHasEncrCap());
+  ASSERT_TRUE(key.IsHasSignCap());
+  ASSERT_TRUE(key.IsHasAuthCap());
 
   ASSERT_EQ(key.Name(), "uuuuuu");
   ASSERT_EQ(key.Comment(), "uuuuu");
@@ -148,8 +148,8 @@ TEST_F(RpgpCoreTest, GpgKeySignatureTest) {
 
   auto& uid = uids.front();
   auto signatures = uid.GetSignatures();
-  if (signatures->size() > 0) {
-    auto& signature = signatures->front();
+  if (!signatures.isEmpty()) {
+    auto& signature = signatures.front();
 
     ASSERT_EQ(signature.GetName(), "uuuuuu");
     ASSERT_EQ(signature.GetComment(), "uuuuu");
@@ -265,9 +265,9 @@ TEST_F(RpgpCoreTest, DetectKeyVersionByRpgpRejectsNonKeyInput) {
             0);
 }
 
-// rPGP keys carry no expiry in the FFI metadata, so ExpirationTime() is the
-// epoch. The Expire Date column must render that as "Never", never as a bogus
-// 1970 date.
+// rPGP keys carry no expiry in the FFI metadata, so ExpirationTime() is
+// invalid. The Expire Date column must render that as "Never", never as a
+// bogus 1970 date.
 TEST_F(RpgpCoreTest, GpgKeyTableModelExpireColumnRendersNever) {
   auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
                  .GetKeyPtr("3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497");
@@ -280,17 +280,45 @@ TEST_F(RpgpCoreTest, GpgKeyTableModelExpireColumnRendersNever) {
   const auto rows = model->rowCount({});
   int target_row = -1;
   for (int r = 0; r < rows; ++r) {
-    if (model->data(model->index(r, 6, {}), Qt::DisplayRole).toString() ==
-        "BDB8BB6BDDFA8497") {
+    if (model
+            ->data(model->index(r, GpgKeyTableModel::kKEY_ID_COLUMN, {}),
+                   Qt::DisplayRole)
+            .toString() == "BDB8BB6BDDFA8497") {
       target_row = r;
       break;
     }
   }
   ASSERT_GE(target_row, 0);
 
-  EXPECT_EQ(
-      model->data(model->index(target_row, 8, {}), Qt::DisplayRole).toString(),
-      QObject::tr("Never"));
+  EXPECT_EQ(model
+                ->data(model->index(target_row,
+                                    GpgKeyTableModel::kEXPIRE_DATE_COLUMN, {}),
+                       Qt::DisplayRole)
+                .toString(),
+            QObject::tr("Never"));
+}
+
+// The column menu hides a column by its flag: every column but the select one
+// has a flag of its own, one bit each.
+TEST_F(RpgpCoreTest, GpgKeyTableModelColumnsHaveOneFlagEach) {
+  auto model = MakeGpgKeyTableModel(kRpgpChannelForUnitTest);
+  ASSERT_TRUE(model != nullptr);
+  EXPECT_EQ(model->columnCount({}), GpgKeyTableModel::kCOLUMN_COUNT);
+
+  using T = std::underlying_type_t<GpgKeyTableColumn>;
+  EXPECT_EQ(GpgKeyTableModel::ColumnFlag(GpgKeyTableModel::kSELECT_COLUMN),
+            GpgKeyTableColumn::kNONE);
+  EXPECT_EQ(GpgKeyTableModel::ColumnFlag(GpgKeyTableModel::kCOLUMN_COUNT),
+            GpgKeyTableColumn::kNONE);
+
+  T seen = 0;
+  for (int column = GpgKeyTableModel::kSELECT_COLUMN + 1;
+       column < GpgKeyTableModel::kCOLUMN_COUNT; ++column) {
+    const auto flag = static_cast<T>(GpgKeyTableModel::ColumnFlag(column));
+    EXPECT_TRUE(flag != 0 && (flag & (flag - 1)) == 0) << "column " << column;
+    EXPECT_EQ(seen & flag, 0U) << "column " << column;
+    seen |= flag;
+  }
 }
 
 }  // namespace GpgFrontend::Test

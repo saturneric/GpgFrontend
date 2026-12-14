@@ -45,6 +45,30 @@ auto OpenDialogs() -> QHash<QString, QPointer<NativeDialog>>& {
   return dialogs;
 }
 
+/// Build @p widget_id's widget for @p host and seat it there as an ordinary,
+/// margin-less child. Nullopt when none was built or it is not of @p kind:
+/// a widget built but not mounted is the Host's to delete, and is.
+template <typename Container>
+auto MountNativeInstance(Container* host, const QString& widget_id,
+                         NativeWidgetKind kind, const QCborMap& args)
+    -> std::optional<NativeInstance> {
+  auto instance = NativeInstances::Instance().Create(widget_id, args, host);
+  if (!instance.has_value() || instance->kind != kind) {
+    if (instance.has_value()) {
+      NativeInstances::Instance().Destroy(instance->id);
+      delete instance->widget.data();
+    }
+    return std::nullopt;
+  }
+  // A module may build its widget as a QDialog; inside the Host's frame it
+  // is an ordinary child, not a second window.
+  instance->widget->setWindowFlags(Qt::Widget);
+  auto* layout = new QVBoxLayout(host);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->addWidget(instance->widget);
+  return instance;
+}
+
 }  // namespace
 
 auto NativeDialogStateName(const QString& widget_id) -> QString {
@@ -56,27 +80,15 @@ NativeDialog::NativeDialog(const QString& mount_id, const QString& widget_id,
     : GeneralDialog(NativeDialogStateName(widget_id), parent),
       mount_id_(mount_id) {
   const auto instance =
-      NativeInstances::Instance().Create(widget_id, args, this);
-  if (!instance.has_value() || instance->kind != NativeWidgetKind::kDIALOG) {
-    // The module built a widget; not mounted, it is the Host's to delete.
-    if (instance.has_value()) {
-      NativeInstances::Instance().Destroy(instance->id);
-      delete instance->widget.data();
-    }
-    return;
-  }
+      MountNativeInstance(this, widget_id, NativeWidgetKind::kDIALOG, args);
+  if (!instance.has_value()) return;
   instance_ = instance->id;
+  widget_ = instance->widget;
 
   const auto entry = NativeInstances::Instance().Entry(instance_);
   if (entry.has_value()) {
     setWindowTitle(entry->Translate(entry->title));
   }
-  // A module may build its widget as a QDialog; inside the Host's frame it
-  // is an ordinary child, not a second window.
-  instance->widget->setWindowFlags(Qt::Widget);
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->addWidget(instance->widget);
 
   // Such a QDialog still answers Escape, and its own Close button, with
   // done(), which for a widget that is no longer a window only hides it: the
@@ -99,7 +111,7 @@ NativeDialog::NativeDialog(const QString& mount_id, const QString& widget_id,
   // widget's own hint. With none declared the frame fits its content when it
   // is first shown. A remembered geometry overrides either.
   if (entry.has_value() && entry->width > 0 && entry->height > 0) {
-    layout->activate();
+    layout()->activate();
     resize(QSize(entry->width, entry->height).expandedTo(sizeHint()));
   }
 
@@ -138,29 +150,23 @@ void NativeDialog::OnClose() {
 }
 
 void NativeDialog::OnWithdrawn() {
-  // The module is gone: nobody is left to ask whether it may close.
+  // The module is gone: nobody is left to ask whether it may close. Its
+  // widget goes now, as on a page: the frame closing only deletes it later,
+  // after the module's teardown has moved on to state that widget still uses.
   instance_ = 0;
   closing_ = true;
+  delete widget_.data();
   close();
 }
 
 NativeSettingsPage::NativeSettingsPage(const QString& widget_id,
                                        QWidget* parent)
     : QWidget(parent) {
-  const auto instance = NativeInstances::Instance().Create(widget_id, {}, this);
-  if (!instance.has_value() || instance->kind != NativeWidgetKind::kSETTINGS) {
-    if (instance.has_value()) {
-      NativeInstances::Instance().Destroy(instance->id);
-      delete instance->widget.data();
-    }
-    return;
-  }
+  const auto instance =
+      MountNativeInstance(this, widget_id, NativeWidgetKind::kSETTINGS, {});
+  if (!instance.has_value()) return;
   instance_ = instance->id;
   widget_ = instance->widget;
-  instance->widget->setWindowFlags(Qt::Widget);
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->addWidget(instance->widget);
 }
 
 NativeSettingsPage::~NativeSettingsPage() {
@@ -203,20 +209,10 @@ NativePageTab::NativePageTab(const QString& module, const MountInfo& mount,
       crypto_type_(mount.crypto_type),
       compact_status_(mount.compact_status) {
   const auto instance =
-      NativeInstances::Instance().Create(mount.widget, args, this);
-  if (!instance.has_value() || instance->kind != NativeWidgetKind::kPAGE) {
-    if (instance.has_value()) {
-      NativeInstances::Instance().Destroy(instance->id);
-      delete instance->widget.data();
-    }
-    return;
-  }
+      MountNativeInstance(this, mount.widget, NativeWidgetKind::kPAGE, args);
+  if (!instance.has_value()) return;
   instance_ = instance->id;
   widget_ = instance->widget;
-  instance->widget->setWindowFlags(Qt::Widget);
-  auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->addWidget(instance->widget);
 
   const auto e = entry();
   if (e.has_value() && e->page.opened) e->page.opened(instance_, args);

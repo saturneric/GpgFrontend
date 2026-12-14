@@ -39,8 +39,15 @@ namespace GpgFrontend::Mobile {
 /// content:// URL, which QFile opens as it is; a local path everywhere else.
 auto LocalOrContent(const QUrl& url) -> QString;
 
-/// @p name as one path component: its last part, never "." or "..", and
-/// "file" when nothing is left.
+/// Whether @p c is left out of a file name another app or a sender chose: a
+/// control character, or an invisible format character, such as the
+/// right-to-left override that shows "invoice\u202Efdp.gpg" as ending in
+/// ".pdf". As the mail module's attachment names drop them.
+auto IsHiddenNameCharacter(QChar c) -> bool;
+
+/// @p name as one path component: its last part, without hidden characters
+/// (IsHiddenNameCharacter()), never "." or "..", and "file" when nothing is
+/// left.
 auto SafeFileName(const QString& name) -> QString;
 
 /**

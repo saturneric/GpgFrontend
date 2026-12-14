@@ -75,13 +75,17 @@ if [[ ! -x "$FUZZER" ]]; then
 fi
 
 ARTIFACTS="$BUILD_DIR/fuzz-artifacts"
-mkdir -p "$ARTIFACTS"
+# libFuzzer writes every new input into the FIRST corpus directory it is
+# given. The seeds are committed and curated (corpus/PROVENANCE.md), so they
+# come second, read only, behind a scratch directory in the build tree.
+FOUND="$BUILD_DIR/fuzz-corpus"
+mkdir -p "$ARTIFACTS" "$FOUND"
 
 echo "==> Fuzzing for ${SECONDS_TO_RUN}s, seeded from $CORPUS"
 # -max_total_time bounds the run; -max_len matches the harness's own cap;
 # -rss_limit_mb catches a parser that starts allocating without bound, which a
 # crash check alone would miss.
-"$FUZZER" "$CORPUS" \
+"$FUZZER" "$FOUND" "$CORPUS" \
   -max_total_time="$SECONDS_TO_RUN" \
   -max_len=1048576 \
   -rss_limit_mb=2048 \

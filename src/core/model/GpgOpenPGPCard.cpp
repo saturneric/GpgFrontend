@@ -53,9 +53,13 @@ void GpgFrontend::GpgOpenPGPCard::parse_card_info(const QString& name,
     manufacturer_id = values.front().toInt();
     manufacturer = values.back();
   } else if (name == "DISP-SEX") {
-    display_sex = value == "1" ? "Male" : value == "2" ? "Female" : "Unknown";
+    holder_sex = value == "1"   ? GpgCardHolderSex::kMale
+                 : value == "2" ? GpgCardHolderSex::kFemale
+                                : GpgCardHolderSex::kUnknown;
   } else if (name == "CHV-STATUS") {
     parse_chv_status(value);
+  } else if (name == "SIG-COUNTER") {
+    sig_counter = value.trimmed().toInt();
   } else if (name == "EXTCAP") {
     parse_ext_capability(value);
   } else if (name == "KDF") {

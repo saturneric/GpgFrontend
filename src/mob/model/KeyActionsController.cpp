@@ -49,8 +49,7 @@
 #include "core/model/DataObject.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKeyGenerateInfo.h"
-#include "core/thread/Task.h"
-#include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "core/utils/MemoryUtils.h"
@@ -64,8 +63,10 @@
 #include "model/KeyGenProfilesController.h"
 #include "model/KeyListController.h"
 #include "model/KeyRoleModel.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyExportRules.h"
 #include "shell/rules/KeyGenProfile.h"
+#include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -233,7 +234,7 @@ void KeyActionsController::generate(const QString& name, const QString& email,
     return;
   }
 
-  run(QStringLiteral("generate"), [=]() -> QVariantMap {
+  run(QStringLiteral("generate"), [=](int channel) -> QVariantMap {
     auto key = SecureCreateSharedObject<KeyGenerateInfo>();
     QSharedPointer<KeyGenerateInfo> subkey;
     // Before the profile, which gives a subkey the same choice.
@@ -244,7 +245,6 @@ void KeyActionsController::generate(const QString& name, const QString& email,
     key->SetComment(comment.trimmed());
     ApplyDefaultKeyVersion(*key, subkey);
 
-    const auto channel = UsableDefaultChannelHandle();
     auto& opera = KeyGenerationOperation::GetInstance(channel);
     auto [err, data] = subkey != nullptr
                            ? opera.GenerateKeyWithSubkeySync(key, subkey)
@@ -284,7 +284,7 @@ void KeyActionsController::generateCustom(
     return;
   }
 
-  run(QStringLiteral("generate"), [=]() -> QVariantMap {
+  auto work = [=](int) -> QVariantMap {
     key->SetName(name.trimmed());
     key->SetEmail(email.trimmed());
     key->SetComment(comment.trimmed());
@@ -302,7 +302,9 @@ void KeyActionsController::generateCustom(
     GpgKeyRepository::GetInstance(channel).FlushKeyCache();
     return {{QStringLiteral("fingerprint"),
              ExtractParams<GpgGenerateKeyResult>(data, 0).GetFingerprint()}};
-  });
+  };
+  // On the database the choices were read from.
+  run(QStringLiteral("generate"), std::move(work), channel);
 }
 
 void KeyActionsController::reloadProfiles() { emit SignalProfilesChanged(); }
@@ -330,15 +332,14 @@ auto KeyActionsController::quickProblem() const -> QString {
 void KeyActionsController::addCustomSubkey(const QString& fingerprint,
                                            const QVariantMap& choices,
                                            bool with_passphrase) {
-  run(QStringLiteral("add_subkey"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("add_subkey"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
     }
     auto info = KeyGenProfilesController::InfoFromChoices(
-        choices, true, KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key),
-        channel);
+        choices, true,
+        KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key), channel);
     if (info == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kINVALID_VALUE));
     }
@@ -353,8 +354,7 @@ void KeyActionsController::addCustomSubkey(const QString& fingerprint,
 }
 
 void KeyActionsController::exportPublic(const QString& fingerprint) {
-  run(QStringLiteral("export"), [fingerprint]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("export"), [fingerprint](int channel) -> QVariantMap {
     const auto key = FindKey(channel, fingerprint);
     if (key == nullptr)
       return Failure(GFError::Application(GFErrorCode::kNO_PUBLIC_KEY));
@@ -385,8 +385,7 @@ void KeyActionsController::exportSecret(const QString& fingerprint,
                                         const QUrl& url) {
   // A picked place is a content:// URI on Android, which QFile opens as is.
   const auto path = LocalOrContent(url);
-  run(QStringLiteral("export_secret"), [fingerprint, path]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("export_secret"), [=](int channel) -> QVariantMap {
     const auto key = FindKey(channel, fingerprint);
     if (key == nullptr || !key->IsPrivateKey()) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -413,8 +412,7 @@ void KeyActionsController::exportSecret(const QString& fingerprint,
 }
 
 void KeyActionsController::remove(const QString& fingerprint) {
-  run(QStringLiteral("delete"), [fingerprint]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("delete"), [fingerprint](int channel) -> QVariantMap {
     const auto key = FindKey(channel, fingerprint);
     if (key == nullptr) return Failure(GFError::Application(GFErrorCode::kNO_PUBLIC_KEY));
     const auto saved =
@@ -440,6 +438,14 @@ auto KeyActionsController::Validities() const -> QVariantList {
   return list;
 }
 
+auto KeyActionsController::DefaultValidity() -> QString {
+  return kDefaultKeyValidity;
+}
+
+auto KeyActionsController::NoPassphraseWarning() -> QString {
+  return Shell::NoPassphraseKeyWarning();
+}
+
 auto KeyActionsController::describe(const QString& fingerprint) const
     -> QVariantMap {
   return DescribeKey(UsableDefaultChannelHandle(), fingerprint);
@@ -456,8 +462,7 @@ void KeyActionsController::addSubkey(const QString& fingerprint,
         Failure(GFError::Application(GFErrorCode::kINVALID_VALUE)));
     return;
   }
-  run(QStringLiteral("add_subkey"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("add_subkey"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -465,7 +470,7 @@ void KeyActionsController::addSubkey(const QString& fingerprint,
     const auto subkey_purpose = *parsed;
     const auto algo = SuggestSubkeyAlgo(
         subkey_purpose, NormalizeKeyAlgoId(key->Algo()),
-        KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key));
+        KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key));
     if (algo == KeyGenerateInfo::kNoneAlgo) {
       return Failure(GFError::Application(GFErrorCode::kNOT_SUPPORTED));
     }
@@ -494,9 +499,8 @@ void KeyActionsController::addSubkey(const QString& fingerprint,
 void KeyActionsController::setExpiration(const QString& fingerprint,
                                          const QString& subkey,
                                          const QString& validity) {
-  run(QStringLiteral("expiration"), [=]() -> QVariantMap {
+  run(QStringLiteral("expiration"), [=](int channel) -> QVariantMap {
     const auto never = IsNeverExpiringValidity(validity);
-    const auto channel = UsableDefaultChannelHandle();
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -515,8 +519,7 @@ void KeyActionsController::setExpiration(const QString& fingerprint,
 void KeyActionsController::revokeSubkey(const QString& fingerprint,
                                         const QString& subkey, int reason,
                                         const QString& text) {
-  run(QStringLiteral("revoke_subkey"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("revoke_subkey"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -535,8 +538,7 @@ void KeyActionsController::revokeSubkey(const QString& fingerprint,
 
 void KeyActionsController::revokeKey(const QString& fingerprint, int reason,
                                      const QString& text) {
-  run(QStringLiteral("revoke_key"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("revoke_key"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr || !key->IsPrivateKey() || !key->IsHasMasterKey()) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -570,8 +572,7 @@ void KeyActionsController::saveRevocation(const QString& fingerprint,
                                           const QString& text) {
   // A picked place is a content:// URI on Android, which QFile opens as is.
   const auto path = LocalOrContent(url);
-  run(QStringLiteral("save_revocation"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("save_revocation"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr || !key->IsPrivateKey() || !key->IsHasMasterKey()) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -596,8 +597,7 @@ auto KeyActionsController::revocationFileName(const QString& fingerprint) const
 
 void KeyActionsController::deleteSubkey(const QString& fingerprint,
                                         const QString& subkey) {
-  run(QStringLiteral("delete_subkey"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("delete_subkey"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -623,8 +623,7 @@ void KeyActionsController::addUid(const QString& fingerprint,
                         {{QStringLiteral("error"), FirstProblem(identity)}});
     return;
   }
-  run(QStringLiteral("add_uid"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("add_uid"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -637,8 +636,7 @@ void KeyActionsController::addUid(const QString& fingerprint,
 
 void KeyActionsController::setPrimaryUid(const QString& fingerprint,
                                          const QString& uid) {
-  run(QStringLiteral("primary_uid"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("primary_uid"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -652,8 +650,7 @@ void KeyActionsController::setPrimaryUid(const QString& fingerprint,
 void KeyActionsController::revokeUid(const QString& fingerprint,
                                      const QString& uid, int reason,
                                      const QString& text) {
-  run(QStringLiteral("revoke_uid"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("revoke_uid"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -672,8 +669,7 @@ void KeyActionsController::revokeUid(const QString& fingerprint,
 
 void KeyActionsController::deleteUid(const QString& fingerprint,
                                      const QString& uid) {
-  run(QStringLiteral("delete_uid"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("delete_uid"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -688,8 +684,7 @@ void KeyActionsController::deleteUid(const QString& fingerprint,
 }
 
 void KeyActionsController::changePassphrase(const QString& fingerprint) {
-  run(QStringLiteral("passphrase"), [=]() -> QVariantMap {
-    const auto channel = UsableDefaultChannelHandle();
+  run(QStringLiteral("passphrase"), [=](int channel) -> QVariantMap {
     const auto key = FindGpgKey(channel, fingerprint);
     if (key == nullptr) {
       return Failure(GFError::Application(GFErrorCode::kNO_SECRET_KEY));
@@ -730,7 +725,8 @@ auto KeyActionsController::begin() -> bool {
 }
 
 void KeyActionsController::run(const QString& action,
-                               std::function<QVariantMap()> work) {
+                               std::function<QVariantMap(int channel)> work,
+                               int channel) {
   if (!begin()) {
     // Said, not dropped: a sheet waits for this answer.
     emit SignalFinished(
@@ -748,13 +744,21 @@ void KeyActionsController::run(const QString& action,
 
   auto detail = QSharedPointer<QVariantMap>::create();
   QPointer<KeyActionsController> self(this);
-  auto* task = new Thread::Task(
-      [work = std::move(work), detail](const DataObjectPtr&) -> int {
-        *detail = work();
-        return 0;
+  if (channel < 0) channel = UsableDefaultChannelHandle();
+  // Under the database's engine lease from start to end, as every operation
+  // is run: a reload cannot reclaim it under the work, and one already
+  // replaced is refused before anything runs.
+  RunGpgOperaAsync(
+      channel,
+      [work = std::move(work), detail,
+       channel](const DataObjectPtr&) -> GFError {
+        *detail = work(channel);
+        return {};
       },
-      "mobile_key_" + action, TransferParams(),
-      [self, action, detail, declined](int, const DataObjectPtr&) {
+      [self, action, detail, declined](const GFError& err,
+                                       const DataObjectPtr&) {
+        // Refused, or the work threw: nothing it did is told.
+        if (!err.Ok()) *detail = Failure(err);
         --g_running;
         if (detail->value(QStringLiteral("reason")) ==
                 QStringLiteral("failed") &&
@@ -774,11 +778,10 @@ void KeyActionsController::run(const QString& action,
         self->busy_ = false;
         emit self->SignalBusyChanged();
         emit self->SignalFinished(action, ok, *detail);
-      });
-
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+      },
+      "mobile_key_" + action,
+      // Any engine: each operation the work runs checks its own.
+      {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}});
 }
 
 }  // namespace GpgFrontend::Mobile

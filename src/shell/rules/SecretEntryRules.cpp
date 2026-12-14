@@ -26,9 +26,9 @@
  *
  */
 
-#include "ui/widgets/SecretEntryState.h"
+#include "shell/rules/SecretEntryRules.h"
 
-namespace GpgFrontend::UI {
+namespace GpgFrontend::Shell {
 
 auto EvaluateSecretEntry(const SecretEntryInput& input) -> SecretEntryState {
   // A field that has never been touched and one holding a negative length are
@@ -92,4 +92,4 @@ auto SecretCharacterCount(const QString& text) -> int {
   return count;
 }
 
-}  // namespace GpgFrontend::UI
+}  // namespace GpgFrontend::Shell

@@ -35,12 +35,11 @@ namespace GpgFrontend::Test {
 
 namespace {
 
+using GpgFrontend::DescribeKeyGroupMetadataProblem;
+using GpgFrontend::KeyGroupMetadataProblem;
+using GpgFrontend::ValidateKeyGroupMetadata;
 using UI::DescribeKeyGroupCreation;
-using UI::DescribeKeyGroupDeletion;
 using UI::DescribeKeyGroupMembership;
-using UI::DescribeKeyGroupMetadataProblem;
-using UI::KeyGroupMetadataProblem;
-using UI::ValidateKeyGroupMetadata;
 
 }  // namespace
 
@@ -54,8 +53,8 @@ TEST(KeyGroupMetadataRulesTest, MembershipSummaryCountsWhatIsThere) {
 }
 
 TEST(KeyGroupMetadataRulesTest, MembershipSummarySpellsOutSingularAndPlural) {
-  // With no translator loaded Qt's "%n key(s)" renders the literal "(s)", so
-  // each number is spelled out instead.
+  // The plural forms come from the English catalog, installed beneath every
+  // language; an entry missing there would show the literal "(s)".
   for (const auto& text : {DescribeKeyGroupMembership(1, 0, 0),
                            DescribeKeyGroupMembership(2, 1, 0),
                            DescribeKeyGroupMembership(0, 0, 1)}) {
@@ -67,6 +66,8 @@ TEST(KeyGroupMetadataRulesTest, MembershipSummarySpellsOutSingularAndPlural) {
   EXPECT_TRUE(DescribeKeyGroupMembership(3, 0, 0).contains("3 keys"));
   EXPECT_TRUE(DescribeKeyGroupMembership(2, 1, 0).contains("1 nested group"));
   EXPECT_TRUE(DescribeKeyGroupMembership(2, 4, 0).contains("4 nested groups"));
+  EXPECT_TRUE(DescribeKeyGroupMembership(2, 0, 1).contains("1 member is "));
+  EXPECT_TRUE(DescribeKeyGroupMembership(2, 0, 3).contains("3 members are "));
 }
 
 TEST(KeyGroupMetadataRulesTest, MembershipSummaryStaysQuietAboutAbsentParts) {
@@ -84,25 +85,6 @@ TEST(KeyGroupMetadataRulesTest, CreationSummarySpellsOutTheCount) {
     EXPECT_FALSE(text.isEmpty());
     EXPECT_FALSE(text.contains("(s)")) << text.toStdString();
   }
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptNamesTheGroup) {
-  const auto text = DescribeKeyGroupDeletion("Team Alpha", {});
-  EXPECT_TRUE(text.contains("Team Alpha"));
-  // Nothing to warn about when no other group holds it.
-  EXPECT_FALSE(text.contains("member of"));
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptListsEveryParentGroup) {
-  const auto text = DescribeKeyGroupDeletion("Team Alpha", {"Ops", "Release"});
-  EXPECT_TRUE(text.contains("Ops"));
-  EXPECT_TRUE(text.contains("Release"));
-}
-
-TEST(KeyGroupMetadataRulesTest, DeletionPromptDoesNotEscapeTheName) {
-  // The caller shows this as plain text; escaping here would double up.
-  const auto text = DescribeKeyGroupDeletion("a<b>c", {});
-  EXPECT_TRUE(text.contains("a<b>c"));
 }
 
 }  // namespace GpgFrontend::Test

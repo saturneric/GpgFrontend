@@ -36,7 +36,7 @@ Signature vectors (over payload.txt):
 Malformed inputs (must fail cleanly, never crash):
   garbage.bin, empty.bin, truncated_armor.asc, corrupt_crc.asc, pkesk_no_seipd.pgp
 
-Interop / consume-side regression vectors (project_rpgp_rfc9580_verify_gaps B1-B7):
+Interop / consume-side regression vectors (bugs B1-B7):
   sig_strong_weak_same_key.sig   B2: SHA-256 + SHA-1 from one key        -> weak not Valid, both surfaced
   sig_two_signer_cleartext.asc   B4: cleartext, aux_good + aux_v6        -> per-signer attribution
   sig_two_same_issuer_one_valid.sig B4: two aux_good packets, 2nd mutated -> only 1st Valid

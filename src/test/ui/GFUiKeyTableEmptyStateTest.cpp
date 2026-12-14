@@ -28,66 +28,38 @@
 
 #include <gtest/gtest.h>
 
+#include <QItemSelectionModel>
+
 #include "GpgFrontendTest.h"
+#include "core/model/GpgKey.h"
+#include "ui/widgets/KeyTable.h"
 #include "ui/widgets/KeyTableEmptyState.h"
 
 namespace GpgFrontend::Test {
 
 namespace {
 
-using UI::ClassifyKeyTableEmptyState;
 using UI::DescribeKeyTableEmptyState;
 using UI::KeyTableEmptyReason;
 
+/// @p count key pairs, each its own primary key and nothing else.
+auto PlainKeys(int count) -> GpgAbstractKeyPtrList {
+  GpgAbstractKeyPtrList keys;
+  for (int i = 0; i < count; ++i) {
+    GFKeyMetadata meta;
+    meta.fpr = QString(39, QLatin1Char('A')) + QString::number(i);
+    meta.key_id = meta.fpr.right(16);
+    meta.key_ver = 4;
+    GFSubKeyMetadata primary;
+    primary.fpr = meta.fpr;
+    primary.key_id = meta.key_id;
+    meta.subkeys.append(primary);
+    keys.append(QSharedPointer<GpgKey>::create(meta));
+  }
+  return keys;
+}
+
 }  // namespace
-
-TEST(KeyTableEmptyStateTest, RowsOnScreenMeanNoMessageAtAll) {
-  // Whatever else is true, if the user can see keys there is nothing to
-  // explain.
-  for (const bool keyword : {false, true}) {
-    for (const bool category : {false, true}) {
-      for (const int source_rows : {0, 10}) {
-        EXPECT_EQ(ClassifyKeyTableEmptyState(3, source_rows, keyword, category),
-                  KeyTableEmptyReason::kNotEmpty);
-      }
-    }
-  }
-}
-
-TEST(KeyTableEmptyStateTest, AnEmptyKeyringOutranksEveryOtherExplanation) {
-  // Telling someone their search found nothing is useless when they have no
-  // keys to search; generating one is the only thing that helps.
-  for (const bool keyword : {false, true}) {
-    for (const bool category : {false, true}) {
-      EXPECT_EQ(ClassifyKeyTableEmptyState(0, 0, keyword, category),
-                KeyTableEmptyReason::kKeyringEmpty);
-    }
-  }
-}
-
-TEST(KeyTableEmptyStateTest, SearchBeatsCategoryWhenBothAreActive) {
-  // The search is what the user just did; the category is where they already
-  // were.
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/true,
-                                       /*category=*/true),
-            KeyTableEmptyReason::kNoSearchMatch);
-}
-
-TEST(KeyTableEmptyStateTest, EmptyCategoryIsDistinguishedFromABuiltinTab) {
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/false,
-                                       /*category=*/true),
-            KeyTableEmptyReason::kCategoryEmpty);
-
-  // A healthy keyring showing nothing under Revoked / Expired / Disabled.
-  EXPECT_EQ(ClassifyKeyTableEmptyState(0, 10, /*keyword=*/false,
-                                       /*category=*/false),
-            KeyTableEmptyReason::kFilteredOut);
-}
-
-TEST(KeyTableEmptyStateTest, NegativeCountsAreTreatedAsEmpty) {
-  EXPECT_EQ(ClassifyKeyTableEmptyState(-1, -1, false, false),
-            KeyTableEmptyReason::kKeyringEmpty);
-}
 
 TEST(KeyTableEmptyStateTest, OnlyTheNoMatchMessageQuotesTheSearchTerm) {
   EXPECT_TRUE(
@@ -115,6 +87,32 @@ TEST(KeyTableEmptyStateTest, EveryReasonWorthShowingHasAMessage) {
 TEST(KeyTableEmptyStateTest, NotEmptyHasNoMessage) {
   EXPECT_TRUE(DescribeKeyTableEmptyState(KeyTableEmptyReason::kNotEmpty, "x")
                   .isEmpty());
+}
+
+// A refresh brings the selection back as one change. It selected one row at a
+// time, and the key manager re-evaluated every action once per selected key.
+TEST(KeyTableSelectionTest, ARefreshRestoresTheSelectionInOneChange) {
+  RunOnMainThread([] {
+    const auto keys = PlainKeys(6);
+    UI::KeyTable table(
+        nullptr,
+        QSharedPointer<GpgKeyTableModel>::create(kRpgpChannelForUnitTest, keys),
+        GpgKeyTableDisplayMode::kALL, GpgKeyTableColumn::kALL);
+    table.selectAll();
+    ASSERT_EQ(table.GetSelectedKeys().size(), keys.size());
+
+    int changes = 0;
+    QObject::connect(table.selectionModel(),
+                     &QItemSelectionModel::selectionChanged,
+                     [&changes]() { ++changes; });
+
+    table.RefreshModel(QSharedPointer<GpgKeyTableModel>::create(
+        kRpgpChannelForUnitTest, keys));
+
+    EXPECT_EQ(table.GetSelectedKeys().size(), keys.size());
+    // One change clears the old selection, one brings it back.
+    EXPECT_LE(changes, 2);
+  });
 }
 
 }  // namespace GpgFrontend::Test

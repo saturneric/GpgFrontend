@@ -195,10 +195,10 @@ auto KeyGroupsController::edit(const QString& id, const QString& name,
   return {};
 }
 
-auto KeyGroupsController::parentNames(const QString& id) const
-    -> QStringList {
+auto KeyGroupsController::deletionParents(const QString& id) const -> QString {
   if (!Ready()) return {};
-  return Shell::KeyGroupParentNames(UsableDefaultChannelHandle(), id);
+  return Shell::DescribeKeyGroupDeletionParents(
+      Shell::KeyGroupParentNames(UsableDefaultChannelHandle(), id));
 }
 
 auto KeyGroupsController::remove(const QString& id) -> bool {

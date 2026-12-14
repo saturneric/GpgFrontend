@@ -89,6 +89,8 @@ pub(crate) fn into_wiped_boxed_slice(mut data: Vec<u8>) -> Box<[u8]> {
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_free_buffer(ptr: *mut u8, len: usize) {
     if !ptr.is_null() && len > 0 {
+        // SAFETY: every buffer handed out goes through `into_wiped_boxed_slice`
+        // or `into_boxed_slice`, so its capacity equals the `len` given back.
         unsafe {
             let mut bytes = Vec::from_raw_parts(ptr, len, len);
             bytes.zeroize();
@@ -468,7 +470,8 @@ pub unsafe extern "C" fn gfr_free_metadata_array(metadata_ptr: *mut GfrKeyMetada
         }
     }
 
-    // Free the outer array itself
+    // Free the outer array itself. SAFETY: every array here, outer and inner,
+    // left Rust through `into_boxed_slice`, so its capacity equals its count.
     let _ = unsafe { Vec::from_raw_parts(metadata_ptr, count, count) };
 }
 
@@ -803,7 +806,12 @@ mod mem_tests {
         let mut list: *mut crate::types::GfrKeyMetadataC = std::ptr::null_mut();
         let mut count: usize = 0;
 
-        let status = crate::ffi::key::gfr_crypto_extract_metadata(buf, &mut list, &mut count);
+        let status = crate::ffi::key::gfr_crypto_extract_metadata(
+            buf,
+            &mut list,
+            &mut count,
+            std::ptr::null_mut(),
+        );
         assert_eq!(status, GfrStatus::Success);
         assert_eq!(count, 1);
         assert!(!list.is_null());

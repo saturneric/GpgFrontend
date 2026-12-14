@@ -19,7 +19,6 @@ import android.os.ParcelFileDescriptor;
 import android.os.Parcelable;
 import android.util.Log;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -355,6 +354,9 @@ public final class OpenPgpApiService extends Service {
             call.passphrase = new byte[encoded.remaining()];
             encoded.get(call.passphrase);
             if (encoded.hasArray()) Arrays.fill(encoded.array(), (byte) 0);
+            // Not wiped here: interaction() copies the request into the intent
+            // it hands back, so it is wiped with the call, after the reply.
+            call.passphraseChars = passphrase;
         }
         return call;
     }
@@ -451,21 +453,34 @@ public final class OpenPgpApiService extends Service {
 
     /** All of @p input; null when it is larger than MAX_INPUT or unreadable. */
     private static byte[] readAll(ParcelFileDescriptor input) {
-        final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        final byte[] chunk = new byte[64 * 1024];
+        // Grown by hand, not in a ByteArrayOutputStream: the input is often a
+        // mail's plaintext, and every array left behind is wiped first.
+        final long size = input.getStatSize();
+        byte[] buffer = new byte[size > 0 && size < MAX_INPUT ? (int) size + 1 : 64 * 1024];
+        int length = 0;
+        boolean complete = false;
         try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(input)) {
             int read;
-            while ((read = in.read(chunk)) > 0) {
-                if (buffer.size() + read > MAX_INPUT) return null;
-                buffer.write(chunk, 0, read);
+            while ((read = in.read(buffer, length, buffer.length - length)) > 0) {
+                length += read;
+                if (length > MAX_INPUT) return null;
+                if (length == buffer.length) {
+                    final byte[] grown = Arrays.copyOf(buffer,
+                            (int) Math.min((long) MAX_INPUT + 1, buffer.length * 2L));
+                    Arrays.fill(buffer, (byte) 0);
+                    buffer = grown;
+                }
             }
+            complete = true;
         } catch (IOException e) {
             Log.w(TAG, "OpenPGP API: input not read", e);
             return null;
         } finally {
-            Arrays.fill(chunk, (byte) 0);
+            if (!complete) Arrays.fill(buffer, (byte) 0);
         }
-        return buffer.toByteArray();
+        final byte[] all = Arrays.copyOf(buffer, length);
+        Arrays.fill(buffer, (byte) 0);
+        return all;
     }
 
     private static boolean write(ParcelFileDescriptor output, byte[] bytes) {

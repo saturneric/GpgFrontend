@@ -173,6 +173,33 @@ TEST(ProtectedAccessorTest, ReleaseDestroysTheTreeAndIsIdempotent) {
   EXPECT_FALSE(QFileInfo::exists(root));
 }
 
+// The profiles folder's session lives in the package's anchor, which also
+// holds the profile lock. The lock is released after the storage, so the
+// tree must not be the anchor: its removal would take the held lock with it.
+TEST(ProtectedAccessorTest, TheDiskTreeLeavesTheLockInTheAnchor) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto anchor = dir.path() + "/.0123456789abcdef";
+  WriteFile(anchor + "/profile.lock", "12345\nGpgFrontend\nhost\n");
+
+  auto accessor = ProtectedFsProfileAccessor::Provision("0123456789abcdef",
+                                                        DiskPlanAt(anchor));
+  ASSERT_FALSE(accessor.isNull());
+
+  const auto root = accessor->PathOf(ProfileArea::kRoot);
+  EXPECT_NE(QDir::cleanPath(root), QDir::cleanPath(anchor));
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, "app.key",
+                              GFBuffer(QByteArray("key material"))));
+
+  accessor->Release(ProfileStorageRelease::kSCRUB);
+  EXPECT_FALSE(QFileInfo::exists(root));
+
+  QFile lock(anchor + "/profile.lock");
+  ASSERT_TRUE(lock.open(QIODevice::ReadOnly)) << "the held lock is still there";
+  EXPECT_EQ(lock.readAll(), QByteArray("12345\nGpgFrontend\nhost\n"));
+}
+
 TEST(ProtectedAccessorTest, KeepIsRefusedByADriverThatOwnsItsTree) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

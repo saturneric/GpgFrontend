@@ -32,6 +32,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <limits>
 
 #include "GpgFrontendTest.h"
@@ -246,6 +247,17 @@ TEST(ModuleLoadInvariantsTest, APackageCannotClaimAnIdentityItsBinaryDenies) {
 
   // And it must not have arrived under either name.
   EXPECT_EQ(manager.SearchModule(spec.module_id), nullptr);
+
+  // Nor vanish: a refusal in phase two used to be counted and listed
+  // nowhere, so the Controller and --module-status never named it.
+  const auto refusals = manager.ListModuleRefusals();
+  const auto record = std::find_if(
+      refusals.cbegin(), refusals.cend(),
+      [&](const auto& r) { return r.descriptor_path == spec.output_path; });
+  ASSERT_NE(record, refusals.cend()) << "the refusal was not recorded";
+  EXPECT_EQ(record->module_id, spec.module_id);
+  EXPECT_FALSE(record->reason.isEmpty());
+  EXPECT_FALSE(record->pending_user_action);
 }
 
 /**

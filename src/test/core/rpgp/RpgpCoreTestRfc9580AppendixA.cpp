@@ -168,7 +168,7 @@ auto RunVerify(const GFBuffer& data, const GFBuffer& sig) -> VerifyOutcome {
   VerifyOutcome out;
   out.err = err;
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
-    out.sigs = ExtractParams<GpgVerifyResult>(dobj, 0).GetSignature();
+    out.sigs = ExtractParams<GpgVerifyResult>(dobj, 0).Signatures();
   }
   return out;
 }

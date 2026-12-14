@@ -26,11 +26,13 @@
  *
  */
 
+#include <algorithm>
 #include <thread>
 #include <vector>
 
 #include "GFCoreTest.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/GlobalRegisterTableTreeModel.h"
 #include "core/module/ModuleManager.h"
@@ -186,6 +188,35 @@ TEST_F(GFCoreTest, GRTRemoveKeepsALeafThatHasChildren) {
             QString("value"));
 }
 
+// An empty key names the namespace for every method, not only for removal:
+// it used to be a child called "" for the others, so listing the namespace's
+// keys through it found nothing.
+TEST_F(GFCoreTest, GRTAnEmptyKeyNamesTheNamespaceEverywhere) {
+  Module::UpsertRTValue("test.grt.empty_key", "a", 1);
+  Module::UpsertRTValue("test.grt.empty_key", "b", 2);
+
+  auto keys = Module::ListRTChildKeys("test.grt.empty_key", {});
+  std::sort(keys.begin(), keys.end());
+  EXPECT_EQ(keys, (QList<QString>{"a", "b"}));
+  EXPECT_EQ(Module::ListRTChildKeys("test.grt.empty_key", {}),
+            Module::ListRTChildKeys("test.grt", "empty_key"));
+
+  // A value under the empty key is the namespace node's own value.
+  Module::UpsertRTValue("test.grt.empty_key", {}, QString("ns"));
+  EXPECT_EQ(
+      Module::RetrieveRTValueTypedOrDefault("test.grt", "empty_key", QString{}),
+      QString("ns"));
+  EXPECT_EQ(Module::RetrieveRTValueTypedOrDefault("test.grt.empty_key", {},
+                                                  QString{}),
+            QString("ns"));
+  EXPECT_FALSE(
+      Module::ListRTChildKeys("test.grt.empty_key", {}).contains(QString{}));
+
+  EXPECT_TRUE(Module::RemoveRTValue("test.grt.empty_key", {}));
+  EXPECT_TRUE(Module::ListRTChildKeys("test.grt.empty_key", {}).empty());
+  EXPECT_FALSE(Module::ListRTChildKeys("test.grt", {}).contains("empty_key"));
+}
+
 TEST_F(GFCoreTest, GRTTreeModelDropsRemovedRowsOnRefresh) {
   Module::UpsertRTValue("test.grt.model_remove", "leaf", 1);
 
@@ -263,6 +294,29 @@ TEST_F(GFCoreTest, GRTSegmentFoldsAnIdIntoOneLowerCaseSegment) {
             QString("commands.org/gpgfrontend/x.owner"));
   EXPECT_EQ(Module::GRTEventStatKey("TAB_CREATED", "fired"),
             QString("stats.events.tab_created.fired"));
+}
+
+// The key database list has one, engine-neutral name. The GnuPG-only one it
+// had before is gone: nothing is published under it.
+TEST_F(GFCoreTest, GRTPublishesTheKeyDatabasesUnderOneName) {
+  EXPECT_EQ(Module::GRTKeyDatabaseListKey(), QString("keydb.list"));
+  EXPECT_EQ(Module::GRTKeyDatabaseListKey(3), QString("keydb.list.3"));
+
+  PublishRuntimeToRegisterTable();
+  const auto list = Module::GRTKeyDatabaseListKey();
+  // Whatever this process has open: there may be none.
+  const auto channels = Module::ListRTChildKeys("core", list);
+  for (const auto& channel : channels) {
+    for (const auto* field : {"channel", "database_id", "database_name",
+                              "database_path", "backend_type"}) {
+      EXPECT_TRUE(
+          Module::ModuleManager::GetInstance()
+              .RetrieveRTValue("core", list + "." + channel + "." + field)
+              .has_value())
+          << field;
+    }
+  }
+  EXPECT_TRUE(Module::ListRTChildKeys("core", "gpgme.ctx.list").isEmpty());
 }
 
 TEST_F(GFCoreTest, GRTPublishesTheSupportedEngines) {

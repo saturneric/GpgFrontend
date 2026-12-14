@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <chrono>
+
 namespace GpgFrontend::UI {
 
 /// The name the platform's own web editor engine registers under; its owner
@@ -53,5 +55,33 @@ constexpr auto kPlatformWebEditorEngineName = "platform";
  * detached it puts it back this way.
  */
 void GF_UI_EXPORT RegisterPlatformWebEditorEngine();
+
+/**
+ * @brief How often the platform's engine loads an editor's page again after
+ * its content process crashed: a few times, then not at all, so that a page
+ * that crashes as it loads is not reloaded for ever. The WebEngine module's
+ * editor keeps the same rule, and says engine.failed when it gives up.
+ */
+class WebEditorRestarts {
+ public:
+  using Clock = std::chrono::steady_clock;
+
+  /// Restarts allowed within kWindow of the first crash.
+  static constexpr int kMax = 3;
+  static constexpr auto kWindow = std::chrono::seconds(60);
+
+  /// One more crash, at @p now; whether the page is to be loaded again.
+  auto Crashed(Clock::time_point now = Clock::now()) -> bool {
+    if (crashes_ == 0 || now - first_ > kWindow) {
+      crashes_ = 0;
+      first_ = now;
+    }
+    return ++crashes_ <= kMax;
+  }
+
+ private:
+  int crashes_ = 0;
+  Clock::time_point first_;
+};
 
 }  // namespace GpgFrontend::UI

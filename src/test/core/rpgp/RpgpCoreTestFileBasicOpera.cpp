@@ -26,6 +26,7 @@
  *
  */
 
+#include "GpgFrontendTestOperation.h"
 #include "RpgpCoreTest.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/FileCryptoOperation.h"
@@ -157,14 +158,12 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
     f.write("Batch folder C");
   }
   const QString archive_path = work_dir.path() + "/src.tar.gpg";
-  bool dir_done = false;
-  GFError dir_err = GFError::Application(GFErrorCode::kGENERAL);
-  opera.EncryptDirectorySymmetric(src_dir, false, archive_path, passphrase,
-                                  [&](GFError err, const DataObjectPtr&) {
-                                    dir_err = err;
-                                    dir_done = true;
-                                  });
-  WAIT_FOR_TRUE(dir_done, 10000);
+  const auto [dir_err, dir_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.EncryptDirectorySymmetric(src_dir, false, archive_path,
+                                        passphrase, done);
+      },
+      10000);
   ASSERT_TRUE(dir_err.Ok());
 
   EXPECT_EQ(asked.load(), 0);
@@ -182,14 +181,11 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
 
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
-  bool archive_done = false;
-  GFError archive_err = GFError::Application(GFErrorCode::kGENERAL);
-  opera.DecryptArchive(archive_path, out_dir,
-                       [&](GFError err, const DataObjectPtr&) {
-                         archive_err = err;
-                         archive_done = true;
-                       });
-  WAIT_FOR_TRUE(archive_done, 10000);
+  const auto [archive_err, archive_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.DecryptArchive(archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(archive_err.Ok());
   {
     QFile f(out_dir + "/C.txt");
@@ -259,10 +255,40 @@ TEST_F(RpgpCoreTest, CoreFileSignVerifyNormalTest) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
+}
+
+// Signing with no signer is one error on every rPGP path: an invalid
+// argument, with an empty sign result where the path has one to give.
+TEST_F(RpgpCoreTest, NoSignerIsAnInvalidArgumentOnEverySigningPath) {
+  auto encrypt_key =
+      GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+          .GetPubkeyPtr("3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497");
+  ASSERT_TRUE(encrypt_key != nullptr);
+
+  auto input_file = CreateTempFileAndWriteData("Nobody signs this.");
+
+  auto [file_err, file_object] =
+      FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .SignFileSync({}, input_file, true, GetTempFilePath());
+  EXPECT_EQ(file_err.code, GFErrorCode::kINVALID_ARGUMENT);
+  EXPECT_TRUE((file_object->Check<GpgSignResult>()));
+
+  auto [text_err, text_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .SignSync({}, GFBuffer(u"Nobody signs this."_s), GpgSignMode::kNORMAL,
+                    true);
+  EXPECT_EQ(text_err.code, GFErrorCode::kINVALID_ARGUMENT);
+  EXPECT_TRUE((text_object->Check<GpgSignResult, GFBuffer>()));
+
+  auto [both_err, both_object] =
+      FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSignFileSync({encrypt_key}, {}, input_file, true,
+                               GetTempFilePath());
+  EXPECT_EQ(both_err.code, GFErrorCode::kINVALID_ARGUMENT);
 }
 
 TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
@@ -280,7 +306,7 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
   auto output_file = GetTempFilePath();
 
   ASSERT_TRUE(sign_key->IsPrivateKey());
-  ASSERT_TRUE(sign_key->IsHasActualSignCap());
+  ASSERT_TRUE(sign_key->IsHasSignCap());
 
   auto [err, data_object] =
       FileCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -305,10 +331,10 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSignDecryptVerifyTest) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
 
   ASSERT_FALSE(decrypt_result.Recipients().empty());
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  ASSERT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  ASSERT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
 
   const auto [read_success, out_buffer] = ReadFileGFBuffer(decrypt_output_file);
   ASSERT_TRUE(read_success);
@@ -338,10 +364,10 @@ TEST_F(RpgpCoreTest, CoreFileVerifyCleartextSignedFileTest) {
 
     ASSERT_TRUE(err_0.Ok()) << static_cast<int>(mode);
     auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-    ASSERT_EQ(verify_result.GetSignature().size(), 1) << static_cast<int>(mode);
-    EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+    ASSERT_EQ(verify_result.Signatures().size(), 1) << static_cast<int>(mode);
+    EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
               "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-    EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+    EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
     QFile::remove(signed_file);
   }
 }
@@ -379,8 +405,8 @@ TEST_F(RpgpCoreTest, CoreFileVerifyDamagedSelfContainedFileTest) {
             .VerifyFileSync(changed_file, QString());
     if (changed_err.Ok()) {
       auto verify_result = ExtractParams<GpgVerifyResult>(changed_object, 0);
-      ASSERT_EQ(verify_result.GetSignature().size(), 1);
-      EXPECT_FALSE(verify_result.GetSignature().at(0).GetStatus().Ok());
+      ASSERT_EQ(verify_result.Signatures().size(), 1);
+      EXPECT_FALSE(verify_result.Signatures().at(0).GetStatus().Ok());
     }
     QFile::remove(changed_file);
   }
@@ -404,7 +430,8 @@ auto PinEachSigningSubkey() -> QList<std::pair<GpgAbstractKeyPtr, QString>> {
 
   auto params = QSharedPointer<KeyGenerateInfo>::create();
   params->SetIsSubKey(true);
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("ed25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "ed25519", kRpgpChannelForUnitTest);
   if (!found) return {};
   params->SetAlgo(algo);
   params->SetAllowSign(true);
@@ -455,8 +482,8 @@ TEST_F(RpgpCoreTest, CoreFileSignHonorsPinnedSigningSubkeyTest) {
             .VerifyFileSync(input_file, output_file);
     ASSERT_TRUE(err_0.Ok());
     auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-    ASSERT_EQ(verify_result.GetSignature().size(), 1);
-    EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(verify_result.Signatures().size(), 1);
+    EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(), pinned_fpr);
   }
 }
 
@@ -485,8 +512,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignHonorsPinnedSigningSubkeyTest) {
             .DecryptVerifyFileSync(output_file, decrypt_output_file);
     ASSERT_TRUE(err_0.Ok());
     auto file_verify = ExtractParams<GpgVerifyResult>(data_object_0, 1);
-    ASSERT_EQ(file_verify.GetSignature().size(), 1);
-    EXPECT_EQ(file_verify.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(file_verify.Signatures().size(), 1);
+    EXPECT_EQ(file_verify.Signatures().at(0).GetFingerprint(), pinned_fpr);
 
     auto [err_1, data_object_1] =
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -498,8 +525,8 @@ TEST_F(RpgpCoreTest, CoreEncryptSignHonorsPinnedSigningSubkeyTest) {
             .DecryptVerifySync(ExtractParams<GFBuffer>(data_object_1, 2));
     ASSERT_TRUE(err_2.Ok());
     auto msg_verify = ExtractParams<GpgVerifyResult>(data_object_2, 1);
-    ASSERT_EQ(msg_verify.GetSignature().size(), 1);
-    EXPECT_EQ(msg_verify.GetSignature().at(0).GetFingerprint(), pinned_fpr);
+    ASSERT_EQ(msg_verify.Signatures().size(), 1);
+    EXPECT_EQ(msg_verify.Signatures().at(0).GetFingerprint(), pinned_fpr);
   }
 }
 
@@ -545,8 +572,8 @@ TEST_F(RpgpCoreTest, CoreMarkedPrimarySignsAsTheWholeKeyTest) {
             .VerifySync(ExtractParams<GFBuffer>(data_object, 1), GFBuffer());
     if (!err_0.Ok()) return {};
     auto result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-    if (result.GetSignature().size() != 1) return {};
-    return result.GetSignature().at(0).GetFingerprint();
+    if (result.Signatures().size() != 1) return {};
+    return result.Signatures().at(0).GetFingerprint();
   };
 
   const auto whole = repo.GetKey(kPrimaryFpr);
@@ -682,10 +709,10 @@ TEST_F(RpgpCoreTest, LargeFileEncryptSignDecryptVerifyAboveFormerLimitTest) {
   auto [err_0, data_object_0] = op.DecryptVerifyFileSync(cipher, output);
   ASSERT_TRUE(err_0.Ok());
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
-  ASSERT_EQ(verify_result.GetSignature().size(), 1);
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint(),
+  ASSERT_EQ(verify_result.Signatures().size(), 1);
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint(),
             "575572EF0DF799AB884EC6C114C6B0B1596A2755");
-  EXPECT_TRUE(verify_result.GetSignature().at(0).GetStatus().Ok());
+  EXPECT_TRUE(verify_result.Signatures().at(0).GetStatus().Ok());
 
 #if defined(__linux__)
   const auto growth_mib = (status_kib("VmHWM:") - baseline_kib) / 1024;

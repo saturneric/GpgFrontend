@@ -263,9 +263,10 @@ Page {
                 }
             }
 
-            // Nothing to show: said as it is -- nothing matches, the
-            // category is empty, the database holds no keys, or they could
-            // not be read. Never while they are still being read.
+            // Nothing to show: said as it is -- the database holds no keys
+            // or they could not be read, nothing matches, or the category is
+            // empty, in that order, as the desktop's key tables decide it.
+            // Never while they are still being read.
             EmptyState {
                 id: emptyKeys
 
@@ -276,18 +277,18 @@ Page {
                 anchors.centerIn: list
                 width: list.width - 64
                 visible: filtered.count === 0 && !page.loading
-                readonly property bool failed: KeyListController.error.length > 0
-                                               && search.text.length === 0
-                                               && page.category.length === 0
-                symbol: search.text.length > 0 ? "search"
-                        : failed ? "" : "key"
-                text: search.text.length > 0
-                      ? qsTr("No key matches “%1”.").arg(search.text)
-                      : page.category.length > 0 ? qsTr("No keys in this category.")
+                readonly property string reason: filtered.emptyReason
+                readonly property bool noKeys: reason === "keyring_empty"
+                readonly property bool noMatch: reason === "no_search_match"
+                readonly property bool failed: noKeys
+                                               && KeyListController.error.length > 0
+                symbol: noMatch ? "search" : failed ? "" : "key"
+                text: noMatch ? qsTr("No key matches “%1”.").arg(search.text)
+                      : !noKeys ? qsTr("No keys in this category.")
                       : failed ? qsTr("The keys could not be read.")
                       : qsTr("No keys yet.")
-                detail: search.text.length > 0 ? ""
-                        : page.category.length > 0
+                detail: noMatch ? ""
+                        : !noKeys
                         ? (categoryStore.builtins.some(c => c.id === page.category)
                            ? "" : qsTr("Add keys to it from the category's page."))
                         : failed ? KeyListController.error
@@ -304,16 +305,19 @@ Page {
             }
 
             // With no rows yet: in the middle of the empty list. (With rows,
-            // the progress is the refresh room's, above them.)
-            BusyIndicator {
+            // the progress is the refresh room's, above them.) Made only
+            // while the page is seen: switched off out of sight (on another
+            // tab), it kept the window drawing frame after frame.
+            Loader {
                 objectName: "keysLoading"
                 parent: list
                 anchors.centerIn: parent
                 // Never a second one beside the switching sheet's, nor
                 // just before it comes up.
-                running: filtered.count === 0
-                         && (page.loading || KeyListController.refreshing || page.creatingKey)
-                         && !page.databaseSwitch.opened && !page.databaseSwitch.switching
+                active: page.visible && filtered.count === 0
+                        && (page.loading || KeyListController.refreshing || page.creatingKey)
+                        && !page.databaseSwitch.opened && !page.databaseSwitch.switching
+                sourceComponent: BusyIndicator {}
             }
         }
     }

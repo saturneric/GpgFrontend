@@ -26,5 +26,30 @@
  *
  */
 
-// Moved to shell/rules/KeyGenProfile.cpp, which the phone builds too. Kept
-// as a file because the build lists this directory's sources.
+#pragma once
+
+#include "GFShellExport.h"
+#include "core/model/GpgKeyGenerateInfo.h"
+
+namespace GpgFrontend {
+
+// The names a key algorithm goes by: the generation tables' id for an
+// engine's name, and the name shown to the user.
+
+/**
+ * @brief An existing key's algorithm, as a generation algorithm id.
+ *
+ * The engines name a key's algorithm in their own ways ("RSA3072" and
+ * "RSA 3072", "ML-DSA-65_ED25519"); this is the id the generation tables use
+ * for it ("rsa3072", "mldsa65").
+ */
+auto GF_SHELL_EXPORT NormalizeKeyAlgoId(const QString& engine_name) -> QString;
+
+/**
+ * @brief How an algorithm is called: "Ed25519", "RSA-4096", or both halves of
+ * a hybrid, "ML-KEM-768 + X25519".
+ */
+auto GF_SHELL_EXPORT DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub)
+    -> QString;
+
+}  // namespace GpgFrontend

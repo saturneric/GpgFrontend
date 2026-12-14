@@ -29,11 +29,6 @@
 #include "model/KeyDescription.h"
 
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/helper/OpSupport.h"
-#include "core/function/openpgp/support/KeyGenerationOpSupport.h"
-#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
-#include "core/function/openpgp/support/KeyManagementOpSupport.h"
-#include "core/function/openpgp/support/UserIdOperaOpSupport.h"
 #include "core/utils/GpgUtils.h"
 #include "model/KeyRoleModel.h"
 #include "shell/present/KeyPresentation.h"
@@ -88,10 +83,11 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
          Usage(sub.IsHasCertCap(), sub.IsHasEncrCap(), sub.IsHasSignCap(),
                sub.IsHasAuthCap())},
         // This part's own, in GnuPG's letters, whether or not it is usable.
-        {QStringLiteral("capabilities"), GetUsagesByAbstractKey(&sub)},
+        {QStringLiteral("capabilities"),
+         Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&sub))},
         {QStringLiteral("created"), sub.CreationTime()},
         {QStringLiteral("expires"), Shell::ExpiryOrNull(sub.ExpirationTime())},
-        {QStringLiteral("secret"), sub.IsSecretKey()},
+        {QStringLiteral("secret"), sub.IsPrivateKey()},
         {QStringLiteral("card"), sub.IsCardKey()},
         {QStringLiteral("expired"), sub.IsExpired()},
         {QStringLiteral("revoked"), sub.IsRevoked()},
@@ -103,31 +99,19 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
   // What changes the key needs its secret primary key, as on the desktop;
   // a revoked key is changed no more (the desktop hides those tabs): it is
   // shared, backed up or deleted.
-  const auto own =
-      Shell::CheckOwnKeyChange(key.get()) == Shell::OwnKeyChange::kAllowed;
+  const auto caps = Shell::KeyEditCapabilitiesOf(key.get(), channel);
   const auto can = QVariantMap{
-      {QStringLiteral("addSubkey"),
-       own && IsOpSupported<GenerateSubKeyTag>(channel)},
-      {QStringLiteral("setExpiration"),
-       own && IsOpSupported<SetExpireOpTag>(channel)},
-      {QStringLiteral("revokeSubkey"),
-       own && IsOpSupported<RevokeSubKeyOpTag>(channel)},
-      {QStringLiteral("deleteSubkey"),
-       own && IsOpSupported<DeleteSubKeyOpTag>(channel)},
-      {QStringLiteral("changePassphrase"),
-       own && IsOpSupported<ModifyKeyPassphraseOpTag>(channel)},
-      {QStringLiteral("revokeKey"),
-       own && IsOpSupported<GenerateRevCertOpTag>(channel) &&
-           IsOpSupported<ImportRevCertOpTag>(channel)},
-      {QStringLiteral("saveRevocation"),
-       own && IsOpSupported<GenerateRevCertOpTag>(channel)},
-      {QStringLiteral("addUid"), own && IsOpSupported<AddUserIdOpTag>(channel)},
-      {QStringLiteral("setPrimaryUid"),
-       own && IsOpSupported<SetPrimaryUserIdOpTag>(channel)},
-      {QStringLiteral("revokeUid"),
-       own && IsOpSupported<RevokeUserIdOpTag>(channel)},
-      {QStringLiteral("deleteUid"),
-       own && IsOpSupported<DeleteUserIdOpTag>(channel)},
+      {QStringLiteral("addSubkey"), caps.add_subkey},
+      {QStringLiteral("setExpiration"), caps.set_expiration},
+      {QStringLiteral("revokeSubkey"), caps.revoke_subkey},
+      {QStringLiteral("deleteSubkey"), caps.delete_subkey},
+      {QStringLiteral("changePassphrase"), caps.change_passphrase},
+      {QStringLiteral("revokeKey"), caps.revoke_key},
+      {QStringLiteral("saveRevocation"), caps.save_revocation},
+      {QStringLiteral("addUid"), caps.add_uid},
+      {QStringLiteral("setPrimaryUid"), caps.set_primary_uid},
+      {QStringLiteral("revokeUid"), caps.revoke_uid},
+      {QStringLiteral("deleteUid"), caps.delete_uid},
   };
 
   // Its state as the key list says it, read now: the page shows it after a
@@ -144,8 +128,8 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
       {QStringLiteral("algorithmDetail"), key->Algo()},
       {QStringLiteral("keySize"), key->PrimaryKeyLength()},
       {QStringLiteral("usage"),
-       Usage(key->IsHasActualCertCap(), key->IsHasActualEncrCap(),
-             key->IsHasActualSignCap(), key->IsHasActualAuthCap())},
+       Usage(key->IsHasCertCap(), key->IsHasEncrCap(), key->IsHasSignCap(),
+             key->IsHasAuthCap())},
       {QStringLiteral("created"), key->CreationTime()},
       {QStringLiteral("expires"), Shell::ExpiryOrNull(key->ExpirationTime())},
       {QStringLiteral("lastUpdate"),

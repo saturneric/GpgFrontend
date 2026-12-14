@@ -410,8 +410,9 @@ void KeyTable::SetFilterKeyword(const QString& keyword) {
 
   // Deliberately not clearSelection(): the search box filters on a timer as the
   // user types, and dropping the selection on every batch meant the key you had
-  // just picked was gone before you could act on it. The proxy keeps persistent
-  // indexes, so a row filtered out and matched again comes back selected.
+  // just picked was gone before you could act on it. Only rows that stay
+  // visible keep their selection: a row the keyword filters out loses it, and
+  // does not get it back when it is matched again.
   emit SignalKeyChecked();
   viewport()->update();
 }
@@ -420,9 +421,8 @@ void KeyTable::apply_default_sort() {
   // Deliberately mapped from the *source* column: the Type column can be
   // hidden from the Columns menu, and visible index 2 then lands on Email, so
   // the default sort would silently change with an unrelated setting.
-  constexpr int kNameSourceColumn = 2;
   const auto visible =
-      proxy_model_.VisibleColumnForSourceColumn(kNameSourceColumn);
+      proxy_model_.VisibleColumnForSourceColumn(GpgKeyTableModel::kNAME_COLUMN);
   if (visible >= 0) sortByColumn(visible, Qt::AscendingOrder);
 }
 
@@ -440,14 +440,23 @@ void KeyTable::restore_selection_by_ids(const QStringList& ids) {
   auto* selection = selectionModel();
   if (selection == nullptr) return;
 
+  // One selection change for the whole set: a select() per row emitted
+  // selectionChanged per key, and the key manager re-evaluated all its actions
+  // each time.
+  const QSet<QString> wanted(ids.cbegin(), ids.cend());
+  QItemSelection restored;
   const auto rows = GetRowCount();
   for (int row = 0; row < rows; ++row) {
     auto key = GetKeyByIndex(model()->index(row, 0));
-    if (key == nullptr || !ids.contains(key->ID())) continue;
+    if (key == nullptr || !wanted.contains(key->ID())) continue;
 
-    selection->select(model()->index(row, 0),
-                      QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    const auto index = model()->index(row, 0);
+    restored.select(index, index);
   }
+  if (restored.isEmpty()) return;
+
+  selection->select(restored,
+                    QItemSelectionModel::Select | QItemSelectionModel::Rows);
 }
 
 void KeyTable::RefreshModel(QSharedPointer<GpgKeyTableModel> model) {

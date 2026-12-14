@@ -30,46 +30,15 @@
 
 #include "GpgFrontendTest.h"
 #include "core/model/SettingsObject.h"
+#include "shell/KeyGenProfileTestAlgos.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfile.h"
 
 namespace GpgFrontend::Test {
 
 namespace {
 
-auto PrimaryAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kPrimaryKeyAlgos +
-         KeyGenerateInfo::kHybridPrimaryKeyAlgo;
-}
-
-auto SubkeyAlgos() -> QList<KeyAlgo> {
-  return KeyGenerateInfo::kSubKeyAlgos + KeyGenerateInfo::kHybridSubKeyAlgos;
-}
-
-auto Find(const QString& id, const QString& type, const QList<KeyAlgo>& in)
-    -> KeyAlgo {
-  auto [found, algo] = GetAlgoByIdType(id, type, in);
-  return found ? algo : KeyGenerateInfo::kNoneAlgo;
-}
-
-/// The pairings an engine with every algorithm would allow; no channel, so
-/// nothing here touches a key database.
-auto AllPairings(const KeyAlgo& algo) -> QList<KeyAlgo> {
-  if (algo.Id() == u"ky768"_s) {
-    return {Find(u"cv25519"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"kyber1024"_s) {
-    return {Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos())};
-  }
-  if (algo.Id() == u"mldsa65"_s) {
-    return {Find(u"ed25519"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  if (algo.Id() == u"mldsa87"_s) {
-    return {Find(u"ed448"_s, u"EdDSA"_s, PrimaryAlgos())};
-  }
-  return {};
-}
-
-auto NoPairings(const KeyAlgo&) -> QList<KeyAlgo> { return {}; }
+using namespace KeyGenTestAlgos;
 
 auto Now() -> QDateTime {
   return QDateTime(QDate(2026, 1, 15), QTime(12, 0), QTimeZone::UTC);
@@ -123,6 +92,39 @@ TEST(KeyGenProfileTest, AProfileTheOldDialogCachedStillReads) {
   EXPECT_EQ(p->s_key_validity, u"6m"_s);
   EXPECT_EQ(p->s_key_sub_algo, u"cv25519"_s);
   EXPECT_FALSE(p->s_key_sub_algo_type.isEmpty());  // looked up from the id
+}
+
+TEST(KeyGenProfileTest, AMissingTypeIsAskedOfTheGivenLookup) {
+  // The lookup is asked only for the ids stored without a type, and is told
+  // which of them is the primary key's.
+  const auto json = QJsonDocument::fromJson(R"({
+      "name": "Mine",
+      "primary": {"algo": "mldsa65", "sub_algo": "ed25519",
+                  "sub_algo_type": "EdDSA"},
+      "subkey": {"algo": "ky768", "sub_algo": "cv25519"}})")
+                        .object();
+  QStringList asked;
+  const auto type_of = [&asked](const QString& id, bool primary) -> QString {
+    asked << (primary ? u"primary:"_s : u"sub:"_s) + id;
+    return id == u"nothing"_s ? QString{} : u"TYPE-"_s + id;
+  };
+
+  const auto p = KeyGenProfileFromJson(json, type_of);
+  ASSERT_TRUE(p.has_value());
+  EXPECT_EQ(asked, (QStringList{u"primary:mldsa65"_s, u"sub:ky768"_s,
+                                u"sub:cv25519"_s}));
+  EXPECT_EQ(p->key_algo_type, u"TYPE-mldsa65"_s);
+  EXPECT_EQ(p->key_sub_algo_type, u"EdDSA"_s);
+  EXPECT_EQ(p->s_key_algo_type, u"TYPE-ky768"_s);
+  EXPECT_EQ(p->s_key_sub_algo_type, u"TYPE-cv25519"_s);
+
+  // An id the lookup does not know keeps an empty type, and the list reader
+  // passes the lookup on.
+  const QJsonArray array{QJsonObject{
+      {"name", "Unknown"}, {"primary", QJsonObject{{"algo", "nothing"}}}}};
+  const auto list = KeyGenProfilesFromJson(array, type_of);
+  ASSERT_EQ(list.size(), 1);
+  EXPECT_TRUE(list.front().key_algo_type.isEmpty());
 }
 
 TEST(KeyGenProfileTest, WhatIsNotAProfileIsSkipped) {
@@ -495,6 +497,70 @@ TEST(KeyGenProfileTest, AChosenKeyVersionIsKeptByTheProfile) {
   auto odd = KeyGenProfileToJson(profile);
   odd["key_version"] = 5;
   EXPECT_EQ(KeyGenProfileFromJson(odd)->key_version, 0);
+}
+
+// Quick Generate and the phone fill in the default format after applying a
+// profile, and the wizard does the same when a profile is picked: that used
+// to put v4 back over the v6 the profile asked for.
+TEST(KeyGenProfileTest, AProfilesKeyVersionSurvivesTheDefault) {
+  auto profile = MakeDefaultKeyGenProfiles().front();
+  profile.key_version = 6;
+  const auto v6 =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(v6.has_value());
+  KeyGenerateInfo key;
+  QSharedPointer<KeyGenerateInfo> subkey;
+  ApplyKeyGenProfile(*v6, Now(), key, subkey);
+  ApplyDefaultKeyVersion(key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 6);
+
+  // The next profile, without a choice of its own, does not inherit it.
+  profile.key_version = 0;
+  const auto plain =
+      ResolveKeyGenProfile(profile, PrimaryAlgos(), SubkeyAlgos(), AllPairings);
+  ASSERT_TRUE(plain.has_value());
+  ApplyKeyGenProfile(*plain, Now(), key, subkey);
+  ApplyDefaultKeyVersion(key, subkey);
+  EXPECT_EQ(key.GetKeyVersion(), 4);
+}
+
+// The profile editor shows no key format. A post-quantum profile edited into
+// a classical one used to be stored with the v6 its old algorithms needed, as
+// if it had been chosen; a v6 that was chosen stays.
+TEST(KeyGenProfileTest, AnEditKeepsOnlyAChosenKeyVersion) {
+  std::optional<ResolvedKeyGenProfile> hybrid;
+  for (const auto& r :
+       ResolveKeyGenProfiles(MakeDefaultKeyGenProfiles(), PrimaryAlgos(),
+                             SubkeyAlgos(), AllPairings)) {
+    if (r.profile.has_s_key && !r.primary.IsPostQuantum() &&
+        r.subkey.IsPostQuantum()) {
+      hybrid = r;
+      break;
+    }
+  }
+  ASSERT_TRUE(hybrid.has_value()) << "a default hybrid profile is expected";
+  ASSERT_EQ(hybrid->profile.key_version, 0);
+
+  KeyGenerateInfo key;
+  QSharedPointer<KeyGenerateInfo> subkey;
+  ApplyKeyGenProfile(*hybrid, Now(), key, subkey);
+  ASSERT_EQ(key.GetKeyVersion(), 6);
+
+  // "Add a subkey" unticked: nothing post-quantum is left.
+  subkey = nullptr;
+  EXPECT_EQ(
+      KeyGenProfileFromEdit(hybrid->profile, key, subkey, Now()).key_version,
+      0);
+
+  auto chosen = hybrid->profile;
+  chosen.key_version = 6;
+  EXPECT_EQ(KeyGenProfileFromEdit(chosen, key, subkey, Now()).key_version, 6);
+
+  // Otherwise it is the profile KeyGenProfileFromInfo() describes.
+  auto edited = KeyGenProfileFromEdit(hybrid->profile, key, subkey, Now());
+  auto described = KeyGenProfileFromInfo(key, subkey, Now());
+  described.key_version = 0;
+  EXPECT_EQ(edited, described);
 }
 
 TEST(KeyGenProfileTest, PostQuantumNeedsTheV6Format) {
@@ -1012,6 +1078,18 @@ TEST(KeyGenerateHelperTest, ASubkeyFallsBackToAnythingThatDoesTheJob) {
             KeyGenerateInfo::kNoneAlgo);
 }
 
+TEST(KeyGenerateHelperTest, OnlyAPurposeSomethingCanDoIsOffered) {
+  const QList<SubkeyPurpose> all{SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                                 SubkeyPurpose::kAuthenticate};
+  EXPECT_EQ(AvailableSubkeyPurposes(u"ed25519"_s, SubkeyAlgos()), all);
+
+  // An engine offering only an encryption algorithm under this key.
+  const QList<KeyAlgo> only_x448{Find(u"x448"_s, u"ECDH"_s, SubkeyAlgos())};
+  EXPECT_EQ(AvailableSubkeyPurposes(u"ed448"_s, only_x448),
+            QList<SubkeyPurpose>{SubkeyPurpose::kEncrypt});
+  EXPECT_TRUE(AvailableSubkeyPurposes(u"ed25519"_s, {}).isEmpty());
+}
+
 TEST(KeyGenerateHelperTest, APurposeIsReadByItsName) {
   EXPECT_EQ(ParseSubkeyPurpose(u"encrypt"_s), SubkeyPurpose::kEncrypt);
   EXPECT_EQ(ParseSubkeyPurpose(u"sign"_s), SubkeyPurpose::kSign);
@@ -1019,6 +1097,11 @@ TEST(KeyGenerateHelperTest, APurposeIsReadByItsName) {
             SubkeyPurpose::kAuthenticate);
   EXPECT_FALSE(ParseSubkeyPurpose(u"launch"_s).has_value());
   EXPECT_FALSE(ParseSubkeyPurpose({}).has_value());
+  // And written back as it is read.
+  for (const auto purpose : {SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                             SubkeyPurpose::kAuthenticate}) {
+    EXPECT_EQ(ParseSubkeyPurpose(SubkeyPurposeName(purpose)), purpose);
+  }
 }
 
 TEST(KeyGenerateHelperTest, ASubkeyIsMadeForOneJobOnly) {

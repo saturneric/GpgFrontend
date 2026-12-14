@@ -28,10 +28,12 @@
 
 #include <gtest/gtest.h>
 
+#include <QPlainTextEdit>
 #include <QTextDocument>
 
 #include "GpgFrontendTest.h"
 #include "ui/function/DocumentReplace.h"
+#include "ui/function/UIStyle.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/TextEdit.h"
 #include "ui/widgets/TextEditTabWidget.h"
@@ -157,6 +159,85 @@ TEST(DocumentReplaceTest, OnlyUtf8TextOpensInTheEditor) {
   EXPECT_EQ(W::ClassifyTextFile("cut off \xE9\xA5"), P::kNOT_UTF8);
   EXPECT_EQ(W::ClassifyTextFile(QByteArray("a\0b", 3)), P::kBINARY);
   EXPECT_EQ(W::ClassifyTextFile(QByteArray("\xFF\xFEh\0i\0", 6)), P::kUTF16);
+}
+
+// A clear-signed file opens unmodified, with nothing to undo. Its armor is
+// dimmed, and that dimming was a format change of the document: made after
+// undo was back on, the file showed as changed, and the first Ctrl+Z took the
+// dimming away. It is painted now, in the theme's grey of the moment.
+TEST(DocumentReplaceTest, ASignedFileOpensUnmodifiedWithItsArmorDimmed) {
+  const QByteArray signed_text =
+      "-----BEGIN PGP SIGNED MESSAGE-----\n"
+      "Hash: SHA256\n"
+      "\n"
+      "hello\n"
+      "-----BEGIN PGP SIGNATURE-----\n"
+      "\n"
+      "iHUEARYKAB0WIQQ=\n"
+      "-----END PGP SIGNATURE-----\n";
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"signed.txt.asc"_s);
+    page.LoadFileBytes(signed_text);
+    // The highlighter paints on the next turn of the event loop.
+    QCoreApplication::processEvents();
+    auto* doc = page.GetTextPage()->document();
+
+    EXPECT_FALSE(doc->isModified());
+    EXPECT_FALSE(doc->isUndoAvailable());
+
+    // The grey a block is painted in; invalid where it is not dimmed.
+    const auto grey_of = [doc](const QString& line) -> QColor {
+      const auto block =
+          doc->findBlock(static_cast<int>(doc->toPlainText().indexOf(line)));
+      for (const auto& range : block.layout()->formats()) {
+        if (range.format.hasProperty(QTextFormat::ForegroundBrush)) {
+          return range.format.foreground().color();
+        }
+      }
+      return {};
+    };
+    EXPECT_EQ(grey_of(u"iHUEAR"_s), UI::MutedTextColor(page.palette()));
+    EXPECT_EQ(grey_of(u"Hash: SHA256"_s), UI::MutedTextColor(page.palette()));
+    EXPECT_FALSE(grey_of(u"hello"_s).isValid());
+
+    // Another theme: the armor follows it, still with nothing to undo.
+    auto dark = page.palette();
+    dark.setColor(QPalette::WindowText, Qt::white);
+    dark.setColor(QPalette::Text, Qt::white);
+    dark.setColor(QPalette::Window, Qt::black);
+    dark.setColor(QPalette::Base, Qt::black);
+    page.setPalette(dark);
+    EXPECT_EQ(grey_of(u"iHUEAR"_s), UI::MutedTextColor(page.palette()));
+    EXPECT_FALSE(doc->isModified());
+    EXPECT_FALSE(doc->isUndoAvailable());
+  });
+}
+
+// A page still waiting for its file and filled some other way meanwhile (a
+// module, an operation's result) keeps what it was given: it stops loading,
+// and the file's bytes, arriving late, do not overwrite it.
+TEST(DocumentReplaceTest, AFileReadLaterDoesNotOverwriteWhatThePageWasGiven) {
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"loading.txt"_s);
+    ASSERT_FALSE(page.ReadDone());
+    ASSERT_TRUE(page.GetTextPage()->isReadOnly());
+
+    page.SetOperationResultBytes("result\n");
+    EXPECT_TRUE(page.ReadDone());
+    EXPECT_FALSE(page.GetTextPage()->isReadOnly());
+    EXPECT_TRUE(page.GetTextPage()->isEnabled());
+
+    page.LoadFileBytes("the file\n");
+    EXPECT_EQ(page.DocumentBytes(), QByteArray("result\n"));
+    EXPECT_TRUE(page.GetTextPage()->document()->isModified());
+  });
+  RunOnMainThread([&] {
+    UI::PlainTextEditorPage page(u"loading.txt"_s);
+    page.SetContentFromBytes("module\n");
+    EXPECT_TRUE(page.ReadDone());
+    page.LoadFileBytes("the file\n");
+    EXPECT_EQ(page.DocumentBytes(), QByteArray("module\n"));
+  });
 }
 
 }  // namespace GpgFrontend::Test

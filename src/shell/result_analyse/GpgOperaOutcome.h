@@ -29,6 +29,7 @@
 #pragma once
 
 #include <optional>
+#include <utility>
 
 #include "core/model/DataObject.h"
 #include "core/model/GFBuffer.h"
@@ -148,31 +149,61 @@ auto StoppedOperaInfo(int channel, const GFError& err,
       DescribeOpenPGPEngine(channel), details);
 }
 
-/// One stage, analysed; see StoppedOperaInfo() for the data object's shape.
-template <typename Result, typename Analyse, bool kWithOutput = true>
-auto AnalyseOperaOutcome(int channel, const GFError& err,
-                         const DataObjectPtr& data) -> GpgOperaOutcome {
+/// A stage hook that adds nothing; see AnalyseOperaInfo().
+struct NoStageHook {
+  template <typename Analyse>
+  void operator()(const Analyse& /*analyse*/, GpgOpResultInfo& /*info*/) const {
+  }
+};
+
+/// What an operation's results came to, before any output is released.
+struct GpgOperaInfo {
+  GpgOpResultInfo info;
+  bool stopped = false;  ///< stopped before it could be analysed
+};
+
+/**
+ * @brief One stage, analysed; see StoppedOperaInfo() for the data object's
+ * shape.
+ *
+ * @p hook is called with the stage's analyser and the info it gave, for what
+ * a caller takes from an analyser besides its info (the unknown signers of a
+ * verification, the recipients of an encryption). It is not called for an
+ * operation that stopped before it could be analysed.
+ */
+template <typename Result, typename Analyse, bool kWithOutput = true,
+          typename Hook = NoStageHook>
+auto AnalyseOperaInfo(int channel, const GFError& err,
+                      const DataObjectPtr& data, Hook hook = {})
+    -> GpgOperaInfo {
   if (auto stopped =
           StoppedOperaInfo<Result, Analyse, kWithOutput>(channel, err, data)) {
-    return {*stopped, std::nullopt};
+    return {*stopped, true};
   }
 
   Analyse analyse(channel, err, ExtractParams<Result>(data, 0));
   analyse.Analyse();
   auto info = analyse.GetOpInfo();
-  auto output = detail::ReleasedOutput<kWithOutput>(info, data, 1);
-  return {std::move(info), std::move(output)};
+  hook(std::as_const(analyse), info);
+  return {std::move(info), false};
 }
 
-/// Two stages of one engine call, analysed and merged.
+/**
+ * @brief Two stages of one engine call, analysed and merged.
+ *
+ * @p hook sees the first stage's analyser with its info before the second is
+ * merged in, and the second's with the merged info.
+ */
 template <typename ResultA, typename AnalyseA, typename ResultB,
-          typename AnalyseB, bool kWithOutput = true>
-auto AnalyseOperaOutcome(int channel, const GFError& err,
-                         const DataObjectPtr& data) -> GpgOperaOutcome {
+          typename AnalyseB, bool kWithOutput = true,
+          typename Hook = NoStageHook>
+auto AnalyseOperaInfo(int channel, const GFError& err,
+                      const DataObjectPtr& data, Hook hook = {})
+    -> GpgOperaInfo {
   if (auto stopped =
           StoppedOperaInfo<ResultA, AnalyseA, ResultB, AnalyseB, kWithOutput>(
               channel, err, data)) {
-    return {*stopped, std::nullopt};
+    return {*stopped, true};
   }
 
   AnalyseA analyse_a(channel, err, ExtractParams<ResultA>(data, 0));
@@ -181,11 +212,41 @@ auto AnalyseOperaOutcome(int channel, const GFError& err,
   analyse_b.Analyse();
 
   auto info = analyse_a.GetOpInfo();
+  hook(std::as_const(analyse_a), info);
   info.Merge(analyse_b.GetOpInfo());
+  hook(std::as_const(analyse_b), info);
   // Both analysers saw the one engine call's error; it is one failure of the
   // combined call, not one per stage.
   info.CollapseSharedCallError(
       err, CombineGpgOperations(AnalyseA::kOperation, AnalyseB::kOperation));
+  return {std::move(info), false};
+}
+
+/// One stage, analysed, with its output when it may be released.
+template <typename Result, typename Analyse, bool kWithOutput = true,
+          typename Hook = NoStageHook>
+auto AnalyseOperaOutcome(int channel, const GFError& err,
+                         const DataObjectPtr& data, Hook hook = {})
+    -> GpgOperaOutcome {
+  auto [info, stopped] =
+      AnalyseOperaInfo<Result, Analyse, kWithOutput>(channel, err, data, hook);
+  if (stopped) return {std::move(info), std::nullopt};
+  auto output = detail::ReleasedOutput<kWithOutput>(info, data, 1);
+  return {std::move(info), std::move(output)};
+}
+
+/// Two stages of one engine call, analysed and merged, with the output when
+/// it may be released.
+template <typename ResultA, typename AnalyseA, typename ResultB,
+          typename AnalyseB, bool kWithOutput = true,
+          typename Hook = NoStageHook>
+auto AnalyseOperaOutcome(int channel, const GFError& err,
+                         const DataObjectPtr& data, Hook hook = {})
+    -> GpgOperaOutcome {
+  auto [info, stopped] =
+      AnalyseOperaInfo<ResultA, AnalyseA, ResultB, AnalyseB, kWithOutput>(
+          channel, err, data, hook);
+  if (stopped) return {std::move(info), std::nullopt};
   auto output = detail::ReleasedOutput<kWithOutput>(info, data, 2);
   return {std::move(info), std::move(output)};
 }

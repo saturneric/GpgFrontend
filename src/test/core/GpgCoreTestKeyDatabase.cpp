@@ -38,9 +38,11 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyDatabaseFolderLock.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/Profile.h"
 #include "core/profile/ProfileRegistry.h"
@@ -357,6 +359,18 @@ TEST_F(GFCoreTest, InsideAppDataIsJudgedBySegments) {
   EXPECT_FALSE(IsPathInsideDirectory("/data/app-other/db", "/data/app"));
   EXPECT_FALSE(IsPathInsideDirectory("/data", "/data/app"));
   EXPECT_FALSE(IsPathInsideDirectory("", "/data/app"));
+}
+
+// The strict form every "a file in this folder" check uses: the folder itself
+// is not under itself, and the same cleaning applies.
+TEST_F(GFCoreTest, UnderADirectoryExcludesTheDirectory) {
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/", "/data/app"));
+  EXPECT_TRUE(IsPathUnderDirectory("/data/app/f.txt", "/data/app"));
+  EXPECT_TRUE(IsPathUnderDirectory("/data/app/./dbs/x", "/data/app/"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/../app", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app-other/f", "/data/app"));
+  EXPECT_FALSE(IsPathUnderDirectory("/data/app/f", ""));
 }
 
 // A managed database's folder is one plain name under dbs/: never a path, a
@@ -2518,7 +2532,8 @@ TEST(KeyDatabaseRuntimeTest, ACandidateIsBuiltBesideTheRuntimeInUse) {
   // Not in use until published: nothing resolves onto it, and modules do not
   // see it in the register table.
   EXPECT_EQ(ResolveDatabaseHandle("id-rt-a"), -1);
-  const auto published = Module::ListRTChildKeys("core", "gpgme.ctx.list");
+  const auto published =
+      Module::ListRTChildKeys("core", Module::GRTKeyDatabaseListKey());
   for (const auto& channel : channels) {
     EXPECT_FALSE(published.contains(QString::number(channel.handle)));
   }
@@ -2719,6 +2734,139 @@ TEST(RecycledKeyDatabaseTest, PendingMovesKeepTheirFoldersOutOfTheBin) {
       ScanManagedKeyDatabaseDir(root.path()),
       {dbs.filePath("old-name"), dbs.filePath("new-name")});
   EXPECT_EQ(NamesOf(recycled), QStringList{"unrelated"});
+}
+
+// Deleting a folder deletes what is inside it, and a folder inside a database
+// is part of that database: either way round, a referenced one is touched.
+TEST(RecycledKeyDatabaseTest, AFolderHoldingOrInsideAReferencedOneStaysOut) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  QDir dbs(root.path() + "/dbs");
+  ASSERT_TRUE(dbs.mkpath("Work/gnupg"));
+  ASSERT_TRUE(dbs.mkpath("Work-old"));
+  ASSERT_TRUE(dbs.mkpath("unrelated"));
+
+  // A Local Only database pointed into a managed folder.
+  EXPECT_EQ(NamesOf(SelectRecycledKeyDatabaseFolders(
+                ScanManagedKeyDatabaseDir(root.path()),
+                {dbs.filePath("Work/gnupg"), dbs.path()})),
+            QStringList{})
+      << "the second one holds every folder";
+
+  auto names = NamesOf(SelectRecycledKeyDatabaseFolders(
+      ScanManagedKeyDatabaseDir(root.path()), {dbs.filePath("Work/gnupg")}));
+  names.sort();
+  EXPECT_EQ(names, (QStringList{"Work-old", "unrelated"}));
+
+  // "Work-old" is not inside "Work".
+  EXPECT_FALSE(KeyDatabaseLocationsOverlap(dbs.filePath("Work"),
+                                           dbs.filePath("Work-old")));
+  EXPECT_TRUE(KeyDatabaseLocationsOverlap(dbs.filePath("Work"),
+                                          dbs.filePath("Work/gnupg")));
+}
+
+TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderHoldingAReferencedOne) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/Work/gnupg"));
+  ASSERT_TRUE(MakeSentinel(root.path() + "/dbs/Work/gnupg", "live keys"));
+
+  const auto result =
+      DeleteRecycledKeyDatabase(root.path(), root.path() + "/dbs/Work",
+                                {root.path() + "/dbs/Work/gnupg"});
+  EXPECT_FALSE(result.deleted);
+  EXPECT_EQ(ReadSentinel(root.path() + "/dbs/Work/gnupg"), "live keys");
+}
+
+// Another process's open of a folder is seen through its marker, a held
+// QLockFile under the folder's name in the lock directory; this process's
+// own opens are judged in-process and do not count here.
+TEST(KeyDatabaseFolderLockTest, AFolderOpenInAnotherProcessIsNotDeleted) {
+  QTemporaryDir locks;
+  ASSERT_TRUE(locks.isValid());
+  const auto root = locks.path() + "/locks";
+  const auto location = u"/data/app/dbs/shared"_s;
+
+  std::shared_ptr<void> own;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, own, root));
+  ASSERT_NE(own, nullptr);
+  {
+    const auto held = KeyDatabaseFolderLock::HoldForDeletion(location, root);
+    EXPECT_EQ(held.status, KeyDatabaseFolderLockStatus::kHELD);
+  }
+
+  const auto markers = KeyDatabaseFolderLock::MarkersDirFor(location, root);
+  QLockFile other(markers + "/other.lock");
+  ASSERT_TRUE(other.tryLock(0));
+  EXPECT_EQ(KeyDatabaseFolderLock::HoldForDeletion(location, root).status,
+            KeyDatabaseFolderLockStatus::kBUSY);
+
+  // Let go, as a process that closes the folder or exits does.
+  other.unlock();
+  EXPECT_EQ(KeyDatabaseFolderLock::HoldForDeletion(location, root).status,
+            KeyDatabaseFolderLockStatus::kHELD);
+
+  own.reset();
+  EXPECT_FALSE(QFileInfo::exists(markers)) << "the marker outlived the open";
+}
+
+// The gate is held only around a deletion and around taking a marker: an open
+// does not start halfway through a deletion, and opens never exclude each
+// other.
+TEST(KeyDatabaseFolderLockTest, AnOpenWaitsOutADeletionOnly) {
+  QTemporaryDir locks;
+  ASSERT_TRUE(locks.isValid());
+  const auto root = locks.path();
+  const auto location = u"/data/app/dbs/busy"_s;
+
+  {
+    const auto deleting =
+        KeyDatabaseFolderLock::HoldForDeletion(location, root);
+    ASSERT_EQ(deleting.status, KeyDatabaseFolderLockStatus::kHELD);
+    std::shared_ptr<void> refused;
+    EXPECT_FALSE(KeyDatabaseFolderLock::MarkInUse(location, refused, root, 0));
+    EXPECT_EQ(refused, nullptr);
+  }
+
+  std::shared_ptr<void> first;
+  std::shared_ptr<void> second;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, first, root, 0));
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, second, root, 0));
+  // One marker per process, shared by every context on the folder.
+  EXPECT_EQ(first, second);
+}
+
+// End to end through the real lock directory: the Recycle Bin refuses a
+// folder another process has open, and deletes it once that process lets go.
+TEST(RecycledKeyDatabaseTest, DeletionRefusesAFolderOpenInAnotherProcess) {
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  const auto path = root.path() + "/dbs/shared";
+  ASSERT_TRUE(QDir().mkpath(path));
+  ASSERT_TRUE(MakeSentinel(path, "keys"));
+  const auto location = KeyDatabasePhysicalLocation(path);
+
+  // This process's own marker, which also makes the lock directory ready.
+  std::shared_ptr<void> own;
+  ASSERT_TRUE(KeyDatabaseFolderLock::MarkInUse(location, own));
+  if (own == nullptr) GTEST_SKIP() << "no lock directory can be used here";
+
+  const auto markers = KeyDatabaseFolderLock::MarkersDirFor(
+      location, KeyDatabaseFolderLock::DefaultRoot());
+  QLockFile other(markers + "/other.lock");
+  ASSERT_TRUE(other.tryLock(0));
+
+  const auto refused = DeleteRecycledKeyDatabase(root.path(), path);
+  EXPECT_FALSE(refused.deleted);
+  EXPECT_FALSE(refused.error.isEmpty());
+  EXPECT_EQ(ReadSentinel(path), "keys");
+
+  // Its own marker is not counted: the in-process checks judge those.
+  other.unlock();
+  const auto deleted = DeleteRecycledKeyDatabase(root.path(), path);
+  EXPECT_TRUE(deleted.deleted) << deleted.error.toStdString();
+  EXPECT_FALSE(QFileInfo::exists(path));
+  own.reset();
 }
 
 TEST(RecycledKeyDatabaseTest, TheEngineIsJudgedByTheFilesLeftBehind) {
@@ -3016,6 +3164,77 @@ TEST(KeyDatabaseGateTest, AReservationAndAnOpenExcludeEachOther) {
   EXPECT_FALSE(QFileInfo::exists(path));
 }
 
+#if GF_ENGINE_GNUPG
+// A GnuPG context opens no shared session, and used to open a folder held for
+// deletion all the same.
+TEST(KeyDatabaseGateTest, AGnuPGOpenIsRefusedWhileTheFolderIsReserved) {
+  if (!GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
+    GTEST_SKIP() << "GnuPG is not available";
+  }
+
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/held-gpg"));
+  const auto path = root.path() + "/dbs/held-gpg";
+
+  const auto reservation = ReserveKeyDatabaseLocationForDeletion(path);
+  ASSERT_NE(reservation, nullptr);
+
+  auto gnupg_db = RpgpDatabase("id-gate-gpg", "gate-gpg", path);
+  gnupg_db.backend_type = "gnupg";
+  KeyDatabaseRuntimeOptions options;
+  options.default_engine = "GNUPG";
+  options.gnupg_supported = true;
+
+  KeyDatabaseApplyResult result;
+  const auto candidate =
+      PrepareKeyDatabaseRuntime({gnupg_db}, 0, options, result);
+  EXPECT_FALSE(candidate.ok);
+  EXPECT_EQ(result.unavailable, QStringList{"gate-gpg"});
+  EXPECT_TRUE(QDir(path).isEmpty()) << "the refused open wrote into it";
+  RetireRuntimeGeneration(candidate.generation);
+}
+#endif
+
+// A database open inside a folder goes with the folder: the folder is not
+// reserved for deletion while it is open, and nothing opens inside a folder
+// that is.
+TEST(KeyDatabaseGateTest, AFolderHoldingAnOpenDatabaseIsNotReserved) {
+  if (!GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP)) {
+    GTEST_SKIP() << "this build has no rPGP engine";
+  }
+
+  QTemporaryDir root;
+  ASSERT_TRUE(root.isValid());
+  ASSERT_TRUE(QDir(root.path()).mkpath("dbs/outer/inner"));
+  const auto outer = root.path() + "/dbs/outer";
+  const auto inner = outer + "/inner";
+
+  {
+    const auto reservation = ReserveKeyDatabaseLocationForDeletion(outer);
+    ASSERT_NE(reservation, nullptr);
+
+    KeyDatabaseApplyResult result;
+    const auto candidate = PrepareKeyDatabaseRuntime(
+        {RpgpDatabase("id-gate-inner", "gate-inner", inner)}, 0,
+        RpgpOnlyOptions(), result);
+    EXPECT_FALSE(candidate.ok);
+    EXPECT_TRUE(QDir(inner).isEmpty()) << "the refused open wrote into it";
+    RetireRuntimeGeneration(candidate.generation);
+  }
+
+  KeyDatabaseApplyResult result;
+  const auto candidate = PrepareKeyDatabaseRuntime(
+      {RpgpDatabase("id-gate-inner", "gate-inner", inner)}, 0,
+      RpgpOnlyOptions(), result);
+  ASSERT_TRUE(candidate.ok) << result.errors.join("; ").toStdString();
+  EXPECT_EQ(ReserveKeyDatabaseLocationForDeletion(outer), nullptr);
+
+  RetireRuntimeGeneration(candidate.generation);
+  EXPECT_TRUE(WaitFor([&] { return !IsKeyDatabaseLocationInUse(inner); }));
+  EXPECT_NE(ReserveKeyDatabaseLocationForDeletion(outer), nullptr);
+}
+
 TEST(KeyDatabaseGateTest, OpeningAndDeletingNeverOverlap) {
   if (!GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP)) {
     GTEST_SKIP() << "this build has no rPGP engine";
@@ -3152,6 +3371,40 @@ TEST_F(GFCoreTest, AReconciledKeyDatabaseListNeverUndoesANewerOne) {
 
   PersistReconciledKeyDatabaseList(list("newer"), list("reconciled"));
   EXPECT_EQ(stored_name(), "reconciled");
+}
+
+// A writer outside PersistReconciledKeyDatabaseList (the settings dialog, the
+// phone's key database page) holds the same lock, so the reconciled write
+// cannot land between its check and that writer's change.
+TEST_F(GFCoreTest, AReconciledKeyDatabaseListWaitsForAWriterHoldingTheLock) {
+  const auto original = LoadKeyDatabaseList();
+  const auto restore = qScopeGuard([&]() { PersistKeyDatabaseList(original); });
+
+  auto list = [](const QString& name) {
+    KeyDatabaseItemSO item;
+    item.id = name;
+    item.name = name;
+    item.path = "/nonexistent/" + name;
+    return QList<KeyDatabaseItemSO>{item};
+  };
+
+  PersistKeyDatabaseList(list("loaded"));
+
+  std::thread reconciler;
+  {
+    const auto lock = LockKeyDatabaseListWrites();
+    reconciler = std::thread([&]() {
+      PersistReconciledKeyDatabaseList(list("loaded"), list("reconciled"));
+    });
+    // Give it time to reach the lock; it must wait there, not write.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    PersistKeyDatabaseList(list("newer"));
+  }
+  reconciler.join();
+
+  const auto stored = LoadKeyDatabaseList();
+  ASSERT_EQ(stored.size(), 1);
+  EXPECT_EQ(stored.front().name, "newer");
 }
 
 }  // namespace GpgFrontend::Test

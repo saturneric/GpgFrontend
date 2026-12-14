@@ -35,9 +35,11 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/module/ModuleManager.h"
+#include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "plat/common/PlatformEnv.h"
+#include "ui/function/GpgOperaHelper.h"
 #include "ui_GnuPGSettings.h"
 
 namespace GpgFrontend::UI {
@@ -74,6 +76,21 @@ GnuPGTab::GnuPGTab(QWidget* parent)
       tr("Ask gpg-agent to forget all cached passphrases when GpgFrontend "
          "closes."));
   ui_->verticalLayout_7->insertWidget(2, clear_password_cache_at_close_check_);
+
+  // Under the switch that overrides it: kept offline, GnuPG fetches nothing.
+  fetch_missing_keys_check_ = new QCheckBox(
+      QCoreApplication::translate("GpgFrontend::SettingItem",
+                                  SettingItems::kFetchMissingKeys.title),
+      ui_->generalGroupBox);
+  fetch_missing_keys_check_->setToolTip(
+      tr("While verifying a signature, let GnuPG download the signer's "
+         "missing public key from a key server or from the web server of the "
+         "signer's mail domain."));
+  ui_->verticalLayout_7->insertWidget(
+      ui_->verticalLayout_7->indexOf(
+          ui_->forbidALLGnuPGNetworkConnectionCheckBox) +
+          1,
+      fetch_missing_keys_check_);
 
   // tips
   ui_->customGnuPGPathTipsLabel->setText(
@@ -159,7 +176,12 @@ GnuPGTab::GnuPGTab(QWidget* parent)
   // Every context is built with it, so it takes effect when the key databases
   // are opened again -- which applying does, without a restart.
   connect(ui_->forbidALLGnuPGNetworkConnectionCheckBox, &QCheckBox::toggled,
-          this, [this](bool) -> void { emit SignalRuntimeApplyNeeded(); });
+          this, [this](bool offline) -> void {
+            fetch_missing_keys_check_->setDisabled(offline);
+            emit SignalRuntimeApplyNeeded();
+          });
+  connect(fetch_missing_keys_check_, &QCheckBox::toggled, this,
+          [this](bool) -> void { emit SignalRuntimeApplyNeeded(); });
 
   // ---- maintenance -------------------------------------------------------
   // These act immediately, so they neither announce a restart nor take part in
@@ -179,6 +201,7 @@ GnuPGTab::GnuPGTab(QWidget* parent)
   clear_cache_button->setToolTip(tr("Clear Password Cache of GnuPG"));
   connect(clear_cache_button, &QPushButton::clicked, this, [this]() {
     run_advanced_operation(
+        tr("Clear Password Cache"),
         [](GpgAdvancedOperator& o) { return o.ClearGpgPasswordCache(); },
         tr("Clear password cache successfully"),
         tr("Failed to clear password cache of GnuPG"));
@@ -189,6 +212,7 @@ GnuPGTab::GnuPGTab(QWidget* parent)
   reload_button->setToolTip(tr("Reload All GnuPG's Components"));
   connect(reload_button, &QPushButton::clicked, this, [this]() {
     run_advanced_operation(
+        tr("Reload Components"),
         [](GpgAdvancedOperator& o) { return o.ReloadAllGpgComponents(); },
         tr("Reload all the GnuPG's components successfully"),
         tr("Failed to reload all or one of the GnuPG's component(s)"));
@@ -207,6 +231,7 @@ GnuPGTab::GnuPGTab(QWidget* parent)
     if (reply != QMessageBox::Yes) return;
 
     run_advanced_operation(
+        tr("Restart Components"),
         [](GpgAdvancedOperator& o) { return o.RestartGpgComponents(); },
         tr("Restart all the GnuPG's components successfully"),
         tr("Failed to restart all or one of the GnuPG's component(s)"));
@@ -264,24 +289,48 @@ GnuPGTab::GnuPGTab(QWidget* parent)
 }
 
 void GnuPGTab::run_advanced_operation(
-    const std::function<bool(GpgAdvancedOperator&)>& op,
+    const QString& title, const std::function<bool(GpgAdvancedOperator&)>& op,
     const QString& success_text, const QString& failure_text) {
-  bool ret = true;
-  int reached = 0;
-  for (const auto& info : GetGpgKeyDatabaseInfos()) {
-    // The Runtime in use only: a replaced one's channels are on their way out.
-    const auto channel = info.channel;
-    const auto lease = TryAcquireEngineLease(channel);
-    if (!lease) continue;
-    // these operations are GnuPG-only; skip non-GnuPG channels (e.g. rPGP)
-    if (OpenPGPContext::GetInstance(channel).Engine() !=
-        OpenPGPEngine::kGNUPG) {
-      continue;
-    }
-    reached++;
-    ret = op(GpgAdvancedOperator::GetInstance(channel));
-    if (!ret) break;
-  }
+  // On the GPG runner, behind a waiting dialog: each of these waits on gpgconf
+  // or gpg-agent, once per GnuPG key database, and froze the settings window
+  // meanwhile. There it also runs between, not during, other operations.
+  struct Outcome {
+    bool ok = true;
+    int reached = 0;
+  };
+  auto outcome = std::make_shared<Outcome>();
+  // The window can be closed while the wait's loop runs.
+  const QPointer<GnuPGTab> self(this);
+  GpgOperaHelper::WaitForOpera(this, title, [=](const OperaWaitingHd& hd) {
+    Thread::TaskRunnerGetter::GetInstance()
+        .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
+        ->PostTask(
+            u"gnupg_maintenance"_s,
+            [=](const DataObjectPtr&) -> int {
+              for (const auto& info : GetGpgKeyDatabaseInfos()) {
+                // The Runtime in use only: a replaced one's channels are on
+                // their way out.
+                const auto channel = info.channel;
+                const auto lease = TryAcquireEngineLease(channel);
+                if (!lease) continue;
+                // these operations are GnuPG-only; skip non-GnuPG channels
+                // (e.g. rPGP)
+                if (OpenPGPContext::GetInstance(channel).Engine() !=
+                    OpenPGPEngine::kGNUPG) {
+                  continue;
+                }
+                outcome->reached++;
+                outcome->ok = op(GpgAdvancedOperator::GetInstance(channel));
+                if (!outcome->ok) break;
+              }
+              return 0;
+            },
+            [hd](int, const DataObjectPtr&) { hd(); }, TransferParams());
+  });
+  if (self.isNull()) return;
+
+  const bool ret = outcome->ok;
+  const int reached = outcome->reached;
 
   // Nothing ran: saying it worked would be false.
   if (reached == 0) {
@@ -303,6 +352,7 @@ void GnuPGTab::SetSettings() {
   QSignalBlocker blocker2(ui_->killAllGnuPGDaemonCheckBox);
   QSignalBlocker blocker3(ui_->useCustomGnuPGInstallPathCheckBox);
   QSignalBlocker blocker4(clear_password_cache_at_close_check_);
+  QSignalBlocker blocker5(fetch_missing_keys_check_);
 
   auto settings = GetSettings();
 
@@ -319,6 +369,10 @@ void GnuPGTab::SetSettings() {
       SettingItems::kForbidAllGnuPGConnection.Read(settings);
   ui_->forbidALLGnuPGNetworkConnectionCheckBox->setCheckState(
       forbid_all_gnupg_connection ? Qt::Checked : Qt::Unchecked);
+
+  fetch_missing_keys_check_->setChecked(
+      SettingItems::kFetchMissingKeys.Read(settings));
+  fetch_missing_keys_check_->setDisabled(forbid_all_gnupg_connection);
 
   const auto use_custom_gnupg_install_path =
       SettingItems::kUseCustomGnuPGInstallPath.Read(settings);
@@ -354,6 +408,8 @@ void GnuPGTab::ApplySettings() {
       settings, ui_->forbidALLGnuPGNetworkConnectionCheckBox->isChecked());
   SettingItems::kClearGpgPasswordCache.Write(
       settings, clear_password_cache_at_close_check_->isChecked());
+  SettingItems::kFetchMissingKeys.Write(settings,
+                                        fetch_missing_keys_check_->isChecked());
 
   if (use_custom) {
     SettingItems::kCustomGnuPGInstallPath.Write(settings, custom_gnupg_path_);

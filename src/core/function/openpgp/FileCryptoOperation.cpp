@@ -27,10 +27,56 @@
  */
 #include "FileCryptoOperation.h"
 
+#include "core/function/openpgp/helper/Async.h"
+#include "core/function/openpgp/helper/RecipientGuard.h"
 #include "core/function/openpgp/traits/FileCryptoTraits.h"
-#include "function/openpgp/helper/Async.h"
+#include "core/model/GpgSignResult.h"
+#include "core/model/GpgVerifyResult.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
+
+namespace {
+
+/// UsableRecipientsGuard() for encrypting a file or a directory, whose data
+/// object holds the result alone.
+auto EncryptGuard(int channel, const GpgAbstractKeyPtrList& keys) -> OpGuard {
+  return UsableRecipientsGuard(
+      channel, keys,
+      [](const DataObjectPtr& data_object, const GpgEncryptResult& result) {
+        data_object->Swap({result});
+      });
+}
+
+/// UsableRecipientsGuard() for encrypting and signing a file or a directory.
+auto EncryptSignGuard(int channel, const GpgAbstractKeyPtrList& keys)
+    -> OpGuard {
+  return UsableRecipientsGuard(
+      channel, keys,
+      [](const DataObjectPtr& data_object, const GpgEncryptResult& result) {
+        data_object->Swap({result, GpgSignResult(GFSignResult{})});
+      });
+}
+
+/**
+ * @brief Refuses verifying a file that carries its signature when there is
+ * text outside the signed block; see the message verification's guard.
+ *
+ * A file that cannot be read is left to the verification to report.
+ */
+auto SignedFileGuard(const QString& data_path, const QString& sign_path)
+    -> OpGuard {
+  return [data_path, sign_path](const DataObjectPtr& data_object) -> GFError {
+    if (!sign_path.isEmpty() || !HasTextOutsideSignedArmorInFile(data_path)) {
+      return {};
+    }
+    LOG_W() << "refusing to verify: the file has text outside its signature";
+    data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
+    return GFError::Application(GFErrorCode::kBAD_DATA);
+  };
+}
+
+}  // namespace
 
 FileCryptoOperation::FileCryptoOperation(int channel)
     : SingletonFunctionObject<FileCryptoOperation>(channel) {}
@@ -39,24 +85,24 @@ void FileCryptoOperation::EncryptFile(const GpgAbstractKeyPtrList& keys,
                                       const QString& in_path, bool ascii,
                                       const QString& out_path,
                                       const GFOperationCallback& cb) {
-  RunRegisteredAsync<FileEncryptOpTag>(ctx_, cb, keys, in_path, ascii,
-                                       out_path);
+  RunGuardedAsync<FileEncryptOpTag>(ctx_, cb, EncryptGuard(GetChannel(), keys),
+                                    keys, in_path, ascii, out_path);
 }
 
 auto FileCryptoOperation::EncryptFileSync(const GpgAbstractKeyPtrList& keys,
                                           const QString& in_path, bool ascii,
                                           const QString& out_path)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<FileEncryptOpTag>(ctx_, keys, in_path, ascii,
-                                             out_path);
+  return RunGuardedSync<FileEncryptOpTag>(
+      ctx_, EncryptGuard(GetChannel(), keys), keys, in_path, ascii, out_path);
 }
 
 void FileCryptoOperation::EncryptDirectory(const GpgAbstractKeyPtrList& keys,
                                            const QString& in_path, bool ascii,
                                            const QString& out_path,
                                            const GFOperationCallback& cb) {
-  RunRegisteredForward<DirEncryptOpTag>(ctx_, keys, in_path, ascii, out_path,
-                                        cb);
+  RunGuardedForward<DirEncryptOpTag>(ctx_, cb, EncryptGuard(GetChannel(), keys),
+                                     keys, in_path, ascii, out_path);
 }
 
 void FileCryptoOperation::DecryptFile(const QString& in_path,
@@ -94,37 +140,42 @@ auto FileCryptoOperation::SignFileSync(const GpgAbstractKeyPtrList& keys,
 void FileCryptoOperation::VerifyFile(const QString& data_path,
                                      const QString& sign_path,
                                      const GFOperationCallback& cb) {
-  RunRegisteredAsync<FileVerifyOpTag>(ctx_, cb, data_path, sign_path);
+  RunGuardedAsync<FileVerifyOpTag>(
+      ctx_, cb, SignedFileGuard(data_path, sign_path), data_path, sign_path);
 }
 
 auto FileCryptoOperation::VerifyFileSync(const QString& data_path,
                                          const QString& sign_path)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<FileVerifyOpTag>(ctx_, data_path, sign_path);
+  return RunGuardedSync<FileVerifyOpTag>(
+      ctx_, SignedFileGuard(data_path, sign_path), data_path, sign_path);
 }
 
 void FileCryptoOperation::EncryptSignFile(
     const GpgAbstractKeyPtrList& keys, const GpgAbstractKeyPtrList& signer_keys,
     const QString& in_path, bool ascii, const QString& out_path,
     const GFOperationCallback& cb) {
-  RunRegisteredAsync<FileEncryptSignOpTag>(ctx_, cb, keys, signer_keys, in_path,
-                                           ascii, out_path);
+  RunGuardedAsync<FileEncryptSignOpTag>(
+      ctx_, cb, EncryptSignGuard(GetChannel(), keys), keys, signer_keys,
+      in_path, ascii, out_path);
 }
 
 auto FileCryptoOperation::EncryptSignFileSync(
     const GpgAbstractKeyPtrList& keys, const GpgAbstractKeyPtrList& signer_keys,
     const QString& in_path, bool ascii, const QString& out_path)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<FileEncryptSignOpTag>(ctx_, keys, signer_keys,
-                                                 in_path, ascii, out_path);
+  return RunGuardedSync<FileEncryptSignOpTag>(
+      ctx_, EncryptSignGuard(GetChannel(), keys), keys, signer_keys, in_path,
+      ascii, out_path);
 }
 
 void FileCryptoOperation::EncryptSignDirectory(
     const GpgAbstractKeyPtrList& keys, const GpgAbstractKeyPtrList& signer_keys,
     const QString& in_path, bool ascii, const QString& out_path,
     const GFOperationCallback& cb) {
-  RunRegisteredForward<DirEncryptSignOpTag>(ctx_, keys, signer_keys, in_path,
-                                            ascii, out_path, cb);
+  RunGuardedForward<DirEncryptSignOpTag>(
+      ctx_, cb, EncryptSignGuard(GetChannel(), keys), keys, signer_keys,
+      in_path, ascii, out_path);
 }
 
 void FileCryptoOperation::DecryptVerifyFile(const QString& in_path,

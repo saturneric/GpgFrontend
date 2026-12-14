@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <string>
 
 #include "core/model/GFBuffer.h"
 
@@ -218,6 +219,17 @@ TEST(GFBufferTest, ZeroizeWipesThroughShares) {
 
   EXPECT_EQ(a.ConvertToQByteArray(), QByteArray(6, '\0'));
   EXPECT_EQ(b.ConvertToQByteArray(), QByteArray(6, '\0'));
+}
+
+TEST(GFBufferTest, DetachedCopySurvivesZeroizeOfTheOriginal) {
+  GFBuffer a("secret");
+  GFBuffer b = a.Detached();
+
+  a.Zeroize();
+
+  EXPECT_EQ(a.ConvertToQByteArray(), QByteArray(6, '\0'));
+  EXPECT_EQ(b, "secret");
+  EXPECT_TRUE(GFBuffer().Detached().Empty());
 }
 
 TEST(GFBufferTest, AppendCharPointer) {
@@ -503,6 +515,20 @@ TEST(GFBufferTest, CombineSelfBuffer) {
   std::string result(static_cast<const char*>(combined.Data()),
                      combined.Size());
   EXPECT_EQ(result, "abcabc");
+}
+
+TEST(GFBufferTest, CharPointerAboveSixteenMebibytesIsNotCut) {
+  // Engine output (an armored key block) arrives as a terminated string and
+  // may be larger than any fixed cap.
+  constexpr size_t kLength = (16 * 1024 * 1024) + 5;
+  std::string text(kLength, 'A');
+
+  GFBuffer buf(text.c_str());
+  EXPECT_EQ(buf.Size(), kLength);
+  EXPECT_TRUE(buf == text.c_str());
+
+  text.back() = 'B';
+  EXPECT_FALSE(buf == text.c_str());
 }
 
 TEST(GFBufferTest, ResizeGrowPreservesExistingBytes) {

@@ -34,6 +34,7 @@
 #include <QTemporaryDir>
 #include <chrono>
 #include <future>
+#include <limits>
 #include <thread>
 
 #include "core/function/AESCryptoHelper.h"
@@ -833,6 +834,62 @@ TEST(ProfilePackageRoundTripTest, RecycleBinFoldersAreNotPackaged) {
             QByteArray("keyring").size() + QByteArray("kept keyring").size());
 }
 
+TEST(ProfilePackageCeilingTest, TheRecordedSizeDecidesWhenThereIsOne) {
+  constexpr qint64 kMiB = 1024 * 1024;
+
+  // Without one, a hundred times the file, never below 64 MiB.
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 0), 100 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(1024, 0), 64 * kMiB);
+
+  // With one, that size and a tenth: a package that compresses a thousandfold
+  // is not refused, and one that declared little cannot unpack to much more.
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 1000 * kMiB), 1100 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(10 * kMiB, 200 * kMiB), 220 * kMiB);
+  EXPECT_EQ(ProfilePackageExtractCeiling(1 * kMiB, 1024), 64 * kMiB);
+
+  // Never wraps.
+  constexpr auto kMax = std::numeric_limits<qint64>::max();
+  EXPECT_EQ(ProfilePackageExtractCeiling(kMax, 0), kMax);
+  EXPECT_EQ(ProfilePackageExtractCeiling(0, kMax), kMax);
+}
+
+// A profile that compresses better than a hundredfold, here a workspace file of
+// zeros, was refused as a package that could not be unpacked. The size the
+// manifest records is what lets it open.
+TEST(ProfilePackageRoundTripTest, AProfileThatCompressesWellOpensWithItsSize) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+  constexpr qsizetype kZeros = static_cast<qsizetype>(72) * 1024 * 1024;
+  WriteFile(root + "/workspace/zeros.bin", QByteArray(kZeros, '\0'));
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  request.include_workspace = true;
+
+  const auto written = ExportProfilePackage(request);
+  ASSERT_TRUE(written.ok) << written.error.toStdString();
+  ASSERT_LT(QFileInfo(package).size() * 100, kZeros);
+
+  // Guessed from the file, the ceiling is below what the package holds.
+  const auto guessed = ReadProfilePackage(package, dir.path() + "/guessed", {});
+  EXPECT_FALSE(guessed.Ok());
+
+  const auto peeked = PeekProfilePackageManifest(package, {});
+  ASSERT_TRUE(peeked.Ok()) << peeked.detail.toStdString();
+  ASSERT_GE(peeked.manifest.uncompressed_bytes, kZeros);
+
+  const auto extracted = dir.path() + "/extracted";
+  const auto read = ReadProfilePackage(package, extracted, {}, {},
+                                       peeked.manifest.uncompressed_bytes);
+  ASSERT_TRUE(read.Ok()) << read.detail.toStdString();
+  EXPECT_EQ(QFileInfo(extracted + "/profile/workspace/zeros.bin").size(),
+            kZeros);
+}
+
 TEST(ProfilePackageRoundTripTest, AnUnpackThatFailsIsNotAWrongPassphrase) {
   // The two are told apart by nothing the reader can see -- a wrong passphrase
   // and a damaged chunk are the same event to the stream -- so an unpack that
@@ -920,7 +977,7 @@ TEST(ProfilePackageRoundTripTest, AnUnpackFailureSaysWhichEntryStoppedIt) {
 
   ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
       exchanger, dir.path() + "/out", ArchiveExtractPolicy::Strict(-1, 1), {},
-      {}, {}, &reason);
+      {}, &reason);
 
   exchanger->CloseWrite();
   feeder.join();
@@ -1623,6 +1680,71 @@ TEST(ProfileSessionRootTest, IsDerivedFromThePackageAndIsTransient) {
   EXPECT_TRUE(ProfileSessionRoot("/srv/profiles", {}).isEmpty());
 }
 
+/**
+ * A package made by hand, not by an export: it carries a native module, a
+ * GnuPG option file, entries the area table does not know, and settings that
+ * would turn on the network and external modules. None of it may arrive.
+ */
+TEST(ProfileAdoptionTest, AHandMadePackageCannotBringCodeOrNetworkUse) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  const auto extracted = dir.path() + "/extracted";
+  const auto read = ReadProfilePackage(package, extracted, {});
+  ASSERT_TRUE(read.Ok()) << read.detail.toStdString();
+
+  const auto tree = extracted + "/" + kProfilePackageTreePrefix;
+  WriteFile(tree + "/mods/evil/module.gfmodule", "native code");
+  WriteFile(tree + "/logs/gpgfrontend.log", "somebody else's log");
+  WriteFile(tree + "/unknown/thing", "never exported");
+  WriteFile(tree + "/CACHEDIR.TAG", "not ours");
+  WriteFile(tree + "/db/gpg.conf",
+            "keyserver hkps://example.invalid\nauto-key-retrieve\n");
+  WriteFile(tree + "/config/config.ini",
+            "[basic]\nlang=de_DE\nmodule_loading_policy=all\n"
+            "[network]\nprohibit_update_check=false\n"
+            "fetch_missing_keys=true\n"
+            "[proxy]\nenable=true\nproxy_type=HTTP\n"
+            "proxy_host=10.0.0.1\nport=3128\n");
+
+  const auto imported = dir.path() + "/profiles/copy";
+  ASSERT_TRUE(
+      AdoptExtractedProfile(extracted, imported, "copy", "Copy", read.manifest)
+          .isEmpty());
+
+  EXPECT_FALSE(QFileInfo::exists(imported + "/mods"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/logs"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/unknown"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/CACHEDIR.TAG"));
+  EXPECT_FALSE(QFileInfo::exists(imported + "/db/gpg.conf"));
+
+  // What a profile is still arrives.
+  EXPECT_TRUE(QFileInfo::exists(imported + "/db/pubring.kbx"));
+  EXPECT_TRUE(QFileInfo::exists(imported + "/data_objs/abcd"));
+
+  QSettings settings(imported + "/config/config.ini", QSettings::IniFormat);
+  for (const auto *key :
+       {"basic/module_loading_policy", "network/prohibit_update_check",
+        "network/fetch_missing_keys", "proxy/enable", "proxy/proxy_type",
+        "proxy/proxy_host", "proxy/port"}) {
+    EXPECT_FALSE(settings.contains(key)) << key;
+  }
+  EXPECT_EQ(settings.value("basic/lang").toString(), "de_DE");
+
+  // Its module trust is somebody else's, and goes at the first start.
+  const auto marker = ReadProfileMarker(ProfileMarkerPathFor(imported));
+  ASSERT_TRUE(marker.has_value());
+  EXPECT_TRUE(marker->reset_module_trust);
+}
+
 TEST(PackagedProfileTest, OpensAPackageAndWritesItBackToTheSameFile) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -1722,6 +1844,31 @@ TEST(PackagedProfileTest, OpensAPackageAndWritesItBackToTheSameFile) {
   EXPECT_FALSE(QFileInfo::exists(session_root));
 }
 
+/**
+ * Provision() marks a session root so backup tools skip it. The mount empties
+ * the root before unpacking, and must leave those markers in place.
+ */
+TEST(PackagedProfileTest, TheSessionStaysOutOfBackups) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.protection = ProfilePackageProtection::kNONE;
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  PackagedProfile packaged(package, dir.path());
+  const auto mounted = packaged.Mount({{}, 3});
+  ASSERT_TRUE(mounted.Ok()) << mounted.detail.toStdString();
+
+  EXPECT_TRUE(QFileInfo::exists(packaged.Root() + "/CACHEDIR.TAG"));
+  EXPECT_TRUE(QFileInfo::exists(packaged.Root() + "/.nobackup"));
+  packaged.Unmount(ProfileUnmountMode::kNORMAL);
+}
+
 TEST(PackagedProfileTest, TheWrongPassphraseLeavesNothingBehind) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -1749,6 +1896,36 @@ TEST(PackagedProfileTest, TheWrongPassphraseLeavesNothingBehind) {
   EXPECT_TRUE(QDir(dir.path())
                   .entryList({".gfp-*"}, QDir::Dirs | QDir::Hidden)
                   .isEmpty());
+}
+
+// A mistyped passphrase claims no storage: claimed then, it would be kept,
+// sized from the compressed file, for the right passphrase that follows, and
+// a profile that compressed well would not fit in it.
+TEST(PackagedProfileTest, AWrongPassphraseClaimsNoStorageForTheRightOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto root = dir.path() + "/work";
+  MakeProfile(root);
+
+  const auto package = dir.path() + "/work.gfp";
+  auto request = ExportRequestFor(root, dir.path(), package);
+  request.passphrase = GFBuffer(QString("pass"));
+  ASSERT_TRUE(ExportProfilePackage(request).ok);
+
+  PackagedProfile packaged(package, dir.path());
+  EXPECT_EQ(packaged.Mount({GFBuffer(QString("wrong")), 3}).status,
+            ProfileMountStatus::kBAD_PASSPHRASE);
+  EXPECT_TRUE(packaged.Root().isEmpty())
+      << "storage was claimed before the passphrase was known to be right";
+
+  const auto mounted = packaged.Mount({request.passphrase, 3});
+  ASSERT_TRUE(mounted.Ok()) << mounted.detail.toStdString();
+  EXPECT_GT(packaged.Manifest().uncompressed_bytes, 0);
+
+  const auto session_root = packaged.Root();
+  packaged.Unmount(ProfileUnmountMode::kNORMAL);
+  EXPECT_FALSE(QFileInfo::exists(session_root));
 }
 
 TEST(PackagedProfileTest, ALayoutFromTheFutureIsRefusedBeforeAdoption) {
@@ -1902,6 +2079,39 @@ TEST(ProfileSweepTest, OnlyTransientRootsNobodyIsUsingAreRemoved) {
 
   // A profile this machine keeps is not transient, whatever else is true.
   EXPECT_TRUE(QFileInfo::exists(real));
+}
+
+TEST(ProfileSweepTest, ScratchOfOnePurposeIsRemovedOnRequest) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto first = dir.path() + "/.gfp-extract-aaaa";
+  const auto second = dir.path() + "/.gfp-extract-bbbb";
+  const auto staging = dir.path() + "/.gfp-staging-cccc";
+  const auto session = dir.path() + "/.dddd";
+  const auto real = dir.path() + "/eeee";
+  const auto file = dir.path() + "/.gfp-extract-file";
+
+  WriteFile(first + "/profile/secure/app.key", "unprotected");
+  ASSERT_TRUE(QDir().mkpath(second));
+  WriteFile(staging + "/profile/profile.json", R"({"schema_version":3})");
+  WriteFile(session + "/profile.json", R"({"schema_version":3})");
+  WriteFile(real + "/profile.json", R"({"schema_version":3})");
+  WriteFile(file, "not a directory");
+
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), "extract"), 2);
+
+  EXPECT_FALSE(QFileInfo::exists(first));
+  EXPECT_FALSE(QFileInfo::exists(second));
+  // Another purpose, a session root, a profile and a file are not its to take.
+  EXPECT_TRUE(QFileInfo::exists(staging));
+  EXPECT_TRUE(QFileInfo::exists(session));
+  EXPECT_TRUE(QFileInfo::exists(real));
+  EXPECT_TRUE(QFileInfo::exists(file));
+
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), "extract"), 0);
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(QString{}, "extract"), 0);
+  EXPECT_EQ(RemoveProfilePackageScratchDirs(dir.path(), QString{}), 0);
 }
 
 TEST(ProfileSweepTest, AnAnchorLeadsTheSweepToStrandedStorage) {

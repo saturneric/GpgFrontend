@@ -96,6 +96,10 @@ auto GFEventFactory::Consume(GFModuleEvent* event) -> GFEvent {
     GFMemFree(gf::runtime::SdkContext(), GF_ARENA_NORMAL, event);
   }
 
+  data->answer.s_ = QSharedPointer<GFEventAnswer::State>::create();
+  data->answer.s_->event_id = data->id;
+  data->answer.s_->trigger_id = data->trigger_id;
+
   wrapped.d_ = data;
   return wrapped;
 }
@@ -240,11 +244,10 @@ auto GFEvent::Context() const -> GFSDKContext* {
 }
 
 auto GFEvent::Answer() const -> GFEventAnswer {
-  GFEventAnswer answer;
-  answer.s_ = QSharedPointer<GFEventAnswer::State>::create();
-  answer.s_->event_id = Id();
-  answer.s_->trigger_id = TriggerId();
-  return answer;
+  // The event's own, not a fresh one: a fresh state per call made "at most
+  // once" hold per handle, so two handles, or a handle and the runtime, each
+  // answered the same trigger.
+  return d_ ? d_->answer : GFEventAnswer();
 }
 
 // ----------------------------------------------------------- GFEventAnswer

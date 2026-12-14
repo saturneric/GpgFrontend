@@ -60,21 +60,13 @@ class GlobalRegisterTable::Impl {
         root_node_(SecureCreateSharedObject<RTNode>("", nullptr)) {}
 
   auto PublishKV(const Namespace& n, const Key& k, std::any v) -> bool {
-    QStringList const segments = (n + "." + k).split('.');
+    QStringList const segments = segments_of(n, k);
     int version = 0;
 
     {
       std::unique_lock lock(lock_);
 
-      auto current = root_node_;
-      for (const QString& segment : segments) {
-        auto it = current->children.find(segment);
-        if (it == current->children.end()) {
-          it = current->children.insert(
-              segment, SecureCreateSharedObject<RTNode>(segment, current));
-        }
-        current = it.value();
-      }
+      auto current = walk(segments, true);
 
       current->name = segments.back();
       current->type = "LEAF";
@@ -88,19 +80,13 @@ class GlobalRegisterTable::Impl {
   }
 
   auto RemoveKV(const Namespace& n, const Key& k) -> bool {
-    // An empty key names the namespace itself.
-    QStringList const segments =
-        k.isEmpty() ? n.split('.') : (n + "." + k).split('.');
+    QStringList const segments = segments_of(n, k);
 
     {
       std::unique_lock lock(lock_);
 
-      auto current = root_node_;
-      for (const QString& segment : segments) {
-        auto it = current->children.find(segment);
-        if (it == current->children.end()) return false;
-        current = it.value();
-      }
+      auto current = walk(segments, false);
+      if (current == nullptr) return false;
 
       // drop the node with everything under it, then every ancestor it leaves
       // empty -- a namespace nobody holds anything in is not worth showing
@@ -122,7 +108,7 @@ class GlobalRegisterTable::Impl {
   }
 
   auto IncrementKV(const Namespace& n, const Key& k, qint64 delta) -> qint64 {
-    QStringList const segments = (n + "." + k).split('.');
+    QStringList const segments = segments_of(n, k);
     int version = 0;
     qint64 count = 0;
 
@@ -131,15 +117,7 @@ class GlobalRegisterTable::Impl {
       // threads, and a lookup followed by a publish would lose increments
       std::unique_lock lock(lock_);
 
-      auto current = root_node_;
-      for (const QString& segment : segments) {
-        auto it = current->children.find(segment);
-        if (it == current->children.end()) {
-          it = current->children.insert(
-              segment, SecureCreateSharedObject<RTNode>(segment, current));
-        }
-        current = it.value();
-      }
+      auto current = walk(segments, true);
 
       if (current->value.has_value()) {
         const auto& held = *current->value;
@@ -162,36 +140,28 @@ class GlobalRegisterTable::Impl {
   }
 
   auto LookupKV(const Namespace& n, const Key& k) -> std::optional<std::any> {
-    QStringList const segments = (n + "." + k).split('.');
+    QStringList const segments = segments_of(n, k);
 
     std::optional<std::any> rtn = std::nullopt;
     {
       std::shared_lock const lock(lock_);
 
-      auto current = root_node_;
-      for (const QString& segment : segments) {
-        auto it = current->children.find(segment);
-        if (it == current->children.end()) return std::nullopt;
-        current = it.value();
-      }
+      auto current = walk(segments, false);
+      if (current == nullptr) return std::nullopt;
       rtn = current->value;
     }
     return rtn;
   }
 
   auto ListChildKeys(const Namespace& n, const Key& k) -> QList<Key> {
-    QStringList const segments = (n + "." + k).split('.');
+    QStringList const segments = segments_of(n, k);
 
     QList<Key> rtn;
     {
       std::shared_lock lock(lock_);
 
-      auto current = root_node_;
-      for (const QString& segment : segments) {
-        auto it = current->children.find(segment);
-        if (it == current->children.end()) return {};
-        current = it.value();
-      }
+      auto current = walk(segments, false);
+      if (current == nullptr) return {};
 
       for (auto& key : current->children.keys()) rtn.push_back(key);
     }
@@ -225,6 +195,32 @@ class GlobalRegisterTable::Impl {
   }
 
  private:
+  /// The path of key @p k in namespace @p n, one node per segment. An empty
+  /// key names the namespace itself, for every method alike: removing it
+  /// removes the namespace, listing it lists the namespace's keys, and a
+  /// value published under it sits on the namespace's own node.
+  static auto segments_of(const Namespace& n, const Key& k) -> QStringList {
+    if (k.isEmpty()) return n.split('.');
+    return (n + "." + k).split('.');
+  }
+
+  /// The node at @p segments, created along the way when @p create is set;
+  /// nullptr when it is not there and @p create is not. The caller holds
+  /// lock_ (exclusively when creating).
+  auto walk(const QStringList& segments, bool create) -> RTNodePtr {
+    auto current = root_node_;
+    for (const QString& segment : segments) {
+      auto it = current->children.find(segment);
+      if (it == current->children.end()) {
+        if (!create) return nullptr;
+        it = current->children.insert(
+            segment, SecureCreateSharedObject<RTNode>(segment, current));
+      }
+      current = it.value();
+    }
+    return current;
+  }
+
   std::shared_mutex lock_;
   GlobalRegisterTable* parent_;
 

@@ -131,6 +131,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/PinSheet.qml
     qml/components/ConfirmSheet.qml
     qml/components/StoreLockedSheet.qml
+    qml/components/InteractionAlert.qml
     qml/components/PassphraseSheet.qml
     qml/components/ImportSheet.qml
     qml/components/KeyPackageImportSheet.qml
@@ -163,6 +164,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/EncryptQuestionAlert.qml
     qml/components/BarButton.qml
     qml/components/ListRow.qml
+    qml/components/SheetActionRow.qml
     qml/components/SectionHeader.qml
     qml/components/SearchField.qml
     qml/components/Fab.qml
@@ -189,6 +191,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/ProfileSheet.qml
     qml/components/OperationFlow.qml
     qml/components/ProblemLabel.qml
+    qml/components/IdentityFields.qml
     qml/components/KeyPartFacts.qml
     qml/components/KeyChoiceFace.qml
     qml/components/KeyChoiceRow.qml

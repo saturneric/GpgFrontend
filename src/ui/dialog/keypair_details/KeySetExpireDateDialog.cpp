@@ -31,6 +31,7 @@
 #include <optional>
 
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
@@ -41,9 +42,6 @@
 namespace GpgFrontend::UI {
 
 namespace {
-
-/// gpg reports a key that never expires as expiration time zero.
-constexpr auto kNeverExpireSecs = 0;
 
 /// The combo box entry for a hand-picked date; the others are the presets
 /// key generation offers (KeyGenValidityPresets()).
@@ -114,7 +112,7 @@ auto KeySetExpireDateDialog::current_expiration_time() const
 
 auto KeySetExpireDateDialog::humanize_remaining(const QDateTime& target)
     -> QString {
-  const auto now = QDateTime::currentDateTime();
+  const auto now = CurrentDateTime();
   if (target <= now) return {};
 
   const auto from = now.date();
@@ -128,19 +126,15 @@ auto KeySetExpireDateDialog::humanize_remaining(const QDateTime& target)
   months %= 12;
   const auto days = from.addMonths((years * 12) + months).daysTo(to);
 
-  // Spelled out per number instead of tr("%n year(s)"): without a translator
-  // loaded Qt substitutes the count but keeps the literal "(s)", which reads as
-  // "1 year(s)" in the untranslated build.
+  // Plural forms: the English catalog, always installed beneath the chosen
+  // one, spells them out, so no "(s)" is ever shown.
   QStringList parts;
-  if (years > 0) {
-    parts << (years == 1 ? tr("1 year") : tr("%1 years").arg(years));
-  }
-  if (months > 0) {
-    parts << (months == 1 ? tr("1 month") : tr("%1 months").arg(months));
-  }
+  if (years > 0) parts << tr("%n year(s)", nullptr, years);
+  if (months > 0) parts << tr("%n month(s)", nullptr, months);
   // Days would only add noise once the span is measured in years.
-  if (years == 0 && (days > 0 || parts.isEmpty())) {
-    parts << (days == 1 ? tr("1 day") : tr("%1 days").arg(days));
+  const auto day_count = static_cast<int>(days);
+  if (years == 0 && (day_count > 0 || parts.isEmpty())) {
+    parts << tr("%n day(s)", nullptr, day_count);
   }
 
   return parts.join(tr(", "));
@@ -151,16 +145,17 @@ void KeySetExpireDateDialog::init() {
   const auto common_expire = current_expiration_time();
   // Subkeys that expire at different times start from the default date.
   const auto current_expire = common_expire.value_or(QDateTime());
+  // A key that never expires has no expiry time (an invalid QDateTime).
   const auto currently_non_expired =
-      common_expire.has_value() &&
-      current_expire.toSecsSinceEpoch() == kNeverExpireSecs;
+      common_expire.has_value() && !current_expire.isValid();
 
   non_expired_ = currently_non_expired;
   // Keep the date the key already carries so "Never Expires" can be turned off
   // without losing it. A key that never expires gets a sensible default.
+  const auto now = CurrentDateTime();
   chosen_date_time_ = currently_non_expired || !common_expire.has_value() ||
-                              current_expire <= QDateTime::currentDateTime()
-                          ? QDateTime::currentDateTime().addYears(2)
+                              current_expire <= now
+                          ? now.addYears(2)
                           : current_expire;
 
   auto* title_label = new QLabel(is_subkey ? tr("Subkey Expiration Date")
@@ -170,16 +165,22 @@ void KeySetExpireDateDialog::init() {
   title_label->setFont(title_font);
 
   const auto subkey_count = static_cast<int>(m_subkeys_.size());
-  auto* hint_label = new QLabel(
-      subkey_count > 1
-          ? tr("The %n selected subkeys can no longer sign or encrypt after "
-               "this moment. You can extend them again later.",
-               nullptr, subkey_count)
-      : is_subkey
-          ? tr("The subkey can no longer sign or encrypt after this moment. "
-               "You can extend it again later.")
-          : tr("The key can no longer sign or encrypt after this moment. "
-               "You can extend it again later."));
+  QString hint;
+  if (subkey_count > 1) {
+    hint =
+        tr("The %n selected subkeys can no longer sign or encrypt after "
+           "this moment. You can extend them again later.",
+           nullptr, subkey_count);
+  } else if (is_subkey) {
+    hint =
+        tr("The subkey can no longer sign or encrypt after this moment. "
+           "You can extend it again later.");
+  } else {
+    hint =
+        tr("The key can no longer sign or encrypt after this moment. "
+           "You can extend it again later.");
+  }
+  auto* hint_label = new QLabel(hint);
   hint_label->setWordWrap(true);
 
   current_label_ = new QLabel();
@@ -200,8 +201,7 @@ void KeySetExpireDateDialog::init() {
   expire_date_time_edit_->setDisplayFormat(kDateTimeFormat);
   // The minimum is a date-time on a date-time editor, so no hidden time
   // component can silently push the date forward.
-  expire_date_time_edit_->setMinimumDateTime(
-      QDateTime::currentDateTime().addSecs(kMinimumValiditySecs));
+  expire_date_time_edit_->setMinimumDateTime(now.addSecs(kMinimumValiditySecs));
   expire_date_time_edit_->setMaximumDateTime(
       QDateTime(QDate(2099, 12, 31), QTime(23, 59)));
 
@@ -311,11 +311,11 @@ void KeySetExpireDateDialog::refresh_widgets_state() {
   expire_date_time_edit_->setEnabled(!non_expired_);
 
   const auto valid =
-      non_expired_ || chosen_date_time_ > QDateTime::currentDateTime().addSecs(
-                                              kMinimumValiditySecs);
+      non_expired_ ||
+      chosen_date_time_ > CurrentDateTime().addSecs(kMinimumValiditySecs);
 
-  SetLabelTextColor(summary_label_, valid ? AccentColor(palette(), true)
-                                          : DangerColor(palette()));
+  SetLabelTextTone(summary_label_,
+                   valid ? TextTone::kPOSITIVE : TextTone::kDANGER);
 
   if (non_expired_) {
     summary_label_->setText(tr("Will never expire."));
@@ -338,7 +338,7 @@ void KeySetExpireDateDialog::slot_validity_period_changed(int index) {
   // "custom" and "never" leave the picked date untouched on purpose: switching
   // to "Never Expires" and back must give the user their date back.
   if (!non_expired_ && key != QLatin1String(kCustomValidity)) {
-    chosen_date_time_ = ParseKeyGenValidity(key, QDateTime::currentDateTime());
+    chosen_date_time_ = ParseKeyGenValidity(key, CurrentDateTime());
   }
 
   refresh_widgets_state();

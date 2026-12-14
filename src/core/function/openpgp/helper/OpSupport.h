@@ -30,6 +30,7 @@
 
 #include <cassert>
 
+#include "core/function/openpgp/OpenPGPContext.h"
 #include "core/model/GFEngineSupportIf.h"
 
 namespace GpgFrontend {

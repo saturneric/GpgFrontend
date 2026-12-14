@@ -28,6 +28,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QTemporaryDir>
+
 #include "shell/rules/FileNameRules.h"
 #include "shell/rules/FileOperationRules.h"
 
@@ -141,6 +143,35 @@ TEST(ShellFileOperationRulesTest, AnArchiveDecryptsIntoAFolderOfItsName) {
 
   EXPECT_EQ(SetExtensionOfOutputFile(u"/d/.gpg"_s, kDECRYPT, false),
             u"/d/.gpg.out"_s);
+}
+
+// A taken name is numbered before its last extension; a dot-file's leading
+// dot is not one, and a folder's dots never are.
+TEST(ShellFileOperationRulesTest, ATakenNameIsNumberedBeforeItsExtension) {
+  EXPECT_EQ(NumberedFileName(u"report.txt"_s, 2), u"report (2).txt"_s);
+  EXPECT_EQ(NumberedFileName(u"photos.tar.gz"_s, 3), u"photos.tar (3).gz"_s);
+  EXPECT_EQ(NumberedFileName(u"notes"_s, 2), u"notes (2)"_s);
+  EXPECT_EQ(NumberedFileName(u".htaccess"_s, 2), u".htaccess (2)"_s);
+  EXPECT_EQ(NumberedFileName(u"v1.2"_s, 2, true), u"v1.2 (2)"_s);
+}
+
+TEST(ShellFileOperationRulesTest, AFileIsTheSameFileByAnyPath) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto file = dir.filePath(u"f.txt"_s);
+  {
+    QFile f(file);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+  }
+  const auto link = dir.filePath(u"link.txt"_s);
+  ASSERT_TRUE(QFile::link(file, link));
+  const auto other = dir.filePath(u"g.txt"_s);
+
+  const auto key = FileIdentityKey(file);
+  EXPECT_FALSE(key.isEmpty());
+  EXPECT_EQ(FileIdentityKey(link), key);
+  EXPECT_EQ(FileIdentityKey(dir.path() + u"/./sub/../f.txt"_s), key);
+  EXPECT_NE(FileIdentityKey(other), key);
 }
 
 }  // namespace GpgFrontend::Test

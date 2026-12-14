@@ -30,6 +30,7 @@
 
 #include "core/function/gpg/GpgAttributeHelper.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/keypair_details/KeyPairDetailTab.h"
@@ -72,25 +73,13 @@ KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
       new KeyPairDetailTab(current_gpg_context_channel_, key, tab_widget_),
       tr("KeyPair"));
 
-  auto attrs =
-      GpgAttributeHelper(current_gpg_context_channel_).GetAttributes(key->ID());
-
-  bool has_photos = false;
-  has_photos = std::any_of(
-      attrs.begin(), attrs.end(),
-      [](const GpgFrontend::GpgAttrInfo& info) { return info.ext == "jpg"; });
-
   if (!key->IsRevoked()) {
-    tab_widget_->addTab(
-        new KeyPairUIDTab(current_gpg_context_channel_, key, tab_widget_),
-        tr("UIDs"));
+    auto* uid_tab =
+        new KeyPairUIDTab(current_gpg_context_channel_, key, tab_widget_);
+    tab_widget_->addTab(uid_tab, tr("UIDs"));
 
-    // Add Photos tab if there are photo attributes
-    if (has_photos) {
-      tab_widget_->addTab(new KeyPairPhotosTab(current_gpg_context_channel_,
-                                               key, attrs, tab_widget_),
-                          tr("Photo IDs"));
-    }
+    // Added after the UIDs once the photo attributes are read.
+    load_photo_tab(key, uid_tab);
 
     tab_widget_->addTab(
         new KeyPairSubkeyTab(current_gpg_context_channel_, key, tab_widget_),
@@ -129,6 +118,40 @@ KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
   this->show();
   this->raise();
   this->activateWindow();
+}
+
+void KeyDetailsDialog::load_photo_tab(const GpgKeyPtr& key, QWidget* after) {
+  // Read on the GPG runner: it is a gpg run (--list-keys with the attribute
+  // stream), which used to block the window from showing, and its nested
+  // event loop ran in the middle of this dialog's constructor. GnuPG only:
+  // another engine is told apart before anything is queued.
+  const auto channel = current_gpg_context_channel_;
+  const auto fpr = key->Fingerprint();
+  auto attrs = std::make_shared<QList<GpgAttrInfo>>();
+  const QPointer<KeyDetailsDialog> self(this);
+  const QPointer<QWidget> anchor(after);
+  RunGpgOperaAsync(
+      channel,
+      [=](const DataObjectPtr&) -> GFError {
+        *attrs = GpgAttributeHelper::GetInstance(channel).GetAttributes(fpr);
+        return {};
+      },
+      [=](const GFError& err, const DataObjectPtr&) {
+        if (self.isNull() || anchor.isNull() || !err.Ok()) return;
+
+        const auto has_photos = std::any_of(
+            attrs->begin(), attrs->end(),
+            [](const GpgAttrInfo& info) { return info.ext == "jpg"; });
+        if (!has_photos) return;
+
+        auto* tabs = self->tab_widget_;
+        tabs->insertTab(tabs->indexOf(anchor) + 1,
+                        new KeyPairPhotosTab(self->current_gpg_context_channel_,
+                                             key, *attrs, tabs),
+                        tr("Photo IDs"));
+      },
+      "key_photo_attributes",
+      {{OpenPGPEngine::kGNUPG, kGpgMinimalSupportVersion}});
 }
 
 void KeyDetailsDialog::update_title() {

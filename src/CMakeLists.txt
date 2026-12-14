@@ -28,9 +28,16 @@ if(APPLE)
   add_compile_definitions("_GNU_SOURCE")
 endif()
 
-# Introduce GpgME
+# Introduce GpgME. 1.24.0 is the first with GPGME_CREATE_ADSK, which the
+# GnuPG engine uses; an older one fails at configure time with its version
+# rather than later in the compiler. A build that links the bundled copy finds
+# the system's here too, whatever its age, so the floor is not asked of it.
 if(GF_ENGINE_GNUPG)
-  find_package(Gpgme REQUIRED)
+  if(BUILD_AND_STATIC_LINK_GPGME)
+    find_package(Gpgme REQUIRED)
+  else()
+    find_package(Gpgme 1.24.0 REQUIRED)
+  endif()
 endif()
 
 # Introduce libsodium
@@ -125,18 +132,12 @@ aux_source_directory(. APP_SOURCE)
 
 # Make app build with resources
 set(APP_ICON_RESOURCE_WINDOWS "${CMAKE_SOURCE_DIR}/gpgfrontend.rc")
-set_property(SOURCE gpgfrontend.rc APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/gpgfrontend.ico)
+set_property(SOURCE ${APP_ICON_RESOURCE_WINDOWS} APPEND PROPERTY OBJECT_DEPENDS
+  ${CMAKE_SOURCE_DIR}/gpgfrontend.ico)
 # The static Qt resources (resource/qrc/*.qrc) now live in the gf_res shared
 # library (see src/res/); only the platform icon artifacts remain attached to
 # the executable.
-set(RESOURCE_FILES ${APP_ICON_RESOURCE_WINDOWS} ${QON_QM_FILES})
-
-# Set Resource Output Path
-if(XCODE_BUILD)
-  set(RESOURCE_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Resources)
-else()
-  set(RESOURCE_OUTPUT_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
-endif()
+set(RESOURCE_FILES ${APP_ICON_RESOURCE_WINDOWS})
 
 if(XCODE_BUILD)
   # macOS bundle icon
@@ -342,7 +343,6 @@ endif()
 
 if(XCODE_BUILD)
   install(TARGETS ${APP_NAME}
-    EXPORT GpgFrontendTargets
     BUNDLE DESTINATION /Applications
   )
 
@@ -368,7 +368,6 @@ if(XCODE_BUILD)
   )
 else()
   install(TARGETS ${APP_NAME} ${GPGFRONTEND_LIBRARY_TARGETS}
-    EXPORT GpgFrontendTargets
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -504,8 +503,11 @@ if(BUILD_APP_FOR_PACKAGE)
   # a [ -x ] test, so without these the package installs cleanly and the file
   # type silently never appears; on Debian they also carry the dpkg triggers
   # that make a postinst unnecessary.
+  #
+  # rpmbuild adds every linked library itself (AutoReq); these are what it
+  # cannot see, plus the version floors CMakeLists.txt builds against.
   set(CPACK_RPM_PACKAGE_REQUIRES
-    "gpgme >= 1.24.2, qt6-qtbase >= 6.4.2, qt6-qtbase-gui >= 6.4.2, libarchive >= 3.6.2, gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
+    "gpgme >= 1.24.2, qt6-qtbase >= 6.5, qt6-qtbase-gui >= 6.5, libarchive >= 3.6.2, gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
 
   # Weak, never required: the application works fully without a credential
   # store, it just cannot offer to protect its key with one. Spelled out by
@@ -533,8 +535,14 @@ if(BUILD_APP_FOR_PACKAGE)
   #
   set(CPACK_DEBIAN_PACKAGE_MAINTAINER "eric@bktus.com")
   set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+  # The libraries the binaries link come from dpkg-shlibdeps, as a Debian
+  # package's would: a hand-written list had already missed libsodium and
+  # several Qt libraries. Listed by hand: what no binary links. The SQLite
+  # driver is a Qt plugin, loaded by name when the key database opens.
+  # Without dpkg-shlibdeps (a DEB built off Debian) only this list is used.
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
   set(CPACK_DEBIAN_PACKAGE_DEPENDS
-    "libgpgme11t64 (>= 1.24.2), libqt6core6t64 (>= 6.4.2), libqt6gui6t64 (>= 6.4.2), libqt6widgets6t64 (>= 6.4.2), libarchive13 (>= 3.6.2), gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
+    "libqt6sql6-sqlite (>= 6.5), gtk-update-icon-cache, shared-mime-info, desktop-file-utils")
   # See the RPM note above: weak on purpose, and invisible to dpkg-shlibdeps
   # because the library is dlopen'd.
   set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libsecret-1-0")

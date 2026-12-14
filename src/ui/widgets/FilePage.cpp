@@ -43,13 +43,6 @@ namespace GpgFrontend::UI {
 
 namespace {
 
-auto VolumeKey(const QStorageInfo& s) -> QString {
-  return QCryptographicHash::hash(
-             (s.device() + "|" + s.rootPath() + "|" + s.displayName()).toUtf8(),
-             QCryptographicHash::Sha1)
-      .toHex();
-}
-
 auto FormatStorageActionText(const QStorageInfo& storage) -> QString {
   auto name = storage.displayName().trimmed();
 
@@ -127,10 +120,10 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
   harddisk_popup_menu_ = new QMenu(this);
   harddisk_popup_menu_->setToolTipsVisible(true);
   ui_->hardDiskButton->setMenu(harddisk_popup_menu_);
-  // Built when it is opened, not polled: listing the volumes can block on an
-  // unreachable network mount, and the GUI thread then hung every few
-  // seconds whether or not anyone looked. Built fresh, the usage it shows is
-  // also current rather than as of the last time a volume came or went.
+  // Built when it is opened, not polled, and listed on a thread of its own:
+  // an unreachable network mount can block the listing for as long as it
+  // likes. Built fresh, the usage it shows is also current rather than as of
+  // the last time a volume came or went.
   connect(harddisk_popup_menu_, &QMenu::aboutToShow, this,
           &FilePage::update_harddisk_menu);
 
@@ -164,7 +157,8 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
       SettingItems::kShowTypeColumn.Read(GetSettings()));
   connect(show_type_column_act, &QAction::triggered, this, [this](bool on) {
     ui_->treeView->SetTypeColumnVisible(on);
-    GetSettings().setValue(SettingItems::kShowTypeColumn.Key(), on);
+    auto settings = GetSettings();
+    SettingItems::kShowTypeColumn.Write(settings, on);
   });
   show_popup_menu_->addAction(show_type_column_act);
   ui_->treeView->SetTypeColumnVisible(show_type_column_act->isChecked());
@@ -218,7 +212,8 @@ FilePage::FilePage(QWidget* parent, const QString& target_path)
             update_main_basic_opera_menu(selected_paths);
 
             selected_count_ = static_cast<int>(selected_paths.size());
-            update_status_strip();
+            // The counts only: the folder's volume has not changed.
+            update_counts();
 
             if (selected_paths.isEmpty()) {
               ui_->batchModeButton->setToolTip(
@@ -409,32 +404,34 @@ auto FilePage::IsEachFileInside() const -> bool { return each_file_inside_; }
 }
 
 auto FilePage::update_harddisk_menu() -> void {
-  const auto vols = QStorageInfo::mountedVolumes();
-
-  QSet<QString> keys;
-  keys.reserve(vols.size());
-  for (const auto& s : vols) {
-    if (!s.isValid() || !s.isReady()) continue;
-    if (s.rootPath().isEmpty()) continue;
-
-    const auto key = VolumeKey(s);
-    keys.insert(key);
-  }
-
-  const QSet<QString> added = keys - last_volume_keys_;
-  const QSet<QString> removed = last_volume_keys_ - keys;
-
-  if (!added.isEmpty() || !removed.isEmpty()) {
-    for (const auto& k : added) LOG_D() << "mounted: " << k;
-    for (const auto& k : removed) LOG_D() << "unmounted: " << k;
-  }
-
-  last_volume_keys_ = std::move(keys);
-
-  LOG_D() << "updating harddisk menu...";
-
   if (harddisk_popup_menu_ == nullptr) return;
 
+  fill_harddisk_menu({}, true);
+
+  // One listing at a time: while a mount keeps one waiting, opening the menu
+  // again only shows that it is still reading.
+  if (listing_volumes_) return;
+  listing_volumes_ = true;
+
+  auto found = QSharedPointer<QList<QPair<QString, QString>>>::create();
+  auto* worker = QThread::create([found]() {
+    for (const auto& storage : QStorageInfo::mountedVolumes()) {
+      if (!storage.isValid() || !storage.isReady()) continue;
+      if (storage.rootPath().isEmpty()) continue;
+      found->append({FormatStorageActionText(storage), storage.rootPath()});
+    }
+  });
+  // With this page as the context: a page closed meanwhile never hears of it.
+  connect(worker, &QThread::finished, this, [this, found]() {
+    listing_volumes_ = false;
+    if (harddisk_popup_menu_->isVisible()) fill_harddisk_menu(*found, false);
+  });
+  connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+  worker->start();
+}
+
+void FilePage::fill_harddisk_menu(const QList<QPair<QString, QString>>& volumes,
+                                  bool reading) {
   harddisk_popup_menu_->clear();
 
   // Pinned above the volumes: this menu is already the application's de facto
@@ -455,26 +452,20 @@ auto FilePage::update_harddisk_menu() -> void {
     harddisk_popup_menu_->addSeparator();
   }
 
-  for (const auto& storage_device : vols) {
-    if (!storage_device.isValid() || !storage_device.isReady()) continue;
-    if (storage_device.rootPath().isEmpty()) continue;
+  for (const auto& [text, root] : volumes) {
+    auto* device_act = new QAction(text, harddisk_popup_menu_);
+    device_act->setToolTip(root);
+    device_act->setData(root);
 
-    LOG_D() << "found storage device: " << storage_device.rootPath() << " "
-            << storage_device.displayName() << " " << storage_device.isRoot();
-
-    auto* device_act = new QAction(FormatStorageActionText(storage_device),
-                                   harddisk_popup_menu_);
-    device_act->setToolTip(storage_device.rootPath());
-    device_act->setData(storage_device.rootPath());
-
-    connect(device_act, &QAction::triggered, this, [this, device_act]() {
-      SlotGoPath(device_act->data().toString());
-    });
+    connect(device_act, &QAction::triggered, this,
+            [this, root]() { SlotGoPath(root); });
 
     harddisk_popup_menu_->addAction(device_act);
   }
 
-  if (harddisk_popup_menu_->isEmpty()) {
+  if (reading) {
+    harddisk_popup_menu_->addAction(tr("Reading volumes…"))->setEnabled(false);
+  } else if (harddisk_popup_menu_->isEmpty()) {
     auto* empty_act =
         harddisk_popup_menu_->addAction(tr("No Available Volumes"));
     empty_act->setEnabled(false);
@@ -482,16 +473,7 @@ auto FilePage::update_harddisk_menu() -> void {
 }
 
 void FilePage::update_status_strip() {
-  QStringList segments;
-
-  const auto item_count = ui_->treeView->GetVisibleItemCount();
-  segments.append(tr("%n item(s)", "", item_count));
-
-  if (selected_count_ > 0) {
-    segments.append(tr("%1 selected").arg(selected_count_));
-  }
-
-  ui_->statusLabel->setText(segments.join(u"  ·  "_s));
+  update_counts();
 
   // Capacity belongs to the volume rather than to the folder, so it sits at
   // the far end of the strip instead of in the same run of counters.
@@ -508,6 +490,19 @@ void FilePage::update_status_strip() {
   }
 
   ui_->capacityLabel->setText(capacity);
+}
+
+void FilePage::update_counts() {
+  QStringList segments;
+
+  const auto item_count = ui_->treeView->GetVisibleItemCount();
+  segments.append(tr("%n item(s)", "", item_count));
+
+  if (selected_count_ > 0) {
+    segments.append(tr("%n selected", "", selected_count_));
+  }
+
+  ui_->statusLabel->setText(segments.join(u"  ·  "_s));
 }
 
 }  // namespace GpgFrontend::UI

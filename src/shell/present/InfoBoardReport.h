@@ -243,6 +243,24 @@ auto GF_SHELL_EXPORT BuildReportFromText(const QString& text,
                                          InfoBoardStatus status)
     -> InfoBoardReport;
 
+/// How a module answered an operation the window sent it.
+struct GF_SHELL_EXPORT ModuleOperationAnswer {
+  bool failed = false;  ///< the operation did not complete
+  QString text;         ///< what to say; empty when the module has said it
+};
+
+/**
+ * @brief Read a module's answer to an operation.
+ *
+ * @param ret the answer's "ret": "0" on success, "-2" when the module has
+ *        already told the person in its own words
+ * @param err the answer's "err", the module's reason
+ * @return whether it failed, and what to tell the person then
+ */
+auto GF_SHELL_EXPORT CheckModuleOperationAnswer(const QString& ret,
+                                                const QString& err)
+    -> ModuleOperationAnswer;
+
 /**
  * @brief Cards a module or codec composed.
  *

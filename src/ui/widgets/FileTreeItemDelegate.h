@@ -110,9 +110,6 @@ class FileTreeItemDelegate : public QStyledItemDelegate {
   /// Height no row goes below, whatever the font and icon ask for.
   static constexpr int kMinimumRowHeight = 30;
 
-  /// How far the metadata columns are faded towards the row background.
-  static constexpr double kMutedTextRatio = 0.5;
-
   /// Gap between the end of the file name and its badge.
   static constexpr int kBadgeTextGap = 8;
 
@@ -155,7 +152,7 @@ class FileTreeItemDelegate : public QStyledItemDelegate {
                                   const QFileInfo& info);
 
   /**
-   * @brief Fades the text colours of a style option towards the background.
+   * @brief Gives a style option the muted text colour, MutedTextColor().
    *
    * Only the inactive and normal groups are touched; a selected row keeps the
    * full contrast of the highlight colours.

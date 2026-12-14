@@ -108,9 +108,7 @@ void ProfileCreateDialog::build_name_page() {
   layout->addWidget(name_edit_);
 
   // Why Next waits, once there is a name to say it of (the phone's words).
-  for (const auto& entry : LoadProfiles().profiles) {
-    if (!entry.name.trimmed().isEmpty()) taken_names_ << entry.name.trimmed();
-  }
+  taken_names_ = Shell::TakenProfileNames(LoadProfiles());
   name_problem_ = CreateDetailLabel({}, page);
   SetLabelTextColor(name_problem_, WarningColor(name_problem_->palette()));
   name_problem_->hide();

@@ -46,14 +46,17 @@ struct GFModuleEventParam;
 /**
  * @brief Copy @p str into a new UTF-8 C string from the normal arena.
  *
+ * Unlike GpgFrontend::GFStrDup, an empty string is copied too: only an
+ * allocation failure returns null.
+ *
  * @return caller-owned; free with GFFreeMemory
  */
-auto GFStrDup(const QString &str) -> char *;
+auto SdkStrDup(const QString &str) -> char *;
 
 /**
  * @brief Copies raw octets into an SDK-allocated buffer, byte for byte.
  *
- * Unlike GFStrDup this performs no text conversion and stops at nothing: an
+ * Unlike SdkStrDup this performs no text conversion and stops at nothing: an
  * embedded NUL is copied like any other byte. The result is NUL-terminated one
  * past @p size so callers that still treat it as a C string see something
  * sane, but @p size is the authoritative length.
@@ -65,23 +68,11 @@ auto GFStrDup(const QString &str) -> char *;
 auto GFBytesDup(const QByteArray &bytes, size_t *size) -> char *;
 
 /**
- * @brief Read a C string the host OWNS, and free it.
- *
- * Only for strings whose ownership really was transferred to the host, such
- * as the fields of an event answer. Null-safe.
- */
-auto GFUnStrDup(char *str) -> QString;
-
-/// The same, for a transferred string typed as const.
-auto GFUnStrDup(const char *str) -> QString;
-
-/**
  * @brief Read a borrowed C string WITHOUT taking ownership of it.
  *
- * The counterpart to GFUnStrDup, and the one to reach for at a public entry
- * point. Under the SDK's ownership rule an ARGUMENT is always borrowed: the
- * caller created it and the caller releases it. GFUnStrDup frees what it is
- * handed, which is right only where the SDK genuinely took ownership.
+ * The one to reach for at a public entry point. Under the SDK's ownership
+ * rule an ARGUMENT is always borrowed: the caller created it and the caller
+ * releases it.
  *
  * Getting this backwards is the mistake the whole redesign exists to remove:
  * freeing an argument means a module must pre-allocate every string it passes

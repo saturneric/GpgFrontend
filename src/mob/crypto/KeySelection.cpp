@@ -60,18 +60,21 @@ auto SelectKeys(int channel, const QStringList& fingerprints) -> KeySelection {
       // a key chosen twice goes in once. A group with none is as gone.
       const auto group =
           AbstractKeyRepository::GetInstance(channel).GetKey(fpr);
-      const auto members = group == nullptr
-                               ? GpgKeyPtrList{}
-                               : ConvertKey2GpgKeyList(channel, {group});
-      if (members.isEmpty()) {
+      if (group == nullptr) {
         selection.missing.append(fpr);
         continue;
       }
       // A member gone or disabled is left out of the expansion without a
       // word: the group goes to the engine as it is instead, which refuses
       // it naming those members (UnusableRecipientsResult), as the desktop.
+      // Asked first: such a group reads as disabled, so it expands to none.
       if (!UnusableKeyIds(channel, {group}).isEmpty()) {
         take(group);
+        continue;
+      }
+      const auto members = ConvertKey2GpgKeyList(channel, {group});
+      if (members.isEmpty()) {
+        selection.missing.append(fpr);
         continue;
       }
       for (const auto& member : members) take(member);
@@ -109,7 +112,8 @@ auto MissingKeysOutcome(GpgOperation op, int channel,
           std::nullopt};
 }
 
-void AttachRecipients(GpgOperaOutcome& outcome, const DataObjectPtr& data,
+void AttachRecipients(int channel, GpgOperaOutcome& outcome,
+                      const DataObjectPtr& data,
                       const GpgAbstractKeyPtrList& keys) {
   // The encryption result comes first, the output (if any) after it.
   if (outcome.info.status < 0 || data == nullptr ||
@@ -118,7 +122,7 @@ void AttachRecipients(GpgOperaOutcome& outcome, const DataObjectPtr& data,
           std::type_index(typeid(GpgEncryptResult))) {
     return;
   }
-  AttachEncryptRecipients(outcome.info,
+  AttachEncryptRecipients(channel, outcome.info,
                           ExtractParams<GpgEncryptResult>(data, 0), keys);
 }
 
@@ -149,7 +153,7 @@ auto AnalyseEncrypt(int channel, const GFError& err, const DataObjectPtr& data,
             : AnalyseOperaOutcome<GpgEncryptResult, GpgEncryptResultAnalyse,
                                   kWithOutput>(channel, err, data);
   // No keys: said to be for a passphrase.
-  AttachRecipients(outcome, data, recipients);
+  AttachRecipients(channel, outcome, data, recipients);
   return outcome;
 }
 
@@ -165,7 +169,7 @@ auto AnalyseDecryptVerify(int channel, const GFError& err, const DataObjectPtr& 
     -> GpgOperaOutcome {
   const bool unsigned_message =
       HoldsOperaResults<kWithOutput, GpgDecryptResult, GpgVerifyResult>(data) &&
-      ExtractParams<GpgVerifyResult>(data, 1).GetSignature().isEmpty();
+      ExtractParams<GpgVerifyResult>(data, 1).Signatures().isEmpty();
   if (!unsigned_message) {
     return AnalyseOperaOutcome<GpgDecryptResult, GpgDecryptResultAnalyse,
                                GpgVerifyResult, GpgVerifyResultAnalyse,

@@ -85,19 +85,19 @@ void BootContext::load_env_conf_set_properties() {
   auto user = session.Settings();
   QStringList locked_keys;
 
-  const auto resolve = [&](const char* env_key, const QString& user_key,
-                           const QVariant& fallback) {
-    const auto pinned = env_value(env_key);
-    if (pinned.isValid()) locked_keys << user_key;
-    return ResolveLayeredValue(pinned, user.value(user_key), fallback);
+  // A value that is not a number counts as absent: read as 0, it would be the
+  // lowest secure level and the debug log level.
+  const auto resolve_int = [&](const IntSetting& item, int lowest,
+                               int highest) {
+    const auto pinned = env_value(item.deployment_key);
+    if (pinned.isValid()) locked_keys << item.key;
+    return ResolveLayeredIntSetting(item, pinned, user.value(item.key), lowest,
+                                    highest);
   };
 
   const auto resolved_secure_level =
-      resolve(SettingItems::kSecureLevel.deployment_key,
-              SettingItems::kSecureLevel.key,
-              SettingItems::kSecureLevel.Default())
-          .toInt();
-  property("GFSecureLevel", resolved_secure_level);
+      resolve_int(SettingItems::kSecureLevel, 0, 3);
+  property(kAppPropSecureLevel, resolved_secure_level);
   // Mounting the profile already allocated, at level 0: the allocator takes
   // the level up from here on.
   SMASetSecureLevel(resolved_secure_level);
@@ -105,16 +105,17 @@ void BootContext::load_env_conf_set_properties() {
   // How the key file is protected at rest used to live in two settings keys:
   // os_secret_store for the credential store, and secure_level >= 3 for a PIN.
   // Both now feed one key, so the resolution draws on three pinned keys rather
-  // than one and cannot go through resolve(). The migration stays derived — it
-  // is recomputed every start and nothing is written back, because this runs
+  // than one and cannot go through resolve_int(). The migration stays derived:
+  // it is recomputed every start and nothing is written back, because this runs
   // before the secure allocator exists.
+  bool protection_decided = false;
   auto protection = ProfileLoader::ResolveAppKeyProtection(
       env_value("AppKeyProtection"), env_value("SecureLevel"),
       env_value("OSSecretStore"),
       user.value(SettingItems::kAppKeyProtection.key),
       user.value(SettingItems::kSecureLevel.key),
       user.value(SettingItems::kOSSecretStore.key),
-      Platform::DefaultAppKeyProtection());
+      Platform::DefaultAppKeyProtection(), &protection_decided);
 
   // Any pinned key that could have decided the protection pins it, so the
   // Advanced tab shows it read-only rather than accepting an edit that would
@@ -129,10 +130,14 @@ void BootContext::load_env_conf_set_properties() {
   // Portable installs allow only "none" and "pin". Resolving that here rather
   // than at each reader keeps the startup banner, the Advanced tab, and the key
   // loader from disagreeing about what is actually in effect.
-  protection = ProfileLoader::ApplyProfilePortabilityRule(
+  const auto portable = ProfileLoader::ApplyProfilePortabilityRule(
       protection, ProfileSession::Instance().Profile().AllowsSystemKeychain());
+  protection_decided = protection_decided || portable != protection;
+  protection = portable;
 
-  property("GFAppKeyProtection", AppKeyProtectionToString(protection));
+  property(kAppPropAppKeyProtection, AppKeyProtectionToString(protection));
+  // Only a stated "none" may take the protection off a sealed key at startup.
+  property(kAppPropAppKeyProtectionDecided, protection_decided);
 
   // `--log-level` sits above every stored layer. It has to be resolved here
   // rather than merely applied in main(), because PreInit() puts the property
@@ -142,30 +147,33 @@ void BootContext::load_env_conf_set_properties() {
   // An unset log level reads back as 0 (== kDEBUG), which would enable debug
   // logging even in release builds. Default to error level explicitly.
   const auto stored_log_level =
-      resolve(SettingItems::kLogLevel.deployment_key,
-              SettingItems::kLogLevel.key, SettingItems::kLogLevel.Default());
-  property("GFLogLevel", ResolveLayeredValue(cli_log_level, stored_log_level,
-                                             stored_log_level)
-                             .toInt());
-  property("GFLogRingBufferCapacity",
-           resolve(SettingItems::kLogRingBufferCapacity.deployment_key,
-                   SettingItems::kLogRingBufferCapacity.key,
-                   SettingItems::kLogRingBufferCapacity.Default())
-               .toInt());
+      resolve_int(SettingItems::kLogLevel, static_cast<int>(GFLogLevel::kTRACE),
+                  static_cast<int>(GFLogLevel::kFATAL));
+  property(
+      kAppPropLogLevel,
+      ResolveLayeredValue(cli_log_level, stored_log_level, stored_log_level)
+          .toInt());
+  // Bounded as the Advanced tab bounds it: a pinned or hand-edited value
+  // past the ceiling would be allocated in full before any dialog exists.
+  property(kAppPropLogRingBufferCapacity,
+           resolve_int(SettingItems::kLogRingBufferCapacity,
+                       SettingItems::kMinLogRingBufferCapacity,
+                       SettingItems::kMaxLogRingBufferCapacity));
 
-  property("GFEnvLockedKeys", locked_keys);
+  property(kAppPropEnvLockedKeys, locked_keys);
 }
 
 void BootContext::LogEnvProperties() {
-  const auto locked_keys = property("GFEnvLockedKeys").toStringList();
-  const auto secure_level = property("GFSecureLevel").toInt();
-  const auto app_key_protection = property("GFAppKeyProtection").toString();
-  const auto log_level = property("GFLogLevel").toInt();
+  const auto locked_keys = property(kAppPropEnvLockedKeys).toStringList();
+  const auto secure_level = property(kAppPropSecureLevel).toInt();
+  const auto app_key_protection = property(kAppPropAppKeyProtection).toString();
+  const auto log_level = property(kAppPropLogLevel).toInt();
   const auto portable_mode = property("GFPortableMode").toBool();
   const auto gpg_offline_mode = property("GFGnuPGOfflineMode").toBool();
   const auto pinentry_program_path =
       property("GFPinentryProgramPath").toString();
-  const auto ring_buffer_capacity = property("GFLogRingBufferCapacity").toInt();
+  const auto ring_buffer_capacity =
+      property(kAppPropLogRingBufferCapacity).toInt();
 
   // Mark the values the profile pinned, so a support log makes it obvious why
   // the Advanced tab is not in charge of a given knob.
@@ -218,7 +226,10 @@ void BootContext::SelectProfile(const QString& handed_package) {
     // putting a handed-over document at the end gives it exactly the standing a
     // typed one has — below an explicit profile, above the environment — with
     // no second copy of the precedence rules to keep in step.
-    if (!handed_package.isEmpty()) in.args << handed_package;
+    if (!handed_package.isEmpty()) {
+      in.args << handed_package;
+      handed_profile_package = handed_package;
+    }
 
     // A scan rather than an index, so there is nothing here that can disagree
     // with the filesystem. Cheap, and it is the only thing that makes naming a

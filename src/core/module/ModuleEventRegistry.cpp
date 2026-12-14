@@ -108,18 +108,9 @@ auto Catalog() -> const QList<ModuleEventSpec>& {
       // native widgets, and no Host object crosses to a module at all.
 
       // ---- key server requests --------------------------------------------
-      {"REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT", kUi, kExtend,
-       GF_EVENT_REPLY_CONSUMED | GF_EVENT_DEFERRABLE,
-       "fetch a key; the reply's key_data is imported"},
-      {"REQUEST_GET_PUBLIC_KEY_BY_KEY_ID", kUi, kExtend,
-       GF_EVENT_REPLY_CONSUMED | GF_EVENT_DEFERRABLE,
-       "fetch a key by key id; the reply's key_data is imported"},
       {"REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT", kUi, kObserve,
        GF_EVENT_DEFERRABLE,
        "open your own key search UI; the reply is not read"},
-      {"REQUEST_UPLOAD_PUBLIC_KEY", kUi, kExtend,
-       GF_EVENT_REPLY_CONSUMED | GF_EVENT_DEFERRABLE,
-       "upload a key; the reply's ret and error_msg are shown to the user"},
 
       // ---- generated family -----------------------------------------------
       //

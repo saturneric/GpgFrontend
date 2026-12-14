@@ -67,7 +67,7 @@ context even if reached another way.
 | `gpg`       | `"gpg"`                | operations, results, keys, key and recipient lists, analysis; `GFGpgEncryptSymmetric` (a passphrase the Host asks for); `GFGpgDecryptVerify` (a signature inside the encryption) |
 | `pgp`       | `"pgp"`                | packet-structure inspection; no keyring, no engine                                            |
 | `ui`        | `"ui"`                 | theme colors by role, the user file path                                                      |
-| `command`   | `"ui"`                 | register, invoke, cancel and describe typed commands                                          |
+| `command`   | always                 | register, invoke, cancel and describe typed commands; each command states the capabilities its caller needs |
 | `script`    | `"ui"`                 | load the module's embedded UI scripts                                                         |
 | `native`    | `"ui"` + `"ui.custom"` | register native widgets; a mounted widget's notifications                                     |
 | `html_view` | `"ui.custom"` + `"html.view"` | embed a read-only HTML view in one of the module's own widgets; answers Unavailable without a renderer |
@@ -275,7 +275,9 @@ Host commands (types in `GFSDKHostCommands.hpp`, titles in `src/ui`):
 | `org.gpgfrontend.document.new`                                                          | `type, title`                                       |
 | `org.gpgfrontend.document.open`                                                         | `type, title, path, content: Blob, saved, modified` |
 | `org.gpgfrontend.document.{save, save_as, close}`                                       | `target: DocumentRef`; needs `editor`               |
+| `org.gpgfrontend.document.focus`                                                        | `target: DocumentRef`                               |
 | `org.gpgfrontend.crypto.{encrypt, decrypt, sign, verify, encrypt_sign, decrypt_verify}` | `target: DocumentRef`                               |
+| `org.gpgfrontend.crypto.encrypt_encoded`                                                | `target: DocumentRef, encoder, sign`; needs `editor` |
 | `org.gpgfrontend.keys.import`                                                           | `data: Blob`                                        |
 | `org.gpgfrontend.keys.open_manager`                                                     |                                                     |
 | `org.gpgfrontend.keys.checked`                                                          | → `channel, keys: [KeyRef]` (groups expanded)       |
@@ -558,6 +560,10 @@ Editing rich text is not this interface, and will not become flags on it.
   `GFModuleTheme.h` has the C++ side for a module's widgets (`ThemeColor`,
   `Blend`, `IsRestyle`, `SetLabelColor`); it needs QtWidgets, so it is not
   part of `GFModule.h`.
+- **Sensitive copy.** `GFUICopySensitiveText(ctx, text, expiry_seconds)` puts
+  a secret on the clipboard as the application's own dialogs do: marked as
+  sensitive where the platform can, and cleared after the expiry or at quit
+  if it is still there. GUI thread only.
 - **Current document.** `GFEditorCurrentDocument`: id, type, title, path,
   modified. Never the content.
 - **Dragging files out.** A module widget that drags files it holds in
@@ -652,11 +658,15 @@ reason, and says so at the call site.
 
 ## Growth
 
-`GF_SDK_ABI_VERSION` is still 4. What this generation added was appended:
-`GFHostApi.command`, `.script` and `.native`; `GFHostUiApi.theme_color_role`;
-`GFHostEditorApi.current_document`; `GFHostStorageApi.setting_get/set/remove`
-and `.state_get_int`;
-`GFModuleBootstrapInfo.commands`; `GFModuleHooks.commands`. A read of an
+`GF_SDK_ABI_VERSION` is still 4. What this generation added was appended, and
+`GFSDKHostApi.h` marks each addition "appended": whole groups
+(`GFHostApi.command`, `.script`, `.native`, `.html_view`, `.html_provider`,
+`.archive`, `.web_editor`, `.web_editor_provider` and `.tls`), members of
+older groups (among them `GFHostUiApi.theme_color_role`,
+`GFHostEditorApi.current_document`, `GFHostStorageApi.setting_get/set/remove`
+and `.state_get_int`, new `GFHostGpgApi`, `GFHostAppApi` and
+`GFHostNativeWidgetApi` members), and `GFModuleBootstrapInfo.commands` and
+`GFModuleHooks.commands`. That header is the complete list. A read of an
 appended member is guarded by the table's `struct_size` (the SDK's internal
 `GF_SDK_GROUP_HAS`), so a module built against this SDK still runs on a host
 that predates it, and is refused rather than crashing.

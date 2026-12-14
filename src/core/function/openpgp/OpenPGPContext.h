@@ -181,14 +181,6 @@ class GF_CORE_EXPORT OpenPGPContext
    */
   [[nodiscard]] virtual auto EngineHomePath() const -> QString;
 
-  /**
-   * @brief Return a shared pointer to the GFKeyDatabase for this context.
-   *
-   * @return shared pointer to the key database; never null after successful
-   * initialisation
-   */
-  auto KeyDatabase() -> QSharedPointer<GFKeyDatabase>;
-
  protected:
   /**
    * @brief Engine-specific initialisation hook called by Initialize().
@@ -221,6 +213,19 @@ class GF_CORE_EXPORT OpenPGPContext
  * @param args initialisation arguments forwarded to T's constructor
  * @return ChannelObjectPtr owning the constructed and initialised T
  */
+/**
+ * @brief The key database session of the folder @p path, shared with every
+ * context open on it; opened when none is.
+ *
+ * For the context of an engine that keeps its keys in the database
+ * (RpgpContext). Refused for a folder held for deletion, or one inside such a
+ * folder.
+ *
+ * @return the session; null when it is refused or does not open
+ */
+auto AcquireKeyDatabaseSession(const QString& path)
+    -> QSharedPointer<GFKeyDatabase>;
+
 template <typename T>
 auto BuildContext(int channel, OpenPGPContextInitArgs args)
     -> ChannelObjectPtr {

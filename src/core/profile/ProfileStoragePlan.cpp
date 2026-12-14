@@ -147,10 +147,9 @@ auto ProfileStoragePolicyFromString(const QString &s) -> ProfileStoragePolicy {
 }
 
 auto ResolveProfileStoragePolicy() -> ProfileStoragePolicy {
-  // The environment first, and for now the only source: reading it from the
-  // launching profile's settings is wired up separately, because working out
-  // which profile launched this one is a different question from what the
-  // policy means.
+  // The environment is the only source. Reading it from the launching
+  // profile's settings would first need a way to tell which profile launched
+  // this one.
   const auto from_env = qEnvironmentVariable(kProfileStoragePolicyEnv);
   if (!from_env.trimmed().isEmpty()) {
     return ProfileStoragePolicyFromString(from_env);
@@ -250,12 +249,18 @@ auto PlanProfileStorage(ProfileStoragePolicy policy,
     }
 
     if (policy == ProfileStoragePolicy::kDISK) {
-      // Asked for the plain folder by name. A protected candidate is not a
-      // better answer to that question, it is a different one.
+      // Asked for the profiles folder by name. A protected candidate is not a
+      // better answer to that question, it is a different one, and so is the
+      // temporary folder that comes before it. That one is kept only for a
+      // profiles folder that is not usable at all.
       if (candidate.IsProtected()) continue;
-      auto chosen = PlanFrom(candidate);
-      chosen.rejections = plan.rejections;
-      return chosen;
+      if (candidate.driver == QLatin1StringView(kProfileStorageDriverDisk)) {
+        auto chosen = PlanFrom(candidate);
+        chosen.rejections = plan.rejections;
+        return chosen;
+      }
+      if (unprotected == nullptr) unprotected = &candidate;
+      continue;
     }
 
     if (candidate.IsProtected()) {

@@ -143,10 +143,11 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
       OperaFunc opera_func) -> OperaWaitingCb;
 
   /**
-   * @brief
+   * @brief Add an operation for each item of one category of @p base.
    *
    * @param base
-   * @param category
+   * @param category a GpgOperaCategoryId; every kARCHIVE_CATEGORY operation is
+   *        marked to run exclusively
    * @param channel
    * @param f
    */
@@ -337,6 +338,11 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
    * simply parentless. Callers pass `qApp->activeWindow()`, which is null
    * whenever no window of this application is active.
    *
+   * Returns once @p opera has reported, even when @p parent and the dialog
+   * were destroyed meanwhile; only an operation that never started (its
+   * start is queued to @p parent) returns without reporting. A caller must
+   * still check its own window before touching it afterwards.
+   *
    * @param parent parent widget, or nullptr
    * @param title dialog title
    * @param opera operation to run
@@ -347,6 +353,18 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
   static void WaitForOpera(QWidget* parent, const QString& title,
                            const OperaWaitingCb& opera,
                            int cancel_channel = -1);
+
+  /**
+   * @brief WaitForOpera() for work that is not a GPG operation, with a Cancel
+   * button that calls @p on_cancel.
+   *
+   * @p opera still has to report: the wait ends when it does, not on Cancel.
+   *
+   * @param on_cancel called on the GUI thread when the person asks to stop
+   */
+  static void WaitForOpera(QWidget* parent, const QString& title,
+                           const OperaWaitingCb& opera,
+                           const std::function<void()>& on_cancel);
 
   /**
    * @brief Run @p work on the GPG runner behind a waiting dialog, and return
@@ -408,6 +426,13 @@ class GF_UI_EXPORT GpgOperaHelper : QObject {
    */
   static auto PlanOf(const GpgOperaContextBasement& base, OpenPGPEngine engine)
       -> BatchPlan;
+
+ private:
+  /// The two WaitForOpera(): Cancel cancels the GPG operation on
+  /// @p cancel_channel when it is >= 0, and calls @p on_cancel when given.
+  static void wait_for_opera(QWidget* parent, const QString& title,
+                             const OperaWaitingCb& opera, int cancel_channel,
+                             const std::function<void()>& on_cancel);
 };
 
 }  // namespace GpgFrontend::UI

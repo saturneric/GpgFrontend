@@ -175,12 +175,14 @@ struct GF_CORE_EXPORT ModuleManifest {
   QString min_host_version;
 
   /**
-   * @brief Reserved for downgrade protection; NO policy is applied to it here.
+   * @brief Downgrade protection for external modules.
    *
-   * Type-checked like every other field -- a non-integer is a refusal -- and
-   * then ignored. Nothing compares it against a stored high-water mark and
-   * nothing persists it. It is present so that publisher trust can begin
-   * enforcing an epoch without a schema bump.
+   * Type-checked like every other field -- a non-integer or a negative value
+   * is a refusal. The parser applies no policy to it. The loader keeps the
+   * highest epoch it admitted for each enabled external module and holds a
+   * descriptor with a lower one for the user (see
+   * ExternalModuleSecurityEpoch()). Integrated modules ship with the Host and
+   * are not compared.
    */
   int security_epoch = 0;
 

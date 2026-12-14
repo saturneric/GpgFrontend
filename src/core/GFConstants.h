@@ -62,4 +62,19 @@ constexpr const char* kGpgMinimalSupportVersion =
 /// from being offered as real protection.
 inline constexpr int kMinSecretLength = 8;
 
+// The values startup resolved (deployment override, else the user's setting,
+// else the default), kept as qApp dynamic properties for the rest of the
+// process. Named once: a misspelt literal reads an invalid QVariant, which is
+// secure level 0 or no key protection, without a word.
+inline constexpr const char* kAppPropSecureLevel = "GFSecureLevel";
+inline constexpr const char* kAppPropAppKeyProtection = "GFAppKeyProtection";
+// Whether a layer, or the portability rule, stated that protection rather than
+// it being the platform's default.
+inline constexpr const char* kAppPropAppKeyProtectionDecided =
+    "GFAppKeyProtectionDecided";
+inline constexpr const char* kAppPropLogLevel = "GFLogLevel";
+inline constexpr const char* kAppPropLogRingBufferCapacity =
+    "GFLogRingBufferCapacity";
+inline constexpr const char* kAppPropEnvLockedKeys = "GFEnvLockedKeys";
+
 }  // namespace GpgFrontend

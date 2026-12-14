@@ -43,20 +43,6 @@ namespace {
 constexpr auto kRootKeyName = kProfileRootKeyName;
 constexpr auto kTreePrefix = kProfileTreePrefix;
 
-/// Storage of its own, not a share of somebody else's.
-///
-/// A GFBuffer copy shares its storage, and Zeroize() deliberately wipes through
-/// every share. These members are resolved on the window's thread and packed on
-/// a worker, so a release of the session in between -- an unmount, or the
-/// shutdown watchdog -- would erase key material the pack is still reading, and
-/// the package would be written with zeroes where the rotated keys should be.
-/// Nothing fails, nothing is short: the data objects of every earlier period
-/// simply never open again on the other machine.
-auto DetachedCopy(const GFBuffer &source) -> GFBuffer {
-  if (source.Empty()) return {};
-  return GFBuffer(source.Data(), source.Size());
-}
-
 }  // namespace
 
 auto TransferProfileMembers(ProfileMemberSource &source,
@@ -84,7 +70,15 @@ auto ResolveSecureAreaMembers(const ProfileAccessor &storage,
   ProfileMember root;
   root.path = QString("secure/") + kRootKeyName;
   root.area = ProfileArea::kSecure;
-  root.bytes = DetachedCopy(root_key);
+  // Members carry storage of their own, not a share of somebody else's.
+  // Zeroize() wipes through every share, and these members are resolved on the
+  // window's thread and packed on a worker, so a release of the session in
+  // between -- an unmount, or the shutdown watchdog -- would erase key material
+  // the pack is still reading, and the package would be written with zeroes
+  // where the rotated keys should be. Nothing fails, nothing is short: the data
+  // objects of every earlier period simply never open again on the other
+  // machine.
+  root.bytes = root_key.Detached();
   members.append(root);
 
   // Everything else exactly as stored. Rotated keys are already encrypted under
@@ -106,7 +100,7 @@ auto ResolveSecureAreaMembers(const ProfileAccessor &storage,
     ProfileMember rotated;
     rotated.path = "secure/" + name;
     rotated.area = ProfileArea::kSecure;
-    rotated.bytes = DetachedCopy(*value);
+    rotated.bytes = value->Detached();
     members.append(rotated);
   }
 

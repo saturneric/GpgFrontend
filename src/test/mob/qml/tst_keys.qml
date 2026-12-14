@@ -138,6 +138,9 @@ Item {
         id: addSubkey
         validities: [{"id": "1y", "name": "1 year"}, {"id": "2y", "name": "2 years"},
                      {"id": "forever", "name": "Never"}]
+        // As the key detail page hands them over, from the shell.
+        defaultValidity: identityRules.defaultValidity
+        noPassphraseWarning: identityRules.noPassphraseWarning
     }
 
     TestCase {
@@ -528,13 +531,34 @@ Item {
             // Still loading (nothing is ever read in these tests).
             keys.loading = true
             verify(!empty.visible)
-            verify(findByName(keys, "keysLoading").running)
+            verify(findByName(keys, "keysLoading").active)
             keys.loading = false
             tryVerify(() => empty.visible)
             compare(empty.text, "No keys yet.")
             verify(empty.detail.indexOf("+") >= 0)
             // Nothing failed: nothing to try again.
             verify(!findByName(keys, "retryKeys").visible)
+        }
+
+        // Reading that ends while the page is out of sight (another tab)
+        // leaves the window idle: a progress switched off unseen kept it
+        // drawing frame after frame, and every tap then waited for one.
+        function test_reading_ended_out_of_sight_leaves_the_window_idle() {
+            const window = root.Window.window
+            keys.loading = true
+            wait(100)
+            keys.visible = false
+            wait(100)
+            keys.loading = false
+            // What was drawing settles first.
+            wait(400)
+            let frames = 0
+            const count = () => { ++frames }
+            window.frameSwapped.connect(count)
+            wait(1000)
+            window.frameSwapped.disconnect(count)
+            keys.visible = true
+            verify(frames < 10, frames + " frames drawn with nothing moving")
         }
 
         // The refresh room: rows sit under it (the list's top margin), the
@@ -565,14 +589,18 @@ Item {
             compare(list.flickDeceleration, Theme.flickDeceleration)
         }
 
-        function test_a_search_with_no_match_says_what_was_searched() {
+        // In the desktop's order: an empty keyring is said first, a search
+        // typed or not. What a search with no match says is the model's
+        // reason (KeyModelsTest).
+        function test_an_empty_keyring_is_said_while_searching() {
             keys.loading = false
             var search = findByName(keys, "keySearch")
-            search.text = "nobody"
             var empty = findByName(keys, "emptyKeys")
-            verify(empty.text.indexOf("nobody") >= 0)
-            search.clear()
+            compare(empty.reason, "keyring_empty")
+            search.text = "nobody"
+            compare(empty.reason, "keyring_empty")
             verify(empty.text.indexOf("nobody") < 0)
+            search.clear()
         }
     }
 
@@ -778,13 +806,18 @@ Item {
             return null
         }
 
-        function test_a_fingerprint_is_shown_whole_in_groups_of_four() {
-            compare(Theme.fingerprintGroups("0123456789ABCDEF01234567"),
+        // Grouped as the desktop groups it: a v4 key's 40 hex digits in
+        // fours, a v6 key's 64 in fives.
+        function test_a_fingerprint_is_shown_whole_in_the_desktop_s_groups() {
+            compare(KeyListController.fingerprintGroups("0123456789ABCDEF01234567"),
                     ["0123", "4567", "89AB", "CDEF", "0123", "4567"])
-            // However long it is: a v6 key's 64 hex digits are 16 groups.
-            compare(Theme.fingerprintGroups("A".repeat(64)).length, 16)
-            compare(Theme.fingerprintGroups("0123 4567 89"), ["0123", "4567", "89"])
-            compare(Theme.fingerprintGroups(""), [])
+            compare(KeyListController.fingerprintGroups("AB12".repeat(10)).length, 10)
+            const v6 = KeyListController.fingerprintGroups("0123456789".repeat(6) + "ABCD")
+            compare(v6.length, 13)
+            compare(v6[0], "01234")
+            compare(v6[12], "ABCD")
+            compare(KeyListController.fingerprintGroups("0123 4567 89"), ["0123", "4567", "89"])
+            compare(KeyListController.fingerprintGroups(""), [])
         }
 
         // One's own key can be backed up, to a file, after a warning; a key
@@ -902,19 +935,21 @@ Item {
             // Never four: a v4 key's last row would hold two.
             verify(view.perRow === 2 || view.perRow === 1)
             view.fingerprint = "CD34".repeat(16)
-            // A v6 key in two rows of eight on a phone, in a smaller type,
-            // never below the label size; at the text's own size where a
-            // wide screen has room.
+            // A v6 key's thirteen groups of five in two rows, seven and six
+            // as on the desktop, on a phone in a smaller type, never below
+            // the label size; at the text's own size where a wide screen has
+            // room.
+            compare(view.groups.length, 13)
             view.width = 380
-            compare(view.perRow, 8)
+            compare(view.perRow, 7)
             verify(view.groupSize < Theme.bodySize && view.groupSize >= Theme.labelSize)
             view.width = 700
-            compare(view.perRow, 8)
+            compare(view.perRow, 7)
             compare(view.groupSize, Theme.bodySize)
-            // No room even so: the text's own size, fewer a row.
+            // No room even so: the text's own size, more rows.
             view.width = 200
             compare(view.groupSize, Theme.bodySize)
-            verify(view.perRow < 8)
+            verify(view.perRow < 7)
             // A v4 key is never made smaller.
             view.fingerprint = "AB12".repeat(10)
             view.width = 380
@@ -1119,6 +1154,7 @@ Item {
             verify(!toggle.checked)
             verify(warning.visible)
             verify(warning.text.indexOf("passphrase") >= 0)
+            compare(warning.text, identityRules.noPassphraseWarning)
             toggle.toggle()
             verify(!warning.visible)
             addSubkey.close()

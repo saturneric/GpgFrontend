@@ -33,6 +33,7 @@ use pgp::{
     types::{KeyDetails, KeyVersion, SigningKey, Timestamp},
 };
 
+use super::cleartext;
 use super::*;
 
 /// Sign a stream or buffer with one or more secret keys.
@@ -44,6 +45,17 @@ use super::*;
 ///   trimmed CRLF form of each line while its dash-escaped form is written.
 /// - **Detached** — true streaming; every key's hasher is fed in one pass and
 ///   their signature packets are concatenated.
+///
+/// `name` only names the operation in the log: rPGP writes an empty file name
+/// into an Inline message's literal packet whatever it is given, as RFC 9580
+/// §5.9 recommends.
+///
+/// A clear-text signature goes through an anonymous file
+/// ([`ClearTextStage::TempFile`]): a refusal leaves `output_stream` as it was.
+/// The engine's own callers use [`sign_stream_text_internal`], which says
+/// where the output goes.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub fn sign_stream_internal<R, W>(
     channel: i32,
     name: &str,
@@ -68,25 +80,44 @@ where
         mode,
         ascii_armor,
         false,
+        ClearTextStage::TempFile,
     )
+}
+
+/// Where a clear-text signature is written until the message is complete.
+/// Its text is refused (not UTF-8) only when a line of it is reached, after
+/// the armor header and the lines before it went out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClearTextStage {
+    /// An anonymous file in the OS temporary directory, copied to the output
+    /// once the message is complete, so a refusal leaves the output as it
+    /// was: for a pipe or a terminal, which cannot take bytes back.
+    TempFile,
+    /// The output itself, which the caller discards when signing fails: a
+    /// stage beside the destination file, or a buffer. A second copy would
+    /// only write the message twice, the first time to a temporary directory
+    /// that may be in RAM or small.
+    Output,
 }
 
 /// [`sign_stream_internal`], with `text` asking for text signatures (0x01,
 /// RFC 9580 §5.2.1.2) in Detached mode: made over the input with its line
 /// ends as CRLF, they hold over the text whatever its line ends become (as
 /// gpg's `--textmode`). Clear-text signatures are always text signatures;
-/// Inline ones stay binary.
+/// Inline ones stay binary. `stage` says where a clear-text signature is
+/// written until it is complete.
 #[allow(clippy::too_many_arguments)]
 pub fn sign_stream_text_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     secret_key_blocks: &[&str],
     fetch_cb: Option<GfrPasswordFetchCb>,
     mode: GfrSignMode,
     ascii_armor: bool,
     text: bool,
+    stage: ClearTextStage,
 ) -> Result<SignStreamResultInternal, GfrStatus>
 where
     R: Read + Send + Sync,
@@ -102,8 +133,17 @@ where
 
     // Wrap the source so a user cancel request aborts the streaming read,
     // whether the mode hands the reader to rPGP (Inline) or drains it to a
-    // buffer (ClearText / Detached).
-    let mut input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // buffer (ClearText / Detached). A failed read or write is an I/O error,
+    // as the verifiers report one.
+    let failures = StreamFailures::default();
+    let mut input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
 
     log::info!(
         "Parsed {} secret key blocks for signing operation '{}'",
@@ -113,18 +153,14 @@ where
 
     let mut rng = thread_rng();
     let mut created_signatures = Vec::new();
-    // A clock before 1970 panicked here, reported as an internal error.
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as u32)
-        .unwrap_or(0);
 
-    // Helper closure to record successful signatures
-    let mut record_sig = |fpr: String, pub_algo: String| {
+    // Helper closure to record successful signatures, with the creation time
+    // each one carries.
+    let mut record_sig = |fpr: String, pub_algo: String, created_at: u32| {
         created_signatures.push(SignatureResultInternal {
             fpr,
             status: GfrSignatureStatus::Valid,
-            created_at: current_time,
+            created_at,
             expires_at: 0,
             pub_algo,
             hash_algo: "SHA512".to_string(), // rpgp uses SHA512 by default in our builder
@@ -135,27 +171,7 @@ where
         });
     };
 
-    // Helper closure to dynamically fetch passwords if the target key is locked
-    let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
-        if is_encrypted {
-            let pwd_bytes = fetch_password_with_cache(
-                Some(&PASSWORD_CACHE),
-                PasswordCachePolicy::Default,
-                channel,
-                PassphraseStateInternal {
-                    fpr: fpr.to_string(),
-                    info: "Signing".to_string(),
-                    retry: false,
-                    ask_for_new: false,
-                    should_confirm: false,
-                },
-                fetch_cb,
-            )?;
-            Ok(password_from_zeroizing_bytes(pwd_bytes))
-        } else {
-            Ok(Password::empty())
-        }
-    };
+    let fetch_pwd_for_key = signer_password_fetcher(channel, fetch_cb, "Signing");
 
     // 2. Route the operation based on the selected mode
     match mode {
@@ -166,31 +182,7 @@ where
             // Hand over the stream directly to the builder for chunked processing
             let filename_bytes = name.as_bytes().to_vec();
             let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
-            let mut at_least_one_signer = false;
-
-            for (skey, target) in &parsed_keys {
-                with_signing_key(skey, target.as_deref(), |selected_key| {
-                    let fpr = selected_key.fpr();
-                    let is_enc = selected_key.is_encrypted();
-                    let algo_str = algo_to_string_simple(selected_key.algorithm());
-                    let pwd = fetch_pwd_for_key(is_enc, &fpr)?;
-                    selected_key.check_passphrase(&pwd)?;
-
-                    // Apply the signature to the streaming pipeline
-                    match selected_key {
-                        SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                        SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                    };
-
-                    record_sig(fpr, algo_str);
-                    at_least_one_signer = true;
-                    Ok(())
-                })?;
-            }
-
-            if !at_least_one_signer {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
+            let signatures = add_builder_signers(&mut builder, &parsed_keys, &fetch_pwd_for_key)?;
 
             // Execute the pipeline: read from input, sign chunks, write to output.
             // RFC 9580 §6.1: a CRC24 footer only when every signer is v4.
@@ -203,26 +195,12 @@ where
                 builder.to_writer(&mut rng, &mut output_stream)
             };
 
-            if result.is_err() {
-                log::warn!("Stream signing pipeline failed. Evicting all target password caches.");
-                for (skey, _) in &parsed_keys {
-                    PASSWORD_CACHE.remove_by_fpr(&skey.primary_key.fingerprint().to_string());
-                    for sub in &skey.secret_subkeys {
-                        PASSWORD_CACHE.remove_by_fpr(&sub.key.fingerprint().to_string());
-                    }
-                }
-            }
+            result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
+            output_stream
+                .flush()
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
-            result.record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
-            output_stream.flush().record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
-
-            Ok(SignStreamResultInternal {
-                signatures: created_signatures,
-            })
+            Ok(SignStreamResultInternal { signatures })
         }
 
         // ---------------------------------------------------------
@@ -238,8 +216,14 @@ where
                 &mut rng,
                 &fetch_pwd_for_key,
             )?;
-            let write_failed =
-                |_| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal);
+            // Only the output can fail a write: a hasher takes everything.
+            let write_failed = |e: std::io::Error| {
+                if crate::cancel::is_cancelled(channel) {
+                    return GfrStatus::ErrorCanceled;
+                }
+                set_last_error(&format!("cannot write the output: {e}"));
+                GfrStatus::ErrorIo
+            };
 
             // The armor header. All signatures are SHA-512; RFC 9580
             // §6.2.2.3 wants the `Hash:` header only for a v4 signature.
@@ -252,17 +236,21 @@ where
             });
             // The text is refused (not UTF-8) only when a line of it is
             // reached, after the armor header and the lines before it went
-            // out: everything is written to an anonymous file first and
-            // reaches `output_stream` only once the message is complete, so
-            // a refusal leaves the caller's output untouched (a pipe or a
-            // terminal cannot take bytes back).
-            let mut stage = tempfile::tempfile().map_err(|e| {
-                set_last_error(&format!(
-                    "cannot create a temporary file for the signed text: {e}"
-                ));
-                GfrStatus::ErrorIo
-            })?;
-            let mut output = std::io::BufWriter::new(&mut stage);
+            // out (see `ClearTextStage`).
+            let mut spool = match stage {
+                ClearTextStage::TempFile => Some(tempfile::tempfile().map_err(|e| {
+                    set_last_error(&format!(
+                        "cannot create a temporary file for the signed text: {e}"
+                    ));
+                    GfrStatus::ErrorIo
+                })?),
+                ClearTextStage::Output => None,
+            };
+            let sink: &mut dyn Write = match spool.as_mut() {
+                Some(file) => file,
+                None => &mut output_stream,
+            };
+            let mut output = std::io::BufWriter::new(sink);
             output
                 .write_all(if all_v6 {
                     b"-----BEGIN PGP SIGNED MESSAGE-----\n\n" as &[u8]
@@ -276,28 +264,48 @@ where
             let mut input = BufReader::new(input_stream);
             let mut line = Vec::new();
             loop {
-                let more = cleartext_line(&mut input, &mut line).map_err(|e| {
-                    if e.kind() == std::io::ErrorKind::InvalidData {
-                        set_last_error(&e.to_string());
-                    }
-                    crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
-                })?;
+                let more = cleartext::next_line(&mut input, &mut line, cleartext::MAX_LINE)
+                    .map_err(|e| {
+                        // A line too long to be text, or the input could not
+                        // be read.
+                        if e.kind() == std::io::ErrorKind::InvalidData
+                            && !failures.read.load(std::sync::atomic::Ordering::Relaxed)
+                        {
+                            set_last_error(&e.to_string());
+                            return crate::cancel::status_or_canceled(
+                                channel,
+                                GfrStatus::ErrorInvalidInput,
+                            );
+                        }
+                        failures.status(channel, &e, GfrStatus::ErrorInvalidInput)
+                    })?;
                 if !more {
                     break;
                 }
                 let text = std::str::from_utf8(&line).record_err(GfrStatus::ErrorInvalidInput)?;
                 let text = trim_trailing_whitespace(text);
-                let signed = crlf_line(&text);
+                let written = if text.starts_with('-') || text.starts_with("From ") {
+                    format!("- {text}")
+                } else {
+                    text
+                };
+                // The hashers take the line as written, read back the way a
+                // verifier reads it, so what is signed cannot drift from what
+                // is verified (a text signature hashes line ends as CRLF).
+                let signed = cleartext::signed_form(&written);
+                let ending: &[u8] = if written.ends_with('\n') {
+                    b"\r\n"
+                } else {
+                    b""
+                };
                 for signer in &mut pending {
                     signer
                         .hasher
                         .write_all(signed.as_bytes())
+                        .and_then(|_| signer.hasher.write_all(ending))
                         .map_err(write_failed)?;
                 }
-                if text.starts_with('-') || text.starts_with("From ") {
-                    output.write_all(b"- ").map_err(write_failed)?;
-                }
-                output.write_all(text.as_bytes()).map_err(write_failed)?;
+                output.write_all(written.as_bytes()).map_err(write_failed)?;
             }
             output.write_all(b"\n").map_err(write_failed)?;
 
@@ -318,10 +326,12 @@ where
             .map_err(|_| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorArmorFailed))?;
             output.flush().map_err(write_failed)?;
             drop(output);
-            stage
-                .seek(std::io::SeekFrom::Start(0))
-                .and_then(|_| std::io::copy(&mut stage, &mut output_stream))
-                .map_err(write_failed)?;
+            if let Some(mut spool) = spool {
+                spool
+                    .seek(std::io::SeekFrom::Start(0))
+                    .and_then(|_| std::io::copy(&mut spool, &mut output_stream))
+                    .map_err(write_failed)?;
+            }
             output_stream.flush().map_err(write_failed)?;
 
             Ok(SignStreamResultInternal {
@@ -349,9 +359,9 @@ where
             // A text signature's hasher (rPGP's `SignatureConfig::into_hasher`)
             // hashes every line end as CRLF itself.
             let mut hashers = HasherFanOut(pending.iter_mut().map(|p| &mut p.hasher).collect());
-            std::io::copy(&mut input_stream, &mut hashers).record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
-            })?;
+            // A hasher takes everything: only the input can fail.
+            std::io::copy(&mut input_stream, &mut hashers)
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
             let all_sigs = finish_signers(pending, &mut record_sig)?;
 
             // One detached signature is "one or more Signature packets" (RFC
@@ -378,12 +388,10 @@ where
                 all_sigs.to_bytes().record_err(GfrStatus::ErrorInternal)?
             };
 
-            output_stream.write_all(&all_out).map_err(|_| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
-            output_stream.flush().map_err(|_| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal)
-            })?;
+            output_stream
+                .write_all(&all_out)
+                .and_then(|_| output_stream.flush())
+                .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
             Ok(SignStreamResultInternal {
                 signatures: created_signatures,
@@ -397,6 +405,8 @@ where
 struct PendingSignature<'a> {
     key: SelectedKey<'a>,
     hasher: pgp::packet::SignatureHasher,
+    /// The creation time hashed into the signature.
+    created: u32,
     pwd: Password,
     fpr: String,
     algo_str: String,
@@ -418,6 +428,116 @@ impl Write for HasherFanOut<'_> {
     }
 }
 
+/// A passphrase fetcher for signing keys: a locked key's passphrase is asked
+/// for (or taken from the cache) under `info`, which is shown in the prompt
+/// and is part of the cache key; an unlocked key needs none.
+pub(super) fn signer_password_fetcher(
+    channel: i32,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+    info: &'static str,
+) -> impl Fn(bool, &str) -> Result<Password, GfrStatus> {
+    move |is_encrypted, fpr| {
+        if is_encrypted {
+            let pwd_bytes = fetch_password_with_cache(
+                Some(&PASSWORD_CACHE),
+                PasswordCachePolicy::Default,
+                channel,
+                PassphraseStateInternal {
+                    fpr: fpr.to_string(),
+                    info: info.to_string(),
+                    retry: false,
+                    ask_for_new: false,
+                    should_confirm: false,
+                },
+                fetch_cb,
+            )?;
+            Ok(password_from_zeroizing_bytes(pwd_bytes))
+        } else {
+            debug!("Target secret key is unlocked. Bypassing password callback for signing.");
+            Ok(Password::empty())
+        }
+    }
+}
+
+/// Add a SHA-512 signer to an Inline `builder` for every key in
+/// `parsed_keys`, each passphrase checked first, and return one record per
+/// signature. rPGP signs while the message is written; each signature carries
+/// the creation time its record reports, taken once its key is unlocked (the
+/// subpackets rPGP gives a signature by default, with that time).
+pub(super) fn add_builder_signers<'a, R: Read>(
+    builder: &mut MessageBuilder<'a, R>,
+    parsed_keys: &'a [ParsedSigner],
+    fetch_pwd: &dyn Fn(bool, &str) -> Result<Password, GfrStatus>,
+) -> Result<Vec<SignatureResultInternal>, GfrStatus> {
+    let mut signatures = Vec::with_capacity(parsed_keys.len());
+    for (skey, target) in parsed_keys {
+        with_signing_key(skey, target.as_deref(), |selected_key| {
+            let fpr = selected_key.fpr();
+            let algo_str = algo_to_string_simple(selected_key.algorithm());
+            let pwd = fetch_pwd(selected_key.is_encrypted(), &fpr)?;
+            selected_key.check_passphrase(&pwd)?;
+
+            let created = Timestamp::now();
+            let subpackets = match selected_key {
+                SelectedKey::Primary(k) => builder_subpackets(k, created),
+                SelectedKey::Sub(k) => builder_subpackets(k, created),
+            }?;
+            match selected_key {
+                SelectedKey::Primary(k) => {
+                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
+                }
+                SelectedKey::Sub(k) => {
+                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
+                }
+            };
+            signatures.push(SignatureResultInternal {
+                fpr,
+                status: GfrSignatureStatus::Valid,
+                created_at: created.as_secs(),
+                expires_at: 0,
+                pub_algo: algo_str,
+                hash_algo: "SHA512".to_string(),
+                sig_type: GfrSignMode::Inline,
+                sig_class: 0,
+                sig_digest: Vec::new(),
+                other_issuers: Vec::new(),
+            });
+            Ok(())
+        })?;
+    }
+
+    if signatures.is_empty() {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(signatures)
+}
+
+/// The subpackets rPGP gives an Inline signature by `key` by default (issuer
+/// fingerprint and creation time hashed, for a v4 key its key ID unhashed),
+/// with the creation time `created`.
+fn builder_subpackets(
+    key: &impl SigningKey,
+    created: Timestamp,
+) -> Result<pgp::composed::SubpacketConfig, GfrStatus> {
+    let internal = |e: pgp::errors::Error| {
+        set_last_error(&format!("cannot prepare a signature: {e}"));
+        GfrStatus::ErrorInternal
+    };
+    let hashed = vec![
+        Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))
+            .map_err(internal)?,
+        Subpacket::regular(SubpacketData::SignatureCreationTime(created)).map_err(internal)?,
+    ];
+    let mut unhashed = Vec::new();
+    if key.version() <= KeyVersion::V4 {
+        unhashed.push(
+            Subpacket::regular(SubpacketData::IssuerKeyId(key.legacy_key_id()))
+                .map_err(internal)?,
+        );
+    }
+    Ok(pgp::composed::SubpacketConfig::UserDefined { hashed, unhashed })
+}
+
 /// Choose each signer's key, ask for its passphrase and make its hasher, all
 /// before any data is read, so one pass over the data feeds every signer.
 fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
@@ -433,13 +553,14 @@ fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
             let algo_str = algo_to_string_simple(key.algorithm());
             let pwd = fetch_pwd(key.is_encrypted(), &fpr)?;
             key.check_passphrase(&pwd)?;
-            let hasher = match key {
+            let (hasher, created) = match key {
                 SelectedKey::Primary(k) => signature_hasher(&mut *rng, k, typ),
                 SelectedKey::Sub(k) => signature_hasher(&mut *rng, k, typ),
             }?;
             Ok(PendingSignature {
                 key,
                 hasher,
+                created,
                 pwd,
                 fpr,
                 algo_str,
@@ -452,13 +573,14 @@ fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
 /// Make the signatures whose hashers have seen all the data, recording each.
 fn finish_signers(
     pending: Vec<PendingSignature<'_>>,
-    record_sig: &mut dyn FnMut(String, String),
+    record_sig: &mut dyn FnMut(String, String, u32),
 ) -> Result<Vec<DetachedSignature>, GfrStatus> {
     let mut sigs = Vec::with_capacity(pending.len());
     for signer in pending {
         let PendingSignature {
             key,
             hasher,
+            created,
             pwd,
             fpr,
             algo_str,
@@ -473,7 +595,7 @@ fn finish_signers(
             set_last_error(&format!("signing failed for key {}: {}", fpr, e));
             GfrStatus::ErrorInternal
         })?;
-        record_sig(fpr, algo_str);
+        record_sig(fpr, algo_str, created);
         sigs.push(DetachedSignature::new(signature));
     }
     Ok(sigs)
@@ -482,72 +604,27 @@ fn finish_signers(
 /// A hasher for a SHA-512 signature of type `typ` by `key`, with the
 /// subpackets rPGP's own signers give one: issuer fingerprint and creation
 /// time hashed (in the order rPGP's detached and clear-text signers use), and
-/// for a v4 key its key ID unhashed.
+/// for a v4 key its key ID unhashed. Also the creation time it hashes.
 fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
     rng: R,
     key: &impl SigningKey,
     typ: SignatureType,
-) -> Result<pgp::packet::SignatureHasher, GfrStatus> {
+) -> Result<(pgp::packet::SignatureHasher, u32), GfrStatus> {
     let internal = |e: pgp::errors::Error| {
         set_last_error(&format!("cannot prepare a signature: {e}"));
         GfrStatus::ErrorInternal
     };
-    let issuer = Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))
-        .map_err(internal)?;
-    let created = Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))
-        .map_err(internal)?;
+    let now = Timestamp::now();
+    let created =
+        Subpacket::regular(SubpacketData::SignatureCreationTime(now)).map_err(internal)?;
     let mut config = sha512_signature_config(rng, key, typ).map_err(internal)?;
-    config.hashed_subpackets = if typ == SignatureType::Text {
-        vec![created, issuer]
+    crate::utils::push_issuer(&mut config, key)?;
+    if typ == SignatureType::Text {
+        config.hashed_subpackets.insert(0, created);
     } else {
-        vec![issuer, created]
-    };
-    if key.version() <= KeyVersion::V4 {
-        config.unhashed_subpackets = vec![
-            Subpacket::regular(SubpacketData::IssuerKeyId(key.legacy_key_id()))
-                .map_err(internal)?,
-        ];
+        config.hashed_subpackets.push(created);
     }
-    config.into_hasher().map_err(internal)
-}
-
-/// The longest line of text a clear-text signature takes: it is held while
-/// it is trimmed and escaped. The verifier reads lines this long too.
-const MAX_CLEARTEXT_LINE: usize = 16 << 20;
-
-/// Read the next line of `input`, with its `\n`, into `line`, replacing what
-/// it held. False at the end of the input.
-fn cleartext_line<B: std::io::BufRead>(input: &mut B, line: &mut Vec<u8>) -> std::io::Result<bool> {
-    line.clear();
-    loop {
-        let available = input.fill_buf()?;
-        if available.is_empty() {
-            return Ok(!line.is_empty());
-        }
-        let newline = available.iter().position(|&b| b == b'\n');
-        let take = newline.map_or(available.len(), |at| at + 1);
-        line.extend_from_slice(&available[..take]);
-        input.consume(take);
-        if line.len() > MAX_CLEARTEXT_LINE {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "a line of the text is too long for a clear-text signature",
-            ));
-        }
-        if newline.is_some() {
-            return Ok(true);
-        }
-    }
-}
-
-/// `line` with its line ending as CRLF, the form a text signature hashes
-/// (RFC 9580 §5.2.1.2), as rPGP's `normalize_lines` makes it: a bare CR
-/// elsewhere is left alone.
-fn crlf_line(line: &str) -> std::borrow::Cow<'_, str> {
-    match line.strip_suffix('\n') {
-        Some(content) if !content.ends_with('\r') => format!("{content}\r\n").into(),
-        _ => line.into(),
-    }
+    Ok((config.into_hasher().map_err(internal)?, now.as_secs()))
 }
 
 /// A SHA-512 signature config for `key`. The hash is chosen before the config
@@ -651,7 +728,8 @@ pub fn sign_internal(
     let mut output_data = Vec::new();
     let input_cursor = Cursor::new(data);
 
-    let stream_result = sign_stream_internal(
+    // The buffer is dropped when signing fails.
+    let stream_result = sign_stream_text_internal(
         channel,
         name,
         input_cursor,
@@ -660,6 +738,8 @@ pub fn sign_internal(
         fetch_cb,
         mode,
         ascii_armor,
+        false,
+        ClearTextStage::Output,
     )?;
 
     Ok(SignResultInternal {
@@ -1462,7 +1542,7 @@ mod sign_tests {
 
     #[test]
     fn a_line_past_the_cleartext_limit_is_refused() {
-        let mut text = vec![b'a'; MAX_CLEARTEXT_LINE + 1];
+        let mut text = vec![b'a'; cleartext::MAX_LINE + 1];
         text.push(b'\n');
         let res = sign_internal(
             0,
@@ -1762,6 +1842,27 @@ mod sign_interop_tests {
     }
 
     #[test]
+    fn sequoia_verifies_our_cleartext_with_whitespace_around_a_carriage_return() {
+        // §7.1: a verifier drops the CRLF, then trailing spaces and tabs; the
+        // signer must hash what it reads back from the written line.
+        let Some(sq) = interop::Sq::new() else {
+            return;
+        };
+        for text in [&b"abc\t\r \nx\n"[..], b"abc \r\t\nx\n"] {
+            for key in [&*keys::V4_NISTP256, &*keys::V6_SIGN] {
+                let signed = sign(&[&key.secret_armored], GfrSignMode::ClearText, text);
+                let out = sq.verify(&key.public_armored, &signed, None);
+                assert!(
+                    out.status.success(),
+                    "{:?}: {}",
+                    String::from_utf8_lossy(text),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn sequoia_verifies_our_v6_cleartext_and_detached_signatures() {
         // §5.2.3: the v6 salt matches SHA2-512; §6.2.2.3: no Hash header.
         let Some(sq) = interop::Sq::new() else {
@@ -1826,6 +1927,60 @@ mod cleartext_refusal_tests {
     }
 
     #[test]
+    fn a_disposable_output_is_written_to_directly() {
+        // No second copy for an output the caller drops on an error: the
+        // refused text leaves what was written so far.
+        let mut out = Vec::new();
+        let res = sign_stream_text_internal(
+            0,
+            "",
+            &b"first line\n\xff\xfe third\n"[..],
+            &mut out,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::ClearText,
+            true,
+            false,
+            ClearTextStage::Output,
+        );
+        assert_eq!(res.err(), Some(GfrStatus::ErrorInvalidInput));
+        assert!(out.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----\n"));
+
+        // Complete, it is what the staged signer writes.
+        let text = "first line\nzweite Zeile: \u{fc}\n".as_bytes();
+        let mut direct = Vec::new();
+        sign_stream_text_internal(
+            0,
+            "",
+            text,
+            &mut direct,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            GfrSignMode::ClearText,
+            true,
+            false,
+            ClearTextStage::Output,
+        )
+        .expect("signed");
+        let (_, staged) = clear_sign(text);
+        let body = |b: &[u8]| {
+            let t = String::from_utf8(b.to_vec()).unwrap();
+            t[..t.find("-----BEGIN PGP SIGNATURE-----").unwrap()].to_string()
+        };
+        assert_eq!(body(&direct), body(&staged));
+        crate::testutil::cb::set_pubkey_answer(&keys::V4_SIGN.public_armored);
+        let res = crate::crypto::verify_internal(
+            &direct,
+            &[],
+            GfrSignMode::ClearText,
+            Some(crate::testutil::cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verified");
+        assert!(res.is_verified);
+    }
+
+    #[test]
     fn utf8_text_is_clear_signed() {
         let (res, out) = clear_sign("first line\nzweite Zeile: \u{fc}\n".as_bytes());
         assert!(res.is_ok());
@@ -1833,5 +1988,354 @@ mod cleartext_refusal_tests {
         assert!(text.starts_with("-----BEGIN PGP SIGNED MESSAGE-----\n"));
         assert!(text.contains("zweite Zeile: \u{fc}\n"));
         assert!(text.trim_end().ends_with("-----END PGP SIGNATURE-----"));
+    }
+}
+
+#[cfg(test)]
+mod creation_time_tests {
+    //! The creation time a signing result reports is the one its signature
+    //! carries. It was read once before the passphrase prompts, while each
+    //! signature is stamped after its key's prompt.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    /// Supplies the right passphrase after the user took a while to type it.
+    extern "C" fn pwd_slow(
+        channel: i32,
+        state: crate::types::GfrPassphraseState,
+        out_pwd: *mut *mut u8,
+        out_status: *mut crate::types::GfrPasswordFetchStatus,
+        user_data: *mut std::ffi::c_void,
+    ) -> i32 {
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        cb::pwd_correct(channel, state, out_pwd, out_status, user_data)
+    }
+
+    fn locked_signer() -> String {
+        let key = &keys::V4_NISTP256;
+        let sk = key.protected(cb::CORRECT_PASSPHRASE);
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&sk.primary_key.fingerprint().to_string());
+        for sub in &sk.secret_subkeys {
+            crate::cache::PASSWORD_CACHE.remove_by_fpr(&sub.key.fingerprint().to_string());
+        }
+        crate::utils::armored_secret_key(&sk).unwrap().to_string()
+    }
+
+    fn verified_created_at(signed: &[u8], mode: GfrSignMode) -> u32 {
+        cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+        let res = crate::crypto::verify_internal(
+            signed,
+            &[],
+            mode,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verified");
+        assert!(res.is_verified);
+        res.signatures[0].created_at
+    }
+
+    #[test]
+    fn a_signature_reports_the_creation_time_it_carries() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            let secret = locked_signer();
+            let data = b"signed after a slow prompt\n";
+            let res =
+                sign_internal(0, "", data, &[&secret], Some(pwd_slow), mode, true).expect("signed");
+            let carried = if mode == GfrSignMode::Detached {
+                cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+                let res = crate::crypto::verify_internal(
+                    data,
+                    &res.data,
+                    mode,
+                    Some(cb::pubkey_fetch),
+                    std::ptr::null_mut(),
+                )
+                .expect("verified");
+                assert!(res.is_verified);
+                res.signatures[0].created_at
+            } else {
+                verified_created_at(&res.data, mode)
+            };
+            assert_eq!(res.signatures[0].created_at, carried, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn an_encrypted_signature_reports_the_creation_time_it_carries() {
+        let secret = locked_signer();
+        let res = crate::crypto::encrypt_and_sign_internal(
+            0,
+            "",
+            b"signed and encrypted after a slow prompt\n",
+            &[&keys::V4_SIGN.public_armored],
+            &[&secret],
+            Some(pwd_slow),
+            false,
+        )
+        .expect("encrypted");
+        cb::set_seckey_answer(&keys::V4_SIGN.secret_armored);
+        cb::set_pubkey_answer(&keys::V4_NISTP256.public_armored);
+        let opened = crate::crypto::decrypt_and_verify_internal(
+            0,
+            &res.data,
+            Some(cb::seckey_fetch),
+            None,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("decrypted");
+        assert!(opened.is_verified);
+        assert_eq!(
+            res.signatures[0].created_at,
+            opened.signatures[0].created_at
+        );
+    }
+}
+
+#[cfg(test)]
+mod io_failure_tests {
+    //! A signing or encryption whose input cannot be read, or whose output
+    //! cannot be written, ends with an I/O error, as a verification does. It
+    //! was an invalid input or an internal error depending on the mode.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    /// Reads a few bytes, then fails: a file on a failing disk.
+    struct FailingReader(usize);
+
+    impl Read for FailingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::Error::other("the disk failed"));
+            }
+            let n = self.0.min(buf.len()).min(16);
+            buf[..n].fill(b'a');
+            self.0 -= n;
+            Ok(n)
+        }
+    }
+
+    /// Takes nothing: a full disk.
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn sign<R, W>(input: R, output: W, mode: GfrSignMode) -> Option<GfrStatus>
+    where
+        R: Read + Send + Sync,
+        W: Write + Send + Sync,
+    {
+        sign_stream_text_internal(
+            0,
+            "",
+            input,
+            output,
+            &[&keys::V4_SIGN.secret_armored],
+            None,
+            mode,
+            true,
+            false,
+            ClearTextStage::TempFile,
+        )
+        .err()
+    }
+
+    #[test]
+    fn a_failed_read_while_signing_is_an_io_error() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            crate::err::clear_last_error();
+            let mut out = Vec::new();
+            assert_eq!(
+                sign(FailingReader(100), &mut out, mode),
+                Some(GfrStatus::ErrorIo),
+                "{mode:?}"
+            );
+            assert!(
+                crate::err::last_error().contains("cannot read the input"),
+                "{mode:?}: {}",
+                crate::err::last_error()
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_write_while_signing_is_an_io_error() {
+        for mode in [
+            GfrSignMode::Inline,
+            GfrSignMode::ClearText,
+            GfrSignMode::Detached,
+        ] {
+            assert_eq!(
+                sign(&b"text\n"[..], FullDisk, mode),
+                Some(GfrStatus::ErrorIo),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_read_or_write_while_encrypting_is_an_io_error() {
+        let encrypt = |input: &mut (dyn Read + Send + Sync),
+                       output: &mut (dyn Write + Send + Sync)| {
+            crate::crypto::encrypt_stream_internal(
+                0,
+                "",
+                input,
+                output,
+                &[&keys::V4_SIGN.public_armored],
+                false,
+            )
+            .err()
+        };
+        assert_eq!(
+            encrypt(&mut FailingReader(100), &mut Vec::new()),
+            Some(GfrStatus::ErrorIo)
+        );
+        assert_eq!(
+            encrypt(&mut &b"plaintext"[..], &mut FullDisk),
+            Some(GfrStatus::ErrorIo)
+        );
+        let with_password = |input: &mut (dyn Read + Send + Sync),
+                             output: &mut (dyn Write + Send + Sync)| {
+            crate::crypto::encrypt_stream_with_password_internal(
+                0,
+                "",
+                input,
+                output,
+                Some(cb::pwd_correct),
+                false,
+            )
+            .err()
+        };
+        assert_eq!(
+            with_password(&mut FailingReader(100), &mut Vec::new()),
+            Some(GfrStatus::ErrorIo)
+        );
+        assert_eq!(
+            with_password(&mut &b"plaintext"[..], &mut FullDisk),
+            Some(GfrStatus::ErrorIo)
+        );
+    }
+}
+
+#[cfg(test)]
+mod text_signature_tests {
+    //! Text signatures (RFC 9580 §5.2.1.2, type 0x01), as gfpipe makes them
+    //! for gpg's `--textmode`: every line end is hashed as CRLF, so the
+    //! signature holds over the text whatever its line ends become. A binary
+    //! signature (0x00) holds over the exact octets only.
+
+    use super::*;
+    use crate::testutil::{cb, keys};
+
+    const LF: &[u8] = b"first line\nsecond line\n";
+    const CRLF: &[u8] = b"first line\r\nsecond line\r\n";
+
+    fn detached(data: &[u8], fixture: &keys::Fixture, text: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        sign_stream_text_internal(
+            0,
+            "",
+            data,
+            &mut out,
+            &[&fixture.secret_armored],
+            None,
+            GfrSignMode::Detached,
+            false,
+            text,
+            ClearTextStage::TempFile,
+        )
+        .expect("signed");
+        out
+    }
+
+    fn verifies(data: &[u8], sig: &[u8], fixture: &keys::Fixture) -> bool {
+        cb::set_pubkey_answer(&fixture.public_armored);
+        crate::crypto::verify_internal(
+            data,
+            sig,
+            GfrSignMode::Detached,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verify returns a result")
+        .is_verified
+    }
+
+    fn signature_type(sig: &[u8]) -> Option<SignatureType> {
+        let sigs = crate::crypto::parse_all_signature_packets(sig);
+        assert_eq!(sigs.len(), 1);
+        sigs[0].typ()
+    }
+
+    #[test]
+    fn a_text_signature_is_type_0x01_and_holds_over_either_line_end() {
+        for fixture in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            for signed in [LF, CRLF] {
+                let sig = detached(signed, fixture, true);
+                assert_eq!(signature_type(&sig), Some(SignatureType::Text));
+                assert!(verifies(LF, &sig, fixture), "over LF");
+                assert!(verifies(CRLF, &sig, fixture), "over CRLF");
+                assert!(!verifies(b"first line\nsecond line!\n", &sig, fixture));
+            }
+        }
+    }
+
+    #[test]
+    fn a_binary_signature_holds_over_its_own_octets_only() {
+        let sig = detached(LF, &keys::V4_SIGN, false);
+        assert_eq!(signature_type(&sig), Some(SignatureType::Binary));
+        assert!(verifies(LF, &sig, &keys::V4_SIGN));
+        assert!(!verifies(CRLF, &sig, &keys::V4_SIGN));
+    }
+
+    #[test]
+    fn only_a_detached_signature_becomes_a_text_signature() {
+        // Inline signatures stay binary; clear-text ones are text anyway.
+        for (mode, armor, want) in [
+            (GfrSignMode::Inline, false, SignatureType::Binary),
+            (GfrSignMode::ClearText, true, SignatureType::Text),
+        ] {
+            let mut out = Vec::new();
+            sign_stream_text_internal(
+                0,
+                "",
+                LF,
+                &mut out,
+                &[&keys::V4_SIGN.secret_armored],
+                None,
+                mode,
+                armor,
+                true,
+                ClearTextStage::TempFile,
+            )
+            .expect("signed");
+            if mode == GfrSignMode::ClearText {
+                let at = out
+                    .windows(29)
+                    .position(|w| w == b"-----BEGIN PGP SIGNATURE-----")
+                    .expect("a signature block");
+                out.drain(..at);
+            }
+            assert_eq!(signature_type(&out), Some(want), "{mode:?}");
+        }
     }
 }

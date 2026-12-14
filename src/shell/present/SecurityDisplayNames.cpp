@@ -48,16 +48,4 @@ auto SecureLevelDisplayName(int level) -> QString {
   }
 }
 
-auto AppKeyProtectionDisplayName(AppKeyProtection protection) -> QString {
-  switch (protection) {
-    case AppKeyProtection::kKEYCHAIN:
-      return QObject::tr("System keychain");
-    case AppKeyProtection::kPIN:
-      return QObject::tr("PIN at startup");
-    case AppKeyProtection::kNONE:
-      break;
-  }
-  return QObject::tr("No extra protection");
-}
-
 }  // namespace GpgFrontend

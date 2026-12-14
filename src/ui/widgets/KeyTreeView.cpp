@@ -40,21 +40,9 @@
 namespace GpgFrontend::UI {
 
 KeyTreeView::KeyTreeView(QWidget* parent)
-    : QTreeView(parent),
-      checkable_detector_([](auto) { return false; }),
-      key_filter_([](auto) { return true; }),
-      model_(SecureCreateSharedObject<GpgKeyTreeModel>(
-          channel_, GpgAbstractKeyPtrList{}, checkable_detector_, this)),
-      proxy_model_(model_, GpgKeyTreeDisplayMode::kALL, key_filter_, this) {
-  // A reload of the key databases replaces the channel this works on; find
-  // the database again, or say it is gone.
-  KeepBoundToKeyDatabase(
-      this, [this]() { return channel_; },
-      [this](int channel) { SetChannel(channel); }, {},
-      [this]() { drop_model(); });
-
-  init();
-}
+    : KeyTreeView(
+          kGpgFrontendDefaultChannel, [](auto) { return false; },
+          [](auto) { return true; }, parent) {}
 
 KeyTreeView::KeyTreeView(int channel,
                          GpgKeyTreeModel::Detector checkable_detector,
@@ -220,11 +208,6 @@ void KeyTreeView::init() {
           &UISignalStation::SignalKeyDatabaseRefreshDone, this,
           &KeyTreeView::reset_model);
 
-  connect(model_.get(), &GpgKeyTreeModel::SignalKeyCheckedChanged, this,
-          [this](GpgAbstractKey*, bool) {
-            emit SignalKeysChecked(GetAllCheckedKeys());
-          });
-
   // The constructors build an empty model so that key_provider_ does not have
   // to be alive before the member initialiser list runs; the first real build
   // happens here, through the same path every later refresh takes.
@@ -255,11 +238,17 @@ void KeyTreeView::reset_model() {
 
   init_ = false;
 
+  // What was checked is kept across the rebuild: a picker left open while
+  // the keys are refreshed must not lose the user's choice.
+  const auto previously_checked =
+      model_ != nullptr ? model_->GetAllCheckedKeys() : GpgAbstractKeyPtrList{};
+
   model_ = SecureCreateSharedObject<GpgKeyTreeModel>(
       channel_,
       key_provider_ ? key_provider_()
                     : AbstractKeyRepository::GetInstance(channel_).Fetch(),
       checkable_detector_, this, build_mode_);
+  model_->RestoreCheckedKeys(previously_checked);
 
   proxy_model_.setSourceModel(model_.get());
   proxy_model_.SetKeyFilter(key_filter_);
@@ -275,8 +264,8 @@ void KeyTreeView::reset_model() {
   expandAll();
   slot_adjust_column_widths();
 
-  // A new model starts with nothing checked. Without this a picker still
-  // held the old selection, and its Confirm stayed enabled with none.
+  // Whoever acts on the checks is told what survived the rebuild: a key
+  // that is gone is no longer checked, and a Confirm must follow that.
   emit SignalKeysChecked(GetAllCheckedKeys());
 }
 

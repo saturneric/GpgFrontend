@@ -34,6 +34,9 @@ namespace GpgFrontend {
  * @brief The SettingsObject class
  * This class is used to store data for the application securely.
  *
+ * The content is the object itself: operator[] edits it in place, and the
+ * destructor writes it out when it differs from what was loaded. Store() is
+ * only for replacing the whole content with another object.
  */
 class GF_CORE_EXPORT SettingsObject : public QJsonObject {
  public:
@@ -80,6 +83,18 @@ class GF_CORE_EXPORT SettingsObject : public QJsonObject {
    * one object, never as a fallback when Store() returns false.
    */
   void StoreOverridingUnreadable(const QJsonObject&);
+
+  /**
+   * @brief Write the held content to disk now, rather than at destruction.
+   *
+   * For a caller whose answer depends on the change being saved: a trust
+   * decision, or a list the next start opens. Nothing is written when nothing
+   * changed since the load or the last commit, and the destructor writes
+   * nothing more after a successful commit.
+   *
+   * @return false when the write was refused (see LoadFailed()) or failed
+   */
+  auto Commit() -> bool;
 
   /**
    * @brief Whether a stored object exists but could not be read at load time.

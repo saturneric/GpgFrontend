@@ -236,6 +236,11 @@ auto TakeCoString(LPWSTR text) -> QString {
 }
 
 auto LoadWebView2Loader() -> HMODULE {
+  // Loaded once and kept for the life of the process: every caller would
+  // otherwise take one more reference that nothing releases.
+  static HMODULE loader = nullptr;
+  if (loader != nullptr) return loader;
+
   // Beside the binaries, where the build and the package put it, named by
   // its full path. Never through the default search order: that includes the
   // working directory and PATH, where anyone able to drop a file would get
@@ -244,14 +249,9 @@ auto LoadWebView2Loader() -> HMODULE {
       QDir::toNativeSeparators(QDir(QCoreApplication::applicationDirPath())
                                    .filePath(u"WebView2Loader.dll"_s))
           .toStdWString();
-  auto* loader = LoadLibraryExW(
+  loader = LoadLibraryExW(
       beside.c_str(), nullptr,
       LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-  if (loader == nullptr) {
-    loader = LoadLibraryExW(
-        L"WebView2Loader.dll", nullptr,
-        LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-  }
   return loader;
 }
 

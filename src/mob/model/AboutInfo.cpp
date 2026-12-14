@@ -34,6 +34,8 @@
 
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/RustUtils.h"
+#include "shell/present/ProfileStatus.h"
+#include "shell/present/ProjectLinks.h"
 
 #ifdef Q_OS_ANDROID
 #include <android/ndk-version.h>
@@ -45,15 +47,50 @@ namespace GpgFrontend::Mobile {
 
 namespace {
 
+/// One fact: which it is (never shown), its caption and its value.
+struct Fact {
+  QString id;
+  QString label;
+  QString value;
+};
+
 /// The facts with a value, as rows.
-auto Rows(const QList<QPair<QString, QString>>& facts) -> QVariantList {
+auto Rows(const QList<Fact>& facts) -> QVariantList {
   QVariantList rows;
-  for (const auto& [label, value] : facts) {
+  for (const auto& [id, label, value] : facts) {
     if (value.isEmpty()) continue;
-    rows.append(QVariantMap{{QStringLiteral("label"), label},
+    rows.append(QVariantMap{{QStringLiteral("id"), id},
+                            {QStringLiteral("label"), label},
                             {QStringLiteral("value"), value}});
   }
   return rows;
+}
+
+/// Which build fact @p kind is, for a row's id.
+auto FactId(BuildInfoFactKind kind) -> QString {
+  switch (kind) {
+    case BuildInfoFactKind::kVERSION:
+      return QStringLiteral("version");
+    case BuildInfoFactKind::kQT:
+      return QStringLiteral("qt");
+    case BuildInfoFactKind::kGPGME:
+      return QStringLiteral("gpgme");
+    case BuildInfoFactKind::kASSUAN:
+      return QStringLiteral("assuan");
+    case BuildInfoFactKind::kLIBARCHIVE:
+      return QStringLiteral("libarchive");
+    case BuildInfoFactKind::kOPENSSL:
+      return QStringLiteral("openssl");
+    case BuildInfoFactKind::kSODIUM:
+      return QStringLiteral("sodium");
+    case BuildInfoFactKind::kGIT_BRANCH:
+      return QStringLiteral("git_branch");
+    case BuildInfoFactKind::kGIT_COMMIT:
+      return QStringLiteral("git_commit");
+    case BuildInfoFactKind::kBUILT_AT:
+      return QStringLiteral("built_at");
+  }
+  return {};
 }
 
 #ifdef Q_OS_ANDROID
@@ -99,31 +136,31 @@ AboutInfo::AboutInfo(QObject* parent) : QObject(parent) {}
 auto AboutInfo::build() const -> QVariantList {
   // The desktop's list and captions (BuildInfoFacts), shown without the
   // colon the desktop's form puts after them.
-  QList<QPair<QString, QString>> facts;
+  QVariantList rows;
   for (const auto& fact : BuildInfoFacts()) {
-    auto label = fact.Caption().trimmed();
-    if (label.endsWith(u':') || label.endsWith(QChar(0xFF1A))) label.chop(1);
-    facts.append({label, fact.value});
-  }
-  auto rows = Rows(facts);
-  // The commit as git abbreviates it, beside its name like the others; the
-  // whole of it is what is copied. The time it was built, short and in UTC,
-  // the zone said: the desktop's long, local form takes three lines here.
-  const auto commit = GetProjectBuildGitCommitHash();
-  const auto built = GetProjectBuildTimestamp();
-  const auto built_long = QLocale().toString(built);
-  for (auto& row : rows) {
-    auto fact = row.toMap();
-    const auto value = fact.value(QStringLiteral("value")).toString();
-    if (value == commit) {
-      fact.insert(QStringLiteral("full"), commit);
-      fact.insert(QStringLiteral("value"), commit.left(12));
-    } else if (built.isValid() && value == built_long) {
-      fact.insert(QStringLiteral("value"), BuildTimeUtc(built));
-    } else {
-      continue;
+    if (fact.value.isEmpty()) continue;
+    QVariantMap row{
+        {QStringLiteral("id"), FactId(fact.kind)},
+        {QStringLiteral("label"), CaptionWithoutColon(fact.Caption())},
+        {QStringLiteral("value"), fact.value}};
+    switch (fact.kind) {
+      // The commit as git abbreviates it, beside its name like the others;
+      // the whole of it is what is copied.
+      case BuildInfoFactKind::kGIT_COMMIT:
+        row.insert(QStringLiteral("full"), fact.value);
+        row.insert(QStringLiteral("value"), fact.value.left(12));
+        break;
+      // Short and in UTC, the zone said: the desktop's long, local form takes
+      // three lines here.
+      case BuildInfoFactKind::kBUILT_AT:
+        if (const auto built = GetProjectBuildTimestamp(); built.isValid()) {
+          row.insert(QStringLiteral("value"), BuildTimeUtc(built));
+        }
+        break;
+      default:
+        break;
     }
-    row = fact;
+    rows.append(row);
   }
   return rows;
 }
@@ -132,24 +169,30 @@ auto AboutInfo::androidBuild() const -> QVariantList {
 #ifdef Q_OS_ANDROID
   return Rows({
 #ifdef GF_ANDROID_VERSION_CODE
-      {tr("Version code"), QString::number(GF_ANDROID_VERSION_CODE)},
+      {QStringLiteral("version_code"), tr("Version code"),
+       QString::number(GF_ANDROID_VERSION_CODE)},
 #endif
-      {tr("Processor"), QSysInfo::buildCpuArchitecture()},
+      {QStringLiteral("processor"), tr("Processor"),
+       QSysInfo::buildCpuArchitecture()},
 #ifdef GF_ANDROID_MIN_SDK
-      {tr("Needs at least"), AndroidRelease(GF_ANDROID_MIN_SDK)},
+      {QStringLiteral("min_sdk"), tr("Needs at least"),
+       AndroidRelease(GF_ANDROID_MIN_SDK)},
 #endif
 #ifdef GF_ANDROID_TARGET_SDK
-      {tr("Made for"), AndroidRelease(GF_ANDROID_TARGET_SDK)},
+      {QStringLiteral("target_sdk"), tr("Made for"),
+       AndroidRelease(GF_ANDROID_TARGET_SDK)},
 #endif
-      {tr("NDK"), QStringLiteral("%1.%2.%3")
-                      .arg(__NDK_MAJOR__)
-                      .arg(__NDK_MINOR__)
-                      .arg(__NDK_BUILD__)},
+      {QStringLiteral("ndk"), tr("NDK"),
+       QStringLiteral("%1.%2.%3")
+           .arg(__NDK_MAJOR__)
+           .arg(__NDK_MINOR__)
+           .arg(__NDK_BUILD__)},
       // The version alone: the full string names the toolchain's sources.
-      {tr("Compiler"), QStringLiteral("Clang %1.%2.%3")
-                           .arg(__clang_major__)
-                           .arg(__clang_minor__)
-                           .arg(__clang_patchlevel__)},
+      {QStringLiteral("compiler"), tr("Compiler"),
+       QStringLiteral("Clang %1.%2.%3")
+           .arg(__clang_major__)
+           .arg(__clang_minor__)
+           .arg(__clang_patchlevel__)},
   });
 #else
   return {};
@@ -162,21 +205,43 @@ auto AboutInfo::engine() const -> QVariantList {
     return value.isEmpty() ? tr("Unknown") : value;
   };
   return Rows({
-      {tr("Engine version"), or_unknown(info.engine_version)},
-      {tr("Rust compiler"), or_unknown(info.rustc_version)},
-      {tr("Target"), info.target},
-      {tr("Build profile"), info.profile},
+      {QStringLiteral("engine_version"), tr("Engine version"),
+       or_unknown(info.engine_version)},
+      {QStringLiteral("rust_compiler"), tr("Rust compiler"),
+       or_unknown(info.rustc_version)},
+      {QStringLiteral("target"), tr("Target"), info.target},
+      {QStringLiteral("build_profile"), tr("Build profile"), info.profile},
   });
 }
 
 auto AboutInfo::engineDependencies() const -> QVariantList {
-  return Rows(RustEngineBuildInfo().dependencies);
+  // A crate is its own name.
+  QList<Fact> facts;
+  for (const auto& [name, version] : RustEngineBuildInfo().dependencies) {
+    facts.append({name, name, version});
+  }
+  return Rows(facts);
 }
 
 auto AboutInfo::translators() const -> QString {
   QFile file(QStringLiteral(":/TRANSLATORS"));
   if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
   return QString::fromUtf8(file.readAll()).trimmed();
+}
+
+auto AboutInfo::links() const -> QVariantMap {
+  return {
+      {QStringLiteral("website"), Shell::kProjectWebsiteUrl.toString()},
+      {QStringLiteral("websiteShown"), Shell::kProjectWebsiteShown.toString()},
+      {QStringLiteral("docs"), Shell::kProjectDocsUrl.toString()},
+      {QStringLiteral("contact"), Shell::kProjectContactUrl.toString()},
+      {QStringLiteral("source"), Shell::kProjectSourceUrl.toString()},
+      {QStringLiteral("sourceShown"), Shell::kProjectSourceShown.toString()},
+      {QStringLiteral("issues"), Shell::kProjectIssuesUrl.toString()},
+      {QStringLiteral("releases"), Shell::kProjectReleasesUrl.toString()},
+      {QStringLiteral("email"), Shell::kProjectEmail.toString()},
+      {QStringLiteral("copyright"), Shell::kProjectCopyright.toString()},
+  };
 }
 
 }  // namespace GpgFrontend::Mobile

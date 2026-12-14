@@ -137,15 +137,19 @@ auto ModuleNativeRootFor(const QString& descriptor_path) -> QString {
 
   // The macOS bundle is the only layout that splits a namespace across two
   // trees: Apple wants data under Resources and executable code under
-  // Frameworks. Both levels must match -- a namespace that merely happens to
-  // sit under some directory called Resources is not a bundle, and answering
-  // as though it were would point the resolver at nothing.
-  if (parts.size() >= 3 && parts.at(parts.size() - 2) == "modules" &&
-      parts.at(parts.size() - 3) == "Resources") {
-    const auto contents =
-        QStringList(parts.mid(0, parts.size() - 3)).join(u'/');
-    return "/" + contents + "/" + QString::fromUtf8(kAppleModuleNativeRoot) +
-           "/" + namespace_key;
+  // Frameworks. Every level must match, up to the bundle itself -- a portable
+  // install whose own folder happens to be called Resources has
+  // Resources/modules/<key> too, and answering as though it were a bundle
+  // pointed the resolver at nothing and loaded no module at all.
+  if (parts.size() >= 5 && parts.at(parts.size() - 2) == "modules" &&
+      parts.at(parts.size() - 3) == "Resources" &&
+      parts.at(parts.size() - 4) == "Contents" &&
+      parts.at(parts.size() - 5).endsWith(".app")) {
+    // Up from <key> to Contents, textually: whatever precedes the bundle,
+    // a drive letter included, is kept as it was.
+    return QDir::cleanPath(full + "/../../../" +
+                           QString::fromUtf8(kAppleModuleNativeRoot) + "/" +
+                           namespace_key);
   }
 
   return full + "/" + QString::fromUtf8(kModuleNativeDirName);

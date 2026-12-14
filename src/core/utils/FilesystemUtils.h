@@ -54,12 +54,64 @@ auto GF_CORE_EXPORT GetHumanFriendlyFileSize(int64_t size) -> QString;
  * @brief Whether Windows reads @p name as a device (CON, NUL, COM1, LPT1...)
  * rather than a file, whatever the platform this runs on.
  *
- * Case-insensitive, and judged up to the first period with trailing spaces
- * dropped, as Windows does: "nul.txt" and "Con " are devices too. A file or
- * folder of such a name cannot be made there, or names the device instead.
+ * Case-insensitive, and judged up to the first period with surrounding spaces
+ * dropped, as Windows does: "nul.txt" and "Con " are devices too, and so are
+ * COM0, LPT0 and the superscript COM¹ to LPT³. A file or folder of such a
+ * name cannot be made there, or names the device instead.
  *
  * @param name a single file or folder name
  */
 auto GF_CORE_EXPORT IsOSReservedFileName(const QString& name) -> bool;
+
+/**
+ * @brief Whether Windows refuses @p ch in a file name: a control character,
+ * or one of < > : " | ? *. A ":" would open an alternate data stream.
+ */
+auto GF_CORE_EXPORT IsWindowsForbiddenFileNameCharacter(QChar ch) -> bool;
+
+/**
+ * @brief Whether Windows refuses or changes @p name for its characters: one
+ * IsWindowsForbiddenFileNameCharacter() refuses, or a trailing period or
+ * space, which Windows silently drops, so the item gets another name.
+ *
+ * @param name a single file or folder name
+ */
+auto GF_CORE_EXPORT HasWindowsForbiddenFileNameCharacter(const QString& name)
+    -> bool;
+
+/**
+ * @brief Whether Windows cannot create @p name as itself: a device name
+ * (IsOSReservedFileName()) or one HasWindowsForbiddenFileNameCharacter()
+ * refuses. The one rule every copy of it follows.
+ *
+ * @param name a single file or folder name
+ */
+auto GF_CORE_EXPORT IsWindowsUnsafeFileName(const QString& name) -> bool;
+
+/**
+ * @brief Whether @p path is @p dir or lies under it, judged on the cleaned
+ * absolute paths, a whole segment at a time.
+ *
+ * "<dir>/../elsewhere" is not inside, and "<dir>-other" is not under "<dir>".
+ * Links are not resolved.
+ *
+ * @param path the path to judge
+ * @param dir the directory
+ */
+auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
+                                          const QString& dir) -> bool;
+
+/**
+ * @brief Whether @p path lies under @p dir and is not @p dir itself, by the
+ * same rule as IsPathInsideDirectory().
+ *
+ * For a path that has to name something inside a folder, a file the folder
+ * holds or a subfolder, never the folder.
+ *
+ * @param path the path to judge
+ * @param dir the directory
+ */
+auto GF_CORE_EXPORT IsPathUnderDirectory(const QString& path,
+                                         const QString& dir) -> bool;
 
 }  // namespace GpgFrontend

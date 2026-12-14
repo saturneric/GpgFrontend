@@ -77,6 +77,18 @@ auto RenameFileRetryingWhileBusy(const QString &from, const QString &to)
   return QDir().rename(from, to);
 }
 
+auto ReplaceFileRetryingWhileBusy(const QString &from, const QString &to)
+    -> bool {
+  // rename(2) would also put a directory over an empty one.
+  struct stat st{};
+  if (::lstat(QFile::encodeName(from).constData(), &st) != 0 ||
+      S_ISDIR(st.st_mode)) {
+    return false;
+  }
+  return ::rename(QFile::encodeName(from).constData(),
+                  QFile::encodeName(to).constData()) == 0;
+}
+
 auto FlushToDisk(int fd) -> bool {
   if (fd < 0) return false;
 

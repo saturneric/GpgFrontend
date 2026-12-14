@@ -35,6 +35,8 @@
 #include <QVariantList>
 #include <functional>
 
+#include "core/model/GFBuffer.h"
+
 namespace GpgFrontend::Mobile {
 
 /**
@@ -70,6 +72,10 @@ class ProfilesController : public QObject {
   [[nodiscard]] auto Busy() const -> bool;
   [[nodiscard]] static auto MinPassphraseLength() -> int;
 
+  /// How long @p text is, as minPassphraseLength counts it: in characters,
+  /// an emoji one.
+  [[nodiscard]] Q_INVOKABLE int secretLength(const QString& text) const;
+
   /// Why @p name cannot be a new profile's, empty when it can.
   Q_INVOKABLE [[nodiscard]] QString nameProblem(const QString& name) const;
 
@@ -84,13 +90,28 @@ class ProfilesController : public QObject {
   /// document the system's picker gave). Reported by SignalExported.
   Q_INVOKABLE void exportTo(const QUrl& url, const QString& passphrase);
 
+  /// Keep @p passphrase for the export while the system's save picker is up:
+  /// here, in secure memory, not in the page. exportHeldTo() takes it;
+  /// dropExportPassphrase() forgets it.
+  Q_INVOKABLE void holdExportPassphrase(const QString& passphrase);
+  /// exportTo() @p url with the passphrase held, which is then no longer
+  /// held. None held is a passphrase too short.
+  Q_INVOKABLE void exportHeldTo(const QUrl& url);
+  /// Wipe the passphrase held for an export (the picker was cancelled).
+  Q_INVOKABLE void dropExportPassphrase();
+  /// Whether a passphrase is held for an export.
+  [[nodiscard]] auto HoldsExportPassphrase() const -> bool;
+
   /// Read the package at @p url. A sealed one asks for its passphrase
-  /// (SignalPassphraseNeeded, then importWith()); reported by
+  /// (SignalPassphraseNeeded, then importWith()); once read, its name is
+  /// asked for (SignalNameNeeded, then importAs()); reported by
   /// SignalImported.
   Q_INVOKABLE void importFrom(const QUrl& url);
   /// Go on with the import waiting for its passphrase.
   Q_INVOKABLE void importWith(const QString& passphrase);
-  /// Drop the import waiting for its passphrase.
+  /// Go on with the import waiting for its name: added as @p name.
+  Q_INVOKABLE void importAs(const QString& name);
+  /// Drop the import waiting for its passphrase or its name.
   Q_INVOKABLE void cancelImport();
 
   /// Open the profile @p id from the next start on, and start again now.
@@ -119,7 +140,8 @@ class ProfilesController : public QObject {
   static auto OpenDefaultProfile(const QString& installed_root) -> bool;
 
   /// Remove every package left in the cache by an earlier run (one ended
-  /// while a package was written or read); called once at start.
+  /// while a package was written or read), and every profile one unpacked
+  /// and did not adopt; called once at start, before any import.
   static void RemoveLeftPackages();
 
   /// Where the choice is kept, under @p installed_root.
@@ -137,6 +159,9 @@ class ProfilesController : public QObject {
   /// The package at the URL given is sealed: importWith() goes on. @p error
   /// says why the last passphrase did not open it, empty the first time.
   void SignalPassphraseNeeded(const QString& error);
+  /// The package is read: importAs() goes on, @p name offered. @p error
+  /// says why the last name was not taken, empty the first time.
+  void SignalNameNeeded(const QString& name, const QString& error);
   /// @p id is the new profile's, @p name its name; @p note what the person
   /// needs to know of it (a key database that did not travel), else empty.
   void SignalImported(bool succeeded, const QString& error, const QString& id,
@@ -146,13 +171,21 @@ class ProfilesController : public QObject {
   struct Pending;
 
   void set_busy(bool busy);
+  /// exportTo(), with the passphrase already in secure memory; @p length is
+  /// its length in characters (SecretCharacterCount()).
+  void export_to(const QUrl& url, GFBuffer passphrase, int length);
   void read_package(const QString& passphrase);
+  /// Add the profile read as @p name, a name already checked.
+  void adopt(const QString& name);
   void finish_import(bool succeeded, const QString& error,
                      const QString& id = {}, const QString& name = {},
                      const QString& note = {});
 
   bool busy_ = false;
   std::unique_ptr<Pending> pending_;  ///< the import being read
+  /// The export's passphrase while the save picker is up, and its length.
+  GFBuffer export_secret_;
+  int export_secret_length_ = 0;
 };
 
 }  // namespace GpgFrontend::Mobile

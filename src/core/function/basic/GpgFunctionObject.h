@@ -170,7 +170,7 @@ struct IsEngineScoped<T, std::void_t<decltype(T::kEngineScoped)>>
  * @brief CRTP base that provides per-channel singleton lifecycle management.
  *
  * Derive from SingletonFunctionObject<T> to gain GetInstance(),
- * CreateInstance(), ReleaseChannel(), and related helpers. Instances are
+ * CreateInstance(), and related helpers. Instances are
  * created on first access, stored in SingletonStorage, and retrieved by channel
  * ID. Copy and move are deleted; construction is protected.
  *
@@ -263,17 +263,6 @@ class SingletonFunctionObject : public ChannelObject {
     }
     if (superseded != nullptr) KeepSupersededObject(std::move(superseded));
     return *static_cast<T*>(channel_object);
-  }
-
-  /**
-   * @brief Destroy and remove the T singleton for the given channel.
-   *
-   * @param channel channel ID whose instance should be released
-   */
-  static void ReleaseChannel(int channel) {
-    SingletonStorageCollection::GetInstance()
-        ->GetSingletonStorage(typeid(T))
-        ->ReleaseChannel(channel);
   }
 
   /**

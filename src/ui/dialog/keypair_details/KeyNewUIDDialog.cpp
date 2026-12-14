@@ -36,7 +36,6 @@
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/KeyGenerateHelper.h"
-#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 KeyNewUIDDialog::KeyNewUIDDialog(int channel, GpgKeyPtr key, QWidget* parent)
@@ -72,16 +71,21 @@ KeyNewUIDDialog::KeyNewUIDDialog(int channel, GpgKeyPtr key, QWidget* parent)
   comment_->setClearButtonEnabled(true);
   comment_->setPlaceholderText(tr("Optional comment"));
 
+  // What is wrong with a field is said under it, in the words key generation
+  // uses.
+  name_problem_ = CreateFieldProblemLabel(this);
+  email_problem_ = CreateFieldProblemLabel(this);
+  comment_problem_ = CreateFieldProblemLabel(this);
+
   auto* form_layout = new QFormLayout();
   form_layout->setContentsMargins(0, 0, 0, 0);
   form_layout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
   form_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  form_layout->addRow(tr("Name"), name_);
-  form_layout->addRow(tr("Email"), email_);
-  form_layout->addRow(tr("Comment"), comment_);
-
-  summary_label_ = new QLabel();
-  summary_label_->setWordWrap(true);
+  form_layout->addRow(tr("Name"), FieldWithProblem(name_, name_problem_, this));
+  form_layout->addRow(tr("Email"),
+                      FieldWithProblem(email_, email_problem_, this));
+  form_layout->addRow(tr("Comment"),
+                      FieldWithProblem(comment_, comment_problem_, this));
 
   button_box_ =
       new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -106,7 +110,6 @@ KeyNewUIDDialog::KeyNewUIDDialog(int channel, GpgKeyPtr key, QWidget* parent)
   layout->setSpacing(12);
   layout->addLayout(header_layout);
   layout->addLayout(form_layout);
-  layout->addWidget(summary_label_);
   layout->addWidget(button_box_);
 
   connect(name_, &QLineEdit::textChanged, this,
@@ -135,35 +138,19 @@ KeyNewUIDDialog::KeyNewUIDDialog(int channel, GpgKeyPtr key, QWidget* parent)
 }
 
 void KeyNewUIDDialog::refresh_widgets_state() {
-  const auto name = name_->text().trimmed();
-  const auto email = email_->text().trimmed();
-  const auto comment = comment_->text().trimmed();
+  // The rule and the words key generation uses (shell). The name's length is
+  // only advisory (handled at submit).
+  const auto check =
+      CheckKeyGenIdentity(name_->text(), email_->text(), comment_->text());
 
-  // The rule key generation uses (shell); only the wording is this
-  // dialog's. The name's length is only advisory (handled at submit).
-  const auto check = CheckKeyGenIdentity(name, email, comment);
-  const bool valid = check.Ok();
+  // An empty name is not yet a mistake: the hint above says a name is needed,
+  // and Create stays off until there is one.
+  ShowFieldProblem(name_problem_,
+                   name_->text().trimmed().isEmpty() ? QString() : check.name);
+  ShowFieldProblem(email_problem_, check.email);
+  ShowFieldProblem(comment_problem_, check.comment);
 
-  QString message;
-  if (name.isEmpty()) {
-    message = tr("Enter a name for the User ID.");
-  } else if (!check.name.isEmpty() || !check.comment.isEmpty()) {
-    // The name and comment become part of an RFC 2822 mail name-addr
-    // ("Name (Comment) <email>"), so its delimiters are refused.
-    message = tr(
-        "Name and comment must not contain the characters '(', ')', '<', '>' "
-        "or control characters.");
-  } else if (!check.email.isEmpty()) {
-    message = tr("Please give a valid email address.");
-  } else {
-    message = tr("Ready to create the User ID.");
-  }
-
-  SetLabelTextColor(summary_label_, valid ? AccentColor(palette(), true)
-                                          : DangerColor(palette()));
-  summary_label_->setText(message);
-
-  button_box_->button(QDialogButtonBox::Ok)->setEnabled(valid);
+  button_box_->button(QDialogButtonBox::Ok)->setEnabled(check.Ok());
 }
 
 void KeyNewUIDDialog::slot_create_new_uid() {

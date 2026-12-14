@@ -19,6 +19,9 @@ Page {
 
     signal back()
 
+    // Where the project lives, as the desktop's About says it.
+    readonly property var links: aboutInfo.links()
+
     function copyLink(address) {
         copier.copy(address, false)
         notice.show(qsTr("Address copied."))
@@ -86,7 +89,7 @@ Page {
             ItemDelegate {
                 id: star
 
-                readonly property string url: "https://github.com/saturneric/GpgFrontend"
+                readonly property string url: page.links.source
 
                 objectName: "aboutStar"
                 Layout.fillWidth: true
@@ -142,11 +145,11 @@ Page {
             Repeater {
                 model: [
                     {"text": qsTr("Report an issue on GitHub"),
-                     "url": "https://github.com/saturneric/GpgFrontend/issues"},
+                     "url": page.links.issues},
                     {"text": qsTr("About and contact information"),
-                     "url": "https://gpgfrontend.bktus.com/overview/contact/"},
-                    {"text": qsTr("Email"), "url": "mailto:eric@bktus.com",
-                     "shown": "eric@bktus.com"},
+                     "url": page.links.contact},
+                    {"text": qsTr("Email"), "url": "mailto:" + page.links.email,
+                     "shown": page.links.email},
                 ]
 
                 ListRow {
@@ -165,14 +168,14 @@ Page {
 
             Repeater {
                 model: [
-                    {"text": qsTr("Website"), "shown": "gpgfrontend.bktus.com",
-                     "url": "https://gpgfrontend.bktus.com"},
+                    {"text": qsTr("Website"), "shown": page.links.websiteShown,
+                     "url": page.links.website},
                     {"text": qsTr("Documentation"), "shown": qsTr("User guides and overview"),
-                     "url": "https://gpgfrontend.bktus.com/overview/glance"},
-                    {"text": qsTr("Source code"), "shown": "github.com/saturneric/GpgFrontend",
-                     "url": "https://github.com/saturneric/GpgFrontend"},
+                     "url": page.links.docs},
+                    {"text": qsTr("Source code"), "shown": page.links.sourceShown,
+                     "url": page.links.source},
                     {"text": qsTr("Release notes"), "shown": qsTr("Changelog and downloads"),
-                     "url": "https://github.com/saturneric/GpgFrontend/releases"},
+                     "url": page.links.releases},
                 ]
 
                 ListRow {
@@ -219,13 +222,17 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.labelSize
                 color: Material.secondaryTextColor
-                text: "\u00A9 2021-2026 Saturneric <eric@bktus.com>"
+                text: page.links.copyright
             }
         }
     }
 
     OutputActions {
         id: copier
+    }
+
+    AboutInfo {
+        id: aboutInfo
     }
 
     Snackbar {

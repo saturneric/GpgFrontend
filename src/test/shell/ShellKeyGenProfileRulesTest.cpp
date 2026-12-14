@@ -28,12 +28,15 @@
 
 #include <gtest/gtest.h>
 
+#include "shell/KeyGenProfileTestAlgos.h"
 #include "shell/rules/KeyGenProfile.h"
 #include "shell/rules/KeyGenProfileRules.h"
 
 namespace GpgFrontend::Test {
 
+using namespace KeyGenTestAlgos;
 using Shell::CheckKeyGenProfileAction;
+using Shell::DescribeKeyGenProfileFacts;
 using Shell::DescribeKeyGenProfileRefusal;
 using Shell::KeyGenProfileAction;
 using Shell::KeyGenProfileRefusal;
@@ -150,6 +153,50 @@ TEST(ShellKeyGenProfileRulesTest, AMissingDefaultProfileIsNoticed) {
   EXPECT_FALSE(IsDefaultKeyGenProfileMissing({offered}, u" everyday "_s));
   EXPECT_TRUE(IsDefaultKeyGenProfileMissing({offered}, u"Gone"_s));
   EXPECT_TRUE(IsDefaultKeyGenProfileMissing({}, u"Gone"_s));
+}
+
+TEST(ShellKeyGenProfileRulesTest, AProfileIsDescribedWhateverTheEngine) {
+  const auto profiles = MakeDefaultKeyGenProfiles();
+  const auto find = [&profiles](const QString& algo, const QString& s_algo) {
+    for (const auto& p : profiles) {
+      if (p.key_algo == algo && p.s_key_algo == s_algo) return p;
+    }
+    ADD_FAILURE() << "no profile " << algo.toStdString();
+    return KeyGenProfile{};
+  };
+  const auto modern = find(u"ed25519"_s, u"cv25519"_s);
+  const auto rsa = find(u"rsa4096"_s, {});  // no subkey
+  const auto hybrid = find(u"ed25519"_s, u"ky768"_s);
+
+  const auto all = DescribeKeyGenProfileFacts(modern, PrimaryAlgos(),
+                                              SubkeyAlgos(), AllPairings);
+  EXPECT_EQ(all.signing, u"Ed25519"_s);
+  EXPECT_EQ(all.encryption, u"X25519"_s);
+  EXPECT_EQ(all.algorithms, u"Ed25519 \u00b7 X25519"_s);
+  EXPECT_FALSE(all.validity.isEmpty());
+  EXPECT_TRUE(all.missing.isEmpty());
+
+  // A primary key that encrypts says so, rather than "None".
+  const auto rsa_facts = DescribeKeyGenProfileFacts(rsa, PrimaryAlgos(),
+                                                    SubkeyAlgos(), AllPairings);
+  EXPECT_TRUE(rsa_facts.encryption.contains(u"RSA-4096"_s))
+      << rsa_facts.encryption.toStdString();
+
+  // An engine without hybrids names exactly what it lacks, and still says
+  // what the profile is.
+  const auto lacking =
+      DescribeKeyGenProfileFacts(hybrid, KeyGenerateInfo::kPrimaryKeyAlgos,
+                                 KeyGenerateInfo::kSubKeyAlgos, NoPairings);
+  EXPECT_EQ(lacking.encryption, u"ML-KEM-768 + X25519"_s);
+  EXPECT_EQ(lacking.missing, QStringList{u"ML-KEM-768"_s});
+
+  // Lifetimes that differ are both given.
+  auto split = modern;
+  split.s_key_validity = u"1y"_s;
+  EXPECT_NE(DescribeKeyGenProfileFacts(split, PrimaryAlgos(), SubkeyAlgos(),
+                                       AllPairings)
+                .validity,
+            all.validity);
 }
 
 }  // namespace GpgFrontend::Test

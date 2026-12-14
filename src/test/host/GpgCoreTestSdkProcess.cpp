@@ -29,7 +29,9 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QString>
+#include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
 #include "core/function/gpg/GpgCommandExecutor.h"
@@ -58,13 +60,17 @@ struct Outcome {
   int calls = 0;
   int exit_code = -1;
   QString out;
+  QByteArray out_bytes;
+  QByteArray err_bytes;
 };
 
-void Record(void* data, int exit_code, const char* out, const char* /*err*/) {
+void Record(void* data, int exit_code, const char* out, const char* err) {
   auto* outcome = static_cast<Outcome*>(data);
   outcome->calls++;
   outcome->exit_code = exit_code;
   outcome->out = QString::fromUtf8(out);
+  outcome->out_bytes = QByteArray(out);
+  outcome->err_bytes = QByteArray(err);
 }
 
 }  // namespace
@@ -107,6 +113,34 @@ TEST(SdkProcessTest, ACommandThatDidNotFinishIsAFailure) {
             0);
   EXPECT_EQ(killed.calls, 1);
   EXPECT_NE(killed.exit_code, 0) << "a killed command succeeded";
+}
+
+// The output used to pass through QString on its way to the module, so every
+// byte that is not UTF-8 arrived as U+FFFD (EF BF BD).
+TEST(SdkProcessTest, OutputArrivesAsTheBytesTheProgramWrote) {
+  Outcome outcome;
+  ASSERT_EQ(
+      gf::sdk::RunCommand(Ctx(), "/bin/sh",
+                          {"-c", R"(printf '\377\376ok'; printf '\377' >&2)"},
+                          &Record, &outcome),
+      0);
+  ASSERT_EQ(outcome.calls, 1);
+  EXPECT_EQ(outcome.out_bytes, QByteArray("\xff\xfeok"));
+  EXPECT_EQ(outcome.err_bytes, QByteArray("\xff"));
+}
+
+// A Command's callback defaults to null, and process.execute skips a context
+// without one: a command given no callback never ran, and the batch still
+// answered 0.
+TEST(SdkProcessTest, ACommandWithNoCallbackStillRuns) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto marker = dir.filePath("ran");
+  ASSERT_EQ(gf::sdk::RunCommand(Ctx(), "/bin/sh",
+                                {"-c", R"(printf x > "$1")", "sh", marker},
+                                nullptr, nullptr),
+            0);
+  EXPECT_TRUE(QFileInfo::exists(marker)) << "the command was never started";
 }
 
 #endif

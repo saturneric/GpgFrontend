@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "core/model/GFBuffer.h"
 #include "core/typedef/CoreTypedef.h"
 
@@ -57,6 +59,30 @@ auto GF_CORE_EXPORT WriteFileGFBuffer(const QString& file_name, GFBuffer data)
     -> bool;
 
 /**
+ * @brief Write a GFBuffer to a file as WriteFileGFBuffer() does, also where
+ * the file system cannot make it owner-only.
+ *
+ * FAT on a USB stick, exFAT and some network shares refuse to make a file
+ * owner-only, or take the change and keep none of it. WriteFileGFBuffer()
+ * refuses to write there; this writes, and says so in @p owner_only.
+ *
+ * @param file_name destination file path
+ * @param data binary data to write
+ * @param owner_only set to whether the file is readable by its owner only
+ * (where Platform::OwnerOnlyPermissionsAreEnforced() is false, whether the
+ * bits could be set)
+ * @return true on success, false if the file could not be opened or written
+ */
+auto GF_CORE_EXPORT WriteFileGFBufferOwnerOnlyIfPossible(
+    const QString& file_name, const GFBuffer& data, bool& owner_only) -> bool;
+
+#ifdef GF_BUILD_TESTS
+/// Have every write above fail to make its file owner-only, as a file system
+/// without permissions does.
+void GF_CORE_EXPORT RefuseOwnerOnlyForTesting(bool refuse);
+#endif
+
+/**
  * @brief Read the entire contents of a file into a QByteArray.
  *
  * @param file_name path to the file to read
@@ -81,16 +107,6 @@ auto GF_CORE_EXPORT WriteFile(const QString& file_name, const QByteArray& data)
     -> bool;
 
 /**
- * @brief The file hash report as text: FormatFileHashInfo() of
- * CalculateFileHashInfo().
- *
- * @param file_path path to the file to hash
- * @return the report (name, size, MD5, SHA-1, SHA-256), or an error report
- * naming the file when it cannot be read
- */
-auto GF_CORE_EXPORT CalculateHash(const QString& file_path) -> QString;
-
-/**
  * @brief Compute the file hash report as structured (key, value) field pairs.
  *
  * This is the source of truth for the hash report: the file is read and hashed
@@ -99,10 +115,12 @@ auto GF_CORE_EXPORT CalculateHash(const QString& file_path) -> QString;
  * localized string back into data.
  *
  * @param file_path path to the file to hash
+ * @param stop when given and set, the hashing stops before the next read
  * @return ordered list of (key, value) pairs, empty if the file cannot be
- * opened or a read fails
+ * opened, a read fails, or it was stopped
  */
-auto GF_CORE_EXPORT CalculateFileHashInfo(const QString& file_path)
+auto GF_CORE_EXPORT CalculateFileHashInfo(
+    const QString& file_path, const std::atomic_bool* stop = nullptr)
     -> QList<QPair<QString, QString>>;
 
 /**
@@ -114,37 +132,6 @@ auto GF_CORE_EXPORT CalculateFileHashInfo(const QString& file_path)
  */
 auto GF_CORE_EXPORT
 FormatFileHashInfo(const QList<QPair<QString, QString>>& fields) -> QString;
-
-/**
- * @brief Calculate a checksum of the data behind an already open device.
- *
- * The device is rewound before hashing, so a caller that has already read a
- * header from it can reuse the very same handle instead of reopening the path.
- * This is what lets a module binary be hashed and loaded from one single open.
- *
- * @param io an open, readable and seekable device
- * @return hex-encoded checksum string, empty on error
- */
-auto GF_CORE_EXPORT CalculateBinaryChacksum(QIODevice& io) -> QString;
-
-/**
- * @brief Calculate a checksum of a binary file and return it as a hex string.
- *
- * @param path path to the binary file
- * @return hex-encoded checksum string
- */
-auto GF_CORE_EXPORT CalculateBinaryChacksum(const QString& path) -> QString;
-
-/**
- * @brief Return a fresh path in the system temp directory.
- *
- * Nothing is created there, so another user sharing the directory could
- * create it first: for data, use CreateTempFileAndWriteData(), which creates
- * its file exclusively and owner-only.
- *
- * @return absolute path to a temporary file (not yet created)
- */
-auto GF_CORE_EXPORT GetTempFilePath() -> QString;
 
 /**
  * @brief Create a new owner-only temporary file, write string @p data to it,
@@ -220,10 +207,12 @@ auto GF_CORE_EXPORT KeptFolderPath(const QString& final_path) -> QString;
 /**
  * @brief Move a staged output file to its final path.
  *
- * An existing final file is renamed aside first and only removed once the new
- * one is in place, so a failed rename leaves the original untouched. An
- * existing folder is never removed: it is kept beside the new output under
- * KeptFolderPath()'s name.
+ * An existing final file is replaced in one rename, so the path always holds
+ * the old file or the new one. Where that cannot be done (an existing folder,
+ * or a file the platform will not replace), it is renamed aside first and
+ * only removed once the new one is in place, so a failed rename leaves the
+ * original untouched. An existing folder is never removed: it is kept beside
+ * the new output under KeptFolderPath()'s name.
  *
  * @param temp_path staged output produced by MakeSafeOutputTempPath()
  * @param final_path path the output belongs at

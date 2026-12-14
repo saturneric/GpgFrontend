@@ -30,9 +30,16 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 
 #ifndef Q_OS_WINDOWS
 #include <sys/un.h>
+#endif
+
+#ifdef Q_OS_ANDROID
+#include <sys/system_properties.h>
+
+#include <array>
 #endif
 
 #include "core/profile/ProfileSecureKeyManager.h"
@@ -167,15 +174,49 @@ auto LinuxPinentryCandidates(bool has_session_bus) -> QStringList {
 }
 
 auto PinentrySearchOrder() -> PinentrySearch {
+  PinentrySearch search;
 #if defined(Q_OS_LINUX)
-  return {LinuxPinentryCandidates(HasDBusSessionBus()),
-          {u"/bin"_s, u"/usr/bin"_s, u"/usr/local/bin"_s}};
+  search.names = LinuxPinentryCandidates(HasDBusSessionBus());
+  search.directories = {u"/bin"_s, u"/usr/bin"_s, u"/usr/local/bin"_s};
 #elif defined(Q_OS_MACOS)
-  return {{u"pinentry-mac"_s, u"pinentry-qt"_s},
-          {u"/opt/homebrew/bin"_s, u"/usr/local/bin"_s}};
+  search.names = {u"pinentry-mac"_s, u"pinentry-qt"_s};
+  search.directories = {u"/opt/homebrew/bin"_s, u"/usr/local/bin"_s};
 #else
-  return {{u"pinentry-qt"_s}, {}};
+  search.names = {u"pinentry-qt"_s};
 #endif
+#ifdef Q_OS_WINDOWS
+  search.must_be_found = false;
+#endif
+  if (IsFlatpakENV()) search.packaged = u"/app/bin/pinentry-qt"_s;
+  return search;
+}
+
+auto InstalledSettingsFilePath() -> QString {
+#ifdef Q_OS_WINDOWS
+  return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+         "/config.ini";
+#else
+  return {};
+#endif
+}
+
+auto BundledGnuPGDir(const QString &app_dir) -> QString {
+#ifdef Q_OS_WINDOWS
+  return app_dir + "/../gnupg/bin";
+#else
+  Q_UNUSED(app_dir)
+  return {};
+#endif
+}
+
+auto RequestedLogLevelProperty() -> QString {
+#ifdef Q_OS_ANDROID
+  std::array<char, PROP_VALUE_MAX> value{};
+  if (__system_property_get("debug.gpgfrontend.log_level", value.data()) > 0) {
+    return QString::fromLatin1(value.data());
+  }
+#endif
+  return {};
 }
 
 }  // namespace GpgFrontend::Platform

@@ -89,7 +89,7 @@ Alert {
         ProblemLabel {
             objectName: "pinMismatch"
             text: !sheet.creating || pin.text.length === 0 ? ""
-                  : pin.text.length < InteractionBridge.minPinLength
+                  : InteractionBridge.secretLength(pin.text) < InteractionBridge.minPinLength
                   ? qsTr("Use at least %n characters.", "", InteractionBridge.minPinLength)
                   : repeat.text.length > 0 && pin.text !== repeat.text
                   ? qsTr("The two PINs are not the same.") : ""
@@ -114,7 +114,8 @@ Alert {
                 text: sheet.creating ? qsTr("Set PIN") : qsTr("Unlock")
                 enabled: pin.text.length > 0
                          && (!sheet.creating
-                             || (pin.text.length >= InteractionBridge.minPinLength
+                             || (InteractionBridge.secretLength(pin.text)
+                                 >= InteractionBridge.minPinLength
                                  && pin.text === repeat.text))
                 onClicked: {
                     InteractionBridge.answer(sheet.request.id,

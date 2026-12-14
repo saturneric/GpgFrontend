@@ -36,6 +36,7 @@
 #include "core/function/PassphraseGenerator.h"
 #include "core/function/SecureMemoryAllocator.h"
 #include "core/function/SecureRandomGenerator.h"
+#include "core/function/rpgp/RustEngineFunctions.h"
 #include "core/utils/MemoryUtils.h"
 
 namespace GpgFrontend::Test {
@@ -78,10 +79,8 @@ TEST(SecureMemoryAllocatorTest, FreeNullPointer) {
 }
 
 TEST(SecureMemoryAllocatorTest, DoubleFreeShouldWarn) {
-  // The secure tier, because it is tracked at every level. The normal tier is
-  // not: boot allocates at level 0 before the profile sets the level, and from
-  // then on a block the normal tier does not know is handed to plain free(),
-  // so a double free there is caught only if the C library happens to notice.
+  // The secure tier, because it is tracked at every level. The normal tier's
+  // untracked blocks are covered by UntrackedDoubleFreeIsReported.
   void* ptr = SMASecMalloc(64);
   ASSERT_NE(ptr, nullptr);
   SMASecFree(ptr);
@@ -117,19 +116,74 @@ TEST(SecureMemoryAllocatorTest, SecReallocAndDataIntegrity) {
 
 TEST(SecureMemoryAllocatorTest, SecFreeNullPointer) { SMASecFree(nullptr); }
 
-TEST(SecureMemoryAllocatorTest, SecDoubleFreeShouldWarn) {
-  const auto secure_level = qApp->property("GFSecureLevel").toInt();
-  // do not test for normal free()
-  if (secure_level < 1) return;
+TEST(SecureMemoryAllocatorTest, UntrackedDoubleFreeIsReported) {
+  // Below level 1 a plain block is untracked and goes back to free(). The
+  // allocator remembers what it released, so a second release of the same
+  // pointer is reported (fatal in a debug build) instead of reaching free()
+  // again, for a plain block and for a secure one released through SMAFree.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(0);
 
-  void* ptr = SMASecMalloc(128);
-  ASSERT_NE(ptr, nullptr);
-  SMASecFree(ptr);
+  void* plain = SMAMalloc(48);
+  ASSERT_NE(plain, nullptr);
+  SMAFree(plain);
+
+  void* secure = SMASecMalloc(48);
+  ASSERT_NE(secure, nullptr);
+  SMAFree(secure);
+
 #ifdef DEBUG
-  EXPECT_DEATH({ SMAFree(ptr); }, "");
+  EXPECT_DEATH({ SMAFree(plain); }, "");
+  EXPECT_DEATH({ SMAFree(secure); }, "");
+  EXPECT_DEATH({ (void)SMARealloc(plain, 96); }, "");
 #else
-  SMASecFree(ptr);
+  SMAFree(plain);
+  SMAFree(secure);
 #endif
+}
+
+TEST(SecureMemoryAllocatorTest, AReleasedAddressHandedOutAgainIsReleasedOnce) {
+  // The heap reuses addresses. Once the allocator hands a released address
+  // out again it is a live block, and its one release must succeed.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(0);
+
+  for (int i = 0; i < 10000; ++i) {
+    void* ptr = SMAMalloc(40);
+    ASSERT_NE(ptr, nullptr);
+    ptr = SMARealloc(ptr, (i % 3 == 0) ? 4000 : 24);
+    ASSERT_NE(ptr, nullptr);
+    SMAFree(ptr);
+  }
+}
+
+TEST(SecureMemoryAllocatorTest, SecDoubleFreeShouldWarn) {
+  // At the raised levels, set here rather than taken from the profile, which
+  // runs at 0. A secure block released through SMAFree leaves the registry,
+  // so a second release is reported as an invalid free (fatal in a debug
+  // build) instead of reaching the C library. The second release goes through
+  // SMASecFree: SMAFree of a pointer it does not know hands it to plain free()
+  // once the normal tier ever ran untracked, which boot always does.
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+
+  for (const int level : {1, 2}) {
+    SCOPED_TRACE(level);
+    SMASetSecureLevel(level);
+
+    void* ptr = SMASecMalloc(128);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(SMASecIsGuarded(ptr), level >= 2);
+    SMAFree(ptr);
+
+#ifdef DEBUG
+    EXPECT_DEATH({ SMASecFree(ptr); }, "");
+#else
+    SMASecFree(ptr);
+#endif
+  }
 }
 
 TEST(SecureMemoryAllocatorTest, SecMallocReturnsZeroedMemory) {
@@ -327,7 +381,7 @@ TEST(GFBufferFactoryTest, RandomGpgPassphase) {
 
 TEST(GFBufferFactoryTest, RandomGpgZBasePassphase) {
   GFBufferFactory factory;
-  auto pass = factory.RandomGpgZBasePassphase(31);
+  auto pass = factory.RandomGpgZBasePassphase();
   ASSERT_TRUE(pass.has_value());
   EXPECT_EQ(pass->Size(), 31);
 }
@@ -359,6 +413,47 @@ TEST(GFBufferFactoryTest, EncryptLiteAndDecryptLite) {
   auto dec = factory.DecryptLite(pass, *enc);
   ASSERT_TRUE(dec.has_value());
   EXPECT_EQ(*dec, plain);
+}
+
+// The container is authenticated end to end: a change to any one byte (the
+// magic, the salt, the nonce, the ciphertext or the tag), a byte cut off or
+// one added, and nothing comes back, rather than a plaintext that is wrong.
+TEST(AESCryptoHelperTest, ATamperedContainerDecryptsToNothing) {
+  const auto key = SecureRandomGenerator::Generate(32);
+  ASSERT_TRUE(key.has_value());
+  const GFBuffer plain("a secret worth keeping");
+
+  const auto sealed = AESCryptoHelper::EncryptLite(*key, plain);
+  ASSERT_TRUE(sealed.has_value());
+  const auto bytes = sealed->ConvertToQByteArray();
+
+  // Untouched, it opens: the failures below are the changes, not the copy.
+  const auto intact = AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes));
+  ASSERT_TRUE(intact.has_value());
+  EXPECT_EQ(*intact, plain);
+
+  for (qsizetype i = 0; i < bytes.size(); ++i) {
+    auto flipped = bytes;
+    flipped[i] = static_cast<char>(flipped[i] ^ 0x01);
+    EXPECT_FALSE(
+        AESCryptoHelper::DecryptLite(*key, GFBuffer(flipped)).has_value())
+        << "a change at byte " << i << " of " << bytes.size()
+        << " went unnoticed";
+  }
+
+  EXPECT_FALSE(AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes.chopped(1)))
+                   .has_value());
+  EXPECT_FALSE(
+      AESCryptoHelper::DecryptLite(*key, GFBuffer(bytes + '\0')).has_value());
+
+  // The passphrase variant shares the container. One change, at the tag,
+  // since each attempt runs the slow key derivation.
+  const auto slow = AESCryptoHelper::Encrypt(*key, plain);
+  ASSERT_TRUE(slow.has_value());
+  auto slow_bytes = slow->ConvertToQByteArray();
+  slow_bytes.back() = static_cast<char>(slow_bytes.back() ^ 0x01);
+  EXPECT_FALSE(
+      AESCryptoHelper::Decrypt(*key, GFBuffer(slow_bytes)).has_value());
 }
 
 TEST(GFBufferFactoryTest, ToFileAndFromFile) {
@@ -534,11 +629,17 @@ TEST(MemoryWipeTest, WipeStringOverwritesAnUnsharedStringWhereItLies) {
   const auto* storage = secret.constData();
   const auto size = secret.size();
 
-  EXPECT_TRUE(WipeString(secret));
+  // Read back before anything frees the storage: the overwrite alone, then
+  // WipeString(), which also clears.
+  EXPECT_TRUE(WipeStringContents(secret));
 
   // The wipe happened in the original storage, so the characters that were
   // there are gone rather than merely unreferenced.
+  ASSERT_EQ(secret.constData(), storage);
+  ASSERT_EQ(secret.size(), size);
   for (qsizetype i = 0; i < size; ++i) EXPECT_EQ(storage[i].unicode(), 0);
+
+  EXPECT_TRUE(WipeString(secret));
   EXPECT_TRUE(secret.isEmpty());
 }
 
@@ -566,10 +667,59 @@ TEST(MemoryWipeTest, WipeByteArrayOverwritesAnUnsharedArrayWhereItLies) {
   const auto* storage = secret.constData();
   const auto size = secret.size();
 
-  EXPECT_TRUE(WipeByteArray(secret));
+  EXPECT_TRUE(WipeByteArrayContents(secret));
 
+  ASSERT_EQ(secret.constData(), storage);
+  ASSERT_EQ(secret.size(), size);
   for (qsizetype i = 0; i < size; ++i) EXPECT_EQ(storage[i], 0);
+
+  EXPECT_TRUE(WipeByteArray(secret));
   EXPECT_TRUE(secret.isEmpty());
+}
+
+// The engine gives back the host's length-delimited buffers (a passphrase's
+// bytes) through gfc_secure_free_buffer: wiped by their length, never up to a
+// terminator, and released by the secure allocator they came from. Under the
+// ASan build a read past the buffer fails here.
+TEST(SecureMemoryAllocatorTest, TheEngineFreesAHostBufferByItsLength) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(2);
+
+  constexpr std::size_t kLen = 48;
+  auto* bytes = static_cast<uint8_t*>(SMASecMalloc(kLen));
+  ASSERT_NE(bytes, nullptr);
+  std::memset(bytes, 0xAA, kLen);  // no NUL anywhere for a strlen to stop at
+  ASSERT_TRUE(SMASecIsGuarded(bytes));
+  gfc_secure_free_buffer(bytes, kLen);
+  EXPECT_FALSE(SMASecIsGuarded(bytes));
+
+  // Nothing to wipe, but still released.
+  auto* empty = static_cast<uint8_t*>(SMASecMalloc(1));
+  ASSERT_NE(empty, nullptr);
+  ASSERT_TRUE(SMASecIsGuarded(empty));
+  gfc_secure_free_buffer(empty, 0);
+  EXPECT_FALSE(SMASecIsGuarded(empty));
+
+  // No buffer is nothing to do, whatever the length says.
+  gfc_secure_free_buffer(nullptr, kLen);
+}
+
+// gfc_secure_free_cstr is for C strings only: it wipes up to the terminator.
+TEST(SecureMemoryAllocatorTest, TheEngineFreesAHostStringUpToItsEnd) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+  SMASetSecureLevel(2);
+
+  constexpr std::array<char, 7> kText{"secret"};
+  auto* text = static_cast<char*>(SMASecMalloc(kText.size()));
+  ASSERT_NE(text, nullptr);
+  std::memcpy(text, kText.data(), kText.size());
+  ASSERT_TRUE(SMASecIsGuarded(text));
+  gfc_secure_free_cstr(text);
+  EXPECT_FALSE(SMASecIsGuarded(text));
+
+  gfc_secure_free_cstr(nullptr);
 }
 
 TEST(MemoryWipeTest,

@@ -72,26 +72,6 @@ auto IsLogicalNativeName(const QString& s) -> bool {
 
 }  // namespace
 
-auto HasNativeImageHeader(const QByteArray& header) -> bool {
-#if defined(Q_OS_WINDOWS)
-  return header.size() >= 2 && header.startsWith("MZ");
-#elif defined(Q_OS_MACOS)
-  if (header.size() < 4) return false;
-
-  const auto magic = static_cast<quint32>(
-      (static_cast<quint8>(header[0]) << 24) |
-      (static_cast<quint8>(header[1]) << 16) |
-      (static_cast<quint8>(header[2]) << 8) | static_cast<quint8>(header[3]));
-
-  // thin Mach-O in both endiannesses, plus a fat/universal archive
-  return magic == 0xFEEDFACE || magic == 0xFEEDFACF || magic == 0xCEFAEDFE ||
-         magic == 0xCFFAEDFE || magic == 0xCAFEBABE || magic == 0xBEBAFECA;
-#else
-  return header.size() >= 4 && header[0] == '\x7f' && header[1] == 'E' &&
-         header[2] == 'L' && header[3] == 'F';
-#endif
-}
-
 auto ModuleNativeFileName(const QString& logical_name) -> QString {
   if (logical_name.isEmpty()) return {};
   return QString(GF_SHARED_LIBRARY_PREFIX) + logical_name +
@@ -116,6 +96,8 @@ auto ModuleEntryStatusToString(ModuleEntryStatus status) -> const char* {
       return "its descriptor binds no library, and one was required";
     case ModuleEntryStatus::kIO_FAILED:
       return "the library it names could not be read";
+    case ModuleEntryStatus::kUNBOUND_NATIVE_FILE:
+      return "its native directory holds files its descriptor does not bind";
   }
   return "unknown";
 }
@@ -186,7 +168,7 @@ auto ResolveNativeEntry(const ModuleManifest& manifest,
     }
     const auto header = file.read(8);
     file.close();
-    if (!HasNativeImageHeader(header)) {
+    if (!Platform::HasNativeImageHeader(header)) {
       return Refuse(
           ModuleEntryStatus::kBAD_NATIVE_FILE_TYPE,
           QString("\"%1\" is not a loadable library").arg(info.fileName()));
@@ -359,6 +341,22 @@ auto ComputeEntryVerificationValue(ModuleEntryVerificationMode mode,
 
   reason = "unknown entry verification mode";
   return false;
+}
+
+auto UnboundNativeFiles(const ModuleNativeRoot& root, const QString& entry_path)
+    -> QStringList {
+  QStringList unbound;
+  const auto entry_canonical = QFileInfo(entry_path).canonicalFilePath();
+  const QDir native_dir(root.path);
+  for (const auto& file :
+       native_dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot |
+                                QDir::Hidden | QDir::System)) {
+    const auto is_entry = file.absoluteFilePath() == entry_path ||
+                          (!file.isSymLink() && !entry_canonical.isEmpty() &&
+                           file.canonicalFilePath() == entry_canonical);
+    if (!is_entry) unbound.append(file.absoluteFilePath());
+  }
+  return unbound;
 }
 
 }  // namespace GpgFrontend::Module

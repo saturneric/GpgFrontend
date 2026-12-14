@@ -336,6 +336,96 @@ ResolveKeyPackageImportKeys(int channel, const QList<KeyPackageKey>& keys)
     -> QList<KeyPackageImportKey>;
 
 /**
+ * @brief What opens a package, by what its header says.
+ */
+enum class KeyPackageOpener {
+  kNothing,   ///< a package of public keys only
+  kPlainKey,  ///< a plain version 3 package's key
+  kKeyFile,   ///< the PIN, which opens the key file that came with it
+};
+
+/**
+ * @brief Which opener a package's header asks for.
+ *
+ * @param info what the package's header says
+ */
+auto GF_SHELL_EXPORT KeyPackageOpenerFor(const KeyPackageInfo& info)
+    -> KeyPackageOpener;
+
+/**
+ * @brief What a package is opened with for an import.
+ */
+struct KeyPackageOpenRequest {
+  QString package_path;
+  QString key_path;     ///< the PIN-sealed key file; kKeyFile only
+  KeyPackageInfo info;  ///< KeyPackageOperator::InspectKeyPackage() of it
+  /// The PIN, or a plain package's key; unused for public keys only.
+  GFBuffer secret;
+};
+
+/**
+ * @brief Open a package without importing anything, with what its header
+ * asks for (KeyPackageOpenerFor()).
+ *
+ * Blocking and deliberately slow (Argon2id): run it off the interface
+ * thread, then hand what it returns to ClassifyKeyPackageOpen().
+ *
+ * @param channel the key database channel the import goes into
+ * @param request the package and what opens it
+ * @return as KeyPackageOperator::OpenKeyPackage(): the operator's error,
+ * empty on success, and the key data
+ */
+auto GF_SHELL_EXPORT
+OpenKeyPackageForImport(int channel, const KeyPackageOpenRequest& request)
+    -> std::tuple<QString, GFBuffer>;
+
+/**
+ * @brief How an attempt to open a package for import ended.
+ */
+enum class KeyPackageOpenVerdict {
+  kOpened,       ///< its keys are listed
+  kWrongSecret,  ///< the PIN or the key does not open it; another try may
+  kFailed,       ///< anything else, named by the error
+};
+
+/**
+ * @brief An opened package's keys, or why there are none.
+ */
+struct KeyPackageOpenOutcome {
+  KeyPackageOpenVerdict verdict = KeyPackageOpenVerdict::kFailed;
+  /// The operator's words, for DescribeKeyPackageImportError(); empty when
+  /// the package opened.
+  QString error;
+  /// What the keys are imported from (ImportKeyPackageKeys()).
+  GFBuffer key_data;
+  /// The keys, with what the key database already holds of each.
+  QList<KeyPackageImportKey> keys;
+  /// DescribeKeyPackageUnreadableKeys(); empty when every key was read.
+  QString unreadable;
+  /// Some private key in the package has no passphrase of its own.
+  bool unprotected = false;
+};
+
+/**
+ * @brief Turn what OpenKeyPackageForImport() returned into the keys to
+ * offer, or into why there are none.
+ *
+ * A package that opened but whose keys cannot be read fails as one that
+ * holds no keys does, each with its own words: the header says how many
+ * there should be.
+ *
+ * @param channel the key database channel the import goes into
+ * @param info what the package's header says
+ * @param error the error OpenKeyPackageForImport() returned
+ * @param key_data the key data it returned
+ */
+auto GF_SHELL_EXPORT ClassifyKeyPackageOpen(int channel,
+                                            const KeyPackageInfo& info,
+                                            const QString& error,
+                                            const GFBuffer& key_data)
+    -> KeyPackageOpenOutcome;
+
+/**
  * @brief Read a plain package's key from the key file the export wrote,
  * without the white space around it.
  *
@@ -355,9 +445,20 @@ auto GF_SHELL_EXPORT ReadKeyPackagePlainKey(const QString& path) -> GFBuffer;
  * The engine reads a key of another shape as no key at all, not as a wrong
  * one; this tells a typing mistake apart before the package is opened.
  *
+ * Read through a view: what was typed is a secret, and no copy of it is made
+ * here.
+ *
  * @param text what was typed
  */
-auto GF_SHELL_EXPORT IsKeyPackagePlainKeyText(const QString& text) -> bool;
+auto GF_SHELL_EXPORT IsKeyPackagePlainKeyText(QStringView text) -> bool;
+
+/**
+ * @brief What a plain package's key looks like, said when the text typed for
+ * one has another shape (IsKeyPackagePlainKeyText()).
+ *
+ * @return translated sentence
+ */
+auto GF_SHELL_EXPORT DescribeKeyPackagePlainKeyShape() -> QString;
 
 /**
  * @brief One file picked for an import: its name, and what its header says.

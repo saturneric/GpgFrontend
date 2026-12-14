@@ -101,9 +101,8 @@ HtmlViewService::HtmlViewService() : link_handler_(&AskThenOpen) {
 
 auto HtmlViewService::RegisterProvider(HtmlViewProviderInfo info) -> int {
   if (info.renderer == nullptr || info.name.isEmpty()) return kINVALID;
-  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h.
-  // Here and now, from whatever thread: the pin must hold before the module
-  // could be deactivated, which it may be before the registration lands.
+  // An engine, once loaded, cannot be unloaded: see ModuleLibraryPin.h,
+  // which also says why no path unmaps a library today.
   if (!info.owner.isEmpty()) Module::PinModuleLibrary(info.owner);
 
   // A module registers while it activates, on its runner thread; the
@@ -221,6 +220,14 @@ auto HtmlViewService::CreateView(const QString& caller, quint64 instance,
   const auto id = new_id();
   auto* widget = provider->info.renderer->Create(id, *policy);
   if (widget == nullptr) return kFAILED;
+  // The renderer withdrew while it made the widget (an engine that failed
+  // at once): the drain found no view of it to destroy, and none is made
+  // now. Recorded, it would wait for a renderer that is gone.
+  if (provider->draining) {
+    provider->info.renderer->Destroyed(id);
+    widget->deleteLater();
+    return kFAILED;
+  }
 
   auto* frame = Embedded::MountInSlot(target, widget, u"GFHtmlViewFrame"_s);
 

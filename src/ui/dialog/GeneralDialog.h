@@ -34,7 +34,8 @@ class GF_UI_EXPORT GeneralDialog : public QDialog {
  public:
   /**
    *
-   * @param name
+   * @param name the name its geometry is saved and restored under; empty for
+   *        a dialog that places itself and saves nothing
    */
   explicit GeneralDialog(QString name, QWidget *parent = nullptr);
 

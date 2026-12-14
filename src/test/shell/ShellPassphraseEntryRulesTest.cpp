@@ -66,4 +66,25 @@ TEST(ShellPassphraseEntryRulesTest, AKeyWithoutPassphraseIsWarnedOf) {
   EXPECT_TRUE(Shell::NoPassphraseKeyWarning().contains(u"passphrase"_s));
 }
 
+// What a prompt asks for, said in words rather than the engine's own name
+// for it, which the desktop showed as it was ("Passphrase info: ...").
+TEST(ShellPassphraseEntryRulesTest, APromptSaysWhatThePassphraseIsFor) {
+  using Shell::DescribePassphrasePurpose;
+  // An existing key's: the key is shown instead.
+  EXPECT_TRUE(
+      DescribePassphrasePurpose(false, true, u"DECRYPTION"_s).isEmpty());
+  EXPECT_EQ(DescribePassphrasePurpose(false, false, u"DECRYPTION"_s),
+            u"The passphrase this message was encrypted with."_s);
+  EXPECT_EQ(DescribePassphrasePurpose(true, true, {}),
+            u"To set a new passphrase for this key"_s);
+  EXPECT_EQ(DescribePassphrasePurpose(true, false, u"Generate Primary Key"_s),
+            u"To protect the new key"_s);
+  EXPECT_EQ(DescribePassphrasePurpose(true, false, u"Generate Subkey"_s),
+            u"To protect the new subkey"_s);
+  // Never the engine's words themselves.
+  EXPECT_FALSE(DescribePassphrasePurpose(true, false, u"Generate Primary Key"_s)
+                   .contains(u"Generate"_s));
+  EXPECT_FALSE(Shell::PassphraseRetryLine().isEmpty());
+}
+
 }  // namespace GpgFrontend::Test

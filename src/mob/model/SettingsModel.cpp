@@ -33,7 +33,7 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
-#include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/openpgp/PassphraseService.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/RustUtils.h"
 #include "crypto/BiometricUnlock.h"
@@ -58,28 +58,6 @@ auto OperationsRelay() -> ChangeRelay& {
   return relay;
 }
 
-/// What a button may do: its plain operation, and the others of its kind
-/// that are turned on.
-auto EncryptChoices() -> QStringList {
-  QStringList choices{QStringLiteral("encrypt")};
-  for (const auto& op : SettingsModel::ExtraOperations()) {
-    if (op == QLatin1String("encrypt_sign") ||
-        op == QLatin1String("symmetric")) {
-      choices << op;
-    }
-  }
-  return choices;
-}
-
-auto DecryptChoices() -> QStringList {
-  QStringList choices{QStringLiteral("decrypt")};
-  if (SettingsModel::ExtraOperations().contains(
-          QLatin1String("decrypt_verify"))) {
-    choices << QStringLiteral("decrypt_verify");
-  }
-  return choices;
-}
-
 /// Tells every model that how the editor shows text changed.
 auto EditorRelay() -> ChangeRelay& {
   static ChangeRelay relay;
@@ -100,11 +78,7 @@ auto IsEditorSetting(const SettingMeta* meta) -> bool {
 }
 
 auto IsOperationSetting(const SettingMeta* meta) -> bool {
-  return meta == &SettingItems::kShowEncryptSign ||
-         meta == &SettingItems::kShowDecryptVerify ||
-         meta == &SettingItems::kShowSymmetricEncrypt ||
-         meta == &SettingItems::kDefaultEncryptOperation ||
-         meta == &SettingItems::kDefaultDecryptOperation;
+  return meta == &SettingItems::kShowSymmetricEncrypt;
 }
 
 auto Meta(const SettingsModel::Item& item) -> const SettingMeta* {
@@ -128,19 +102,10 @@ auto TypeName(const SettingsModel::Item& item) -> QString {
       item);
 }
 
-/// The rPGP cache reads its times at start; a change applies at once. The
-/// longest a passphrase stays is never shorter than how long it stays unused,
-/// as on the desktop: what is stored is what the engine does.
+/// The rPGP cache reads its times at start; a change applies at once.
 void ApplyPassphraseCacheTimes() {
   auto settings = GetSettings();
-  const auto ttl = SettingItems::kPasswordCacheTtl.Read(settings);
-  auto max_ttl = SettingItems::kPasswordCacheMaxTtl.Read(settings);
-  if (max_ttl < ttl) {
-    max_ttl = ttl;
-    SettingItems::kPasswordCacheMaxTtl.Write(settings, max_ttl);
-  }
-  SetRpgpPasswordCacheTtl(static_cast<uint64_t>(ttl),
-                          static_cast<uint64_t>(max_ttl));
+  ApplyRpgpPasswordCacheSettings(settings);
 }
 
 }  // namespace
@@ -176,25 +141,11 @@ auto SettingsModel::Offered() -> QList<Offer> {
        QStringLiteral("days"),
        QStringLiteral("keys"),
        {7, 14, 30, 60, 90}},
-      // What the operation menus offer besides the four, as the desktop's
-      // toolbar settings.
-      {&SettingItems::kShowEncryptSign, {}, QStringLiteral("operations"), {}},
-      {&SettingItems::kShowDecryptVerify, {}, QStringLiteral("operations"), {}},
+      // What the operation menus offer besides those every menu has.
       {&SettingItems::kShowSymmetricEncrypt,
        {},
        QStringLiteral("operations"),
        {}},
-      // What the buttons do, among what is turned on (data() says which).
-      {&SettingItems::kDefaultEncryptOperation,
-       QStringLiteral("operation"),
-       QStringLiteral("operations"),
-       {},
-       false},
-      {&SettingItems::kDefaultDecryptOperation,
-       QStringLiteral("operation"),
-       QStringLiteral("operations"),
-       {},
-       false},
       // Whether the Files page's files outlive the application.
       {&SettingItems::kKeepFiles, {}, QStringLiteral("storage"), {}},
       // What a folder is packed into before it is encrypted.
@@ -282,20 +233,6 @@ void SettingsModel::SetLanguage(const QString& code) {
   emit SignalLanguageChanged();
 }
 
-auto SettingsModel::DefaultEncrypt() -> QString {
-  if (!ProfileSession::Loaded()) return QStringLiteral("encrypt");
-  const auto chosen =
-      SettingItems::kDefaultEncryptOperation.Read(GetSettings());
-  return EncryptChoices().contains(chosen) ? chosen : QStringLiteral("encrypt");
-}
-
-auto SettingsModel::DefaultDecrypt() -> QString {
-  if (!ProfileSession::Loaded()) return QStringLiteral("decrypt");
-  const auto chosen =
-      SettingItems::kDefaultDecryptOperation.Read(GetSettings());
-  return DecryptChoices().contains(chosen) ? chosen : QStringLiteral("decrypt");
-}
-
 auto SettingsModel::ProtectTextScreen() -> bool {
   // Before a profile is open (and in tests without one): the default.
   if (!ProfileSession::Loaded()) {
@@ -326,15 +263,8 @@ auto SettingsModel::Editor() -> QVariantMap {
 auto SettingsModel::ExtraOperations() -> QStringList {
   // Settings live in the open profile: none before, so none offered.
   if (!ProfileSession::Loaded()) return {};
-  auto settings = GetSettings();
   QStringList ops;
-  if (SettingItems::kShowEncryptSign.Read(settings)) {
-    ops << QStringLiteral("encrypt_sign");
-  }
-  if (SettingItems::kShowDecryptVerify.Read(settings)) {
-    ops << QStringLiteral("decrypt_verify");
-  }
-  if (SettingItems::kShowSymmetricEncrypt.Read(settings)) {
+  if (SettingItems::kShowSymmetricEncrypt.Read(GetSettings())) {
     ops << QStringLiteral("symmetric");
   }
   return ops;
@@ -375,13 +305,6 @@ auto SettingsModel::data(const QModelIndex& index, int role) const -> QVariant {
     case kTypeRole:
       return TypeName(item);
     case kValueRole: {
-      // A button's operation: the one in effect.
-      if (meta == &SettingItems::kDefaultEncryptOperation) {
-        return DefaultEncrypt();
-      }
-      if (meta == &SettingItems::kDefaultDecryptOperation) {
-        return DefaultDecrypt();
-      }
       const auto settings = GetSettings();
       return std::visit(
           [&settings](const auto* setting) {
@@ -394,12 +317,6 @@ auto SettingsModel::data(const QModelIndex& index, int role) const -> QVariant {
     case kSectionRole:
       return offer.section;
     case kChoicesRole:
-      if (meta == &SettingItems::kDefaultEncryptOperation) {
-        return QVariant(EncryptChoices());
-      }
-      if (meta == &SettingItems::kDefaultDecryptOperation) {
-        return QVariant(DecryptChoices());
-      }
       return offer.choices;
     case kCustomRole:
       return offer.custom;
@@ -415,15 +332,6 @@ bool SettingsModel::setValue(int row, const QVariant& value) {
 
   // Whatever is refused, the row says again what is in effect.
   const auto changed = index(row);
-
-  // A button does only what is offered.
-  if ((meta == &SettingItems::kDefaultEncryptOperation &&
-       !EncryptChoices().contains(value.toString())) ||
-      (meta == &SettingItems::kDefaultDecryptOperation &&
-       !DecryptChoices().contains(value.toString()))) {
-    emit dataChanged(changed, changed, {kValueRole});
-    return false;
-  }
 
   // A setting with a list and no value of one's own takes only what is
   // offered (the editor's, the passphrase times), as the page offers it.
@@ -477,7 +385,9 @@ bool SettingsModel::setValue(int row, const QVariant& value) {
   return true;
 }
 
-void SettingsModel::forgetPassphrases() { ClearRpgpPasswordCache(); }
+// Every passphrase the phone keeps: the engine's and the mail applications'
+// holds alike.
+void SettingsModel::forgetPassphrases() { ForgetCachedPassphrases(); }
 
 void SettingsModel::forgetBiometricSecrets() {
   Unlock().forget_all();

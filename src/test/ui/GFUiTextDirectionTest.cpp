@@ -246,4 +246,31 @@ TEST(AppearanceSOTest, AStoredTextDirectionIsIgnored) {
   EXPECT_FALSE(appearance.ToJson().contains("text_direction"));
 }
 
+TEST(AppearanceSOTest, AStoredNumberOutOfRangeIsReadAsTheDefault) {
+  // Whatever uses these takes them as they are: a tab of 0 or a 500 point
+  // font from a hand-edited profile has to stop here.
+  const UI::AppearanceSO defaults{QJsonObject{}};
+  const UI::AppearanceSO broken{QJsonObject{{"text_editor_font_size", 500},
+                                            {"text_editor_tab_size", 0},
+                                            {"info_board_font_size", -3},
+                                            {"tool_bar_icon_width", 4096},
+                                            {"tool_bar_icon_height", 1.5},
+                                            {"tool_bar_button_style", 99}}};
+  EXPECT_EQ(broken.text_editor_font_size, defaults.text_editor_font_size);
+  EXPECT_EQ(broken.text_editor_tab_size, defaults.text_editor_tab_size);
+  EXPECT_EQ(broken.info_board_font_size, defaults.info_board_font_size);
+  EXPECT_EQ(broken.tool_bar_icon_width, defaults.tool_bar_icon_width);
+  EXPECT_EQ(broken.tool_bar_icon_height, defaults.tool_bar_icon_height);
+  EXPECT_EQ(broken.tool_bar_button_style, defaults.tool_bar_button_style);
+
+  const UI::AppearanceSO chosen{QJsonObject{{"text_editor_font_size", 16},
+                                            {"text_editor_tab_size", 8},
+                                            {"tool_bar_icon_width", 32},
+                                            {"tool_bar_button_style", 0}}};
+  EXPECT_EQ(chosen.text_editor_font_size, 16);
+  EXPECT_EQ(chosen.text_editor_tab_size, 8);
+  EXPECT_EQ(chosen.tool_bar_icon_width, 32);
+  EXPECT_EQ(chosen.tool_bar_button_style, Qt::ToolButtonIconOnly);
+}
+
 }  // namespace GpgFrontend::Test

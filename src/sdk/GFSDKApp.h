@@ -121,12 +121,13 @@ int GFAppKeyProtectionLevel(GFSDKContext* ctx);
  * It is here rather than in a "misc" header because versions are an
  * application fact, and a reader looking for one looks here.
  *
- * Deliberately a faithful copy of the host's own ordering, quirks included: a
- * leading "v" is dropped, only the components both versions have are compared
- * numerically, and a version with MORE components then sorts after one with
- * fewer, so "2.1.0" is greater than "2.1" rather than equal to it. Modules
- * already depend on this; changing it while moving it would change update
- * prompts.
+ * The ordering: a leading "v" is dropped, only the components both versions
+ * have are compared numerically, and a version with MORE components then
+ * sorts after one with fewer, so "2.1.0" is greater than "2.1" rather than
+ * equal to it. A component that is not a plain number, such as "1-beta",
+ * counts as 0. This is the ordering the host used when the function moved
+ * into the SDK; the host's own comparison has since changed and no longer
+ * matches it. Modules already depend on this one, so it stays.
  *
  * @return negative if @p current < @p latest, 0 if equal, positive if greater
  */

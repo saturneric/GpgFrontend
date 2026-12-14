@@ -239,6 +239,24 @@ auto GpgKeyTreeModel::GetAllCheckedKeys() -> GpgAbstractKeyPtrList {
   return ret;
 }
 
+void GpgKeyTreeModel::RestoreCheckedKeys(const GpgAbstractKeyPtrList &keys) {
+  QSet<QPair<int, QString>> wanted;
+  for (const auto &key : keys) {
+    if (key == nullptr) continue;
+    wanted.insert({static_cast<int>(key->KeyType()), key->ID()});
+  }
+  if (wanted.isEmpty()) return;
+
+  for (const auto &item : cached_items_) {
+    if (!item->Checkable() || !item->Enable()) continue;
+    const auto *key = item->Key();
+    if (key == nullptr) continue;
+    if (wanted.contains({static_cast<int>(key->KeyType()), key->ID()})) {
+      item->SetChecked(true);
+    }
+  }
+}
+
 auto GpgKeyTreeModel::create_tree_items(const GpgAbstractKeyPtr &key, int depth,
                                         const QSet<QString> &visiting)
     -> QSharedPointer<GpgKeyTreeItem> {
@@ -278,11 +296,7 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
 
   auto g_key = qSharedPointerDynamicCast<GpgKey>(key);
 
-  QString type;
-  type += g_key->IsPrivateKey() ? "pub/sec" : "pub";
-  if (g_key->IsPrivateKey() && !g_key->IsHasMasterKey()) type += "#";
-  if (g_key->IsHasCardKey()) type += "^";
-  columns << type;
+  columns << Shell::KeyTypeMark(Shell::KeySecretStateOf(g_key.get()));
 
   // A key may come with no user ID at all (rPGP imports such keys).
   columns << g_key->UID();
@@ -301,12 +315,15 @@ auto GpgKeyTreeModel::create_gpg_key_tree_items(const GpgAbstractKeyPtr &key,
   if (build_mode_ == GpgKeyTreeBuildMode::kKEY_GROUP_MEMBERS) return i_key;
 
   for (const auto &s_key : g_key->SubKeys()) {
-    // avoid bugs due to duplicate key ids
+    // SubKeys() lists the primary key first, and the key's own row above
+    // already stands for it. ADSKs are not selectable, so they get no row.
     if (g_key->ID() == s_key.ID() || s_key.IsADSK()) continue;
 
     QVariantList columns;
     columns << "/";
-    columns << (s_key.IsHasCertCap() ? "primary" : "sub");
+    // Every row here is a subkey, whatever it can do: a certifying one is
+    // still not the primary.
+    columns << "sub";
     columns << g_key->UID();
     columns << s_key.ID();
     columns << Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(&s_key));

@@ -36,6 +36,8 @@
 #include <QFileInfo>
 
 #include "core/utils/FilesystemUtils.h"
+#include "plat/common/PlatformFs.h"
+#include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::UI {
 
@@ -46,22 +48,7 @@ auto HasPathSeparator(const QString& text) -> bool {
 }
 
 /**
- * @brief Whether Windows refuses or changes @p name for its characters.
- *
- * A ":" opens an alternate data stream of the part before it, so "a:b" makes
- * no file "a:b" but a hidden stream on "a"; the others are refused outright.
- * A trailing dot or space is silently dropped, so the item gets another name.
- */
-auto HasWindowsForbiddenCharacter(const QString& name) -> bool {
-  for (const auto ch : name) {
-    if (ch.unicode() < 0x20) return true;
-    if (QStringView(u"<>:\"|?*").contains(ch)) return true;
-  }
-  return name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '));
-}
-
-/**
- * @brief A path both cleaned and, on Windows, brought to one separator.
+ * @brief A path made absolute and cleaned, which brings its separators to "/".
  *
  * The comparisons below are plain string comparisons, so the two sides have to
  * agree on how a path is spelled before they meet.
@@ -70,6 +57,13 @@ auto NormalizedAbsolutePath(const QString& path) -> QString {
   auto normalized = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 
   return normalized;
+}
+
+/// Whether @p target is @p source, or under it when @p source_is_dir.
+auto IsSameOrUnder(const QString& source, const QString& target,
+                   bool source_is_dir) -> bool {
+  if (source == target) return true;
+  return source_is_dir && IsPathUnderDirectory(target, source);
 }
 
 }  // namespace
@@ -97,7 +91,7 @@ auto ValidateFileSystemItemName(const QString& name,
     return FileSystemItemNameStatus::kOS_RESERVED;
   }
 
-  if (enforce_os_reserved_names && HasWindowsForbiddenCharacter(name)) {
+  if (enforce_os_reserved_names && HasWindowsForbiddenFileNameCharacter(name)) {
     return FileSystemItemNameStatus::kOS_FORBIDDEN;
   }
 
@@ -115,14 +109,33 @@ auto ValidateFileSystemItemName(const QString& name,
 auto IsMoveIntoItselfOrChild(const QString& source_path,
                              const QString& target_dir, bool source_is_dir)
     -> bool {
-  const auto source = NormalizedAbsolutePath(source_path);
-  const auto target = NormalizedAbsolutePath(target_dir);
+  // "Docs" and "docs/old" are one folder where the volume ignores case. A
+  // case-sensitive volume on such a system only refuses a rare move that
+  // would have been safe, which beats copying a folder into itself.
+  return IsMoveIntoItselfOrChild(source_path, target_dir, source_is_dir,
+                                 Platform::FileNameCaseSensitivity());
+}
 
-  if (source == target) return true;
+auto IsMoveIntoItselfOrChild(const QString& source_path,
+                             const QString& target_dir, bool source_is_dir,
+                             Qt::CaseSensitivity cs) -> bool {
+  // Folded to one case first where the volume does not tell case apart; the
+  // paths are only compared, never opened.
+  const auto fold = [cs](const QString& path) {
+    return cs == Qt::CaseInsensitive ? path.toCaseFolded() : path;
+  };
 
-  if (!source_is_dir) return false;
+  if (IsSameOrUnder(fold(NormalizedAbsolutePath(source_path)),
+                    fold(NormalizedAbsolutePath(target_dir)), source_is_dir)) {
+    return true;
+  }
 
-  return target.startsWith(source + "/");
+  // Through links as well: a folder dropped on a link that points inside it
+  // was copied into itself again and again.
+  const auto source = QFileInfo(source_path).canonicalFilePath();
+  const auto target = QFileInfo(target_dir).canonicalFilePath();
+  if (source.isEmpty() || target.isEmpty()) return false;
+  return IsSameOrUnder(fold(source), fold(target), source_is_dir);
 }
 
 auto IsSameDirectoryOperation(const QStringList& source_paths,
@@ -147,7 +160,12 @@ constexpr int kMaxCopyDepth = 128;
 }  // namespace
 
 auto CopyIntoDirectory(const QString& source, const QString& target_dir,
-                       QStringList& errors, int depth) -> bool {
+                       QStringList& errors, int depth,
+                       const std::atomic_bool* stop) -> bool {
+  // Stopped by the person: what is left is not copied, and that is not an
+  // error of each item.
+  if (stop != nullptr && stop->load()) return false;
+
   const QFileInfo info(source);
   const auto name = info.fileName();
   const auto target = QDir(target_dir).absoluteFilePath(name);
@@ -204,8 +222,8 @@ auto CopyIntoDirectory(const QString& source, const QString& target_dir,
                              QDir::Hidden | QDir::System,
                          QDir::DirsFirst | QDir::Name);
   for (const auto& entry : entries) {
-    all_ok &=
-        CopyIntoDirectory(entry.absoluteFilePath(), target, errors, depth + 1);
+    all_ok &= CopyIntoDirectory(entry.absoluteFilePath(), target, errors,
+                                depth + 1, stop);
   }
   return all_ok;
 }
@@ -248,12 +266,8 @@ auto SanitizedFileName(const QString& name) -> QString {
 auto FreeFileName(const QString& dir, const QString& name) -> QString {
   const QDir target(dir);
   if (!QFileInfo::exists(target.filePath(name))) return name;
-  const QFileInfo info(name);
-  const auto base = info.completeBaseName();
-  const auto suffix = info.suffix();
   for (int n = 2; n < 10000; ++n) {
-    auto candidate = QStringLiteral("%1 (%2)").arg(base).arg(n);
-    if (!suffix.isEmpty()) candidate += u'.' + suffix;
+    const auto candidate = NumberedFileName(name, n);
     if (!QFileInfo::exists(target.filePath(candidate))) return candidate;
   }
   return {};

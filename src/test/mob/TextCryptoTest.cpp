@@ -100,7 +100,7 @@ class TextCryptoTest : public ::testing::Test {
 
   /// Wait for the operation, answering nothing.
   auto Finish(int timeout_ms = 20000) -> Finished {
-    EXPECT_TRUE(WaitFor([this]() { return !Busy(); }, timeout_ms));
+    EXPECT_TRUE(PollUntil([this]() { return !Busy(); }, timeout_ms));
     Finished done;
     RunOnMainThread([this, &done]() {
       done.output = crypto_->Output();
@@ -522,7 +522,7 @@ TEST_F(TextCryptoTest, OneOperationAtATime) {
 
   // And never run afterwards either: it needs no prompt, so it would have
   // left a message to bob by now.
-  const auto ran_later = WaitFor(
+  const auto ran_later = PollUntil(
       [this]() {
         QString output;
         RunOnMainThread([this, &output]() { output = crypto_->Output(); });
@@ -617,6 +617,24 @@ TEST_F(TextCryptoTest, AResultKnowsWhichTextIsItsOwn) {
   EXPECT_EQ(output, "output");
   EXPECT_TRUE(edited.isEmpty());
   EXPECT_TRUE(other.isEmpty());
+}
+
+// The output is handed out as a copy: the controller's own string is never
+// shared with QML or the page, so clear() wipes it where it lies.
+TEST_F(TextCryptoTest, TheOutputIsHandedOutAsACopy) {
+  Start([](auto* c) { c->encrypt(kMessage, {bob_}); });
+  const auto encrypted = Finish();
+  ASSERT_FALSE(encrypted.output.isEmpty());
+  RunOnMainThread([this]() {
+    const auto read = crypto_->Output();
+    const auto bound = crypto_->property("output").toString();
+    EXPECT_EQ(read, bound);
+    EXPECT_NE(read.constData(), bound.constData());
+    crypto_->clear();
+    // What was handed out is the holder's own, untouched by the wipe.
+    EXPECT_TRUE(read.startsWith("-----BEGIN PGP MESSAGE-----"));
+    EXPECT_TRUE(crypto_->Output().isEmpty());
+  });
 }
 
 TEST_F(TextCryptoTest, ARetryIsAsItWasAsked) {

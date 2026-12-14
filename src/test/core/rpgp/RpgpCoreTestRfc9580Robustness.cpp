@@ -145,7 +145,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyGarbageInlineFailsCleanly) {
   // Either a hard error or a result with no valid signature -- never a crash.
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    for (const auto& s : r.GetSignature()) EXPECT_FALSE(SignatureIsValid(s));
+    for (const auto& s : r.Signatures()) EXPECT_FALSE(SignatureIsValid(s));
   }
 }
 
@@ -157,7 +157,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyGarbageDetachedSigFailsCleanly) {
                       LoadRfc9580Vector("garbage.bin"));
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    for (const auto& s : r.GetSignature()) EXPECT_FALSE(SignatureIsValid(s));
+    for (const auto& s : r.Signatures()) EXPECT_FALSE(SignatureIsValid(s));
   }
 }
 
@@ -168,7 +168,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyEmptyDataAndSigIsHandled) {
   // No signature can be valid over empty/empty; must not crash.
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    for (const auto& s : r.GetSignature()) EXPECT_FALSE(SignatureIsValid(s));
+    for (const auto& s : r.Signatures()) EXPECT_FALSE(SignatureIsValid(s));
   }
 }
 
@@ -178,7 +178,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyCiphertextAsSignedMessageIsNotValid) {
           .VerifySync(LoadRfc9580Vector("enc_v1seipd_mdc.pgp"), GFBuffer());
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    for (const auto& s : r.GetSignature()) EXPECT_FALSE(SignatureIsValid(s));
+    for (const auto& s : r.Signatures()) EXPECT_FALSE(SignatureIsValid(s));
   }
 }
 
@@ -191,7 +191,7 @@ TEST_F(RpgpCoreTest, Rfc9580VerifyTruncatedDetachedSigFailsCleanly) {
           .VerifySync(LoadRfc9580Vector("payload.txt"), GFBuffer(cut));
   if (dobj->Check<GpgVerifyResult, GFBuffer>()) {
     auto r = ExtractParams<GpgVerifyResult>(dobj, 0);
-    for (const auto& s : r.GetSignature()) EXPECT_FALSE(SignatureIsValid(s));
+    for (const auto& s : r.Signatures()) EXPECT_FALSE(SignatureIsValid(s));
   }
 }
 

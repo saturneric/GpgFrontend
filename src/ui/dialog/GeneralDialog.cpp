@@ -28,37 +28,9 @@
 
 #include "GeneralDialog.h"
 
-#include "core/model/SettingsObject.h"
 #include "ui/function/WindowGeometry.h"
-#include "ui/struct/settings_object/WindowStateSO.h"
 
 namespace GpgFrontend::UI {
-
-namespace {
-
-auto SafeAvailableGeometry(QWidget *widget) -> QRect {
-  QScreen *screen = nullptr;
-
-  if (widget != nullptr && widget->windowHandle() != nullptr) {
-    screen = widget->windowHandle()->screen();
-  }
-
-  if (screen == nullptr && widget != nullptr && widget->screen() != nullptr) {
-    screen = widget->screen();
-  }
-
-  if (screen == nullptr) {
-    screen = QGuiApplication::primaryScreen();
-  }
-
-  if (screen == nullptr) {
-    return {0, 0, 1024, 768};
-  }
-
-  return screen->availableGeometry();
-}
-
-}  // namespace
 
 GeneralDialog::GeneralDialog(QString name, QWidget *parent)
     : QDialog(parent), name_(std::move(name)) {
@@ -139,36 +111,12 @@ GeneralDialog::~GeneralDialog() = default;
 
 void GeneralDialog::slot_restore_settings() noexcept {
   try {
-    update_rect_cache();
-
-    SettingsObject general_windows_state(name_ + "_dialog_state");
-    auto window_state = WindowStateSO(general_windows_state);
-
-    if (!window_state.window_save) {
-      return;
-    }
-
-    int width = window_state.width;
-    int height = window_state.height;
-
-    if (width <= 0 || height <= 0) return;
-
-    QPoint target_pos{window_state.x, window_state.y};
-    QRect target_rect{target_pos, QSize(width, height)};
-
-    // Never restore a size the current contents cannot live in. A saved size
-    // belongs to whatever this dialog looked like when it was last closed,
-    // which may be an older release with fewer buttons or shorter text; below
-    // the minimum a layout stops honouring spacing and the widgets end up
-    // drawn on top of each other. The position is the user's choice, the size
-    // is only a preference.
-    target_rect.setSize(target_rect.size().expandedTo(
-        minimumSizeHint().expandedTo(minimumSize())));
+    const auto saved = LoadDialogGeometry(name_);
+    if (!saved.has_value()) return;
 
     update_rect_cache();
-    target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-
-    this->setGeometry(target_rect);
+    setGeometry(RestoredWindowRect(
+        *saved, minimumSizeHint().expandedTo(minimumSize()), screen_rect_));
     rect_restored_ = true;
 
   } catch (...) {
@@ -178,26 +126,11 @@ void GeneralDialog::slot_restore_settings() noexcept {
 
 void GeneralDialog::slot_save_settings() noexcept {
   try {
-    SettingsObject general_windows_state(name_ + "_dialog_state");
-
-    update_rect_cache();
-
-    // Restore applies the saved position via setGeometry(), which addresses the
-    // client area (frame-excluded). Save must read from the same coordinate
-    // space, otherwise the title-bar height leaks into the position and the
-    // dialog creeps upward by one title bar on every open/close cycle.
-    QRect current_geometry = this->geometry();
-
-    WindowStateSO window_state;
-    window_state.x = current_geometry.x();
-    window_state.y = current_geometry.y();
-
-    window_state.width = current_geometry.width();
-    window_state.height = current_geometry.height();
-    window_state.window_save = true;
-
-    general_windows_state.Store(window_state.Json());
-
+    // Restore applies the saved position via setGeometry(), which addresses
+    // the client area (frame-excluded). Save must read from the same
+    // coordinate space, otherwise the title-bar height leaks into the position
+    // and the dialog creeps upward by one title bar on every open/close cycle.
+    SaveDialogGeometry(name_, geometry());
   } catch (...) {
     LOG_W() << "general dialog: " << name_ << ", caught exception";
   }
@@ -244,70 +177,23 @@ void GeneralDialog::done(int result) {
 
 void GeneralDialog::setPosCenterOfScreen() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  target_rect.moveCenter(screen_rect_.center());
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-
-  this->setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), {}, screen_rect_));
 }
 
 void GeneralDialog::movePosition2CenterOfParent() {
   update_rect_cache();
-
-  QRect target_rect = rect_;
-
-  if (target_rect.width() <= 0) {
-    target_rect.setWidth(std::max(width(), 100));
-  }
-
-  if (target_rect.height() <= 0) {
-    target_rect.setHeight(std::max(height(), 100));
-  }
-
-  const bool has_parent = !parent_rect_.isNull() && parent_rect_.isValid();
-
-  if (has_parent) {
-    target_rect.moveCenter(parent_rect_.center());
-    target_rect.translate(24, 24);
-  } else {
-    target_rect.moveCenter(screen_rect_.center());
-  }
-
-  target_rect = ClampRectToAvailableGeometry(target_rect, screen_rect_);
-  setGeometry(target_rect);
+  setGeometry(CenteredWindowRect(rect_.size(), parent_rect_, screen_rect_));
 }
 
 void GeneralDialog::update_rect_cache() {
   rect_ = geometry();
 
-  auto *parent_widget = qobject_cast<QWidget *>(parent());
-
-  if (parent_widget != nullptr) {
-    QWidget *anchor_widget = parent_widget->window();
-
-    if (anchor_widget == nullptr) {
-      anchor_widget = parent_widget;
-    }
-
-    parent_rect_ =
-        QRect(anchor_widget->mapToGlobal(QPoint(0, 0)), anchor_widget->size());
-
-    screen_rect_ = SafeAvailableGeometry(anchor_widget);
-    return;
-  }
-
-  parent_rect_ = QRect{0, 0, 0, 0};
-  screen_rect_ = SafeAvailableGeometry(this);
+  // The parent's window, not the parent: a dialog opened from a widget deep
+  // inside a window is placed against that window.
+  auto *parent_widget = parentWidget();
+  parent_rect_ = ParentWindowRect(parent_widget);
+  screen_rect_ = AvailableGeometryOf(
+      parent_widget != nullptr ? parent_widget->window() : this);
 }
 
 auto GeneralDialog::isRectRestored() const -> bool { return rect_restored_; }

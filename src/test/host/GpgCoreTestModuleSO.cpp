@@ -29,7 +29,8 @@
 #include <QTemporaryDir>
 #include <QThread>
 
-#include "core/model/SettingsObject.h"
+#include "core/function/DataObjectOperator.h"
+#include "core/function/GFBufferFactory.h"
 #include "core/module/ModuleManager.h"
 #include "core/struct/settings_object/ModuleSO.h"
 #include "core/utils/IOUtils.h"
@@ -68,7 +69,6 @@ TEST_F(GFCoreTest, ModuleSOEmptyJsonKeepsFlagsFalse) {
 TEST_F(GFCoreTest, ModuleSORoundTrip) {
   ModuleSO so;
   so.module_id = "com.bktus.gpgfrontend.module.test";
-  so.module_version = "1.2.3";
   so.module_hash = "a91f00ff";
   so.auto_activate = true;
   so.set_by_user = true;
@@ -76,7 +76,6 @@ TEST_F(GFCoreTest, ModuleSORoundTrip) {
   const ModuleSO restored{so.ToJson()};
 
   EXPECT_EQ(restored.module_id, so.module_id);
-  EXPECT_EQ(restored.module_version, so.module_version);
   EXPECT_EQ(restored.module_hash, so.module_hash);
   EXPECT_TRUE(restored.auto_activate);
   EXPECT_TRUE(restored.set_by_user);
@@ -118,7 +117,7 @@ TEST_F(GFCoreTest, ModuleLibrarySearchPathIsTheModuleDirectory) {
             QDir::toNativeSeparators(QDir(tmp.path()).absolutePath()));
 }
 
-TEST_F(GFCoreTest, CalculateBinaryChacksumOfOpenDeviceMatchesPath) {
+TEST_F(GFCoreTest, Sha256HexOfOpenDeviceMatchesPath) {
   QTemporaryDir tmp;
   ASSERT_TRUE(tmp.isValid());
 
@@ -131,12 +130,12 @@ TEST_F(GFCoreTest, CalculateBinaryChacksumOfOpenDeviceMatchesPath) {
   // the device is deliberately advanced first: the overload must rewind it
   ASSERT_EQ(f.read(8).size(), 8);
 
-  const auto from_device = CalculateBinaryChacksum(f);
+  const auto from_device = GFBufferFactory::Sha256HexOfDevice(f);
   EXPECT_FALSE(from_device.isEmpty());
-  EXPECT_EQ(from_device, CalculateBinaryChacksum(path));
+  EXPECT_EQ(from_device, GFBufferFactory::Sha256HexOfFile(path));
 }
 
-TEST_F(GFCoreTest, CalculateBinaryChacksumOfClosedDeviceIsEmpty) {
+TEST_F(GFCoreTest, Sha256HexOfClosedDeviceIsEmpty) {
   QTemporaryDir tmp;
   ASSERT_TRUE(tmp.isValid());
 
@@ -144,7 +143,7 @@ TEST_F(GFCoreTest, CalculateBinaryChacksumOfClosedDeviceIsEmpty) {
   ASSERT_TRUE(WriteFile(path, QByteArrayLiteral("data")));
 
   QFile f(path);
-  EXPECT_TRUE(CalculateBinaryChacksum(f).isEmpty());
+  EXPECT_TRUE(GFBufferFactory::Sha256HexOfDevice(f).isEmpty());
 }
 
 TEST_F(GFCoreTest, ModuleLibraryFileNameRuleMatchesTheScanFilter) {
@@ -240,22 +239,22 @@ TEST_F(GFCoreTest, AFileThatGrewHasAnotherIdentity) {
 // both reset a choice the user had made the moment the module was rebuilt --
 // which an upgrade always does.
 TEST_F(GFCoreTest, ASettingsReconcileKeepsTheUsersChoiceAcrossARebuild) {
-  // Fresh per run: the settings persist in the profile, and a second run
-  // there would otherwise start from the first run's choice.
-  const auto id = u"com.example.reconcile.integrated.%1"_s.arg(
-      GenerateRandomString(8).toLower());
+  // The settings persist in the profile: removed before, or the test would
+  // start from the last run's choice, and after, or each run would leave one.
+  const auto id = u"com.example.reconcile.integrated"_s;
+  const auto forget = [&id] {
+    DataObjectOperator::GetInstance().RemoveDataObj(
+        Module::ModuleSettingsObjectName(id));
+  };
+  forget();
+  const auto cleanup = qScopeGuard(forget);
 
   const auto first = Module::ReconcileModuleSettings(id, "hash-1", true);
   EXPECT_TRUE(first.auto_activate) << "integrated modules start on";
   EXPECT_FALSE(first.set_by_user);
 
-  {
-    SettingsObject so(QString("module.%1.so").arg(id));
-    ModuleSO chosen(so);
-    chosen.auto_activate = false;
-    chosen.set_by_user = true;
-    so.Store(chosen.ToJson());
-  }
+  Module::SetModuleAutoActivateByUser(id, false);
+  EXPECT_FALSE(Module::ReadModuleSettings(id).auto_activate);
 
   const auto upgraded = Module::ReconcileModuleSettings(id, "hash-2", true);
   EXPECT_EQ(upgraded.module_hash, "hash-2");

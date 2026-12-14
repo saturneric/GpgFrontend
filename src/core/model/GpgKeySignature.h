@@ -64,7 +64,7 @@ class GF_CORE_EXPORT GpgKeySignature {
   /// When the certification was made.
   [[nodiscard]] auto GetCreateTime() const -> QDateTime;
 
-  /// When the certification expires; the epoch (0) when it never does.
+  /// When the certification expires; an invalid QDateTime when it never does.
   [[nodiscard]] auto GetExpireTime() const -> QDateTime;
 
   /// The certifying key's main user ID, when the engine knows it.

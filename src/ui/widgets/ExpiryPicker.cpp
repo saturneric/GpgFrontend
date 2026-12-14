@@ -57,7 +57,7 @@ ExpiryPicker::ExpiryPicker(QWidget* parent)
   layout->addWidget(combo_, 1);
   layout->addWidget(date_, 1);
 
-  SetValidity(u"2y"_s);
+  SetValidity(kDefaultKeyValidity);
 
   previous_choice_ = combo_->currentData().toString();
 

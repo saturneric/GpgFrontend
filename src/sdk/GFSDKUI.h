@@ -88,6 +88,22 @@ uint32_t GFUIThemeColorForRole(GFSDKContext* ctx, int role);
 GFBufferRef GFUIDefaultUserFilePath(GFSDKContext* ctx);
 
 /**
+ * @brief Copy text that should not stay on the clipboard: a passphrase, a
+ * secret phrase.
+ *
+ * The application's own sensitive copy: marked as such where the platform
+ * has a mark for it (clipboard managers and history leave it out), and
+ * cleared again after @p expiry_seconds, or when the application quits, but
+ * only if the clipboard still holds exactly this text. Must be called on the
+ * GUI thread.
+ *
+ * @param text UTF-8, borrowed
+ * @return 0, or -1 when nothing was copied
+ */
+int GFUICopySensitiveText(GFSDKContext* ctx, GFBufferView text,
+                          int64_t expiry_seconds);
+
+/**
  * @brief Load one of the module's UI scripts, by name.
  *
  * The runtime does this itself for every script embedded with

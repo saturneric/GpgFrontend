@@ -44,6 +44,35 @@
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// The callback of a change to a UID or a certification: ends the wait, then,
+/// if @p tab is still there, reports a failure, or the success when
+/// @p done_text says one, and reloads the lists.
+auto ReportAndRefresh(KeyPairUIDTab* tab, const OperaWaitingHd& hd,
+                      const QString& failed_title, const QString& failed_text,
+                      const QString& done_title = {},
+                      const QString& done_text = {}) -> GFOperationCallback {
+  return [tab, alive = QPointer<QObject>(tab), hd, failed_title, failed_text,
+          done_title, done_text](GFError err, const DataObjectPtr&) {
+    hd();
+    // The wait is over either way; the dialog may not be.
+    if (alive.isNull()) return;
+    if (err.Canceled()) return;
+    if (!err.Ok()) {
+      QMessageBox::critical(tab, failed_title,
+                            failed_text + "\n\n" + DescribeGFError(err).second);
+      return;
+    }
+    if (!done_text.isEmpty()) {
+      QMessageBox::information(tab, done_title, done_text);
+    }
+    emit tab->SignalUpdateUIDInfo();
+  };
+}
+
+}  // namespace
+
 KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
     : QWidget(parent),
       current_gpg_context_channel_(channel),
@@ -65,9 +94,11 @@ KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   auto* add_uid_button = new QPushButton(tr("New UID"));
 
-  if (!m_key_->IsHasMasterKey()) {
-    add_uid_button->setDisabled(true);
-  }
+  // The changes offered, as the phone decides them: an own key with its
+  // primary secret, and the engine supporting the change.
+  const auto caps =
+      Shell::KeyEditCapabilitiesOf(m_key_.get(), current_gpg_context_channel_);
+  if (!caps.add_uid) add_uid_button->setDisabled(true);
   uid_buttons_layout->addWidget(add_uid_button);
 
   auto* grid_layout = new QGridLayout();
@@ -282,10 +313,12 @@ void KeyPairUIDTab::slot_refresh_sig_list() {
       sig_list_->setItem(sig_row, 0, tmp0);
 
       if (sig.GetStatus().code == GFErrorCode::kNO_PUBLIC_KEY) {
-        auto* tmp2 = new QTableWidgetItem("<Unknown>");
+        // The signer's public key is not here, so neither are its name and
+        // email.
+        auto* tmp2 = new QTableWidgetItem(tr("Unknown"));
         sig_list_->setItem(sig_row, 1, tmp2);
 
-        auto* tmp3 = new QTableWidgetItem("<Unknown>");
+        auto* tmp3 = new QTableWidgetItem(tr("Unknown"));
         sig_list_->setItem(sig_row, 2, tmp3);
       } else {
         auto* tmp2 = new QTableWidgetItem(sig.GetName());
@@ -319,12 +352,9 @@ void KeyPairUIDTab::slot_add_uid() {
 }
 
 void KeyPairUIDTab::slot_del_uid() {
-  const auto& target_uid = get_selected_uid();
-
-  auto keynames = QString();
-
-  keynames.append(target_uid.GetUID().toHtmlEscaped());
-  keynames.append("<br/>");
+  // A copy: the confirmation below runs a nested event loop, and a key
+  // database refresh landing in it rebuilds the list a reference points into.
+  const auto target_uid = get_selected_uid();
 
   // GpgFrontend policy, not an OpenPGP rule: a version 4 key keeps its usage,
   // expiry and preferences in its UID self-signatures, so without any UID it
@@ -363,36 +393,26 @@ void KeyPairUIDTab::slot_del_uid() {
 
   if (ret == QMessageBox::Yes) {
     const auto uid = target_uid.GetUID();
+    // The UID the box named, as long as the key, read again meanwhile or not,
+    // still has it and it has not become the primary one.
+    if (!Shell::IsSecondaryUserId(*m_key_, uid)) return;
     auto f = [this, uid](const OperaWaitingHd& hd) {
       UserIdOperation::GetInstance(current_gpg_context_channel_)
-          .DeleteUID(
-              m_key_, uid,
-              [this, alive = QPointer<QObject>(this), hd, uid](
-                  GFError err, const DataObjectPtr&) {
-                hd();
-                // The wait is over either way; the dialog may not be.
-                if (alive.isNull()) return;
-                if (err.Canceled()) return;
-                if (!err.Ok()) {
-                  QMessageBox::critical(
-                      this, tr("Operation Failed"),
-                      tr("An error occurred during the delete %1 "
-                         "operation.")
-                              .arg(uid.toHtmlEscaped()) +
-                          "\n\n" + DescribeGFError(err).second);
-                  return;
-                }
-                QMessageBox::information(this, tr("Successful Operation"),
-                                         tr("Successfully deleted the UID."));
-                emit SignalUpdateUIDInfo();
-              });
+          .DeleteUID(m_key_, uid,
+                     ReportAndRefresh(this, hd, tr("Operation Failed"),
+                                      tr("An error occurred during the delete "
+                                         "%1 operation.")
+                                          .arg(uid.toHtmlEscaped()),
+                                      tr("Successful Operation"),
+                                      tr("Successfully deleted the UID.")));
     };
     GpgOperaHelper::WaitForOpera(this, tr("Deleting UID"), f);
   }
 }
 
 void KeyPairUIDTab::slot_set_primary_uid() {
-  const auto& target_uid = get_selected_uid();
+  // A copy, as in slot_del_uid(): the list may be rebuilt under the box.
+  const auto target_uid = get_selected_uid();
 
   if (target_uid.GetUID() == buffered_uids_.front().GetUID()) {
     return;
@@ -414,24 +434,13 @@ void KeyPairUIDTab::slot_set_primary_uid() {
   if (ret != QMessageBox::Yes) return;
 
   const auto uid = target_uid.GetUID();
+  if (!Shell::IsSecondaryUserId(*m_key_, uid)) return;
   auto f = [this, uid](const OperaWaitingHd& hd) {
     UserIdOperation::GetInstance(current_gpg_context_channel_)
-        .SetPrimaryUID(m_key_, uid,
-                       [this, alive = QPointer<QObject>(this), hd](
-                           GFError err, const DataObjectPtr&) {
-                         hd();
-                         // The wait is over either way; the dialog may not be.
-                         if (alive.isNull()) return;
-                         if (err.Canceled()) return;
-                         if (!err.Ok()) {
-                           QMessageBox::critical(
-                               this, tr("Operation Failed"),
-                               tr("An error occurred during the operation.") +
-                                   "\n\n" + DescribeGFError(err).second);
-                           return;
-                         }
-                         emit SignalUpdateUIDInfo();
-                       });
+        .SetPrimaryUID(
+            m_key_, uid,
+            ReportAndRefresh(this, hd, tr("Operation Failed"),
+                             tr("An error occurred during the operation.")));
   };
   GpgOperaHelper::WaitForOpera(this, tr("Setting Primary UID"), f);
 }
@@ -468,11 +477,13 @@ void KeyPairUIDTab::create_uid_popup_menu() {
   connect(del_uid_act_, &QAction::triggered, this,
           &KeyPairUIDTab::slot_del_uid);
 
-  if (m_key_->IsHasMasterKey()) {
-    uid_popup_menu_->addAction(set_primary_uid_act_);
-    uid_popup_menu_->addAction(rev_uid_act_);
-    uid_popup_menu_->addAction(del_uid_act_);
-  }
+  // As the phone offers them: an own key with its primary secret, and the
+  // engine supporting the change.
+  const auto caps =
+      Shell::KeyEditCapabilitiesOf(m_key_.get(), current_gpg_context_channel_);
+  if (caps.set_primary_uid) uid_popup_menu_->addAction(set_primary_uid_act_);
+  if (caps.revoke_uid) uid_popup_menu_->addAction(rev_uid_act_);
+  if (caps.delete_uid) uid_popup_menu_->addAction(del_uid_act_);
 
   // Only offer "Sign UID" when the active engine actually implements key
   // signing; otherwise the operation would abort deeper down. The signature
@@ -581,27 +592,12 @@ void KeyPairUIDTab::slot_del_sign() {
 
   auto f = [this, selected_signs](const OperaWaitingHd& hd) {
     KeyManagementOperation::GetInstance(current_gpg_context_channel_)
-        .RevKeySignature(m_key_, selected_signs,
-                         [this, alive = QPointer<QObject>(this), hd](
-                             GFError err, const DataObjectPtr&) {
-                           hd();
-                           // The wait is over either way; the dialog may not
-                           // be.
-                           if (alive.isNull()) return;
-                           if (err.Canceled()) return;
-                           if (!err.Ok()) {
-                             QMessageBox::critical(
-                                 this, tr("Operation Failed"),
-                                 tr("An error occurred during the "
-                                    "operation.") +
-                                     "\n\n" + DescribeGFError(err).second);
-                             return;
-                           }
-                           QMessageBox::information(
-                               this, tr("Successful Operation"),
-                               tr("The certification has been revoked."));
-                           emit SignalUpdateUIDInfo();
-                         });
+        .RevKeySignature(
+            m_key_, selected_signs,
+            ReportAndRefresh(this, hd, tr("Operation Failed"),
+                             tr("An error occurred during the operation."),
+                             tr("Successful Operation"),
+                             tr("The certification has been revoked.")));
   };
   GpgOperaHelper::WaitForOpera(this, tr("Revoking Certification"), f);
 }
@@ -622,7 +618,8 @@ void KeyPairUIDTab::slot_refresh_key() {
 }
 
 void KeyPairUIDTab::slot_rev_uid() {
-  const auto& target_uid = get_selected_uid();
+  // A copy, as in slot_del_uid(): the list may be rebuilt under the box.
+  const auto target_uid = get_selected_uid();
 
   if (target_uid.GetUID() == buffered_uids_.front().GetUID()) {
     QMessageBox::information(this, tr("Invalid Operation"),
@@ -643,6 +640,7 @@ void KeyPairUIDTab::slot_rev_uid() {
                                  QMessageBox::Cancel);
 
   if (ret != QMessageBox::Yes) return;
+  if (!Shell::IsSecondaryUserId(*m_key_, target_uid.GetUID())) return;
 
   auto* revocation_options_dialog =
       new RevocationOptionsDialog(Shell::RevocationTarget::kUserId, this);
@@ -655,24 +653,11 @@ void KeyPairUIDTab::slot_rev_uid() {
                       text](const OperaWaitingHd& hd) {
               UserIdOperation::GetInstance(channel).RevokeUID(
                   key, uid, code, text,
-                  [this, alive = QPointer<QObject>(this), hd](
-                      GFError err, const DataObjectPtr&) {
-                    hd();
-                    // The wait is over either way; the dialog may not be.
-                    if (alive.isNull()) return;
-                    if (err.Canceled()) return;
-                    if (!err.Ok()) {
-                      QMessageBox::critical(
-                          this, tr("Revocation Failed"),
-                          tr("Failed to revoke the UID. Please try again.") +
-                              "\n\n" + DescribeGFError(err).second);
-                      return;
-                    }
-                    QMessageBox::information(
-                        this, tr("Revocation Successful"),
-                        tr("The UID has been successfully revoked."));
-                    emit SignalUpdateUIDInfo();
-                  });
+                  ReportAndRefresh(
+                      this, hd, tr("Revocation Failed"),
+                      tr("Failed to revoke the UID. Please try again."),
+                      tr("Revocation Successful"),
+                      tr("The UID has been successfully revoked.")));
             };
             GpgOperaHelper::WaitForOpera(this, tr("Revoking UID"), f);
           });

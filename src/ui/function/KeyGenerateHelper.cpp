@@ -32,13 +32,15 @@
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/present/KeyPresentation.h"
+#include "shell/rules/KeyGenProfile.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/key_generate/KeyGenerateSummary.h"
 #include "ui/dialog/key_generate/KeyGenerateWizard.h"
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
-#include "ui/function/KeyGenSettings.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
 
@@ -247,6 +249,29 @@ void PopulateAlgoComboBox(QComboBox* combo_box, const QList<KeyAlgo>& algos) {
   }
 }
 
+auto CreateFieldProblemLabel(QWidget* parent) -> QLabel* {
+  auto* label = CreateDetailLabel({}, parent);
+  SetLabelTextTone(label, TextTone::kWARNING);
+  label->hide();
+  return label;
+}
+
+void ShowFieldProblem(QLabel* label, const QString& problem) {
+  label->setText(problem);
+  label->setVisible(!problem.isEmpty());
+}
+
+auto FieldWithProblem(QWidget* field, QLabel* problem, QWidget* parent)
+    -> QWidget* {
+  auto* cell = new QWidget(parent);
+  auto* layout = new QVBoxLayout(cell);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(2);
+  layout->addWidget(field);
+  layout->addWidget(problem);
+  return cell;
+}
+
 auto ConfirmShortUserIdName(QWidget* parent, const QString& name) -> bool {
   if (name.size() >= 5) return true;
 
@@ -295,6 +320,9 @@ auto RunKeyGeneration(QWidget* parent, int channel,
   // WaitForOpera() runs a nested event loop and returns only after the
   // completion callback has run, so the result is settled when it returns.
   auto result = std::make_shared<std::optional<QString>>();
+  // The window can be closed while the wait's loop runs; the boxes below are
+  // then shown without it.
+  const QPointer<QWidget> window(parent);
 
   GpgOperaHelper::WaitForOpera(
       parent, QObject::tr("Generating"), [=](const OperaWaitingHd& hd) -> void {
@@ -313,7 +341,7 @@ auto RunKeyGeneration(QWidget* parent, int channel,
                 emit UISignalStation::GetInstance()
                     -> SignalKeyDatabaseRefresh();
                 QMessageBox::warning(
-                    parent, QObject::tr("Subkey Not Added"),
+                    window.data(), QObject::tr("Subkey Not Added"),
                     QObject::tr("The key was created, but its subkey could "
                                 "not be added (%1). The key is in your "
                                 "keyring: add a subkey to it from its "
@@ -323,7 +351,7 @@ auto RunKeyGeneration(QWidget* parent, int channel,
                 return;
               }
               if (!err.Ok()) {
-                RaiseFailureMessageBox(parent, err,
+                RaiseFailureMessageBox(window.data(), err,
                                        KeyGenerationErrorDetail(data_obj));
                 return;
               }

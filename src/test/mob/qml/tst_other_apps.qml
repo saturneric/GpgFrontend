@@ -53,5 +53,26 @@ Item {
             verify(row.text.length > 0)
             verify(row.detail.length > 0)
         }
+
+        // One control for TalkBack, its state said with its name: the row
+        // is checkable and checked as the setting is, the switch beside it
+        // only drawn. (A tap turning it over needs a profile, as above.)
+        function test_the_row_is_the_switch() {
+            const row = findByName(page, "otherAppsEnabled")
+            verify(row.checkable)
+            compare(row.checked, apps.enabled)
+            const findSwitch = (item) => {
+                for (let i = 0; i < item.children.length; ++i) {
+                    const child = item.children[i]
+                    if (child instanceof Switch) return child
+                    const found = findSwitch(child)
+                    if (found) return found
+                }
+                return null
+            }
+            const drawn = findSwitch(row)
+            verify(drawn !== null)
+            verify(drawn.Accessible.ignored)
+        }
     }
 }

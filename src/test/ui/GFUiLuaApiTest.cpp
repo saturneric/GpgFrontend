@@ -31,11 +31,18 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QMenu>
+#include <QSettings>
+#include <QShortcut>
+#include <QShortcutEvent>
 #include <QTemporaryDir>
 #include <atomic>
 #include <functional>
 
 #include "GpgFrontendTest.h"
+#include "core/function/GlobalSettingStation.h"
+#include "core/module/ModuleSettingsPolicy.h"
 #include "sdk/GFSDKHostApi.h"
 #include "ui/UISignalStation.h"
 #include "ui/command/CommandRegistry.h"
@@ -188,6 +195,30 @@ struct Liar {
   using Result = Echo::Result;
 };
 
+/// Answers with its optional field present but CBOR undefined, which a
+/// provider's raw CBOR may carry: absent, as null is.
+struct Vague {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.example.luat.vague", "Vague", "", "", 0, 0};
+  using Args = gf::cmd::Unit;
+  struct Inner {
+    std::optional<QString> note;
+    qint64 n = 0;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("note", &Inner::note),
+                             gf::cmd::F("n", &Inner::n));
+    }
+  };
+  struct Result {
+    Inner inner;
+    qint64 after = 0;
+    static constexpr auto Fields() {
+      return std::make_tuple(gf::cmd::F("inner", &Result::inner),
+                             gf::cmd::F("after", &Result::after));
+    }
+  };
+};
+
 /// Asks for attention while g_beacon is set, and says why.
 bool g_beacon = false;
 struct Beacon {
@@ -317,6 +348,20 @@ class LuaApiTest : public ::testing::Test {
       done({GF_CMD_OK, 0, QCborMap{{u"nonsense"_s, 1}}, {}, {}});
     };
     ASSERT_EQ(CommandRegistry::Instance().Register(std::move(liar)), GF_CMD_OK);
+
+    CommandProvider vague;
+    vague.id = "com.example.luat.vague";
+    vague.owner = kProvider;
+    vague.descriptor = gf::cmd::Describe<Vague>();
+    vague.run = [](const gf::cmd::CommandContext&, QCborMap,
+                   std::vector<gf::cmd::Blob>, gf::cmd::Completer done) {
+      const QCborMap inner{{u"note"_s, QCborValue(QCborSimpleType::Undefined)},
+                           {u"n"_s, 5}};
+      const QCborMap result{{u"inner"_s, inner}, {u"after"_s, 9}};
+      done({GF_CMD_OK, 0, result, {}, {}});
+    };
+    ASSERT_EQ(CommandRegistry::Instance().Register(std::move(vague)),
+              GF_CMD_OK);
 
     UI::NativeWidgetEntry dialog;
     dialog.owner = kModule;
@@ -989,6 +1034,83 @@ ui.action { id = "ops", anchor = ui.anchor("main.menu.operations"),
   }
 }
 
+// Window-wide, a key without a modifier is seen before a list or a tree sees
+// it, and would take the user's typing there. A function key is the exception.
+TEST_F(LuaApiTest, AShortcutNeedsAModifierUnlessItIsAFunctionKey) {
+  auto rt = Make();
+  const auto action = [](const char* id, const char* shortcut) {
+    return QString(R"lua(ui.action { id = "%1",
+  anchor = ui.anchor("main.menu.help"),
+  command = commands.get("com.example.luat.echo"), shortcut = "%2" })lua")
+        .arg(QLatin1StringView(id), QLatin1StringView(shortcut))
+        .toUtf8();
+  };
+  for (const char* plain : {"F", "Space", "Shift+A", "Return", "Del"}) {
+    QString error;
+    EXPECT_FALSE(Load(*rt, action("plain", plain).constData(), &error))
+        << plain;
+    EXPECT_TRUE(error.contains("shortcut")) << error.toStdString();
+  }
+  QString error;
+  EXPECT_TRUE(Load(*rt, action("fkey", "F5").constData(), &error))
+      << error.toStdString();
+  EXPECT_TRUE(Load(*rt, action("alt", "Alt+J").constData(), &error))
+      << error.toStdString();
+}
+
+// The Host binds some keys with a QShortcut, not an action (the file
+// browser's path bar takes Ctrl+L). A module's entry must not take such a key
+// too: Qt runs neither of two bindings of one key in a window.
+TEST_F(LuaApiTest, AModuleShortcutGivesWayToTheWindowsOwnKeys) {
+  const QString module = "com.example.luakeys";
+  QWidget* window = nullptr;
+  RunOnMainThread([&] {
+    QString error;
+    ASSERT_TRUE(UI::Lua::LuaHost::Instance().Load(module, GF_HOST_CAP_UI,
+                                                  QByteArray(R"lua(
+local echo = commands.get("com.example.luat.echo")
+ui.action { id = "taken", anchor = ui.anchor("main.menu.advanced"),
+            command = echo, shortcut = "Ctrl+Alt+Shift+L" }
+ui.action { id = "free", anchor = ui.anchor("main.menu.advanced"),
+            command = echo, shortcut = "Ctrl+Alt+Shift+J" }
+)lua"),
+                                                  "keys", &error))
+        << error.toStdString();
+    window = new QWidget();
+    auto* own = new QShortcut(QKeySequence(u"Ctrl+Alt+Shift+L"_s), window);
+    own->setContext(Qt::WindowShortcut);
+    auto* menu = new QMenu(window);
+    UI::Lua::LuaPlacements::AttachMenu("main.menu.advanced", menu,
+                                       [] { return UiContext{}; });
+  });
+  ASSERT_NE(window, nullptr);
+
+  // What carries each module entry's key in the window.
+  const auto carrier = [&window, &module](const QString& id) -> QAction* {
+    for (auto* a : window->findChildren<QAction*>()) {
+      if (a->property("gf_lua_shortcut").toString() == module + "." + id) {
+        return a;
+      }
+    }
+    return nullptr;
+  };
+  RunOnMainThread([&] {
+    EXPECT_EQ(carrier("taken"), nullptr) << "the window's own key was taken";
+    auto* free = carrier("free");
+    ASSERT_NE(free, nullptr);
+    EXPECT_EQ(free->shortcut(), QKeySequence(u"Ctrl+Alt+Shift+J"_s));
+
+    // A binding made after the check, and Qt finds the key ambiguous: the
+    // module's gives the key back.
+    QShortcutEvent ambiguous(free->shortcut(), nullptr, true);
+    QCoreApplication::sendEvent(free, &ambiguous);
+    EXPECT_TRUE(free->shortcut().isEmpty());
+
+    delete window;
+    UI::Lua::LuaHost::Instance().Teardown(module);
+  });
+}
+
 TEST_F(LuaApiTest, TriggerReevaluatesAgainstTheContextOfNow) {
   auto rt = Make();
   ASSERT_TRUE(Load(*rt, kEchoAction));
@@ -1097,6 +1219,93 @@ ui.action { id = "probe", anchor = ui.anchor("main.menu.help"), command = echo,
   EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
 }
 
+// A provider's raw CBOR may carry undefined for an optional field. It is as
+// absent as null, and counted the way it is skipped: otherwise the table
+// claims a node it does not have, and the rest of the result shifts into it.
+TEST_F(LuaApiTest, AnUndefinedOptionalFieldIsAbsentAndShiftsNothing) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local vague = commands.get("com.example.luat.vague")
+ui.subscribe { event = "app.ui_ready", handler = function()
+  commands.invoke(vague, {}, function(r, err)
+    done, got_err = true, err
+    if r then
+      n, note, stray, after = r.inner.n, r.inner.note, r.inner.after, r.after
+    end
+  end)
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = vague, update = function()
+    assert(done and got_err == nil, tostring(got_err))
+    assert(n == 5 and note == nil, tostring(n))
+    assert(stray == nil and after == 9, tostring(after))
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return rt->Snapshot().pending_calls == 0; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+}
+
+// A whole number past what an int64 holds is refused, not converted: the
+// conversion is undefined, and sent INT64_MIN in place of the number given.
+TEST_F(LuaApiTest, AnIntegerArgumentOutOfRangeIsRefused) {
+  auto rt = Make();
+  const auto before = g_maybe_calls.load();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local maybe = commands.get("com.example.luat.maybe")
+ui.subscribe { event = "app.ui_ready", handler = function()
+  big_ok, big_err = pcall(commands.invoke, maybe, { n = 2^63 })
+  low_ok = pcall(commands.invoke, maybe, { n = -2^64 })
+  edge_ok = pcall(commands.invoke, maybe, { n = -2^63 })
+  fits_ok = pcall(commands.invoke, maybe, { n = 2^53 })
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = maybe, update = function()
+    assert(not big_ok and tostring(big_err):find("out of range"),
+           tostring(big_err))
+    assert(not low_ok, "a number below the range was sent")
+    assert(edge_ok and fits_ok, "a number in range was refused")
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return g_maybe_calls.load() >= before + 2; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+}
+
+// A Blob handle frees nothing when the script drops it, and what the Blob
+// holds is outside the script's memory limit: the runtime keeps only so many,
+// the oldest going first.
+TEST_F(LuaApiTest, ResultBlobsHeldForTheScriptAreBounded) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+local secret = commands.get("com.example.luat.secret")
+received = 0
+local function again(r)
+  received = received + 1
+  if received < 80 then commands.invoke(secret, {}, again) end
+end
+ui.subscribe { event = "app.ui_ready", handler = function()
+  commands.invoke(secret, {}, again)
+end }
+ui.action { id = "probe", anchor = ui.anchor("main.menu.help"),
+  command = secret, update = function()
+    assert(received == 80, tostring(received))
+    return { visible = false }
+  end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+  ASSERT_TRUE(Pump([&] { return rt->Snapshot().pending_calls == 0; }));
+  const auto st = rt->Evaluate(QString(kModule) + ".probe", {});
+  EXPECT_TRUE(st.error.isEmpty()) << st.error.toStdString();
+  EXPECT_EQ(rt->Snapshot().held_blobs, 64) << "one per result, never let go";
+  rt->Teardown();
+  EXPECT_EQ(rt->Snapshot().held_blobs, 0);
+}
+
 TEST_F(LuaApiTest, SecretsStayOutOfOrdinaryLuaValues) {
   auto rt = Make();
   ASSERT_TRUE(Load(*rt, R"lua(
@@ -1200,6 +1409,66 @@ assert(not pcall(state.host, "general/anything"))
   ASSERT_TRUE(Load(*rt, R"lua(
 ui.subscribe { event = "document.saved", handler = function()
   state.set("lua_test/colour", nil) state.set("lua_test/list", nil) end }
+)lua"));
+  rt->Deliver("document.saved", {});
+}
+
+// What a restarted process reads. The settings file keeps a boolean or a
+// number only as text unless it is stored typed, and every string, "false"
+// included, is true in Lua.
+TEST_F(LuaApiTest, StateKeepsItsTypesAcrossARestart) {
+  auto rt = Make();
+  ASSERT_TRUE(Load(*rt, R"lua(
+ui.subscribe { event = "app.ui_ready", handler = function()
+  state.set("lua_test/flag", false)
+  state.set("lua_test/count", 5)
+  state.set("lua_test/ratio", 2.5)
+  state.set("lua_test/list", { 1, 2, 3 })
+end }
+)lua"));
+  rt->Deliver("app.ui_ready", {});
+
+  // This process still holds the values it wrote. Read them back from a copy
+  // of the file, as the next start would, and put those in their place.
+  {
+    auto settings = GetSettings();
+    settings.sync();
+    if (!QFileInfo(settings.fileName()).isFile()) {
+      GTEST_SKIP() << "the settings are not kept in a file here";
+    }
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto copy = dir.filePath("reread.ini");
+    ASSERT_TRUE(QFile::copy(settings.fileName(), copy));
+    QSettings reread(copy, QSettings::IniFormat);
+    for (const auto* key : {"lua_test/flag", "lua_test/count", "lua_test/ratio",
+                            "lua_test/list"}) {
+      const auto full = Module::ResolveModuleSettingKey(
+          kModule, Module::ModuleSettingScope::kMODULE, key, true);
+      ASSERT_TRUE(reread.contains(full)) << full.toStdString();
+      settings.setValue(full, reread.value(full));
+    }
+  }
+
+  QString error;
+  EXPECT_TRUE(Load(*rt, R"lua(
+local flag = state.get("lua_test/flag")
+assert(flag == false, "flag: " .. tostring(flag) .. " " .. type(flag))
+local count = state.get("lua_test/count")
+assert(math.type(count) == "integer" and count == 5, tostring(count))
+assert(state.get("lua_test/ratio") == 2.5)
+local list = state.get("lua_test/list")
+assert(#list == 3 and math.type(list[3]) == "integer", tostring(list[3]))
+)lua",
+                   &error))
+      << error.toStdString();
+
+  ASSERT_TRUE(Load(*rt, R"lua(
+ui.subscribe { event = "document.saved", handler = function()
+  for _, k in ipairs({ "flag", "count", "ratio", "list" }) do
+    state.set("lua_test/" .. k, nil)
+  end
+end }
 )lua"));
   rt->Deliver("document.saved", {});
 }

@@ -100,12 +100,13 @@ struct GF_SHELL_EXPORT EncryptQuestion {
  * @brief The questions to ask, in order, before encrypting to @p keys; none
  * when it may go ahead at once. Cancelling any one cancels the encryption.
  *
+ * @param channel the key database the keys come from
  * @param recipient_count the entries chosen (a key group counts as one)
  * @param keys the chosen keys and groups, groups not expanded
  * @param confirm_many the "confirm multiple recipients" setting
  * @return the questions
  */
-auto GF_SHELL_EXPORT EncryptQuestions(qsizetype recipient_count,
+auto GF_SHELL_EXPORT EncryptQuestions(int channel, qsizetype recipient_count,
                                       const GpgAbstractKeyPtrList& keys,
                                       bool confirm_many)
     -> QList<EncryptQuestion>;

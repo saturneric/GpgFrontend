@@ -38,6 +38,7 @@
 #include "core/GFCoreLog.h"
 #include "core/profile/MemoryAreaProfileAccessor.h"
 #include "core/profile/ProfileAreaTraits.h"
+#include "core/utils/FilesystemUtils.h"
 #include "core/utils/IOUtils.h"
 #include "plat/common/FscryptStorage.h"
 #include "plat/common/PlatformFs.h"
@@ -52,7 +53,7 @@ constexpr auto kDriverTmpfs = "fs-tmpfs";
 constexpr auto kDriverFscrypt = "fs-fscrypt";
 constexpr auto kDriverEfs = "fs-efs";
 constexpr auto kDriverTemp = "fs-temp";
-constexpr auto kDriverDisk = "fs";
+constexpr auto kDriverDisk = kProfileStorageDriverDisk;
 
 /// Keys in the anchor pointer. Read by a later process out of a file this one
 /// wrote, so they are spelled once here rather than at each end.
@@ -113,9 +114,7 @@ void ReleaseLogFileUnder(const QString &root) {
   const auto log_path = GFLogManager::Instance().FileLoggerPath();
   if (log_path.isEmpty()) return;
 
-  const auto inside = QFileInfo(log_path).absoluteFilePath();
-  const auto tree = QDir(root).absolutePath();
-  if (inside != tree && !inside.startsWith(tree + "/")) return;
+  if (!IsPathInsideDirectory(log_path, root)) return;
 
   GFLogManager::Instance().StopFileLogger();
 }
@@ -144,12 +143,12 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
 
   auto settled = plan;
 
-  // The plain-folder candidate is the anchor itself, unchanged from every
-  // earlier build; every other candidate gets a directory of its own inside the
-  // base that was chosen.
-  QString root = plan.driver == QLatin1StringView(kDriverDisk)
-                     ? plan.path
-                     : SessionDirIn(plan.path, digest);
+  // A directory of its own inside the base that was chosen, the profiles
+  // folder's anchor included: the anchor also holds the profile lock, which
+  // has to outlive the tree. Released last, it would otherwise be scrubbed and
+  // removed with the tree while still held, and a second process waiting on
+  // this package would find no lock, or no folder to take one in.
+  const QString root = SessionDirIn(plan.path, digest);
 
   if (!QDir().mkpath(root)) {
     LOG_E() << "cannot create session storage:" << root;
@@ -174,7 +173,8 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
 
   QByteArray fscrypt_key_id;
 
-#ifdef Q_OS_LINUX
+  // Only a platform with fscrypt plans this driver; elsewhere the fscrypt
+  // calls answer false with a reason.
   if (plan.driver == QLatin1StringView(kDriverFscrypt)) {
     // A policy can only be set on an empty directory, and mkpath() above
     // succeeds on one that was already there. A tree the sweep did not reach --
@@ -220,7 +220,6 @@ auto ProtectedFsProfileAccessor::Provision(const QString &digest,
       }
     }
   }
-#endif
 
   HardenStorageDirectory(root);
 
@@ -509,11 +508,14 @@ auto ReleaseStrandedSessionStorage(const QJsonObject &pointer,
 auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
     -> QList<StorageCandidate> {
   QList<StorageCandidate> candidates;
+  const auto rungs = Platform::AvailableSessionStorageRungs();
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
-  const auto bases = VolatileStoreSearchPaths(
-      qEnvironmentVariable("XDG_RUNTIME_DIR"),
-      qEnvironmentVariable(kProfileStorageDirEnv), Platform::EffectiveUserId());
+  const auto bases = rungs.memory
+                         ? VolatileStoreSearchPaths(
+                               qEnvironmentVariable("XDG_RUNTIME_DIR"),
+                               qEnvironmentVariable(kProfileStorageDirEnv),
+                               Platform::EffectiveUserId())
+                         : QStringList{};
 
   for (const auto &base : bases) {
     StorageCandidate candidate;
@@ -551,7 +553,7 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
   // At most one candidate, because all of these answer the same question and
   // three lines of "not this one either" in a refusal dialog is noise rather
   // than something to act on.
-  if (FscryptAvailable()) {
+  if (rungs.fscrypt && FscryptAvailable()) {
     StorageCandidate candidate;
     candidate.driver = kDriverFscrypt;
     candidate.is_encrypted_at_rest = true;
@@ -602,10 +604,8 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
 
     candidates << candidate;
   }
-#endif
 
-#ifdef Q_OS_WINDOWS
-  {
+  if (rungs.efs) {
     StorageCandidate candidate;
     candidate.driver = kDriverEfs;
     candidate.is_encrypted_at_rest = true;
@@ -622,7 +622,6 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
     }
     candidates << candidate;
   }
-#endif
 
   // The hardened temporary directory: no protection at all, and it says so.
   // Present on every platform, because it is better than the profiles folder
@@ -633,27 +632,25 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
     candidate.driver = kDriverTemp;
     candidate.path = QDir::tempPath();
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
     // /tmp is shared by every account on the machine, and a session directory
     // named by the package digest is a name anyone can predict and create
     // first: adopting it would hand another local user the unpacked profile.
     // So the session goes inside a base of this user's own, the same one the
     // encrypted rung uses, made 0700 or refused when somebody else has it.
     // Elsewhere the temporary folder is already per user.
-    if (!candidate.path.isEmpty()) {
+    if (rungs.shared_temp_folder && !candidate.path.isEmpty()) {
       candidate.path = QString("%1/gpgfrontend-%2")
                            .arg(QDir::cleanPath(candidate.path))
                            .arg(Platform::EffectiveUserId());
     }
-#endif
 
     bool claimed = !candidate.path.isEmpty();
     if (!claimed) candidate.reason = "this system has no temporary folder";
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
-    claimed = claimed &&
-              Platform::ClaimPrivateDirectory(candidate.path, candidate.reason);
-#endif
+    if (rungs.shared_temp_folder) {
+      claimed = claimed && Platform::ClaimPrivateDirectory(candidate.path,
+                                                           candidate.reason);
+    }
 
     if (claimed) {
       candidate.free_bytes = ProbeFreeBytes(candidate.path);
@@ -667,9 +664,9 @@ auto ProbeStorageCandidates(qint64 budget_bytes, const QString &anchor)
     candidates << candidate;
   }
 
-  // Last, always: the profiles folder, exactly where every earlier build put
-  // it. This is what a `disk` policy means, and it is the fallback of last
-  // resort for `auto`.
+  // Last, always: the profiles folder, in the package's anchor there, where
+  // every earlier build put it. This is what a `disk` policy means, and it is
+  // the fallback of last resort for `auto`.
   {
     StorageCandidate candidate;
     candidate.path = anchor;

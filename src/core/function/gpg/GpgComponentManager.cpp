@@ -35,37 +35,39 @@ namespace GpgFrontend {
 GpgComponentManager::GpgComponentManager(int channel)
     : GpgFrontend::SingletonFunctionObject<GpgComponentManager>(channel) {}
 
-auto GpgComponentManager::GetGpgAgentVersion() -> QString {
-  if (!gpg_agent_version_.isEmpty()) return gpg_agent_version_;
-  if (gpg_agent_version_failed_) return {};
+auto GpgComponentManager::cached_version(QString& version, bool& failed,
+                                         const char* command) -> QString {
+  std::uint64_t generation = 0;
+  {
+    const std::lock_guard<std::mutex> lock(cache_mutex_);
+    if (!version.isEmpty()) return version;
+    if (failed) return {};
+    generation = cache_generation_;
+  }
 
-  auto [r, s] =
-      assuan_.SendDataCommand(GpgComponentType::kGPG_AGENT, "GETINFO version");
+  auto [r, s] = assuan_.SendDataCommand(GpgComponentType::kGPG_AGENT, command);
+
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
+  const bool current = generation == cache_generation_;
   if (s.isEmpty()) {
-    LOG_D() << "invalid response of GETINFO version: " << s;
-    gpg_agent_version_failed_ = true;
+    LOG_D() << "invalid response of" << command << ":" << s;
+    if (current) failed = true;
     return {};
   }
 
-  gpg_agent_version_ = s.front();
-  return gpg_agent_version_;
+  if (current) version = s.front();
+  return s.front();
+}
+
+auto GpgComponentManager::GetGpgAgentVersion() -> QString {
+  return cached_version(gpg_agent_version_, gpg_agent_version_failed_,
+                        "GETINFO version");
 }
 
 auto GpgComponentManager::GetScdaemonVersion() -> QString {
   if (!GPG_CTX_MIN_SUPPORT()) return {};
-  if (!scdaemon_version_.isEmpty()) return scdaemon_version_;
-  if (scdaemon_version_failed_) return {};
-
-  auto [r, s] = assuan_.SendDataCommand(GpgComponentType::kGPG_AGENT,
-                                        "SCD GETINFO version");
-  if (s.isEmpty()) {
-    LOG_D() << "invalid response of SCD GETINFO version: " << s;
-    scdaemon_version_failed_ = true;
-    return {};
-  }
-
-  scdaemon_version_ = s.front();
-  return scdaemon_version_;
+  return cached_version(scdaemon_version_, scdaemon_version_failed_,
+                        "SCD GETINFO version");
 }
 
 auto GpgComponentManager::ReloadGpgAgent() -> bool {
@@ -94,10 +96,14 @@ auto GpgComponentManager::GpgKillAgent() -> bool {
 }
 
 void GpgComponentManager::Reset() {
-  scdaemon_version_.clear();
-  gpg_agent_version_.clear();
-  scdaemon_version_failed_ = false;
-  gpg_agent_version_failed_ = false;
+  {
+    const std::lock_guard<std::mutex> lock(cache_mutex_);
+    scdaemon_version_.clear();
+    gpg_agent_version_.clear();
+    scdaemon_version_failed_ = false;
+    gpg_agent_version_failed_ = false;
+    ++cache_generation_;
+  }
   assuan_.ResetAllConnections();
 }
 }  // namespace GpgFrontend

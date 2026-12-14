@@ -225,9 +225,8 @@ Page {
             return
         }
         const urls = [url]
-        const base = entry.name.replace(/\.gfpack$/i, "")
-        for (const extension of [".key", ".gfkey"]) {
-            const ids = files.idsNamed(base + extension)
+        for (const name of files.keyPackageCompanions(entry.name)) {
+            const ids = files.idsNamed(name)
             // Two of one name: which is meant is not known.
             if (ids.length !== 1 || files.entry(ids[0]).available !== true) continue
             const keyUrl = files.readableUrl(ids[0])
@@ -648,22 +647,31 @@ Page {
                 objectName: "filesMenu"
                 visible: !page.selecting
 
+                // The order in use, always: checkable, so TalkBack says
+                // which is chosen, but a tap that unticks it gives it back
+                // its binding at once.
                 MenuItem {
+                    objectName: "sortByName"
                     text: qsTr("Sort by name")
                     checkable: true
                     checked: files.sortKey === "name"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "name")
                     onTriggered: files.sortKey = "name"
                 }
                 MenuItem {
+                    objectName: "sortBySize"
                     text: qsTr("Sort by size")
                     checkable: true
                     checked: files.sortKey === "size"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "size")
                     onTriggered: files.sortKey = "size"
                 }
                 MenuItem {
+                    objectName: "sortByAdded"
                     text: qsTr("Sort by recently added")
                     checkable: true
                     checked: files.sortKey === "added"
+                    onToggled: checked = Qt.binding(() => files.sortKey === "added")
                     onTriggered: files.sortKey = "added"
                 }
                 MenuItem {
@@ -777,8 +785,9 @@ Page {
     }
 
     function fileShared(id, outcome) { page.shared(outcome) }
-    function fileNotReceived(name) {
-        notice.show(qsTr("“%1” could not be copied in.").arg(name))
+    function fileNotReceived(name, tooLarge) {
+        notice.show(tooLarge ? qsTr("“%1” is too large to work on here.").arg(name)
+                             : qsTr("“%1” could not be copied in.").arg(name))
     }
     function fileOpened(id, outcome) {
         // A dismissal says nothing; no app at all, where else to go.

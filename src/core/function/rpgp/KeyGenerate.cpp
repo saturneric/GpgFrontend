@@ -30,6 +30,7 @@
 
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/utils/RustUtils.h"
@@ -96,9 +97,8 @@ auto GenerateKeyWithSubkeyRpgpImpl(
 
   Rust::GfrStatus err = Rust::GfrStatus::Success;
   // Holds the armored secret key: zeroed so a failed call leaves nothing to
-  // free, and freed (which wipes it) on every path below.
-  Rust::GfrKeyGenerateResult kg_result;
-  memset(&kg_result, 0, sizeof(kg_result));
+  // free, and freed (which wipes it) when it goes out of scope.
+  RustKeyGenerateResult kg_result;
 
   if (s_params != nullptr) {
     std::array<Rust::GfrKeyConfig, 1> s_key_configs;
@@ -136,21 +136,19 @@ auto GenerateKeyWithSubkeyRpgpImpl(
     err = Rust::gfr_crypto_generate_key(
         ctx.GetChannel(), p_params->GetUserid().toUtf8().constData(),
         key_config, s_key_configs.data(), s_key_configs.size(),
-        FetchPasswordCallback, &kg_result);
+        FetchPasswordCallback, kg_result.Out());
   } else {
     err = Rust::gfr_crypto_generate_key(
         ctx.GetChannel(), p_params->GetUserid().toUtf8().constData(),
-        key_config, nullptr, 0, FetchPasswordCallback, &kg_result);
+        key_config, nullptr, 0, FetchPasswordCallback, kg_result.Out());
   }
 
   if (err != Rust::GfrStatus::Success) {
-    Rust::gfr_crypto_free_key_generate_result(&kg_result);
     return FailKeyGeneration(err, "Key generation", data_object);
   }
 
-  auto armored_s_key = GFBuffer(kg_result.secret_key);
-  auto fingerprint = QString::fromUtf8(kg_result.fingerprint);
-  Rust::gfr_crypto_free_key_generate_result(&kg_result);
+  auto armored_s_key = GFBuffer(kg_result->secret_key);
+  auto fingerprint = QString::fromUtf8(kg_result->fingerprint);
 
   if (!StoreGeneratedKey(ctx, armored_s_key)) {
     LOG_E() << "failed to import generated key into database, fpr: "
@@ -184,7 +182,7 @@ auto GenerateSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -237,26 +235,21 @@ auto GenerateSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_data.Data()),
-      key_block_data.Size()};
+  const auto key_block_buffer = AsRustBuffer(key_block_data);
 
   // Holds the armored secret key: zeroed so a failed call leaves nothing to
-  // free, and freed (which wipes it) on every path below.
-  Rust::GfrKeyGenerateResult kg_result;
-  memset(&kg_result, 0, sizeof(kg_result));
+  // free, and freed (which wipes it) when it goes out of scope.
+  RustKeyGenerateResult kg_result;
 
   auto err = Rust::gfr_crypto_add_subkey(ctx.GetChannel(), key_block_buffer,
                                          key_config, FetchPasswordCallback,
-                                         &kg_result);
+                                         kg_result.Out());
   if (err != Rust::GfrStatus::Success) {
-    Rust::gfr_crypto_free_key_generate_result(&kg_result);
     return FailKeyGeneration(err, "Adding subkey", data_object);
   }
 
-  auto armored_s_key = GFBuffer(kg_result.secret_key);
-  auto fingerprint = QString::fromUtf8(kg_result.fingerprint);
-  Rust::gfr_crypto_free_key_generate_result(&kg_result);
+  auto armored_s_key = GFBuffer(kg_result->secret_key);
+  auto fingerprint = QString::fromUtf8(kg_result->fingerprint);
 
   if (!StoreGeneratedKey(ctx, armored_s_key)) {
     LOG_E() << "failed to import generated subkey into database";

@@ -44,6 +44,8 @@
 #include "core/module/ModuleNamespace.h"
 #include "core/module/ModulePublisherKey.h"
 #include "core/module/ModuleTrustRoot.h"
+#include "core/profile/ProfileMarker.h"
+#include "core/profile/ProfileSession.h"
 #include "core/utils/CommonUtils.h"
 #include "host/ModuleDescriptorArchive.h"
 #include "host/ModuleTestPackages.h"
@@ -460,6 +462,31 @@ TEST_F(ModuleExternalTrustTest, RevokingAKeyReturnsItsModulesToPending) {
       << "an approval outlived the key decision it rested on";
 }
 
+// A profile adopted from a package brings the writer's trust decisions in its
+// sealed data objects; the first start removes them, and only then.
+TEST_F(ModuleExternalTrustTest, TrustCarriedInAPackageIsForgottenOnce) {
+  auto& session = ProfileSession::Instance();
+  ASSERT_TRUE(Module::TrustModulePublisherKey(foreign_.public_key, {}));
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(module_id_, foreign_.public_key, true));
+
+  // Nothing pending: the user's own decisions stay.
+  ASSERT_FALSE(session.Marker().reset_module_trust);
+  EXPECT_TRUE(Module::ForgetCarriedModuleTrust());
+  EXPECT_TRUE(Module::IsModulePublisherKeyTrusted(foreign_.public_key));
+
+  ASSERT_TRUE(session.UpdateMarker(
+      [](ProfileMarker& marker) { marker.reset_module_trust = true; }));
+  EXPECT_TRUE(Module::ForgetCarriedModuleTrust());
+
+  EXPECT_FALSE(Module::IsModulePublisherKeyTrusted(foreign_.public_key));
+  EXPECT_FALSE(
+      Module::IsExternalModuleEnabled(module_id_, foreign_.public_key));
+  EXPECT_FALSE(session.Marker().reset_module_trust);
+  EXPECT_FALSE(ReadProfileMarker(ProfileMarkerPathFor(session.Root()))
+                   ->reset_module_trust);
+}
+
 TEST_F(ModuleExternalTrustTest, AnApprovalIsNotInheritedByAReSignedModule) {
   // The same module id, signed under a different publisher key. Trust is
   // specific to one exact key: there is no rotation or succession, so a new
@@ -474,6 +501,72 @@ TEST_F(ModuleExternalTrustTest, AnApprovalIsNotInheritedByAReSignedModule) {
       << "an approval granted for one publisher key covered another";
 
   Module::RevokeModulePublisherKey(rebuilt.public_key);
+}
+
+// The recorded security epoch only ever rises, belongs to one enabled
+// (module, key) pair, and is cleared by enabling: that is how a user accepts
+// an older release the loader held.
+TEST_F(ModuleExternalTrustTest, TheSecurityEpochOnlyRisesUntilReEnabled) {
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(module_id_, foreign_.public_key), 0);
+  EXPECT_FALSE(Module::RaiseExternalModuleSecurityEpoch(module_id_,
+                                                        foreign_.public_key, 5))
+      << "recorded for a module nobody enabled";
+
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(module_id_, foreign_.public_key, true));
+  EXPECT_TRUE(Module::RaiseExternalModuleSecurityEpoch(module_id_,
+                                                       foreign_.public_key, 5));
+  EXPECT_TRUE(Module::RaiseExternalModuleSecurityEpoch(module_id_,
+                                                       foreign_.public_key, 4));
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(module_id_, foreign_.public_key), 5)
+      << "a lower epoch lowered the mark";
+
+  // Another key's record is another record.
+  const auto other = MakeForeignKeypair();
+  EXPECT_EQ(Module::ExternalModuleSecurityEpoch(module_id_, other.public_key),
+            0);
+
+  // Disabling keeps it; enabling clears it.
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(module_id_, foreign_.public_key, false));
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(module_id_, foreign_.public_key), 5);
+  ASSERT_TRUE(
+      Module::SetExternalModuleEnabled(module_id_, foreign_.public_key, true));
+  EXPECT_EQ(
+      Module::ExternalModuleSecurityEpoch(module_id_, foreign_.public_key), 0);
+}
+
+// What may sit beside an entry: nothing, in any form. Only the entry itself is
+// skipped, and a link that merely points at it is not the entry.
+TEST_F(ModuleExternalTrustTest, EverythingBesideTheEntryIsUnbound) {
+  EXPECT_TRUE(Module::UnboundNativeFiles(native_root_, entry_path_).isEmpty());
+
+  {
+    QFile helper(native_root_.path + "/helper.bin");
+    ASSERT_TRUE(helper.open(QIODevice::WriteOnly));
+  }
+  {
+    QFile hidden(native_root_.path + "/.hidden");
+    ASSERT_TRUE(hidden.open(QIODevice::WriteOnly));
+  }
+  ASSERT_TRUE(QDir(native_root_.path).mkdir("sub"));
+  QStringList expected{"helper.bin", ".hidden", "sub"};
+  const auto link = native_root_.path + "/alias";
+  if (QFile::link(entry_path_, link)) {
+    expected.append(QFileInfo(link).fileName());
+  }
+
+  QStringList names;
+  for (const auto& file :
+       Module::UnboundNativeFiles(native_root_, entry_path_)) {
+    names.append(QFileInfo(file).fileName());
+  }
+  names.sort();
+  expected.sort();
+  EXPECT_EQ(names, expected);
 }
 
 // ---------------------------------------------------------------------------

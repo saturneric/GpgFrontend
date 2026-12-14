@@ -29,6 +29,7 @@
 #include "shell/rules/FileNameRules.h"
 
 #include "core/typedef/GpgTypedef.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend {
 
@@ -95,6 +96,7 @@ auto SetExtensionOfOutputFile(const QString& path, GpgOperation opera,
   switch (opera) {
     case kENCRYPT:
     case kENCRYPT_SIGN:
+    case kSYMMETRIC_ENCRYPT:
       return input_path + (ascii ? u".asc"_s : u".gpg"_s);
 
     case kSIGN:
@@ -104,11 +106,8 @@ auto SetExtensionOfOutputFile(const QString& path, GpgOperation opera,
     case kDECRYPT_VERIFY: {
       auto out_path = input_path;
 
-      if (out_path.endsWith(u".tar.gpg"_s, Qt::CaseInsensitive)) {
-        out_path.chop(u".gpg"_s.size());
-      } else if (out_path.endsWith(u".tar.asc"_s, Qt::CaseInsensitive)) {
-        out_path.chop(u".asc"_s.size());
-      } else if (out_path.endsWith(u".gpg"_s, Qt::CaseInsensitive)) {
+      // "x.tar.gpg" becomes "x.tar" like any other name.
+      if (out_path.endsWith(u".gpg"_s, Qt::CaseInsensitive)) {
         out_path.chop(u".gpg"_s.size());
       } else if (out_path.endsWith(u".pgp"_s, Qt::CaseInsensitive)) {
         out_path.chop(u".pgp"_s.size());
@@ -139,7 +138,8 @@ auto SetExtensionOfOutputFileForArchive(const QString& path, GpgOperation opera,
 
   switch (opera) {
     case kENCRYPT:
-    case kENCRYPT_SIGN: {
+    case kENCRYPT_SIGN:
+    case kSYMMETRIC_ENCRYPT: {
       QString out_path = input_path;
       const auto suffix = u"."_s + archive_suffix.toString();
 
@@ -159,6 +159,26 @@ auto SetExtensionOfOutputFileForArchive(const QString& path, GpgOperation opera,
     default:
       return input_path + u".out"_s;
   }
+}
+
+auto NumberedFileName(const QString& name, int n, bool folder) -> QString {
+  const auto dot = folder ? -1 : name.lastIndexOf(QLatin1Char('.'));
+  if (dot <= 0) return QStringLiteral("%1 (%2)").arg(name).arg(n);
+  return QStringLiteral("%1 (%2)%3")
+      .arg(name.left(dot))
+      .arg(n)
+      .arg(name.mid(dot));
+}
+
+auto FileIdentityKey(const QString& path) -> QString {
+  if (path.isEmpty()) return {};
+  const QFileInfo info(path);
+  auto key = info.canonicalFilePath();
+  if (key.isEmpty()) key = QDir::cleanPath(info.absoluteFilePath());
+  if (Platform::FileNameCaseSensitivity() == Qt::CaseInsensitive) {
+    key = key.toCaseFolded();
+  }
+  return key;
 }
 
 }  // namespace GpgFrontend

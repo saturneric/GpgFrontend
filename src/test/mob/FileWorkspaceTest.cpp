@@ -38,6 +38,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <array>
+#include <atomic>
 #include <thread>
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -62,6 +63,7 @@
 namespace GpgFrontend::Test::Mobile {
 
 using GpgFrontend::SharedItems;
+using GpgFrontend::Mobile::CopyOutcome;
 using GpgFrontend::Mobile::FileFilterModel;
 using GpgFrontend::Mobile::FileWorkspace;
 using GpgFrontend::Mobile::OperationQueue;
@@ -152,7 +154,7 @@ class FileWorkspaceTest : public ::testing::Test {
   }
 
   void Finish() {
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this]() {
           bool busy = true;
           RunOnMainThread([this, &busy]() { busy = files_->Busy(); });
@@ -204,7 +206,7 @@ class FileWorkspaceTest : public ::testing::Test {
           Qt::SingleShotConnection);
       files_->saveAs(id, QUrl::fromLocalFile(path));
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [this, &done]() {
           bool d = false;
           RunOnMainThread([&done, &d]() { d = done; });
@@ -433,7 +435,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -450,7 +452,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->share(picked);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         QString o;
         RunOnMainThread([&]() { o = outcome; });
@@ -489,7 +491,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->shareAll({picked, output, folder});
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = !all.isEmpty(); });
@@ -517,7 +519,7 @@ TEST_F(FileWorkspaceTest, AnyFileCanBeSharedAndSeveralAtOnce) {
         Qt::SingleShotConnection);
     files_->shareAll({picked, output});
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = !all.isEmpty(); });
@@ -799,7 +801,7 @@ TEST_F(FileWorkspaceTest, AFolderIsOneItem) {
           Qt::SingleShotConnection);
       files_->addFolder(folder);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [&outcome]() {
           bool done = false;
           RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -862,7 +864,7 @@ TEST_F(FileWorkspaceTest, AFolderCalledZipIsNotNamedTwice) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -905,7 +907,7 @@ TEST_F(FileWorkspaceTest, AFolderIsATarWhenSettingsSaySo) {
     files_->addFolder(QUrl::fromLocalFile(root));
   });
   EXPECT_EQ(shown, "Old.tar.gpg");
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -960,7 +962,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -1015,7 +1017,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         files_->extract(decrypted, QUrl::fromLocalFile(destination.path()));
   });
   ASSERT_TRUE(started);
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&outcome]() {
         bool done = false;
         RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -1038,7 +1040,7 @@ TEST_F(FileWorkspaceTest, AFolderEncryptsToOneArchiveThatExtractsBack) {
         Qt::SingleShotConnection);
     files_->extract(decrypted, QUrl::fromLocalFile(destination.path()));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&outcome]() {
         bool done = false;
         RunOnMainThread([&]() { done = !outcome.isEmpty(); });
@@ -1069,7 +1071,7 @@ TEST_F(FileWorkspaceTest, AFolderWithAFileThatCannotBeReadIsNotEncrypted) {
         Qt::SingleShotConnection);
     files_->addFolder(QUrl::fromLocalFile(root));
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&folder]() {
         int id = -1;
         RunOnMainThread([&]() { id = folder; });
@@ -1150,8 +1152,8 @@ TEST_F(FileWorkspaceTest, AFileGoneWhileAwayIsNoticedOnTheReturn) {
     lifecycle->OnApplicationStateChanged(Qt::ApplicationSuspended);
     lifecycle->OnApplicationStateChanged(Qt::ApplicationActive);
   });
-  EXPECT_TRUE(
-      WaitFor([&]() { return !Entry(a).value("available").toBool(); }, 10000));
+  EXPECT_TRUE(PollUntil([&]() { return !Entry(a).value("available").toBool(); },
+                        10000));
 }
 
 // Returning to the foreground is one of the store's chances to clean up.
@@ -1240,7 +1242,7 @@ TEST_F(FileWorkspaceTest, TextWaitsForTheRunningFileThenGoesFirst) {
             -1);
 
   // Every prompt answered as it comes, until all is done.
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         if (!CurrentRequest().isEmpty()) Answer("batch passphrase");
         bool busy = true;
@@ -1453,6 +1455,20 @@ TEST_F(FileWorkspaceTest, FilesOfOneNameAreToldApart) {
   EXPECT_EQ(Entry(first).value("name").toString(), "notes.txt");
 }
 
+// The key files a key package is looked for with are the names the shell's
+// import and the desktop's export give them.
+TEST_F(FileWorkspaceTest, AKeyPackagesKeyFilesAreNamedAsTheShellNamesThem) {
+  Do([&](auto* f) {
+    EXPECT_EQ(f->keyPackageCompanions("keys.gfpack"),
+              (QStringList{"keys.key", "keys.gfkey"}));
+    EXPECT_EQ(f->keyPackageCompanions("Keys.GFPACK"),
+              (QStringList{"Keys.key", "Keys.gfkey"}));
+    // Not named as a package: the files beside it keep its whole name.
+    EXPECT_EQ(f->keyPackageCompanions("keys.bin"),
+              (QStringList{"keys.bin.key", "keys.bin.gfkey"}));
+  });
+}
+
 // As the desktop tells files apart: by the name, nothing read.
 // What a file is: its name a hint, its first bytes the proof, whether it
 // was added or made here.
@@ -1555,7 +1571,7 @@ TEST_F(FileWorkspaceTest, KeptFilesAreListedAgainOnTheNextRun) {
     shared =
         f->receiveFiles({QUrl::fromLocalFile(shared_path)}).value(0).toInt();
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() { return Entry(shared).value("available").toBool(); }, 30000));
   EXPECT_TRUE(Entry(shared).value("kept").toBool());
   // Kept: not one that goes with the session, though not saved either.
@@ -1635,7 +1651,7 @@ TEST_F(FileWorkspaceTest, AKeptFilesResultIsRememberedWithoutAnOutput) {
     shared =
         f->receiveFiles({QUrl::fromLocalFile(shared_path)}).value(0).toInt();
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() { return Entry(shared).value("available").toBool(); }, 30000));
   ASSERT_TRUE(Entry(shared).value("kept").toBool());
 
@@ -1742,6 +1758,10 @@ TEST(KeptStoreTest, TheIndexIsWhatTheStoreHolds) {
   EXPECT_FALSE(QFile::exists(outside));
   EXPECT_EQ(ReadFile(adopted), QByteArray("made"));
 
+  // An encrypted one, by its bytes.
+  const auto message = store.NewPath("letter.txt.asc");
+  WriteFile(message, "-----BEGIN PGP MESSAGE-----\n\nhQ==\n");
+
   // An index that cannot be read deletes nothing: every file there is
   // listed again by its name, kept as it was.
   QFile index(root + "/index.json");
@@ -1749,20 +1769,26 @@ TEST(KeptStoreTest, TheIndexIsWhatTheStoreHolds) {
   index.write("{ not json");
   index.close();
   auto recovered = store.Load();
-  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_EQ(recovered.size(), 3);
   EXPECT_TRUE(QFile::exists(kept));
   EXPECT_TRUE(QFile::exists(adopted));
   QStringList names;
-  for (const auto& record : recovered) names << record.name;
+  for (const auto& record : recovered) {
+    names << record.name;
+    // Whether it was decrypted is not known: it is, unless its bytes are a
+    // message or a signature (kept an hour when shared, not a day).
+    EXPECT_EQ(record.plaintext, record.name != "letter.txt.asc")
+        << record.name.toStdString();
+  }
   names.sort();
-  EXPECT_EQ(names, (QStringList{"a.txt", "made.bin"}));
+  EXPECT_EQ(names, (QStringList{"a.txt", "letter.txt.asc", "made.bin"}));
 
   // Nor does one a newer version wrote, whatever it lists.
   ASSERT_TRUE(index.open(QIODevice::WriteOnly | QIODevice::Truncate));
   index.write(R"({"version": 99, "files": []})");
   index.close();
   recovered = store.Load();
-  EXPECT_EQ(recovered.size(), 2);
+  EXPECT_EQ(recovered.size(), 3);
   EXPECT_TRUE(QFile::exists(kept));
   EXPECT_TRUE(QFile::exists(adopted));
 }
@@ -1794,8 +1820,8 @@ TEST_F(FileWorkspaceTest, ASharedFileIsCopiedInAndIsTheApplicationsOwn) {
     EXPECT_FALSE(entry.value("available").toBool());
     EXPECT_EQ(entry.value("progress").toDouble(), 0.0);
   });
-  EXPECT_TRUE(
-      WaitFor([&]() { return Entry(id).value("available").toBool(); }, 30000));
+  EXPECT_TRUE(PollUntil([&]() { return Entry(id).value("available").toBool(); },
+                        30000));
   const auto entry = Entry(id);
   EXPECT_EQ(entry.value("progress").toDouble(), -1.0);
   EXPECT_EQ(entry.value("size").toLongLong(), content.size());
@@ -1819,14 +1845,20 @@ TEST_F(FileWorkspaceTest, ASharedFileIsCopiedInAndIsTheApplicationsOwn) {
 
 TEST_F(FileWorkspaceTest, ASharedFileThatCannotBeCopiedIsTakenOffAgain) {
   QString failed;
+  bool too_large = true;
   RunOnMainThread([&]() {
     QObject::connect(files_, &FileWorkspace::SignalReceiveFailed, files_,
-                     [&failed](const QString& name) { failed = name; });
+                     [&](const QString& name, bool over) {
+                       failed = name;
+                       too_large = over;
+                     });
     files_->receiveFiles({QUrl::fromLocalFile(dir_.filePath("gone.txt"))});
     EXPECT_EQ(files_->Count(), 1);
   });
-  EXPECT_TRUE(WaitFor([&]() { return Count() == 0; }, 30000));
+  EXPECT_TRUE(PollUntil([&]() { return Count() == 0; }, 30000));
   EXPECT_EQ(failed, "gone.txt");
+  // Not read at all: not a matter of its size.
+  EXPECT_FALSE(too_large);
 }
 
 TEST_F(FileWorkspaceTest, TheListIsSearchedAndNarrowedByWhatFilesAre) {
@@ -1894,7 +1926,7 @@ TEST_F(FileWorkspaceTest, AFilesHashIsWorkedOutAndSaid) {
     files_->hash(999999);
     files_->hash(id);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int n = 0;
         RunOnMainThread([&]() { n = calls; });
@@ -1923,7 +1955,7 @@ TEST_F(FileWorkspaceTest, ALaterHashOrACancelStopsTheOneUnderWay) {
     files_->hash(big_id);
     files_->hash(small_id);
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = reported.contains(small_id); });
@@ -1939,7 +1971,7 @@ TEST_F(FileWorkspaceTest, ALaterHashOrACancelStopsTheOneUnderWay) {
   // Hashes run one at a time, in turn: had the cancelled one gone on, it
   // would report before this later one.
   RunOnMainThread([&]() { files_->hash(small_id); });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         bool done = false;
         RunOnMainThread([&]() { done = reported.contains(small_id); });
@@ -1980,7 +2012,7 @@ TEST_F(FileWorkspaceTest, WhatIsSharedIsTakenOnceIntoTheApplicationsList) {
   const auto id = ids.first().toInt();
   auto* files = FileWorkspace::Instance();
   ASSERT_NE(files, nullptr);
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         bool available = false;
         RunOnMainThread([&]() {
@@ -2022,7 +2054,7 @@ TEST_F(FileWorkspaceTest, SavingIntoAFolderAsksNothingButWhatIsTaken) {
           Qt::SingleShotConnection);
       files_->saveAll({out_a, out_b}, url, taken);
     });
-    EXPECT_TRUE(WaitFor(
+    EXPECT_TRUE(PollUntil(
         [&]() {
           int saved = -1;
           RunOnMainThread([&]() { saved = counts[0]; });
@@ -2078,7 +2110,7 @@ TEST_F(FileWorkspaceTest, AnOutputBeingSavedIsNotRemovedFromUnderTheCopy) {
     files_->remove({out});
     EXPECT_FALSE(files_->entry(out).isEmpty());
   });
-  ASSERT_TRUE(WaitFor(
+  ASSERT_TRUE(PollUntil(
       [&]() {
         int s = -1;
         RunOnMainThread([&]() { s = saved; });
@@ -2128,17 +2160,54 @@ TEST(CopyLimitedTest, ACopyThatFailsLeavesTheFileThereAsItWas) {
     ASSERT_TRUE(out.open(QIODevice::WriteOnly));
     out.write("kept");
   }
-  // Over the limit part way: what was there stays, whole.
-  EXPECT_FALSE(GpgFrontend::Mobile::CopyLimited(from, to, 16));
+  // Over the limit part way: what was there stays, whole, and the copy says
+  // it was too large, not that it failed.
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 16),
+            CopyOutcome::kTooLarge);
   QFile kept(to);
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), "kept");
   kept.close();
   EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files).size(), 2);
 
-  EXPECT_TRUE(GpgFrontend::Mobile::CopyLimited(from, to, 64));
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64),
+            CopyOutcome::kCopied);
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), QByteArray(64, 'n'));
+  kept.close();
+
+  // One that cannot be read failed, whatever its size.
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(dir.filePath("gone"), to, 64),
+            CopyOutcome::kFailed);
+}
+
+// Stopped, as an extraction that copies a picked archive in is: the copy
+// ends as one that failed, and what was there stays as it was.
+TEST(CopyLimitedTest, AStoppedCopyLeavesTheFileThereAsItWas) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto from = dir.filePath("from");
+  const auto to = dir.filePath("to");
+  {
+    QFile in(from);
+    ASSERT_TRUE(in.open(QIODevice::WriteOnly));
+    in.write(QByteArray(64, 'n'));
+    QFile out(to);
+    ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    out.write("kept");
+  }
+  std::atomic_bool stop{true};
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64, {}, &stop),
+            CopyOutcome::kFailed);
+  QFile kept(to);
+  ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
+  EXPECT_EQ(kept.readAll(), "kept");
+  kept.close();
+  EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files).size(), 2);
+
+  stop = false;
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(from, to, 64, {}, &stop),
+            CopyOutcome::kCopied);
 }
 
 #ifndef _WIN32
@@ -2158,7 +2227,8 @@ TEST(CopyLimitedTest, APipeIsReadUntilItsWriterIsDone) {
     out.write(sent);
   });
   const auto to = dir.filePath("to");
-  EXPECT_TRUE(GpgFrontend::Mobile::CopyLimited(pipe, to, sent.size()));
+  EXPECT_EQ(GpgFrontend::Mobile::CopyLimited(pipe, to, sent.size()),
+            CopyOutcome::kCopied);
   writer.join();
   QFile copied(to);
   ASSERT_TRUE(copied.open(QIODevice::ReadOnly));
@@ -2202,7 +2272,7 @@ TEST_F(FileWorkspaceTest, ASaveThatFailsLeavesWhatWasThereAndNothingEmpty) {
           Qt::SingleShotConnection);
       files_->saveAll({out}, url, QString::fromLatin1(taken));
     });
-    ASSERT_TRUE(WaitFor(
+    ASSERT_TRUE(PollUntil(
         [&]() {
           int saved = -1;
           RunOnMainThread([&]() { saved = counts[0]; });
@@ -2233,7 +2303,7 @@ TEST_F(FileWorkspaceTest, OpeningWithoutAnotherAppSaysSo) {
                      [](int, const QString&) { ADD_FAILURE(); });
     files_->openWith(output);
   });
-  EXPECT_TRUE(WaitFor(
+  EXPECT_TRUE(PollUntil(
       [&]() {
         QString o;
         RunOnMainThread([&]() { o = outcome; });

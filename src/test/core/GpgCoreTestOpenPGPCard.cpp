@@ -52,6 +52,7 @@ auto SampleCardStatus() -> QStringList {
       "KEYPAIRINFO 1234ABCD OPENPGP.1 SC - ed25519",
       "KEY-FPR 1 aabbccddeeff00112233445566778899aabbccdd",
       "KEY-TIME 1 1700000000",
+      "SIG-COUNTER 17",
       "SIGCOUNT 42",
   };
 }
@@ -70,10 +71,31 @@ TEST_F(GFCoreTest, OpenPGPCardParsesIdentity) {
   EXPECT_EQ(card.manufacturer_id, 6);
   EXPECT_EQ(card.manufacturer, "Yubico");
   EXPECT_EQ(card.display_language, "en");
-  EXPECT_EQ(card.display_sex, "Male");
+  EXPECT_EQ(card.holder_sex, GpgCardHolderSex::kMale);
 
   // DISP-NAME is stored surname first, it is shown given name first
   EXPECT_EQ(card.card_holder, "Chris Lee");
+}
+
+// scdaemon's LEARN reports how many signatures the card made as SIG-COUNTER.
+TEST_F(GFCoreTest, OpenPGPCardParsesTheSignatureCounter) {
+  const GpgOpenPGPCard card(SampleCardStatus());
+  EXPECT_EQ(card.sig_counter, 17);
+  EXPECT_FALSE(card.additional_card_infos.contains("SIG-COUNTER"));
+}
+
+// DISP-SEX is kept as what it means, so the dialog names it in the user's
+// language rather than showing the English word.
+TEST_F(GFCoreTest, OpenPGPCardReadsTheHolderSexAsACode) {
+  const auto sex_of = [](const QString& line) {
+    return GpgOpenPGPCard(QStringList{line}).holder_sex;
+  };
+  EXPECT_EQ(GpgOpenPGPCard(QStringList{}).holder_sex,
+            GpgCardHolderSex::kNotSet);
+  EXPECT_EQ(sex_of(u"DISP-SEX 1"_s), GpgCardHolderSex::kMale);
+  EXPECT_EQ(sex_of(u"DISP-SEX 2"_s), GpgCardHolderSex::kFemale);
+  EXPECT_EQ(sex_of(u"DISP-SEX 9"_s), GpgCardHolderSex::kUnknown);
+  EXPECT_EQ(sex_of(u"DISP-SEX 0"_s), GpgCardHolderSex::kUnknown);
 }
 
 TEST_F(GFCoreTest, OpenPGPCardParsesChvStatus) {

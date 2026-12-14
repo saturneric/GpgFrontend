@@ -20,11 +20,14 @@ Item {
         anchors.fill: parent
         title: "Status"
         sections: [{"title": "Needs Attention", "rows": [
-                        {"label": "System Credential Store", "value": "Unavailable",
-                         "detail": "No D-Bus session.", "degraded": true}]},
+                        {"id": "credential_store", "label": "System Credential Store",
+                         "value": "Unavailable", "detail": "No D-Bus session.",
+                         "degraded": true}]},
                     {"title": "At a Glance", "rows": [
-                        {"label": "Secure Level", "value": "Strong"},
-                        {"label": "Workspace", "value": "None", "dimmed": true},
+                        {"id": "secure_level", "label": "Sicherheitsstufe",
+                         "value": "Strong"},
+                        {"id": "workspace", "label": "Workspace", "value": "None",
+                         "dimmed": true},
                         {"label": "Profile ID", "value": "1b4e28ba", "mono": true}]}]
     }
 
@@ -42,12 +45,20 @@ Item {
             return null
         }
 
-        function rowOf(label) {
-            return find(facts, "fact_" + label)
+        // A row by which fact it is; by its label where it has no id.
+        function rowOf(id) {
+            return find(facts, "fact_" + id)
+        }
+
+        function test_a_row_is_found_by_its_fact_not_its_words() {
+            verify(rowOf("secure_level"))
+            verify(!rowOf("Sicherheitsstufe"))
+            compare(find(rowOf("secure_level"), "infoValue").text, "Strong")
+            verify(rowOf("Profile ID"))
         }
 
         function test_a_rows_sentence_shows_under_it() {
-            const row = rowOf("System Credential Store")
+            const row = rowOf("credential_store")
             verify(row)
             const detail = find(row, "infoDetail")
             verify(detail.visible)
@@ -55,15 +66,15 @@ Item {
             // Under the value, not beside it.
             verify(detail.y > find(row, "infoValue").y)
             // A row without one keeps its height.
-            verify(!find(rowOf("Secure Level"), "infoDetail").visible)
+            verify(!find(rowOf("secure_level"), "infoDetail").visible)
         }
 
         function test_a_fallback_is_marked_and_nothing_is_quiet() {
-            compare(find(rowOf("System Credential Store"), "infoValue").color,
+            compare(find(rowOf("credential_store"), "infoValue").color,
                     Theme.warning)
-            compare(find(rowOf("Workspace"), "infoValue").color,
+            compare(find(rowOf("workspace"), "infoValue").color,
                     facts.Material.secondaryTextColor)
-            compare(find(rowOf("Secure Level"), "infoValue").color,
+            compare(find(rowOf("secure_level"), "infoValue").color,
                     facts.Material.foreground)
             verify(find(rowOf("Profile ID"), "infoValue").font.family === Theme.mono)
         }

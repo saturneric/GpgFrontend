@@ -30,6 +30,10 @@
 
 #include <qglobal.h>
 
+#include <QDir>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -38,10 +42,15 @@
 #include <optional>
 #include <thread>
 
+#include "GpgFrontendTestOperation.h"
 #include "core/function/GlobalSettingStation.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/IOUtils.h"
 #include "core/utils/RustUtils.h"
 Q_LOGGING_CATEGORY(test, "test")
 
@@ -97,6 +106,17 @@ void ReserveUnitTestChannels() {
       continue;
     }
     RegisterChannelHandle(channel, QString(), false,
+                          kUnitTestChannelGeneration);
+  }
+
+  // The engine suite's channels the same way, but already for the database
+  // its fixture opens there: a slot is only ever handed to the database it
+  // was registered for.
+  for (const auto channel : {kEngineTestGnupgChannel, kEngineTestRpgpChannel}) {
+    if (LookupChannelHandle(channel).state != ChannelHandleState::kUNKNOWN) {
+      continue;
+    }
+    RegisterChannelHandle(channel, EngineTestDatabaseId(channel), false,
                           kUnitTestChannelGeneration);
   }
 }
@@ -190,8 +210,54 @@ auto RunWithin(std::function<bool()> op, int timeout_ms)
   return future.get();
 }
 
+auto RunOperationWithin(const std::function<void(GFOperationCallback)>& start,
+                        int timeout_ms) -> OperationOutcome {
+  auto promise = std::make_shared<std::promise<OperationOutcome>>();
+  auto future = promise->get_future();
+  auto reported = std::make_shared<std::atomic_bool>(false);
+
+  start([promise, reported](GFError err, DataObjectPtr object) {
+    // A second report would throw from set_value; the first one is the answer.
+    if (reported->exchange(true)) return;
+    promise->set_value({err, std::move(object)});
+  });
+
+  if (future.wait_for(std::chrono::milliseconds(timeout_ms)) !=
+      std::future_status::ready) {
+    std::fprintf(stderr,
+                 "RunOperationWithin: the operation did not report within %d "
+                 "ms and is still running; aborting the test program\n",
+                 timeout_ms);
+    std::fflush(stderr);
+    std::abort();
+  }
+  return future.get();
+}
+
+auto AllEnginesRequired() -> bool {
+  return qEnvironmentVariableIsSet("GF_REQUIRE_ALL_ENGINES") ||
+         qEnvironmentVariableIsSet("CI");
+}
+
+void RemoveAllKeyGroups(int channel) {
+  auto& groups = KeyGroupRepository::GetInstance(channel);
+  for (const auto& group : groups.Fetch()) {
+    if (group != nullptr) groups.Remove(group->ID());
+  }
+}
+
 auto RunWithTimeout(std::function<bool()> op, int timeout_ms) -> bool {
   return RunWithin(std::move(op), timeout_ms).value_or(false);
+}
+
+auto PollUntil(const std::function<bool()>& cond, int timeout_ms) -> bool {
+  QElapsedTimer clock;
+  clock.start();
+  while (!cond()) {
+    if (clock.elapsed() >= timeout_ms) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  return true;
 }
 
 void RunOnMainThread(const std::function<void()>& op) {
@@ -220,6 +286,72 @@ auto GenerateRandomString(size_t length) -> QString {
   }
 
   return random_string;
+}
+
+auto MakeFixtureKeyringDir() -> QString {
+  // Held until static destruction, which comes after the shutdown that closes
+  // the contexts using them; a QTemporaryDir removes what it holds.
+  static std::vector<std::unique_ptr<QTemporaryDir>> dirs;
+
+  auto dir = std::make_unique<QTemporaryDir>(QDir::tempPath() +
+                                             u"/gf-test-keyring-XXXXXX"_s);
+  if (!dir->isValid()) {
+    LOG_E() << "cannot make a fixture keyring directory:" << dir->errorString();
+    return {};
+  }
+
+  const auto path = QDir(dir->path()).canonicalPath();
+  dirs.push_back(std::move(dir));
+  LOG_D() << "db path of unit test: " << path;
+  return path;
+}
+
+auto ImportFixtureKeys(const QString& resource_dir, int channel)
+    -> std::optional<QStringList> {
+  const auto key_files = QDir(resource_dir).entryList(QDir::Files);
+  if (key_files.isEmpty()) {
+    LOG_E() << "no fixture key file in" << resource_dir;
+    return std::nullopt;
+  }
+
+  QStringList fingerprints;
+  bool failed = false;
+  for (const auto& key_file : key_files) {
+    auto [success, gf_buffer] =
+        ReadFileGFBuffer(resource_dir + u"/"_s + key_file);
+    if (!success) {
+      LOG_E() << "cannot read fixture key file:" << key_file;
+      failed = true;
+      continue;
+    }
+
+    const auto info =
+        KeyImportExportOperation::GetInstance(channel).ImportKey(gf_buffer);
+    if (info == nullptr) {
+      LOG_E() << "cannot import fixture key file:" << key_file;
+      failed = true;
+      continue;
+    }
+
+    for (const auto& key : info->imported_keys) {
+      // Told, not fatal: what a key the engine refuses means is up to the
+      // tests that use it.
+      if (!key.error.Ok()) {
+        LOG_E() << "fixture key not imported:" << key.fpr;
+        continue;
+      }
+      fingerprints << key.fpr;
+    }
+  }
+
+  AbstractKeyRepository::GetInstance(channel).FlushCache();
+  AbstractKeyRepository::GetInstance(channel).Fetch();
+  if (failed) return std::nullopt;
+  return fingerprints;
+}
+
+auto GetTempFilePath() -> QString {
+  return QDir::tempPath() + "/" + QUuid::createUuid().toString() + ".data";
 }
 
 }  // namespace GpgFrontend::Test

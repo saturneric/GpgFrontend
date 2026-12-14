@@ -430,6 +430,40 @@ find_package_handle_standard_args(Gpgme
                                   REQUIRED_VARS GPGME_LIBRARIES
                                   VERSION_VAR GPGME_VERSION)
 
+# Gpgme::Gpgme: what was found above, so a target links the library located
+# here rather than a bare name the linker resolves against whatever
+# directories it happens to search. It carries libassuan and libgpg-error too,
+# which the GnuPG engine calls directly: from their pkg-config files where
+# there are any, otherwise by bare name, as before.
+function(_gpgme_link_dependency name pc_name fallback)
+  if(PKG_CONFIG_FOUND)
+    pkg_search_module(PC_GPGME_${name} QUIET IMPORTED_TARGET ${pc_name})
+  endif()
+  if(TARGET PkgConfig::PC_GPGME_${name})
+    target_link_libraries(Gpgme::Gpgme INTERFACE PkgConfig::PC_GPGME_${name})
+  else()
+    target_link_libraries(Gpgme::Gpgme INTERFACE ${fallback})
+  endif()
+endfunction()
+
+if(Gpgme_FOUND AND NOT TARGET Gpgme::Gpgme)
+  # gpgme-config's --cflags can carry more than -I; keep the directories.
+  set(_gpgme_include_dirs "")
+  foreach(_gpgme_dir IN LISTS GPGME_INCLUDES)
+    string(STRIP "${_gpgme_dir}" _gpgme_dir)
+    if(IS_DIRECTORY "${_gpgme_dir}")
+      list(APPEND _gpgme_include_dirs "${_gpgme_dir}")
+    endif()
+  endforeach()
+
+  add_library(Gpgme::Gpgme INTERFACE IMPORTED)
+  set_target_properties(Gpgme::Gpgme PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_gpgme_include_dirs}"
+    INTERFACE_LINK_LIBRARIES "${GPGME_LIBRARIES}")
+  _gpgme_link_dependency(Assuan libassuan assuan)
+  _gpgme_link_dependency(GpgError gpg-error gpg-error)
+endif()
+
 if ( WIN32 )
   set( _gpgme_homepage "https://www.gpg4win.org" )
 else()

@@ -57,12 +57,12 @@ Page {
         description.text = profile.description || ""
         primaryChooser.choose(profile.primary)
         if ((profile.primarySub || {}).id) primaryChooser.pair = profile.primarySub
-        primaryChooser.validity = profile.validity || "2y"
+        primaryChooser.validity = profile.validity || actions.defaultValidity
         withSubkey.checked = profile.hasSubkey === true
         if (profile.hasSubkey === true) {
             subkeyChooser.choose(profile.subkey)
             if ((profile.subkeySub || {}).id) subkeyChooser.pair = profile.subkeySub
-            subkeyChooser.validity = profile.subkeyValidity || "2y"
+            subkeyChooser.validity = profile.subkeyValidity || actions.defaultValidity
         } else {
             suggestSubkey()
         }

@@ -26,10 +26,13 @@
  *
  */
 
+#include <QScopeGuard>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
 #include "RpgpCoreTest.h"
+#include "core/function/SecureMemoryAllocator.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
@@ -38,6 +41,7 @@
 #include "core/function/rpgp/KeyManagement.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/model/GpgKey.h"
@@ -108,6 +112,19 @@ namespace GpgFrontend::Test {
 // A key edit is computed from the blocks it read. If another operation saved
 // the key in between, writing the edit would silently undo that change; the
 // replace must refuse instead and leave the newer key in place.
+// The key database belongs to the rPGP context. A placeholder context reports
+// rPGP as its engine but was never built as one: it has no database to hand
+// out, and asking for it is not a bug.
+TEST_F(RpgpCoreTest, CoreOnlyAnRpgpContextHasAKeyDatabaseTest) {
+  EXPECT_TRUE(RpgpKeyDatabase(OpenPGPContext::GetInstance(
+                  kRpgpChannelForUnitTest)) != nullptr);
+
+  constexpr int kNeverBuiltChannel = 4098;
+  auto& placeholder = OpenPGPContext::GetInstance(kNeverBuiltChannel);
+  EXPECT_EQ(placeholder.Engine(), OpenPGPEngine::kRPGP);
+  EXPECT_TRUE(RpgpKeyDatabase(placeholder) == nullptr);
+}
+
 TEST_F(RpgpCoreTest, CoreReplaceRefusesAKeyChangedSinceItWasReadTest) {
   constexpr auto kFpr = "3B20B337A988D2C9917D0F33BDB8BB6BDDFA8497";
   auto info =
@@ -116,7 +133,7 @@ TEST_F(RpgpCoreTest, CoreReplaceRefusesAKeyChangedSinceItWasReadTest) {
   ASSERT_TRUE(info != nullptr);
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   const auto before = key_db->GetKeyBlocks(kFpr);
   ASSERT_TRUE(before.has_value());
@@ -319,8 +336,9 @@ auto EncryptThenDecryptRoundTrip() -> GFError {
 }  // namespace
 
 // A thread's ScopedPassphraseSource answers in place of the channel's fetcher
-// and never prompts: declined, the decryption fails and the source has seen
-// which key it was for; given the passphrase, it succeeds.
+// and never prompts: declined, the decryption fails as cancelled and the
+// source has seen which key it was for; with an empty answer it fails as
+// having no passphrase; given the passphrase, it succeeds.
 TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
   auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
                  .GetPubkeyPtr(kFixtureKeyFpr);
@@ -346,9 +364,25 @@ TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
             .DecryptSync(cipher);
     EXPECT_FALSE(err_0.Ok());
+    EXPECT_EQ(err_0.code, GFErrorCode::kCANCELED);
   }
   ASSERT_FALSE(asked.isEmpty());
   EXPECT_FALSE(asked.front().isEmpty());
+
+  // An empty answer: none for this key, not declined. Nothing else opens
+  // the message, so it is not decrypted, but nobody turned it down.
+  {
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource unavailable(
+        [](const PassphraseState&) -> std::optional<GFBuffer> {
+          return GFBuffer();
+        });
+    auto [err_2, _] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    EXPECT_FALSE(err_2.Ok());
+    EXPECT_NE(err_2.code, GFErrorCode::kCANCELED);
+  }
 
   {
     ClearRpgpPasswordCache();
@@ -360,6 +394,40 @@ TEST_F(RpgpCoreTest, CoreScopedPassphraseSourceAnswersWithoutPromptTest) {
         MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
             .DecryptSync(cipher);
     ASSERT_TRUE(err_1.Ok());
+    EXPECT_EQ(ExtractParams<GFBuffer>(data_object_1, 1), plain);
+  }
+  ClearRpgpPasswordCache();
+}
+
+// The passphrase and the secret key handed to the engine come from the
+// secure tier, guarded at level 2, at every level, and the engine gives them
+// back through the matching free: a mismatch is an invalid free, fatal in a
+// debug build.
+TEST_F(RpgpCoreTest, CoreEngineHandOffsUseTheSecureTierTest) {
+  const auto applied = qApp->property("GFSecureLevel").toInt();
+  const auto restore = qScopeGuard([applied]() { SMASetSecureLevel(applied); });
+
+  auto key = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest)
+                 .GetPubkeyPtr(kFixtureKeyFpr);
+  ASSERT_TRUE(key != nullptr);
+  const auto plain = GFBuffer(QString("handed over securely"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+          .EncryptSync({key}, plain, true);
+  ASSERT_TRUE(err.Ok());
+  const auto cipher = ExtractParams<GFBuffer>(data_object, 1);
+
+  for (const int level : {2, 0}) {
+    SMASetSecureLevel(level);
+    ClearRpgpPasswordCache();
+    const ScopedPassphraseSource given(
+        [](const PassphraseState&) -> std::optional<GFBuffer> {
+          return GFBuffer(QString(kDefaultPassphrase));
+        });
+    auto [err_1, data_object_1] =
+        MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
+            .DecryptSync(cipher);
+    ASSERT_TRUE(err_1.Ok()) << "at secure level " << level;
     EXPECT_EQ(ExtractParams<GFBuffer>(data_object_1, 1), plain);
   }
   ClearRpgpPasswordCache();
@@ -646,7 +714,7 @@ TEST_F(RpgpCoreTest, CoreSetPrimaryKeyExpirationV4Test) {
   ASSERT_TRUE(key != nullptr);
   const auto fpr = key->Fingerprint();
   EXPECT_FALSE(key->IsExpired());
-  EXPECT_EQ(key->ExpirationTime().toSecsSinceEpoch(), 0);
+  EXPECT_FALSE(key->ExpirationTime().isValid());
 
   const auto expires = QDateTime::currentDateTimeUtc().addYears(1);
   ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
@@ -666,8 +734,45 @@ TEST_F(RpgpCoreTest, CoreSetPrimaryKeyExpirationV4Test) {
 
   key = ReloadKey(fpr);
   ASSERT_TRUE(key != nullptr);
-  EXPECT_EQ(key->ExpirationTime().toSecsSinceEpoch(), 0);
+  EXPECT_FALSE(key->ExpirationTime().isValid());
   EXPECT_FALSE(key->IsExpired());
+
+  KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+}
+
+// The engine stores an edit and leaves the key cache alone; the operation
+// marks the cache stale, so the next lookup lists the keyring once and sees the
+// edit, without anyone flushing by hand.
+TEST_F(RpgpCoreTest, CoreAnEditMarksTheKeyCacheStaleTest) {
+  auto key = GenerateRpgpKeyWithVersion(4, "stale-mark@gpgfrontend.bktus.com");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
+  repo.FlushKeyCache();
+
+  std::atomic<int> listings{0};
+  SetKeyListingReadHookForTesting([&](int channel) {
+    if (channel == kRpgpChannelForUnitTest) listings++;
+  });
+  const auto unhook =
+      qScopeGuard([] { SetKeyListingReadHookForTesting(nullptr); });
+
+  const auto expires = QDateTime::currentDateTimeUtc().addYears(1);
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .SetExpire(key, {}, expires)
+                  .Ok());
+  EXPECT_EQ(listings.load(), 0);
+
+  auto edited = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(edited != nullptr);
+  EXPECT_EQ(edited->ExpirationTime().toSecsSinceEpoch(),
+            expires.toSecsSinceEpoch());
+  EXPECT_EQ(listings.load(), 1);
+
+  // Read once, the cache serves until the next change.
+  EXPECT_TRUE(repo.GetKeyPtr(fpr) != nullptr);
+  EXPECT_EQ(repo.Fetch().isEmpty(), false);
+  EXPECT_EQ(listings.load(), 1);
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
 }
@@ -821,7 +926,8 @@ TEST_F(RpgpCoreTest, GenerateKeyWithSubkeyExpirationTest) {
 
   auto s_params = QSharedPointer<KeyGenerateInfo>::create();
   s_params->SetIsSubKey(true);
-  auto [found, s_algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [found, s_algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   ASSERT_TRUE(found);
   s_params->SetAlgo(s_algo);
   s_params->SetNonExpired(false);
@@ -921,7 +1027,8 @@ TEST_F(RpgpCoreTest, GenerateSubkeyReportsBadPassphraseTest) {
 
   auto params = QSharedPointer<KeyGenerateInfo>::create();
   params->SetIsSubKey(true);
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo("cv25519");
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+      "cv25519", kRpgpChannelForUnitTest);
   ASSERT_TRUE(found);
   params->SetAlgo(algo);
   params->SetNonExpired(true);
@@ -1164,6 +1271,34 @@ TEST_F(RpgpCoreTest, CoreCertificationWithoutItsSignerTest) {
   EXPECT_TRUE(sigs.front().GetEmail().isEmpty());
 
   op.DeleteKey(target);
+}
+
+// The fixture's keyring directories are fresh and empty, one per call.
+TEST(FixtureSupportTest, EveryFixtureKeyringDirIsNewAndEmpty) {
+  const auto first = MakeFixtureKeyringDir();
+  const auto second = MakeFixtureKeyringDir();
+  ASSERT_FALSE(first.isEmpty());
+  ASSERT_FALSE(second.isEmpty());
+  EXPECT_NE(first, second);
+  for (const auto& path : {first, second}) {
+    const QDir dir(path);
+    EXPECT_TRUE(dir.exists()) << path.toStdString();
+    EXPECT_TRUE(dir.isEmpty()) << path.toStdString();
+    EXPECT_TRUE(path.startsWith(QDir(QDir::tempPath()).canonicalPath()));
+  }
+}
+
+// The shared fixture import says which keys it brought in, and a fixture that
+// has no keys fails instead of setting up an empty keyring.
+TEST_F(RpgpCoreTest, TheFixtureImportSaysWhatItImported) {
+  const auto imported =
+      ImportFixtureKeys(u":/test/rpgp_keys"_s, kRpgpChannelForUnitTest);
+  ASSERT_TRUE(imported.has_value());
+  EXPECT_TRUE(imported->contains(QString::fromLatin1(kFixtureKeyFpr)));
+
+  EXPECT_FALSE(
+      ImportFixtureKeys(u":/test/no_such_fixture"_s, kRpgpChannelForUnitTest)
+          .has_value());
 }
 
 }  // namespace GpgFrontend::Test

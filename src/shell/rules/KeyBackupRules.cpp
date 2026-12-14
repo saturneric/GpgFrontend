@@ -99,7 +99,10 @@ auto ReadKeyBackup(const GFBuffer& data) -> std::optional<KeyBackup> {
 
 auto NormalizeKeyBackupCode(const KeyBackup& backup, const GFBuffer& typed)
     -> GFBuffer {
-  if (!backup.numeric_9x4) return typed;
+  // A copy of its own whichever way it goes: the caller wipes the result, and
+  // Zeroize() reaches through every share, so a share of `typed` would wipe
+  // the caller's buffer too.
+  if (!backup.numeric_9x4) return typed.Detached();
 
   std::array<char, kCodeDigits> digits{};
   int count = 0;
@@ -114,13 +117,14 @@ auto NormalizeKeyBackupCode(const KeyBackup& backup, const GFBuffer& typed)
     }
   }
 
-  GFBuffer code = typed;
+  GFBuffer code;
   if (usable && count == kCodeDigits) {
-    code = GFBuffer();
     for (int group = 0; group < kCodeGroups; ++group) {
       if (group > 0) code.Append("-", 1);
       code.Append(digits.data() + (group * kCodeGroupDigits), kCodeGroupDigits);
     }
+  } else {
+    code = typed.Detached();
   }
   std::fill(digits.begin(), digits.end(), '\0');
   return code;

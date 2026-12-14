@@ -31,6 +31,7 @@
 #include "core/function/CoreSignalStation.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "ui/function/UIStyle.h"
+#include "ui/widgets/SecretEntryPanel.h"
 
 namespace GpgFrontend::UI {
 
@@ -64,9 +65,7 @@ PassphraseDialog::PassphraseDialog(
   if (ctx_->IsPreWasBad()) {
     setWindowTitle(tr("Incorrect Passphrase"));
 
-    retry_label = new QLabel(
-        tr("The passphrase you entered was incorrect. Please try again."),
-        this);
+    retry_label = new QLabel(Shell::PassphraseRetryLine(), this);
     retry_label->setWordWrap(true);
 
     SetLabelTextColor(retry_label, DangerColor(palette()));
@@ -85,21 +84,19 @@ PassphraseDialog::PassphraseDialog(
   details_layout->setContentsMargins(12, 10, 12, 10);
   details_layout->setSpacing(6);
 
-  QString detail_text =
-      tr("Passphrase info: %1").arg(ctx_->GetPassphraseInfo());
-
-  if (ctx_->IsAskForNew()) {
-    detail_text +=
-        "\n" + tr("This passphrase will be used to set a new password.");
-  }
-
+  // What it is for, in the words the phone uses, rather than the engine's
+  // own name for what it asks; then the key, where there is one.
   auto key = ctx_->GetKey();
+  QStringList details;
+  const auto purpose = Shell::DescribePassphrasePurpose(
+      ctx_->IsAskForNew(), key != nullptr, ctx_->GetPassphraseInfo());
+  if (!purpose.isEmpty()) details << purpose;
   if (key != nullptr) {
-    detail_text += "\n" + tr("Key ID: %1").arg(key->ID());
-    detail_text += "\n" + tr("Key UID: %1").arg(key->UID());
+    details << tr("Key ID: %1").arg(key->ID());
+    details << tr("Key UID: %1").arg(key->UID());
   }
 
-  auto* details_label = new QLabel(detail_text, details_frame);
+  auto* details_label = new QLabel(details.join('\n'), details_frame);
   details_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
   details_label->setWordWrap(true);
   details_layout->addWidget(details_label);
@@ -290,10 +287,11 @@ PassphraseDialog::PassphraseDialog(
 PassphraseDialog::~PassphraseDialog() { Clear(); }
 
 void PassphraseDialog::Clear() {
-  // setText() drops the undo and redo history as well; clear() is an undoable
-  // edit, which kept the passphrase one undo away for the dialog's lifetime.
+  // Zeroed where it lay, undo history included, as the other secret prompts
+  // wipe their fields; clear() alone is an undoable edit, which kept the
+  // passphrase one undo away for the dialog's lifetime.
   for (auto* edit : {password_edit_, confirm_password_edit_}) {
-    if (edit != nullptr) edit->setText(QString());
+    if (edit != nullptr) SecretEntryPanel::ScrubField(edit);
   }
 }
 
@@ -310,26 +308,9 @@ void PassphraseDialog::update_timeout_label() {
 }
 
 void PassphraseDialog::update_passphrase_strength(const QString& text) {
-  if (passphrase_strength_bar_ == nullptr ||
-      passphrase_strength_label_ == nullptr) {
-    return;
-  }
-
-  // The shell's scoring, which the phone shows too.
-  const auto strength = Shell::CalculatePassphraseStrength(text);
-  const auto color = Shell::PassphraseStrengthColor(strength);
-
-  passphrase_strength_bar_->setValue(strength);
-  passphrase_strength_bar_->setStyleSheet(
-      u"QProgressBar { border: none; border-radius: 4px; "
-      "background-color: rgba(128, 128, 128, 60); }"
-      "QProgressBar::chunk { border-radius: 4px; background-color: %1; }"_s.arg(
-          color));
-
-  passphrase_strength_label_->setStyleSheet(
-      u"color: %1; font-weight: 600;"_s.arg(color));
-  passphrase_strength_label_->setText(
-      Shell::PassphraseStrengthDescription(strength));
+  // Graded and painted as every other passphrase prompt does it.
+  SecretEntryPanel::ShowStrength(passphrase_strength_bar_,
+                                 passphrase_strength_label_, text, false);
 }
 
 }  // namespace GpgFrontend::UI

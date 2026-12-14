@@ -57,8 +57,9 @@ inline void RunOnMainThread(const std::function<void()>& op) {
   QMetaObject::invokeMethod(app, op, Qt::BlockingQueuedConnection);
 }
 
-/// Poll @p cond until it holds or @p timeout_ms passes.
-inline auto WaitFor(const std::function<bool()>& cond, int timeout_ms = 5000)
+/// Poll @p cond until it holds or @p timeout_ms passes. Like the desktop
+/// harness's PollUntil(), it runs no event loop: it is for the worker thread.
+inline auto PollUntil(const std::function<bool()>& cond, int timeout_ms = 5000)
     -> bool {
   const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);

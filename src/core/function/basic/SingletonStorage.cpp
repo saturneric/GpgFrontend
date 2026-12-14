@@ -38,12 +38,6 @@ namespace GpgFrontend {
 
 class SingletonStorage::Impl {
  public:
-  void ReleaseChannel(int channel) {
-    // Destroyed after the lock is dropped: a destructor may reach for another
-    // singleton, and that must not find this storage locked.
-    auto taken = TakeObjectInChannel(channel);
-  }
-
   auto TakeObjectInChannel(int channel) -> ChannelObjectPtr {
     std::unique_lock<std::shared_mutex> lock(instances_mutex_);
     auto ins_it = instances_map_.find(channel);
@@ -117,10 +111,6 @@ SingletonStorage::SingletonStorage() noexcept
     : p_(SecureCreateUniqueObject<Impl>()) {}
 
 SingletonStorage::~SingletonStorage() = default;
-
-void SingletonStorage::ReleaseChannel(int channel) {
-  p_->ReleaseChannel(channel);
-}
 
 auto SingletonStorage::TakeObjectInChannel(int channel) -> ChannelObjectPtr {
   return p_->TakeObjectInChannel(channel);

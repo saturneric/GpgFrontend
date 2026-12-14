@@ -41,14 +41,17 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QCborMap>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QTabWidget>
 #include <QTemporaryDir>
-#include <QThread>
+#include <future>
+#include <thread>
 
 #include "GpgFrontendTest.h"
 #include "ui/UIModuleManager.h"
@@ -58,13 +61,6 @@
 namespace GpgFrontend::Test {
 
 namespace {
-
-/// Run @p work on the GUI thread and wait for it.
-template <typename F>
-void OnGuiThread(F&& work) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), std::forward<F>(work),
-                            Qt::BlockingQueuedConnection);
-}
 
 struct CapturedMessages {
   static inline QStringList lines;
@@ -87,7 +83,7 @@ struct CapturedMessages {
 
 TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   UI::TextEdit* edit = nullptr;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
   });
@@ -97,7 +93,7 @@ TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   bool deadlocked = false;
   {
     const CapturedMessages captured;
-    OnGuiThread(
+    RunOnMainThread(
         [&] { bytes = UI::CurrentEditorContent().value_or(QByteArray()); });
     deadlocked = std::any_of(
         CapturedMessages::lines.cbegin(), CapturedMessages::lines.cend(),
@@ -107,13 +103,13 @@ TEST(GFUiCurrentEditorContentTest, ReadingFromTheGuiThreadDoesNotDeadlock) {
   EXPECT_FALSE(deadlocked)
       << "a blocking queued call to the caller's own thread is a deadlock";
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, ReturnsWhatTheCurrentTabHolds) {
   UI::TextEdit* edit = nullptr;
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     // The default workspace tab is not a plain-text page; the fill slot
@@ -126,7 +122,7 @@ TEST(GFUiCurrentEditorContentTest, ReturnsWhatTheCurrentTabHolds) {
   EXPECT_TRUE(bytes.contains("BEGIN PGP MESSAGE"))
       << "got: " << bytes.toStdString();
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
@@ -134,7 +130,7 @@ TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
   // no text page to write to, which used to be a null dereference.
   UI::TextEdit* edit = nullptr;
   bool has_text_page = true;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     has_text_page = edit->CurTextPage() != nullptr;
     edit->SlotFillTextEditWithText(QString("plain"));
@@ -144,7 +140,7 @@ TEST(GFUiCurrentEditorContentTest, FillWithNoTextTabIsIgnoredNotACrash) {
   EXPECT_FALSE(has_text_page)
       << "the default workspace tab is expected not to be a text page";
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 TEST(GFUiCurrentEditorContentTest, NoEditorIsReportedAsAbsentNotACrash) {
@@ -157,7 +153,7 @@ TEST(GFUiCurrentEditorContentTest, NoEditorIsReportedAsAbsentNotACrash) {
 TEST(GFUiCurrentEditorContentTest, NoTextTabIsReportedAsAbsent) {
   UI::TextEdit* edit = nullptr;
   std::optional<QByteArray> bytes = QByteArray("unset");
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     // Only the default workspace tab, which is not a plain-text page.
@@ -166,7 +162,7 @@ TEST(GFUiCurrentEditorContentTest, NoTextTabIsReportedAsAbsent) {
 
   EXPECT_FALSE(bytes.has_value());
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 namespace {
@@ -174,7 +170,7 @@ namespace {
 /// A plain-text tab in a fresh editor, built on the GUI thread.
 auto NewTextTab() -> UI::TextEdit* {
   UI::TextEdit* edit = nullptr;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit = new UI::TextEdit(nullptr);
     UI::RegisterNamedQObject("main_window_edit", edit);
     edit->SlotNewTab();
@@ -198,7 +194,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
   const auto typed = u"a\u00A0b\u2028c\nd"_s;
   QString text;
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     CurrentTextWidget(edit)->insertPlainText(typed);
     text = edit->CurPlainText();
     bytes = edit->CurDocumentBytesForOperation();
@@ -207,7 +203,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
   EXPECT_EQ(text, typed);
   EXPECT_EQ(bytes, typed.toUtf8());
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 // Shift+Enter is a line break to the person typing it. Qt stores it as
@@ -216,7 +212,7 @@ TEST(GFUiCurrentEditorContentTest, OperationsReadTheCharactersAsTyped) {
 TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
   auto* edit = NewTextTab();
   QString text;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     auto* page = CurrentTextWidget(edit);
     page->insertPlainText(u"a"_s);
     QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::ShiftModifier,
@@ -228,7 +224,7 @@ TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
 
   EXPECT_EQ(text, u"a\nb"_s);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 // A document that came in with CRLF is encrypted with CRLF, the same bytes
@@ -236,7 +232,7 @@ TEST(GFUiCurrentEditorContentTest, ShiftEnterTypesAnOrdinaryNewline) {
 TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   auto* edit = NewTextTab();
   QByteArray bytes;
-  OnGuiThread([&] {
+  RunOnMainThread([&] {
     edit->SlotFillTextEditWithText(GFBuffer(QByteArray("one\r\ntwo\r\n")));
     bytes = edit->CurDocumentBytesForOperation();
   });
@@ -246,22 +242,116 @@ TEST(GFUiCurrentEditorContentTest, ACrlfDocumentKeepsItsLineEndings) {
   // The SHA-256 shown for the document is that of the same bytes.
   const auto want =
       QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-  bool shown = false;
-  for (int i = 0; i < 300 && !shown; ++i) {
-    QThread::msleep(10);
-    OnGuiThread([&] {
-      for (auto* label : edit->findChildren<QLabel*>("sha256Label")) {
-        shown = shown || label->toolTip().contains(want);
-      }
-    });
-  }
+  const auto shown = WaitFor(
+      [&] {
+        bool found = false;
+        RunOnMainThread([&] {
+          for (auto* label : edit->findChildren<QLabel*>("sha256Label")) {
+            found = found || label->toolTip().contains(want);
+          }
+        });
+        return found;
+      },
+      3000);
   EXPECT_TRUE(shown);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
-// A file is read in 8 KiB chunks. A UTF-8 character split across two of them
-// must arrive whole, not as two replacement characters.
+// A module's handler need not run on the GUI thread. Asked from elsewhere,
+// the editor is read on the GUI thread and the answer handed back.
+TEST(GFUiCurrentEditorContentTest, AskedFromAnotherThreadTheAnswerComesBack) {
+  auto* edit = NewTextTab();
+  RunOnMainThread(
+      [&] { CurrentTextWidget(edit)->insertPlainText(u"from afar"_s); });
+
+  // This body runs on a worker thread: the call takes the hop.
+  EXPECT_EQ(UI::CurrentEditorContent(),
+            std::make_optional(QByteArray("from afar")));
+
+  const auto info = UI::CurrentDocumentInfo();
+  ASSERT_TRUE(info.has_value());
+  for (const auto& key : {u"id"_s, u"type"_s, u"title"_s, u"path"_s}) {
+    EXPECT_TRUE(info->contains(key)) << key.toStdString();
+  }
+  EXPECT_TRUE(info->value(u"modified"_s).toBool());
+  EXPECT_TRUE(info->value(u"path"_s).toString().isEmpty())
+      << "a new tab has no file";
+
+  RunOnMainThread([&] { delete edit; });
+}
+
+// Once the GUI event loop has ended a hop would never come back, so a caller
+// off the GUI thread is told "none" at once; when it runs again, so do the
+// answers.
+TEST(GFUiCurrentEditorContentTest, AfterTheGuiLoopEndsTheAnswerIsNone) {
+  auto* edit = NewTextTab();
+  RunOnMainThread(
+      [&] { CurrentTextWidget(edit)->insertPlainText(u"still here"_s); });
+  ASSERT_TRUE(UI::CurrentEditorContent().has_value());
+
+  {
+    UI::UIModuleManager::MarkGuiLoopEnded();
+    const auto restart =
+        qScopeGuard([] { UI::UIModuleManager::MarkGuiLoopStarted(); });
+    EXPECT_FALSE(UI::CurrentEditorContent().has_value());
+    EXPECT_FALSE(UI::CurrentDocumentInfo().has_value());
+  }
+
+  EXPECT_EQ(UI::CurrentEditorContent(),
+            std::make_optional(QByteArray("still here")));
+
+  RunOnMainThread([&] { delete edit; });
+}
+
+// The loop can end while a caller waits for the GUI thread, quitting just as
+// a module asks. The caller is let go, not left waiting for a GUI thread that
+// will never run its question, and the question, when the GUI thread gets to
+// it, does nothing. Whether the end lands before or after the question was
+// queued, the caller returns while the GUI thread is still busy.
+TEST(GFUiCurrentEditorContentTest, ACallerWaitingWhenTheGuiLoopEndsIsLetGo) {
+  auto* edit = NewTextTab();
+
+  // Keep the GUI thread busy until the caller has had its answer.
+  std::promise<void> release;
+  auto released = release.get_future().share();
+  std::atomic<bool> busy{false};
+  QMetaObject::invokeMethod(
+      qApp,
+      [released, &busy] {
+        busy = true;
+        released.wait();
+      },
+      Qt::QueuedConnection);
+  auto unblock = qScopeGuard([&] { release.set_value(); });
+  ASSERT_TRUE(PollUntil([&] { return busy.load(); }, 30000));
+
+  std::optional<QByteArray> answer = QByteArray("unset");
+  std::thread caller([&] { answer = UI::CurrentEditorContent(); });
+
+  UI::UIModuleManager::MarkGuiLoopEnded();
+  const auto restart =
+      qScopeGuard([] { UI::UIModuleManager::MarkGuiLoopStarted(); });
+
+  // Only a guard against the hang this is about: the caller returns as soon
+  // as it sees the loop has ended.
+  EXPECT_EQ(RunWithin(
+                [&] {
+                  caller.join();
+                  return true;
+                },
+                30000),
+            std::make_optional(true));
+  EXPECT_FALSE(answer.has_value());
+
+  unblock.dismiss();
+  release.set_value();
+  RunOnMainThread([&] { delete edit; });
+}
+
+// A file was read in 8 KiB chunks, and is now read whole. Either way a UTF-8
+// character across the old chunk boundary must arrive whole, not as two
+// replacement characters.
 TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -275,26 +365,30 @@ TEST(GFUiCurrentEditorContentTest, AFileReadInChunksKeepsSplitCharacters) {
   }
 
   auto* edit = NewTextTab();
-  OnGuiThread([&] { edit->SlotOpenFile(path); });
+  RunOnMainThread([&] { edit->SlotOpenFile(path); });
 
   // Loading is asynchronous; wait until the whole file is in.
   // The editor may also restore cached tabs, so select the file's own tab.
+  // The read task runs on the Default runner, the thread this test is on,
+  // which WaitFor() keeps turning.
   QByteArray bytes;
-  for (int i = 0; i < 500 && bytes.size() < content.size(); ++i) {
-    // The read task runs on the Default runner, the thread this test is on.
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    QThread::msleep(10);
-    OnGuiThread([&] {
-      auto* tabs = edit->findChild<QTabWidget*>();
-      for (int t = 0; tabs != nullptr && t < tabs->count(); ++t) {
-        if (tabs->tabText(t).contains("split.txt")) tabs->setCurrentIndex(t);
-      }
-      bytes = edit->CurDocumentBytesForOperation();
-    });
-  }
+  WaitFor(
+      [&] {
+        RunOnMainThread([&] {
+          auto* tabs = edit->findChild<QTabWidget*>();
+          for (int t = 0; tabs != nullptr && t < tabs->count(); ++t) {
+            if (tabs->tabText(t).contains("split.txt")) {
+              tabs->setCurrentIndex(t);
+            }
+          }
+          bytes = edit->CurDocumentBytesForOperation();
+        });
+        return bytes.size() >= content.size();
+      },
+      10000);
   EXPECT_EQ(bytes, content);
 
-  OnGuiThread([&] { delete edit; });
+  RunOnMainThread([&] { delete edit; });
 }
 
 }  // namespace GpgFrontend::Test

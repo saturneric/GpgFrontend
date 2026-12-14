@@ -34,7 +34,9 @@
 #include <algorithm>
 #include <array>
 
+#include "core/utils/MemoryUtils.h"
 #include "shell/present/InfoBoardReport.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/ReportSealPainter.h"
 
 namespace GpgFrontend::Mobile {
@@ -67,10 +69,14 @@ auto OperationRecord::Active() const -> bool {
 }
 
 auto TextVersion(const QString& text) -> QString {
-  return QString::fromLatin1(
-      QMessageAuthenticationCode::hash(text.toUtf8(), VersionKey(),
-                                       QCryptographicHash::Sha256)
-          .toHex());
+  // The text is often plaintext: its UTF-8 copy, its own, is wiped.
+  auto bytes = text.toUtf8();
+  const auto version =
+      QString::fromLatin1(QMessageAuthenticationCode::hash(
+                              bytes, VersionKey(), QCryptographicHash::Sha256)
+                              .toHex());
+  WipeByteArray(bytes);
+  return version;
 }
 
 auto PhaseName(OperationPhase phase) -> QString {
@@ -106,7 +112,7 @@ auto OperationLog::roleNames() const -> QHash<int, QByteArray> {
       {kRecipientsRole, "recipients"}, {kSignerRole, "signer"},
       {kSymmetricRole, "symmetric"},   {kOutputsRole, "outputs"},
       {kSubmittedRole, "submitted"},   {kFinishedRole, "finished"},
-      {kVerifyRole, "verify"},
+      {kVerifyRole, "verify"},         {kRecipientIdsRole, "recipientIds"},
   };
 }
 
@@ -141,6 +147,15 @@ auto OperationLog::data(const QModelIndex& index, int role) const -> QVariant {
     }
     case kRecipientsRole:
       return record.params.recipients;
+    case kRecipientIdsRole: {
+      // A subkey chosen for a key is written "<fingerprint>!".
+      QStringList ids;
+      for (auto recipient : record.params.recipients) {
+        if (recipient.endsWith(QLatin1Char('!'))) recipient.chop(1);
+        ids << Shell::KeyIdOfFingerprint(recipient);
+      }
+      return ids;
+    }
     case kSignerRole:
       return record.params.signer;
     case kSymmetricRole:
@@ -276,15 +291,19 @@ auto OperationLog::summarize(const QVariantList& records) const
   }
   const auto severity = AggregateSeverity(counts);
   const auto headline = AggregateHeadline(counts);
+  // As an operation's status: below zero failed, zero warned, above passed.
+  auto status = 1;
+  if (severity == kINFO_ERROR_CRITICAL) {
+    status = -1;
+  } else if (severity == kINFO_ERROR_WARN) {
+    status = 0;
+  }
   return {
-      {QStringLiteral("status"), severity == kINFO_ERROR_CRITICAL ? -1
-                                 : severity == kINFO_ERROR_WARN   ? 0
-                                                                  : 1},
+      {QStringLiteral("status"), status},
       {QStringLiteral("severity"), SeverityId(severity)},
       {QStringLiteral("headline"), HeadlineText(headline)},
       {QStringLiteral("seal"), ReportSealId(ReportSealKindFor(headline))},
-      {QStringLiteral("cancelled"),
-       headline == InfoBoardHeadline::kCANCELLED},
+      {QStringLiteral("cancelled"), headline == InfoBoardHeadline::kCANCELLED},
   };
 }
 

@@ -46,6 +46,10 @@ env:
   # Incremental artifacts only grow the cargo caches below; CI never reuses
   # them for the crate it rebuilds.
   CARGO_INCREMENTAL: "0"
+  # A pull request saves the caches that hold build output under keys of its
+  # own, which no push run and no other pull request restores: what its code
+  # wrote never reaches main. It still starts from main's caches.
+  CACHE_SCOPE: ${{ github.event_name == 'pull_request' && format('pr{0}-', github.event.pull_request.number) || '' }}
 
 jobs:
   build:
@@ -70,27 +74,15 @@ jobs:
 
       - name: Cache APT packages
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: /var/cache/apt/archives
-          key: ${{ runner.os }}-apt-${{ hashFiles('.gitea/workflows/develop-qt6.yml') }}
+          key: ${{ runner.os }}-apt-${{ hashFiles('.gitea/workflows/develop-qt6.yml', '.gitea/actions/install-deps/action.yml') }}
           restore-keys: |
             ${{ runner.os }}-apt-
 
       - name: Install Dependence
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get -y install build-essential binutils git cmake ccache
-          sudo apt-get -y install autoconf automake gettext texinfo
-          # gnupg and sq drive the Rust interop tests, which fail rather than
-          # skip when either is missing (testutil::interop::require). sq itself
-          # is built from crates.io below; these are its build dependencies.
-          sudo apt-get -y install gcc g++ ninja-build gnupg
-          sudo apt-get -y install clang pkg-config nettle-dev capnproto libsqlite3-dev
-          sudo apt-get -y install libarchive-dev libssl-dev libgpgme-dev libgl1-mesa-dev libfuse2 libsodium-dev
-          # System libraries the aqt-installed Qt links against.
-          sudo apt-get -y install libglu1-mesa-dev libfontconfig1-dev libx11-xcb-dev libxcb-* libxkbcommon-x11-0
+        uses: ./.gitea/actions/install-deps
 
       # The distro Qt is older than the CMake floor, so take Qt from aqt like
       # the GitHub workflows do; the version lives in the shared action.
@@ -104,6 +96,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           # The RelWithDebInfo objects only; the asan job keeps its own.
           max-size: 1G
 
@@ -119,7 +113,7 @@ jobs:
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
@@ -127,8 +121,9 @@ jobs:
             ~/.cargo/git/db/
             rust/target/
             build/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       # Errors only: clippy's deny-by-default lints are real faults (a loop
@@ -140,31 +135,16 @@ jobs:
       - name: Install sq
         uses: ./.gitea/actions/install-sq
 
-      - name: Cache googletest
-        id: cache-googletest
-        if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+      - name: Install GoogleTest
+        uses: ./.github/actions/install-googletest
         with:
-          path: |
-            ${{github.workspace}}/third_party/googletest
-            /usr/local/lib/libgtest*
-            /usr/local/lib/libgmock*
-            /usr/local/include/gtest
-            /usr/local/include/gmock
-          key: ${{ runner.os }}-googletest-v1.15.0
-          restore-keys: |
-            ${{ runner.os }}-googletest-
+          cache: ${{ env.CACHE_OK != '0' }}
 
-      - name: Build googletest
-        if: steps.cache-googletest.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 --branch v1.15.0 https://github.com/google/googletest.git ${{github.workspace}}/third_party/googletest
-          cd ${{github.workspace}}/third_party/googletest
-          mkdir build && cd build
-          cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-          ninja
-          sudo ninja install
-
+      # The screenshot mode's own tests (scenario contracts, the env hash
+      # shared with scripts/shot, the faked-clock checks) are compiled only
+      # into a tree that builds the mode, and this is the tree the unit gate
+      # runs. The mode adds a hidden command-line branch and drops " Testing"
+      # from the display name; nothing from this job is shipped.
       - name: Build GpgFrontend
         run: |
           cmake -B ${{github.workspace}}/build -G Ninja \
@@ -173,6 +153,7 @@ jobs:
             -DGPGFRONTEND_BUILD_FLAVOR=installed \
             -DGPGFRONTEND_LINK_GPGME_INTO_CORE=ON \
             -DGPGFRONTEND_BUILD_TESTS=ON \
+            -DGPGFRONTEND_BUILD_SCREENSHOT_MODE=ON \
             -DGPGFRONTEND_MODULES_BUILD_TESTS=ON
           cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -- -v
 
@@ -233,16 +214,7 @@ jobs:
         uses: ./.gitea/actions/probe-cache
 
       - name: Install Dependence
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get -y install build-essential binutils git cmake ccache
-          sudo apt-get -y install autoconf automake gettext texinfo
-          # clang for the fuzz smoke; gnupg for the module tests.
-          sudo apt-get -y install gcc g++ ninja-build gnupg
-          sudo apt-get -y install clang pkg-config nettle-dev capnproto libsqlite3-dev
-          sudo apt-get -y install libarchive-dev libssl-dev libgpgme-dev libgl1-mesa-dev libfuse2 libsodium-dev
-          sudo apt-get -y install libglu1-mesa-dev libfontconfig1-dev libx11-xcb-dev libxcb-* libxkbcommon-x11-0
+        uses: ./.gitea/actions/install-deps
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
@@ -255,6 +227,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 2G
 
       - name: Install Rust
@@ -267,52 +241,34 @@ jobs:
       # is rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build-asan/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
-      - name: Cache googletest
-        id: cache-googletest
-        if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+      - name: Install GoogleTest
+        uses: ./.github/actions/install-googletest
         with:
-          path: |
-            ${{github.workspace}}/third_party/googletest
-            /usr/local/lib/libgtest*
-            /usr/local/lib/libgmock*
-            /usr/local/include/gtest
-            /usr/local/include/gmock
-          key: ${{ runner.os }}-googletest-v1.15.0
-          restore-keys: |
-            ${{ runner.os }}-googletest-
-
-      - name: Build googletest
-        if: steps.cache-googletest.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 --branch v1.15.0 https://github.com/google/googletest.git ${{github.workspace}}/third_party/googletest
-          cd ${{github.workspace}}/third_party/googletest
-          mkdir build && cd build
-          cmake -G Ninja -DBUILD_SHARED_LIBS=ON ..
-          ninja
-          sudo ninja install
+          cache: ${{ env.CACHE_OK != '0' }}
 
       # Persist the sanitizer build tree so only the FIRST run pays the full
       # cold ASan rebuild; later runs restore build-asan/ and ninja relinks
       # incrementally (ccache also warms ~/.ccache for the instrumented objects).
       - name: Cache ASan build
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: ${{github.workspace}}/build-asan
-          key: ${{ runner.os }}-build-asan-${{ github.sha }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-build-asan-${{ github.sha }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-build-asan-
             ${{ runner.os }}-build-asan-
 
       - name: Run ASan/UBSan Stress Tests
@@ -379,15 +335,7 @@ jobs:
         uses: ./.gitea/actions/probe-cache
 
       - name: Install Dependence
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get -y install build-essential binutils git cmake ccache
-          sudo apt-get -y install autoconf automake gettext texinfo
-          sudo apt-get -y install gcc g++ ninja-build gnupg
-          sudo apt-get -y install clang pkg-config nettle-dev capnproto libsqlite3-dev
-          sudo apt-get -y install libarchive-dev libssl-dev libgpgme-dev libgl1-mesa-dev libfuse2 libsodium-dev
-          sudo apt-get -y install libglu1-mesa-dev libfontconfig1-dev libx11-xcb-dev libxcb-* libxkbcommon-x11-0
+        uses: ./.gitea/actions/install-deps
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
@@ -399,6 +347,8 @@ jobs:
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 1G
 
       - name: Install Rust
@@ -411,28 +361,25 @@ jobs:
       # rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       - name: Install sq
         uses: ./.gitea/actions/install-sq
 
-      - name: Build googletest
-        run: |
-          git clone --depth 1 --branch v1.15.0 https://github.com/google/googletest.git ${{github.workspace}}/third_party/googletest
-          cmake -S ${{github.workspace}}/third_party/googletest \
-            -B ${{github.workspace}}/third_party/googletest/build -G Ninja \
-            -DBUILD_SHARED_LIBS=ON
-          cmake --build ${{github.workspace}}/third_party/googletest/build
-          sudo cmake --install ${{github.workspace}}/third_party/googletest/build
+      - name: Install GoogleTest
+        uses: ./.github/actions/install-googletest
+        with:
+          cache: ${{ env.CACHE_OK != '0' }}
 
       - name: Build GpgFrontend (Release)
         run: |
@@ -460,6 +407,8 @@ jobs:
   # core, the startup library and the core tests, with no GnuPG engine. No
   # GpgME, libgpg-error or libassuan is installed, so an include of one fails
   # the build here, and check_no_gpgme.sh proves none was linked either.
+  #
+  # The shortest job, so it also runs the checks that need no build.
   android-host:
     runs-on: ubuntu-latest
     steps:
@@ -476,26 +425,54 @@ jobs:
       - name: Probe Cache
         uses: ./.gitea/actions/probe-cache
 
+      # No GnuPG, GpgME, libgpg-error or libassuan: see the job's comment.
       - name: Install Dependence
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get -y install build-essential binutils git cmake ccache
-          sudo apt-get -y install gcc g++ ninja-build
-          sudo apt-get -y install libarchive-dev libssl-dev libsodium-dev libgtest-dev
-          # System libraries the aqt-installed Qt links against.
-          sudo apt-get -y install libgl1-mesa-dev libglu1-mesa-dev libfontconfig1-dev libx11-xcb-dev libxcb-* libxkbcommon-x11-0
+        uses: ./.gitea/actions/install-deps
+        with:
+          gnupg: "false"
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
         with:
           cache: ${{ env.CACHE_OK != '0' }}
 
+      # The checks that need no build run here, in the shortest job, so they
+      # add nothing to the pipeline's wall time; before the build, so a
+      # failure shows early.
+      #
+      # The release tooling's and the CI helpers' own tests. minisign and
+      # openssl let the trust and signing cases run instead of skipping.
+      - name: Run Script Tests
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -y install minisign openssl
+          python3 -m unittest discover -s scripts/tests
+
+      # Every source file carries its GPL header (check only, never writes).
+      - name: Check Copyright Headers
+        run: python3 scripts/copyright_checking.py
+
+      # Every desktop string is in the hand-kept catalog; lupdate is Qt's.
+      - name: Check The UI Catalog
+        run: python3 scripts/check_ui_catalog.py
+
+      # The m_notes editor page: its JavaScript tests, and the committed
+      # dist/ rebuilt from the sources and the pinned package-lock.json and
+      # compared byte for byte. The runner's Node runs the JavaScript actions
+      # already; the tests need 18 or later (node --test).
+      - name: Check The Notes Editor
+        timeout-minutes: 10
+        run: |
+          node --version
+          scripts/build_note_editor.sh --check
+
       - name: ccache
         if: env.CACHE_OK != '0'
         uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
           key: ${{ github.job }}
+          # ccache-action keys by job alone: a pull request only restores.
+          save: ${{ github.event_name != 'pull_request' }}
           max-size: 1G
 
       - name: Install Rust
@@ -508,20 +485,26 @@ jobs:
       # crate is rebuilt on a restore; the dependencies are reused.
       - name: Cache Cargo
         if: env.CACHE_OK != '0'
-        uses: actions/cache@v3
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             build-android/cargo/
-          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
           restore-keys: |
+            ${{ env.CACHE_SCOPE }}${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
             ${{ runner.os }}-cargo-${{ github.job }}-${{ steps.rust.outputs.cachekey }}-
 
       # MobileScaleTest makes its thousand keys with sq, and fails without it.
       - name: Install sq
         uses: ./.gitea/actions/install-sq
+
+      - name: Install GoogleTest
+        uses: ./.github/actions/install-googletest
+        with:
+          cache: ${{ env.CACHE_OK != '0' }}
 
       - name: Build The Core Without GnuPG
         run: |

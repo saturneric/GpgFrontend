@@ -167,6 +167,25 @@ TEST_F(RpgpCoreTest, CoreDeleteUIDTest) {
   ASSERT_FALSE(HasUID(uids, added));
 }
 
+// A User ID is deleted by its raw text, as the facade finds it: rPGP checked
+// the parts reassembled ("Bob <bob@example.com>"), which never matched one
+// written without the space.
+TEST_F(RpgpCoreTest, AUserIdIsDeletedByItsRawText) {
+  auto key = ImportTestKey();
+  ASSERT_TRUE(key != nullptr);
+  auto& op = UserIdOperation::GetInstance(kRpgpChannelForUnitTest);
+  const QString raw = "Bob<bob@example.com>";
+  ASSERT_TRUE(op.AddUIDSync(key, raw).Ok());
+  key = RefetchTestKey();
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_TRUE(HasUID(key->UIDs(), raw));
+
+  EXPECT_TRUE(op.DeleteUIDSync(key, raw).Ok());
+  key = RefetchTestKey();
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_FALSE(HasUID(key->UIDs(), raw));
+}
+
 // The rPGP engine deleted the first User ID that GnuPG refuses to touch, and
 // turned any revocation reason it did not know into "no reason". One rule now
 // holds for both engines, in the facade.

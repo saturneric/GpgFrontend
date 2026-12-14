@@ -279,8 +279,10 @@ end
 -- Pattern matching runs in C, and patterns like ".-.-.-x" are polynomial in
 -- the subject. Each call is charged its worst case before it runs: one factor
 -- of the subject length per unbounded repetition (and per %b or back
--- reference), two per '?', and one more for every start position when the
--- pattern is not anchored. A call that does not fit is refused.
+-- reference), times what one step of it tests (a set tests each of its
+-- characters), two per '?', plus one step per item of the pattern, and all of
+-- that once more for every start position when the pattern is not anchored.
+-- A call that does not fit is refused.
 local str, tostring = string, tostring
 local sbyte = str.byte
 local kMaxSubject, kMaxPattern = 64 * 1024, 128
@@ -300,7 +302,9 @@ local function set_end(p, i, m)
 end
 
 local function pattern_cost(n, p)
-  local m, i, work = #p, 1, 1.0
+  -- items: what one attempt at a start position compares at most; last: what
+  -- the item a repetition repeats tests per character.
+  local m, i, work, items, last = #p, 1, 1.0, 0, 1
   local anchored = sbyte(p, 1) == 94
   if anchored then i = 2 end
   while i <= m do
@@ -309,25 +313,36 @@ local function pattern_cost(n, p)
       local d = sbyte(p, i + 1)
       if d == 98 then -- %bxy scans
         work = work * (n + 1)
+        last = 1
         i = i + 4
       elseif d == 102 then -- %f[set]
-        i = set_end(p, i + 2, m)
+        local j = set_end(p, i + 2, m)
+        last = j - i
+        i = j
       else
         if d ~= nil and d >= 49 and d <= 57 then work = work * (n + 1) end
+        last = 1
         i = i + 2
       end
+      items = items + last
     elseif c == 91 then -- '['
-      i = set_end(p, i, m)
+      local j = set_end(p, i, m)
+      last = j - i
+      items = items + last
+      i = j
     elseif c == 42 or c == 43 or c == 45 then -- '*', '+', '-'
-      work = work * (n + 1)
+      work = work * (n + 1) * last
       i = i + 1
     elseif c == 63 then -- '?'
       work = work * 2
       i = i + 1
     else
+      last = 1
+      items = items + 1
       i = i + 1
     end
   end
+  work = work + items
   if not anchored then work = work * (n + 1) end
   return work
 end

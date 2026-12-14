@@ -48,10 +48,11 @@
 #
 # An INTERFACE target so both halves inherit the include directory from a
 # common parent rather than from each other. It is what lets the module side
-# be given the SDK headers WITHOUT the global src/ include directory, which is
-# the earliest of the boundary checks: `#include "core/..."` in module-side
-# code then fails to compile rather than linking against something it should
-# never see.
+# be given the SDK headers WITHOUT the global src/ include directory, which
+# the top-level CMakeLists withholds from src/mod_rt and modules/ (and
+# api/CMakeLists.txt from gf_sdk). That is the earliest of the boundary
+# checks: `#include "core/..."` in module-side code then fails to compile
+# rather than linking against something it should never see.
 add_library(gf_sdk_headers INTERFACE)
 target_include_directories(gf_sdk_headers INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>

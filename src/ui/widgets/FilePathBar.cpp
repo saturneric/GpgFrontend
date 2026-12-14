@@ -88,6 +88,14 @@ auto SplitPathSegments(const QString& path) -> QList<PathSegment> {
     base = home;
     remainder = clean.mid(home.size());
     segments.append({FilePathBar::tr("Home"), home, true});
+  } else if (clean.startsWith("//")) {
+    // A network share on Windows, "//server/share", is a root as a drive is.
+    // Taken for "/", its crumbs pointed to "/server/..." on the current drive.
+    const auto parts = clean.mid(2).split('/', Qt::SkipEmptyParts);
+    const auto share = u"//"_s + parts.mid(0, 2).join('/');
+    base = share + "/";
+    remainder = parts.mid(2).join('/');
+    segments.append({QDir::toNativeSeparators(share), base, false});
   } else if (clean.startsWith("/")) {
     base = "/";
     remainder = clean.mid(1);

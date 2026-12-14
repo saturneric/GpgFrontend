@@ -30,23 +30,21 @@
 
 namespace GpgFrontend::Module {
 
-// Defined by ModuleHostPolicyGenerated.cpp, which CMake writes into the build
-// tree from GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING. Declared here by
-// hand, for the same reason the trust root beside it is: one definition and
-// one accessor, with no generated header anything could go looking through.
-//
-// A generated source rather than a compile definition, and the difference
-// matters: gf_module_packager links gf_core, so a PRIVATE definition would
-// let the tool and the library hold different answers while both compiled
-// cleanly -- and the tool's whole purpose is to agree with the Host.
-namespace generated {
-extern const int kIntegratedModuleBindingRequired;
-}  // namespace generated
+// GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING, as gf_core's CMakeLists.txt
+// passes it: 1 for REQUIRED, 0 for OFF. Defined for this library only, which
+// is enough: gf_module_packager and the tests ask this function rather than
+// reading the definition, so they cannot hold a different answer. Missing,
+// the build fails rather than quietly choosing one.
+#ifndef GF_INTEGRATED_MODULE_BINDING_REQUIRED
+#error "GF_INTEGRATED_MODULE_BINDING_REQUIRED is not defined"
+#endif
 
 auto HostIntegratedBindingRequirement() -> ModuleBindingRequirement {
-  return generated::kIntegratedModuleBindingRequired != 0
-             ? ModuleBindingRequirement::kREQUIRED
-             : ModuleBindingRequirement::kNOT_REQUIRED;
+#if GF_INTEGRATED_MODULE_BINDING_REQUIRED
+  return ModuleBindingRequirement::kREQUIRED;
+#else
+  return ModuleBindingRequirement::kNOT_REQUIRED;
+#endif
 }
 
 auto ModuleOriginToString(ModuleOrigin origin) -> const char* {

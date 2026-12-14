@@ -33,7 +33,7 @@
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
 #include "core/struct/cache_object/KeyGroupsCO.h"
-#include "utils/GpgUtils.h"
+#include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
 
@@ -141,13 +141,16 @@ auto KeyGroupRepository::Rename(const QString& id, const QString& name)
   QMutexLocker locker(&mutex_);
   if (!key_groups_forest_.contains(id)) return false;
 
-  const auto& key_group = key_groups_forest_.value(id)->key_group;
-  if (ValidateKeyGroupMetadata(name, key_group->Email()) !=
+  const auto node = key_groups_forest_.value(id);
+  if (ValidateKeyGroupMetadata(name, node->key_group->Email()) !=
       KeyGroupMetadataProblem::kNone) {
     return false;
   }
 
+  // A new object, never the one handed out: see GpgKeyGroupTreeNode::key_group.
+  auto key_group = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
   key_group->SetName(name);
+  node->key_group = key_group;
   persist_key_groups();
   return true;
 }
@@ -161,10 +164,12 @@ auto KeyGroupRepository::UpdateMetadata(const QString& id, const QString& name,
     return false;
   }
 
-  const auto& key_group = key_groups_forest_.value(id)->key_group;
+  const auto node = key_groups_forest_.value(id);
+  auto key_group = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
   key_group->SetName(name);
   key_group->SetEmail(email);
   key_group->SetComment(comment);
+  node->key_group = key_group;
 
   // Membership did not change, so a full FlushCache() (Apply() on every node
   // plus a keyring-wide revalidation) would be pure cost here.
@@ -256,8 +261,7 @@ void KeyGroupRepository::fetch_key_groups() {
 
     auto node =
         SecureCreateSharedObject<GpgKeyGroupTreeNode>(GpgKeyGroup{key_group});
-    node->key_group->SetKeyGroupGetter(this);
-    key_groups_forest_.insert(key_group.id, node);
+      key_groups_forest_.insert(key_group.id, node);
   }
 
   build_gpg_key_group_tree();
@@ -340,6 +344,16 @@ void KeyGroupRepository::check_all_key_groups() {
             << "ids: " << node->key_group->KeyIds()
             << "status: " << node->disabled;
   }
+
+  // The answer goes on the group itself, so reading it later asks no engine.
+  // A group already handed out is a snapshot others may be reading, as in
+  // GpgKeyGroupTreeNode::Apply(): a changed answer goes on a copy.
+  for (const auto& node : key_groups_forest_) {
+    if (node->key_group->IsDisabled() == node->disabled) continue;
+    auto stamped = SecureCreateSharedObject<GpgKeyGroup>(*node->key_group);
+    stamped->SetDisabled(node->disabled);
+    node->key_group = stamped;
+  }
 }
 
 auto KeyGroupRepository::FlushCache() -> bool {
@@ -380,7 +394,6 @@ void KeyGroupRepository::build_gpg_key_group_tree() {
 void KeyGroupRepository::AddKeyGroup(const GpgKeyGroup& key_group) {
   QMutexLocker locker(&mutex_);
   auto node = SecureCreateSharedObject<GpgKeyGroupTreeNode>(key_group);
-  node->key_group->SetKeyGroupGetter(this);
 
   // Overwriting the map entry alone would free the old node while its parents
   // and children still point at it.
@@ -461,7 +474,14 @@ GpgKeyGroupTreeNode::GpgKeyGroupTreeNode(GpgKeyGroup kg)
   }
 }
 
-void GpgKeyGroupTreeNode::Apply() { key_group->SetKeyIds(KeyIds()); }
+void GpgKeyGroupTreeNode::Apply() {
+  auto key_ids = KeyIds();
+  if (key_group->KeyIds() == key_ids) return;
+
+  auto updated = SecureCreateSharedObject<GpgKeyGroup>(*key_group);
+  updated->SetKeyIds(std::move(key_ids));
+  key_group = updated;
+}
 
 auto GpgKeyGroupTreeNode::AddNonKeyGroupKey(const GpgAbstractKeyPtr& key)
     -> bool {

@@ -58,13 +58,6 @@ class GF_CORE_EXPORT SingletonStorage {
   ~SingletonStorage();
 
   /**
-   * @brief Destroy and remove the singleton instance for the given channel.
-   *
-   * @param channel channel ID whose instance should be released
-   */
-  void ReleaseChannel(int channel);
-
-  /**
    * @brief Remove the singleton instance for the given channel and hand it
    * over, so the caller can destroy it outside every storage lock.
    *

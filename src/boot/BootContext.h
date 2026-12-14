@@ -51,7 +51,9 @@ struct BootContext {
   bool gather_external_gnupg_info = false;
   bool unit_test_mode = false;
 
-  int rtn = GpgFrontend::kCrashCode;
+  /// How the program ended; shutdown starts the next instance only for
+  /// kDeepRestartCode (see IsRelaunchRequested()).
+  int rtn = GpgFrontend::kNonRestartCode;
 
   /// The exit code when shutdown wedges and the watchdog ends the process: a
   /// test program sets its result here, so a hang at exit does not turn a
@@ -71,6 +73,15 @@ struct BootContext {
 
   /// What the command line, the environment and the registry asked for.
   ProfileSelection profile_selection;
+
+  /**
+   * @brief A package the platform handed over outside argv and SelectProfile()
+   * took into the selection, empty when none was.
+   *
+   * macOS hands a double-clicked document over as an event, never in argv, so
+   * a deep restart that passed on only argv came back on another profile.
+   */
+  QString handed_profile_package;
 
   /**
    * @brief The log level `--log-level` asked for, invalid when it was not set.

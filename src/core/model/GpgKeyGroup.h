@@ -83,12 +83,6 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
    */
   auto operator=(const GpgKeyGroup&) -> GpgKeyGroup&;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto KeyType() const -> GpgAbstractKeyType override;
 
   /**
@@ -97,60 +91,20 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
    */
   [[nodiscard]] auto IsGood() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto ID() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Name() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Email() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Comment() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Fingerprint() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto PublicKeyAlgo() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QString
-   */
   [[nodiscard]] auto Algo() const -> QString override;
 
-  /**
-   * @brief
-   *
-   * @return QDateTime
-   */
   [[nodiscard]] auto ExpirationTime() const -> QDateTime override;
 
   /**
@@ -160,68 +114,20 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
    */
   [[nodiscard]] auto CreationTime() const -> QDateTime override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasEncrCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasSignCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasCertCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsHasAuthCap() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsPrivateKey() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsExpired() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsRevoked() const -> bool override;
 
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
   [[nodiscard]] auto IsDisabled() const -> bool override;
 
   /**
@@ -232,9 +138,9 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   [[nodiscard]] auto ToCacheObject() const -> KeyGroupCO;
 
   /**
-   * @brief
+   * @brief The IDs of the keys and groups this group holds.
    *
-   * @return KeyGroupCO
+   * @return QStringList
    */
   [[nodiscard]] auto KeyIds() const -> QStringList;
 
@@ -268,10 +174,15 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   void SetComment(QString comment);
 
   /**
-   * @brief Set the Disabled object
+   * @brief Set whether this group can be used.
    *
+   * Plain setter: KeyGroupRepository works the answer out (every member still
+   * there and able to encrypt) and stamps it on the groups it hands out. A
+   * group no repository has checked reads as disabled.
+   *
+   * @param disabled true when the group cannot be used
    */
-  void SetKeyGroupGetter(KeyGroupRepository*);
+  void SetDisabled(bool disabled);
 
  private:
   QString id_;
@@ -281,7 +192,9 @@ class GF_CORE_EXPORT GpgKeyGroup : public GpgAbstractKey {
   QStringList key_ids_;
   QDateTime creation_time_;
 
-  int channel_ = -1;  ///< the repository's channel, -1 for none
+  /// Stamped by KeyGroupRepository when it checks the groups; a group handed
+  /// out keeps the answer of that check, so reading it reaches no engine.
+  bool disabled_ = true;
 };
 
 }  // namespace GpgFrontend

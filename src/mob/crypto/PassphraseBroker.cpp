@@ -31,6 +31,7 @@
 #include <QGuiApplication>
 #include <QJSEngine>
 #include <QWindow>
+#include <algorithm>
 #include <atomic>
 
 #include "core/function/CoreSignalStation.h"
@@ -38,6 +39,7 @@
 #include "core/model/GpgPassphraseContext.h"
 #include "crypto/BiometricUnlock.h"
 #include "crypto/OperationQueue.h"
+#include "model/KeyActionsController.h"
 #include "plat/common/PlatformPrivacy.h"
 #include "shell/rules/PassphraseEntryRules.h"
 
@@ -76,13 +78,15 @@ auto PurposeOf(int operation) -> QString {
   return {};
 }
 
-/// What a new passphrase is chosen for, in a line. The engine says it only
-/// in its own words (@p info, e.g. "Generate Primary Key"), never shown.
+/// What a new passphrase is chosen for, in a line: a passphrase to encrypt
+/// with names what is encrypted; else as the shell says it.
 auto PurposeOfNew(const GpgPassphraseContext& context, int operation)
     -> QString {
-  if (context.GetKey() != nullptr) {
-    return PassphraseBroker::tr("To set a new passphrase for this key");
-  }
+  const auto shared = [&context]() {
+    return Shell::DescribePassphrasePurpose(true, context.GetKey() != nullptr,
+                                            context.GetPassphraseInfo());
+  };
+  if (context.GetKey() != nullptr) return shared();
   auto* queue = OperationQueue::Instance();
   const auto* record = queue != nullptr && operation != 0
                            ? queue->Log()->Find(operation)
@@ -97,11 +101,7 @@ auto PurposeOfNew(const GpgPassphraseContext& context, int operation)
                : PassphraseBroker::tr("To encrypt %1 with a passphrase")
                      .arg(file);
   }
-  // Nothing else asks for a new passphrase without a key: making one.
-  return context.GetPassphraseInfo().contains(QLatin1String("subkey"),
-                                              Qt::CaseInsensitive)
-             ? PassphraseBroker::tr("To protect the new subkey")
-             : PassphraseBroker::tr("To protect the new key");
+  return shared();
 }
 
 }  // namespace
@@ -360,7 +360,7 @@ void PassphraseBroker::ask_typed(
     spec.key_email = key->Email();
     spec.key_id = key->ID();
   } else if (!choosing) {
-    spec.message = tr("The passphrase this message was encrypted with.");
+    spec.message = Shell::DescribePassphrasePurpose(false, false, {});
   }
   if (choosing) {
     spec.repeat = tr("Repeat the passphrase");
@@ -368,18 +368,22 @@ void PassphraseBroker::ask_typed(
                         Shell::PassphraseEntryProblem::kMismatch)
                         .text;
   }
-  spec.error = !error.isEmpty()         ? error
-               : context->IsPreWasBad() ? tr("That passphrase was wrong. Try "
-                                             "again.")
-                                        : QString();
+  if (!error.isEmpty()) {
+    spec.error = error;
+  } else if (context->IsPreWasBad()) {
+    spec.error = Shell::PassphraseRetryLine();
+  }
   spec.label = tr("Passphrase");
   spec.show = tr("Show passphrase");
   spec.ok = tr("OK");
   spec.cancel = tr("Cancel");
   // Saved only for a key, after an operation it unlocked has succeeded;
-  // never one being chosen, which nothing has opened yet.
+  // never one being chosen, which nothing has opened yet. Nor while key work
+  // runs beside the operation (a key change, which asks too): its prompts
+  // cannot be told from the operation's, and how it ended is not the
+  // operation's.
   if (!choosing && !entry.isEmpty() && operation != 0 &&
-      platform.biometric_available()) {
+      !KeyActionsController::AnyRunning() && platform.biometric_available()) {
     spec.remember = tr("Unlock with biometrics next time");
   }
 
@@ -395,6 +399,7 @@ void PassphraseBroker::ask_typed(
       cancel();
       return;
     }
+    if (operation != 0) drop_superseded_saves(operation, entry);
     if (answer.remember && !entry.isEmpty() && operation != 0) {
       const auto key = context->GetKey();
       pending_saves_.push_back({operation, entry,
@@ -403,6 +408,26 @@ void PassphraseBroker::ask_typed(
     }
     answer_front(answer.secret);
   });
+}
+
+void PassphraseBroker::drop_superseded_saves(int operation,
+                                             const QString& entry) {
+  // Asked again within one operation, what was typed before did not open
+  // what it was asked for: the same key asked again after it was turned
+  // down, or, in a decryption, the next key tried after one that failed.
+  // Saved, it would be handed to the engine next time, and fail.
+  auto* queue = OperationQueue::Instance();
+  const auto* record =
+      queue != nullptr ? queue->Log()->Find(operation) : nullptr;
+  const bool decrypting =
+      record != nullptr && record->params.op == QLatin1String("decrypt");
+  pending_saves_.erase(
+      std::remove_if(pending_saves_.begin(), pending_saves_.end(),
+                     [&](const PendingSave& save) {
+                       return save.operation == operation &&
+                              (decrypting || save.entry == entry);
+                     }),
+      pending_saves_.end());
 }
 
 void PassphraseBroker::OperationEnded(int id, OperationPhase phase,

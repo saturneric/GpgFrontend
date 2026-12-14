@@ -34,6 +34,7 @@
 
 #include "core/GFConstants.h"
 #include "plat/common/PlatformPrivacy.h"
+#include "shell/rules/SecretEntryRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -130,6 +131,10 @@ void InteractionBridge::answer(int id, const QVariant& value) {
 void InteractionBridge::decline(int id) { resolve(id, {}); }
 
 auto InteractionBridge::MinPinLength() -> int { return kMinSecretLength; }
+
+auto InteractionBridge::secretLength(const QString& text) const -> int {
+  return Shell::SecretCharacterCount(text);
+}
 
 void InteractionBridge::WipeSecretInputs() {
   // Now, on the interface thread: once the application is in the

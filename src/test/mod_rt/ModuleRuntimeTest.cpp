@@ -28,13 +28,16 @@
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QThread>
+#include <QWidget>
 #include <array>
 #include <atomic>
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 #include "GFModule.h"
 #include "GFModuleRuntimeBoot.h"
@@ -64,8 +67,20 @@ int g_deactivate_calls = 0;
 int g_unload_calls = 0;
 GFEvent g_captured;
 
+/// Which hook throws, as module code can: the runtime must stop it at the
+/// table rather than let it unwind into the host.
+bool g_alpha_throws = false;
+bool g_activate_throws = false;
+bool g_deactivate_throws = false;
+bool g_unload_throws = false;
+
+/// ALPHA answers through a handle before it returns its verdict.
+bool g_alpha_answers_itself = false;
+
 auto OnAlpha(const GFEvent& event) -> GFEventResult {
   g_captured = event;
+  if (g_alpha_throws) throw std::runtime_error("alpha threw");
+  if (g_alpha_answers_itself) event.Answer().Ok({{"inside", "yes"}});
   return g_last_result;
 }
 
@@ -75,13 +90,18 @@ auto OnBeta(const GFEvent& /*event*/) -> GFEventResult {
 
 auto OnActivate() -> GFResult {
   ++g_activate_calls;
+  if (g_activate_throws) throw std::runtime_error("activate threw");
   return GFResult::Ok();
 }
 auto OnDeactivate() -> GFResult {
   ++g_deactivate_calls;
+  if (g_deactivate_throws) throw std::runtime_error("deactivate threw");
   return GFResult::Ok();
 }
-void OnUnload() { ++g_unload_calls; }
+void OnUnload() {
+  ++g_unload_calls;
+  if (g_unload_throws) throw 7;  // NOLINT(hicpp-exception-baseclass)
+}
 
 constexpr GFEventBinding kEvents[] = {
     {"ALPHA", &OnAlpha},
@@ -138,6 +158,22 @@ void DoPark(const gf::cmd::CommandContext& /*ctx*/, gf::cmd::Unit /*args*/,
             gf::cmd::Reply<gf::cmd::Unit> reply) {
   g_parked_reply = reply;
 }
+
+/// Throws instead of answering.
+struct Boom {
+  static constexpr gf::cmd::Meta kMeta{
+      "com.bktus.gpgfrontend.module.test.boom", "Boom", "", "", 0, 0};
+  using Args = gf::cmd::Unit;
+  using Result = gf::cmd::Unit;
+};
+
+auto DoBoom(const gf::cmd::CommandContext& /*ctx*/, const gf::cmd::Unit& /*a*/)
+    -> gf::cmd::Outcome<gf::cmd::Unit> {
+  throw std::runtime_error("boom");
+}
+
+const std::array<gf::cmd::Binding, 1> kBoomCommands = {
+    gf::cmd::Bind<Boom, &DoBoom>()};
 
 const std::array<gf::cmd::Binding, 2> kCommands = {
     gf::cmd::Bind<Upper, &DoUpper>(), gf::cmd::Bind<Park, &DoPark>()};
@@ -242,6 +278,9 @@ class ModuleRuntimeTest : public ::testing::Test {
     Rec().Reset();
     g_last_result = GFEventResult::Ok();
     g_activate_calls = g_deactivate_calls = g_unload_calls = 0;
+    g_alpha_throws = g_activate_throws = false;
+    g_alpha_answers_itself = false;
+    g_deactivate_throws = g_unload_throws = false;
     hooks_ = MakeHooks();
     // The UI group is granted: the runtime hands the Host its embedded UI
     // scripts through it. Everything else is withheld, which is what the
@@ -573,6 +612,48 @@ TEST_F(ModuleRuntimeTest, AnEventIsAnsweredAtMostOnce) {
 
   EXPECT_EQ(Rec().answers.size(), 1);
   EXPECT_FALSE(Rec().errors.isEmpty()) << "the extra answers must be reported";
+}
+
+// Each handle used to carry an "answered" flag of its own, so two handles of
+// one event answered it twice.
+TEST_F(ModuleRuntimeTest, TwoHandlesOfOneEventAnswerItOnce) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_last_result = GFEventResult::Deferred();
+  ASSERT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+
+  Rec().errors.clear();
+  const auto first = g_captured.Answer();
+  const auto second = g_captured.Answer();
+  first.Ok();
+  EXPECT_TRUE(second.Answered());
+  second.Fail("and again");
+
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "0");
+  EXPECT_FALSE(Rec().errors.isEmpty()) << "the extra answer must be reported";
+}
+
+// A handler that answered through a handle and then returned a verdict
+// instead of Deferred() was answered a second time by the runtime -- and the
+// runtime's answer, with none of the handler's parameters, came first.
+TEST_F(ModuleRuntimeTest, AHandlerThatAnsweredIsNotAnsweredAgain) {
+  const auto* api = Api();
+  ASSERT_NE(api, nullptr);
+  Payload payload({"ALPHA", "BETA"}, true);
+  ASSERT_EQ(api->activate(&host_, payload.Get()), 0);
+
+  g_alpha_answers_itself = true;
+  g_last_result = GFEventResult::Ok();
+  Rec().errors.clear();
+  EXPECT_EQ(api->execute(MakeEvent("ALPHA", {})), 0);
+
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("inside"), "yes");
+  EXPECT_FALSE(Rec().errors.isEmpty()) << "the mistake must be reported";
 }
 
 // A handler that deferred can still be holding the answer when the module is
@@ -1021,6 +1102,271 @@ TEST_F(ModuleRuntimeTest, ACommandCountWithoutATableRefusesActivation) {
   hooks_.commands_size = 2;
   Payload payload({"ALPHA", "BETA"}, true, kDeclaredCommands);
   EXPECT_NE(Api()->activate(&host_, payload.Get()), 0);
+}
+
+// ------------------------------------------------- exceptions in hooks
+
+// The module table is C: an exception out of a hook would unwind through the
+// host's frames. The runtime stops it at the table and answers as a failure,
+// so the trigger is still answered once.
+TEST_F(ModuleRuntimeTest, AThrowingHandlerIsAnsweredAsAFailure) {
+  Activate();
+  g_alpha_throws = true;
+
+  EXPECT_EQ(Api()->execute(MakeEvent("ALPHA", {})), -1);
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "-1");
+  ASSERT_FALSE(Rec().errors.isEmpty());
+  EXPECT_TRUE(Rec().errors.last().contains("alpha threw"));
+  EXPECT_EQ(Rec().allocations, Rec().frees) << "the event was still freed";
+}
+
+TEST_F(ModuleRuntimeTest, AThrowingActivationIsARefusalThatLeavesNothing) {
+  g_activate_throws = true;
+  Payload payload({"ALPHA", "BETA"}, true);
+  EXPECT_NE(Api()->activate(&host_, payload.Get()), 0);
+  EXPECT_EQ(g_activate_calls, 1);
+
+  Rec().Reset();
+  EXPECT_NE(Api()->execute(MakeEvent("ALPHA", {})), 0)
+      << "no handler survives a refused activation";
+  ASSERT_EQ(Rec().answers.size(), 1);
+  EXPECT_EQ(Rec().answers.first().value("ret"), "-1");
+}
+
+TEST_F(ModuleRuntimeTest, ThrowingTeardownHooksReportAFailureAndReturn) {
+  Activate();
+  g_deactivate_throws = true;
+  g_unload_throws = true;
+
+  EXPECT_EQ(Api()->deactivate(), -1);
+  EXPECT_EQ(g_deactivate_calls, 1);
+  Api()->unregister();
+  EXPECT_EQ(g_unload_calls, 1);
+  EXPECT_GE(Rec().errors.size(), 2);
+}
+
+// A command handler that throws still completes its call, as a failure: the
+// caller is not left waiting for a completion that never comes.
+TEST_F(ModuleRuntimeTest, AThrowingCommandHandlerCompletesTheCallAsAFailure) {
+  hooks_.commands = kBoomCommands.data();
+  hooks_.commands_size = kBoomCommands.size();
+  Payload payload({"ALPHA", "BETA"}, true,
+                  {"com.bktus.gpgfrontend.module.test.boom"});
+  ASSERT_EQ(Api()->activate(&host_, payload.Get()), 0);
+  Rec().Reset();
+
+  std::optional<gf::cmd::Outcome<gf::cmd::Unit>> got;
+  EXPECT_TRUE(Commands()
+                  .Invoke<Boom>({}, nullptr,
+                                [&](const gf::cmd::Outcome<gf::cmd::Unit>& r) {
+                                  got = r;
+                                })
+                  .Ok());
+  ASSERT_TRUE(got.has_value());
+  EXPECT_EQ(got->status, GF_CMD_E_FAILED);
+  EXPECT_EQ(Rec().completions, 1) << "completed once, not twice";
+}
+
+// ------------------------------------------------------------ html views
+
+namespace {
+
+/// A renderer whose part requests the test makes itself.
+class PartRenderer : public gf::ui::HtmlViewRenderer {
+ public:
+  auto Create(quint64 /*view*/, const GFHtmlViewPolicy& /*policy*/)
+      -> QWidget* override {
+    return nullptr;
+  }
+  auto Load(quint64 /*view*/, const QString& /*session*/,
+            const QByteArray& /*document*/) -> bool override {
+    return true;
+  }
+  static auto Ask(quint64 view, PartDone done) -> quint64 {
+    return RequestPart(view, QStringLiteral("s"), QStringLiteral("cid"),
+                       std::move(done));
+  }
+  static void Cancel(quint64 request) { CancelPart(request); }
+};
+
+}  // namespace
+
+// The Host delivers nothing to a view that is gone. A part still asked for
+// one kept its callback, and whatever that held, in the runtime until the
+// module was deactivated.
+TEST_F(ModuleRuntimeTest, ADestroyedViewsPartRequestsAreForgotten) {
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_HTML_PROVIDER);
+  Activate();
+  ASSERT_TRUE(gf::ui::RegisterHtmlViewRenderer(
+      "test", 0, 0, std::make_unique<PartRenderer>()));
+  ASSERT_NE(Rec().html_ops, nullptr);
+
+  auto doomed_state = std::make_shared<int>(0);
+  auto kept_state = std::make_shared<int>(0);
+  const std::weak_ptr<int> doomed = doomed_state;
+  const std::weak_ptr<int> kept = kept_state;
+  ASSERT_NE(
+      PartRenderer::Ask(7, [s = std::move(doomed_state)](int, const QString&,
+                                                         const QByteArray&) {}),
+      0U);
+  const auto other = PartRenderer::Ask(
+      8,
+      [s = std::move(kept_state)](int, const QString&, const QByteArray&) {});
+  ASSERT_NE(other, 0U);
+  EXPECT_FALSE(doomed.expired());
+
+  Rec().html_ops->destroyed(Rec().html_user, 7);
+  EXPECT_TRUE(doomed.expired()) << "the destroyed view's request was kept";
+  EXPECT_FALSE(kept.expired()) << "another view's request went with it";
+
+  PartRenderer::Cancel(other);
+  EXPECT_TRUE(kept.expired());
+  EXPECT_EQ(Rec().part_cancels, 1);
+}
+
+namespace {
+
+/// A renderer that fails by throwing, as module code can.
+class ThrowingRenderer : public PartRenderer {
+ public:
+  auto Create(quint64 /*view*/, const GFHtmlViewPolicy& /*policy*/)
+      -> QWidget* override {
+    throw std::runtime_error("create threw");
+  }
+  auto Load(quint64 /*view*/, const QString& /*session*/,
+            const QByteArray& /*document*/) -> bool override {
+    throw std::runtime_error("load threw");
+  }
+  void Destroyed(quint64 /*view*/) override {
+    throw std::runtime_error("destroyed threw");
+  }
+};
+
+}  // namespace
+
+// The renderer table is C as well. A renderer that throws gives no widget and
+// a failed load, and a view it failed to destroy still loses its part
+// requests.
+TEST_F(ModuleRuntimeTest, AThrowingRendererIsStoppedAtTheTable) {
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_HTML_PROVIDER);
+  Activate();
+  ASSERT_TRUE(gf::ui::RegisterHtmlViewRenderer(
+      "throwing", 0, 0, std::make_unique<ThrowingRenderer>()));
+  const auto* ops = Rec().html_ops;
+  ASSERT_NE(ops, nullptr);
+
+  GFHtmlViewPolicy policy{};
+  policy.struct_size = sizeof(policy);
+  EXPECT_EQ(ops->create(Rec().html_user, 7, &policy), nullptr);
+  EXPECT_EQ(ops->load(Rec().html_user, 7, "s", nullptr), -1);
+
+  auto state = std::make_shared<int>(0);
+  const std::weak_ptr<int> held = state;
+  ASSERT_NE(PartRenderer::Ask(7, [s = std::move(state)](int, const QString&,
+                                                        const QByteArray&) {}),
+            0U);
+  ops->destroyed(Rec().html_user, 7);
+  EXPECT_TRUE(held.expired()) << "a throwing renderer kept the request";
+
+  ASSERT_EQ(Rec().errors.size(), 3);
+  EXPECT_TRUE(Rec().errors.at(0).contains("create threw"));
+  EXPECT_TRUE(Rec().errors.at(1).contains("load threw"));
+  EXPECT_TRUE(Rec().errors.at(2).contains("destroyed threw"));
+}
+
+// ---------------------------------------------------------- native widgets
+
+namespace {
+
+/// A document view that throws from every op the test calls.
+class ThrowingDocument : public QWidget, public gf::ui::DocumentWidget {
+ public:
+  void Load(const QByteArray& /*bytes*/) override {
+    throw std::runtime_error("load threw");
+  }
+  [[nodiscard]] auto IsDirty() const -> bool override {
+    throw std::runtime_error("is_dirty threw");
+  }
+  [[nodiscard]] auto CryptoOperations() const
+      -> std::optional<uint32_t> override {
+    throw std::runtime_error("crypto_ops threw");
+  }
+  auto PrepareSave(const QByteArray& /*bytes*/) -> SaveDecision override {
+    throw std::runtime_error("prepare_save threw");
+  }
+  auto CloseRequested() -> bool override {
+    throw 7;  // NOLINT(hicpp-exception-baseclass)
+  }
+  auto CloseDecided(bool /*save*/) -> std::optional<bool> override {
+    throw std::runtime_error("close_decided threw");
+  }
+};
+
+/// A widget application for the length of one test: a native widget is a
+/// QWidget. Offscreen, so it needs no display.
+class ScopedGuiApp {
+ public:
+  ScopedGuiApp() : app_(argc_, argv_.data()) {}
+
+ private:
+  int argc_ = 3;
+  std::array<char, 5> name_{"test"};
+  std::array<char, 10> flag_{"-platform"};
+  std::array<char, 10> platform_{"offscreen"};
+  std::array<char*, 4> argv_{name_.data(), flag_.data(), platform_.data(),
+                             nullptr};
+  QApplication app_;
+};
+
+}  // namespace
+
+// A view's methods are reached through the document ops table. One that
+// throws is stopped there and fails closed: the save is cancelled, the tab
+// is kept and counts as dirty, and nothing is offered on it.
+TEST_F(ModuleRuntimeTest, AThrowingDocumentViewFailsClosedAtTheTable) {
+  const ScopedGuiApp app;
+  host_ = stubs::MakeHostApi(GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  Activate();
+
+  ASSERT_TRUE(gf::ui::RegisterNativeWidgetFactory<ThrowingDocument>(
+      "factory", {}, [](const QCborMap& /*args*/) -> ThrowingDocument* {
+        throw std::runtime_error("factory threw");
+      }));
+  const auto* failing = Rec().native_spec;
+  ASSERT_NE(failing, nullptr);
+  EXPECT_EQ(failing->create(failing->user, 1, nullptr), nullptr);
+
+  ASSERT_TRUE(gf::ui::RegisterNativeWidgetFactory<ThrowingDocument>(
+      "document", {},
+      [](const QCborMap& /*args*/) { return new ThrowingDocument(); }));
+  const auto* spec = Rec().native_spec;
+  ASSERT_NE(spec, nullptr);
+  ASSERT_NE(spec->document, nullptr);
+  const std::unique_ptr<QWidget> widget(
+      static_cast<QWidget*>(spec->create(spec->user, 2, nullptr)));
+  ASSERT_NE(widget.get(), nullptr);
+  const auto* ops = spec->document;
+
+  ops->load(spec->user, 2, nullptr);
+  EXPECT_EQ(ops->is_dirty(spec->user, 2), 1);
+  uint32_t bits = GF_CRYPTO_OP_ENCRYPT;
+  EXPECT_EQ(ops->crypto_ops(spec->user, 2, &bits), 0);
+  EXPECT_EQ(bits, 0U) << "a view that threw offers nothing";
+  GFBufferRef replaced = nullptr;
+  EXPECT_EQ(ops->prepare_save(spec->user, 2, nullptr, &replaced), 1)
+      << "the save is cancelled, not written unchecked";
+  EXPECT_EQ(replaced, nullptr);
+  // Neither "may close" nor a refusal of its own: the Host keeps the tab and
+  // asks the user. close_decided answers apart from "not supported" (-1).
+  EXPECT_EQ(ops->close_requested(spec->user, 2), -1);
+  EXPECT_EQ(ops->close_decided(spec->user, 2, 1), -2);
+
+  ASSERT_EQ(Rec().errors.size(), 7);
+  EXPECT_TRUE(Rec().errors.at(0).contains("factory threw"));
+  EXPECT_TRUE(Rec().errors.at(1).contains("load threw"));
+  EXPECT_TRUE(Rec().errors.at(5).contains("not a std::exception"));
+  EXPECT_TRUE(Rec().errors.at(6).contains("close_decided threw"));
 }
 
 }  // namespace GpgFrontend::Test

@@ -115,6 +115,21 @@ TEST(SettingsLayeringTest, IniStringBooleansConvertCorrectly) {
             static_cast<int>(GFLogLevel::kCRITICAL));
 }
 
+// An older Settings window wrote GnuPG's auto-key-retrieve as true without
+// asking, under network/auto_import_missing_key. That spelling stays here on
+// purpose: the catalog no longer names it, and what it held must stay unread.
+TEST(SettingsLayeringTest, AnOldStoredKeyFetchDoesNotTurnItOn) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  QSettings s(dir.filePath("config.ini"), QSettings::IniFormat);
+  s.setValue("network/auto_import_missing_key", true);
+  EXPECT_FALSE(SettingItems::kFetchMissingKeys.Read(s));
+
+  SettingItems::kFetchMissingKeys.Write(s, true);
+  EXPECT_TRUE(SettingItems::kFetchMissingKeys.Read(s));
+}
+
 // How the application key file is protected at rest used to be spread across
 // two settings keys: advanced/os_secret_store for the system keychain, and
 // advanced/secure_level >= 3 for a PIN. Both now resolve into a single
@@ -251,6 +266,75 @@ TEST(AppKeyProtectionSettingsTest, UnknownSpellingDegradesToNoProtection) {
   // PIN that nobody ever set, which would be an unopenable profile.
   EXPECT_EQ(AppKeyProtectionFromString("banana"), AppKeyProtection::kNONE);
   EXPECT_EQ(AppKeyProtectionFromString(""), AppKeyProtection::kNONE);
+}
+
+/**
+ * Startup reads the stored spelling strictly: an empty, mangled or newer one is
+ * no answer, where "none" would take the protection off a sealed key.
+ */
+TEST(AppKeyProtectionSettingsTest, AnUnknownSpellingIsNoAnswer) {
+  EXPECT_EQ(ParseAppKeyProtection(" None "), AppKeyProtection::kNONE);
+  EXPECT_EQ(ParseAppKeyProtection("keychain"), AppKeyProtection::kKEYCHAIN);
+  EXPECT_FALSE(ParseAppKeyProtection("banana").has_value());
+  EXPECT_FALSE(ParseAppKeyProtection("").has_value());
+
+  // The ladder goes on past it: to the layer's own legacy keys, to the next
+  // layer, and to the default.
+  EXPECT_EQ(UserOnly(QVariant("banana"), kUnset, QVariant(true)),
+            AppKeyProtection::kKEYCHAIN);
+  EXPECT_EQ(
+      ProfileLoader::ResolveAppKeyProtection(
+          QVariant(""), kUnset, kUnset, QVariant("keychain"), kUnset, kUnset),
+      AppKeyProtection::kKEYCHAIN);
+  EXPECT_EQ(ProfileLoader::ResolveAppKeyProtection(
+                kUnset, kUnset, kUnset, QVariant("sealed-v2"), kUnset, kUnset,
+                AppKeyProtection::kKEYCHAIN),
+            AppKeyProtection::kKEYCHAIN);
+}
+
+/**
+ * Whether a layer said anything, so that startup can tell a stated "none" from
+ * a default one.
+ */
+TEST(AppKeyProtectionSettingsTest, TheLadderSaysWhetherItWasDecided) {
+  bool decided = true;
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset, kUnset, kUnset,
+                                         kUnset, AppKeyProtection::kNONE,
+                                         &decided);
+  EXPECT_FALSE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset,
+                                         QVariant("banana"), kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_FALSE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, kUnset,
+                                         QVariant("none"), kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_TRUE(decided);
+
+  ProfileLoader::ResolveAppKeyProtection(kUnset, kUnset, QVariant(false),
+                                         kUnset, kUnset, kUnset,
+                                         AppKeyProtection::kNONE, &decided);
+  EXPECT_TRUE(decided);
+}
+
+/**
+ * Only a stated "none" takes the protection off a sealed key at startup. A
+ * default one keeps it sealed, and never seals a key that is in the clear.
+ */
+TEST(AppKeyProtectionSettingsTest, OnlyAStatedNoneUnsealsTheKey) {
+  using L = ProfileLoader;
+  const auto none = AppKeyProtection::kNONE;
+  const auto keychain = AppKeyProtection::kKEYCHAIN;
+
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/true, /*key_sealed=*/true));
+  EXPECT_TRUE(L::WrapIntentFor(none, /*decided=*/false, /*key_sealed=*/true));
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/false, /*key_sealed=*/false));
+  EXPECT_FALSE(L::WrapIntentFor(none, /*decided=*/true, /*key_sealed=*/false));
+
+  EXPECT_TRUE(L::WrapIntentFor(keychain, true, false));
+  EXPECT_TRUE(L::WrapIntentFor(keychain, false, true));
 }
 
 TEST(AppKeyProtectionSettingsTest, SpellingRoundTrips) {
@@ -508,6 +592,55 @@ TEST(ProfileSelectionTest, AnOptionValueIsNotMistakenForAPackage) {
   const auto r = ResolveProfileSelection(MakeInput({"--log-level", "x.gfp"}));
 
   EXPECT_NE(r.selection.kind, ProfileKind::kPACKAGED);
+}
+
+// The scans kept their own list of value-taking options, and it had fallen
+// behind the parser's: --module-status was missing.
+TEST(ProfileSelectionTest, EveryValueTakingOptionIsSkippedByTheScan) {
+  for (const auto* option : {"--profile", "--log-level", "-l",
+                             "--temp-profile-settings", "--module-status"}) {
+    EXPECT_TRUE(IsValueTakingOption(option)) << option;
+  }
+  EXPECT_FALSE(IsValueTakingOption("--temp-profile"));
+
+  const auto r =
+      ResolveProfileSelection(MakeInput({"--module-status", "status.gfp"}));
+  EXPECT_NE(r.selection.kind, ProfileKind::kPACKAGED);
+}
+
+// main()'s parser and the scans read one list: an option the parser takes a
+// value for is skipped with its value by the scans, and no other is.
+TEST(ProfileSelectionTest, TheParserAndTheScansReadOneListOfOptions) {
+  const auto options = ApplicationCommandLineOptions();
+  ASSERT_FALSE(options.isEmpty());
+  for (const auto& option : options) {
+    ASSERT_FALSE(option.names().isEmpty());
+    for (const auto& name : option.names()) {
+      const auto arg = name.size() == 1 ? "-" + name : "--" + name;
+      EXPECT_EQ(IsValueTakingOption(arg), !option.valueName().isEmpty())
+          << arg.toStdString();
+    }
+  }
+  // The launcher's spellings are among them.
+  const auto declared = [&](const QString& arg) {
+    return std::any_of(options.cbegin(), options.cend(), [&](const auto& o) {
+      return o.names().contains(arg.mid(2));
+    });
+  };
+  EXPECT_TRUE(declared(kTemporaryProfileOption));
+  EXPECT_TRUE(declared(kTemporaryProfileSettingsOption));
+}
+
+// "--" ends the options for the parser, and now for the scans too.
+TEST(ProfileSelectionTest, AfterTheEndOfOptionsEverythingIsPositional) {
+  const auto package =
+      ResolveProfileSelection(MakeInput({"--", "-dashed.gfp"}));
+  EXPECT_EQ(package.selection.kind, ProfileKind::kPACKAGED);
+  EXPECT_EQ(package.selection.package_path, QString("-dashed.gfp"));
+
+  const auto named =
+      ResolveProfileSelection(MakeInput({"--", "--profile", "work"}));
+  EXPECT_NE(named.selection.kind, ProfileKind::kPERSIST);
 }
 
 TEST(ProfileSelectionTest, TheTemporarySwitchSelectsATemporaryProfile) {
@@ -1131,6 +1264,37 @@ TEST(SettingCatalogTest, ProxyCredentialsStayOnThisComputer) {
       EXPECT_EQ(meta->locality, SettingLocality::kMACHINE) << meta->key;
     }
   }
+}
+
+// A package must not turn on the network, a proxy on the writer's network, or
+// external modules for whoever opens it: those are decided on each computer.
+TEST(SettingCatalogTest, NetworkAndModuleOptInsStayOnThisComputer) {
+  for (const auto* key :
+       {"proxy/enable", "proxy/proxy_type", "proxy/proxy_host", "proxy/port",
+        "network/prohibit_update_check", "network/fetch_missing_keys",
+        "basic/module_loading_policy"}) {
+    EXPECT_FALSE(SettingTravelsInPackage(key)) << key;
+  }
+}
+
+TEST(ProfileMarkerTest, APendingTrustResetRoundTrips) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.path() + "/profile.json";
+
+  ProfileMarker marker;
+  marker.schema_version = 3;
+  marker.reset_module_trust = true;
+  ASSERT_TRUE(WriteProfileMarker(path, marker));
+  ASSERT_TRUE(ReadProfileMarker(path)->reset_module_trust);
+
+  // Cleared, it is not written at all.
+  marker.reset_module_trust = false;
+  ASSERT_TRUE(WriteProfileMarker(path, marker));
+  EXPECT_FALSE(ReadProfileMarker(path)->reset_module_trust);
+  QFile file(path);
+  ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+  EXPECT_FALSE(file.readAll().contains("reset_module_trust"));
 }
 
 TEST(ProfileKindTest, SpellingRoundTrips) {

@@ -40,13 +40,26 @@ count=0
 while IFS= read -r -d '' so; do
   count=$((count + 1))
   name="${so#"$work"/}"
+  # Read the headers first: inside a process substitution a readelf failure
+  # is invisible, and an object with no LOAD lines would pass unchecked.
+  if ! headers="$("$readelf_bin" -lW "$so" 2>&1)"; then
+    printf 'FAIL %s: readelf could not read it\n%s\n' "$name" "$headers"
+    failed=1
+    continue
+  fi
+  aligns="$(awk '$1 == "LOAD" { print $NF }' <<< "$headers")"
+  if [[ -z "$aligns" ]]; then
+    printf 'FAIL %s: no LOAD segments\n' "$name"
+    failed=1
+    continue
+  fi
   while read -r align; do
     if (( align < 0x4000 )); then
       printf 'FAIL %s: LOAD segment aligned to %#x\n' "$name" "$align"
       failed=1
       break
     fi
-  done < <("$readelf_bin" -lW "$so" | awk '$1 == "LOAD" { print $NF }')
+  done <<< "$aligns"
 done < <(find "$work/lib" -name '*.so' -print0)
 
 if (( count == 0 )); then

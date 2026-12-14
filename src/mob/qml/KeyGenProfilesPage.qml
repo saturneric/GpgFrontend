@@ -82,8 +82,12 @@ Page {
             objectName: "profile_" + modelData.index
             width: ListView.view.width
             text: modelData.name
+            // Not makeable here: which algorithms it lacks, as the desktop
+            // names them.
             detail: [modelData.available ? modelData.algorithms
-                                         : qsTr("Cannot be made on this device"),
+                     : qsTr("Cannot be made on this device")
+                       + (modelData.missing.length > 0
+                          ? " (" + modelData.missing.join(", ") + ")" : ""),
                      modelData.description]
                     .filter(t => t && t.length > 0).join("\n")
             detailColor: modelData.available ? Material.secondaryTextColor : Theme.warning

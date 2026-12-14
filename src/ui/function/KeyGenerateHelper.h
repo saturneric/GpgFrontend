@@ -131,6 +131,34 @@ auto FirstSelectableComboIndex(const QComboBox* combo_box) -> int;
 auto ConfirmShortUserIdName(QWidget* parent, const QString& name) -> bool;
 
 /**
+ * @brief The line under a user ID field that says what is wrong with it.
+ *
+ * Hidden while nothing is. Shared by the key generation wizard, Add User ID
+ * and the card's key generation, so each shows the words of
+ * CheckKeyGenIdentity() in the same place.
+ *
+ * @param parent parent widget
+ * @return the label
+ */
+auto CreateFieldProblemLabel(QWidget* parent) -> QLabel*;
+
+/**
+ * @brief Show @p problem under its field, or hide the line when it is empty.
+ */
+void ShowFieldProblem(QLabel* label, const QString& problem);
+
+/**
+ * @brief A field above its problem line, as one cell of a form.
+ *
+ * @param field the input
+ * @param problem its line, from CreateFieldProblemLabel()
+ * @param parent parent widget
+ * @return the cell
+ */
+auto FieldWithProblem(QWidget* field, QLabel* problem, QWidget* parent)
+    -> QWidget*;
+
+/**
  * @brief The engine's reason for a failed key or subkey generation, from the
  * operation's result data. Empty when the engine gave none (GnuPG).
  *
@@ -179,11 +207,5 @@ void ShowKeyGenerated(QWidget* parent, const QString& uid,
  * @param parent the window it is done from
  */
 void QuickGenerateKey(int channel, QWidget* parent);
-
-// What a new subkey is for, and the algorithm to suggest for it: in the shell
-// (shell/rules/KeyGenProfile.h), which the phone application shares.
-using GpgFrontend::NormalizeKeyAlgoId;
-using GpgFrontend::SubkeyPurpose;
-using GpgFrontend::SuggestSubkeyAlgo;
 
 }  // namespace GpgFrontend::UI

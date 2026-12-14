@@ -32,14 +32,17 @@
 #include <QPointer>
 
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/model/DataObject.h"
 #include "core/model/GpgImportInformation.h"
 #include "core/thread/Task.h"
 #include "core/thread/TaskRunnerGetter.h"
+#include "core/utils/AsyncUtils.h"
 #include "files/FileOperations.h"
 #include "files/ScratchFiles.h"
 #include "files/StagingArea.h"
 #include "model/KeyActionsController.h"
 #include "model/KeyImportController.h"
+#include "model/OffThread.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -48,21 +51,12 @@ namespace {
 /// The cache folder the copies of picked files go to (ScratchFiles.h).
 constexpr auto kScratchKind = "key-packages";
 
-/// Runs @p work on the runner @p type, then @p done here, unless @p context
-/// has gone by then.
-void OffThread(QObject* context, Thread::TaskRunnerGetter::TaskRunnerType type,
-               std::function<void()> work, std::function<void()> done) {
-  QPointer<QObject> guard(context);
-  auto* task = new Thread::Task(
-      [work = std::move(work)](const DataObjectPtr&) -> int {
-        work();
-        return 0;
-      },
-      "mobile_key_package_import", TransferParams(),
-      [guard, done = std::move(done)](int, const DataObjectPtr&) {
-        if (guard != nullptr) done();
-      });
-  Thread::TaskRunnerGetter::GetInstance().GetTaskRunner(type)->PostTask(task);
+/// What the work done off the interface thread is called in the log.
+constexpr auto kTaskName = "mobile_key_package_import";
+
+/// Either engine opens and imports a key package, as on the desktop.
+auto KeyPackageEngines() -> QList<EngineSupportIf> {
+  return {{OpenPGPEngine::kGNUPG, "2.2.0"}, {OpenPGPEngine::kRPGP, "0.1.0"}};
 }
 
 }  // namespace
@@ -157,9 +151,12 @@ auto KeyPackageImportController::SelectionText() const -> QString {
       SelectedCount(), static_cast<int>(found_.size()));
 }
 
+auto KeyPackageImportController::UnreadableText() const -> QString {
+  return opened_ ? unreadable_ : QString{};
+}
+
 auto KeyPackageImportController::Unprotected() const -> bool {
-  return opened_ && package_ != nullptr && package_->info.IsVersion3OrLater() &&
-         package_->info.secrets_unprotected;
+  return opened_ && unprotected_;
 }
 
 auto KeyPackageImportController::Result() const -> QVariantMap {
@@ -205,11 +202,13 @@ void KeyPackageImportController::choose(const QList<QUrl>& urls) {
   // package code reads a path.
   OffThread(
       this, Thread::TaskRunnerGetter::kTaskRunnerType_Default,
+      QString::fromLatin1(kTaskName),
       [picks, sources]() {
         for (int i = 0; i < picks.size(); ++i) {
           auto& pick = *picks.at(i);
           const auto& from = sources.at(i);
-          if (CopyLimited(from, pick.file.path, Shell::kMaxKeyPackageBytes)) {
+          if (CopyLimited(from, pick.file.path, Shell::kMaxKeyPackageBytes) ==
+              CopyOutcome::kCopied) {
             pick.file.is_file = true;
             pick.file.readable = true;
             pick.file.bytes = QFile(pick.file.path).size();
@@ -278,10 +277,8 @@ void KeyPackageImportController::take(
 void KeyPackageImportController::open(const QString& secret) {
   if (busy_ || !FilesReady()) return;
 
-  const auto package_path = package_->file.path;
   const auto with_nothing = !NeedsUnlock();
   const auto with_key_file = NeedsKeyFile();
-  const auto key_path = key_file_ != nullptr ? key_file_->file.path : QString{};
   // What was typed: the PIN, or a plain package's key; else that key's file.
   GFBuffer typed(with_key_file ? secret : secret.trimmed());
   if (!with_key_file && typed.Empty() && plain_key_ != nullptr) {
@@ -291,9 +288,7 @@ void KeyPackageImportController::open(const QString& secret) {
       !Shell::IsKeyPackagePlainKeyText(secret)) {
     // The engine would read it as no key at all, and say only that the
     // package did not open.
-    emit SignalOpenFailed(tr("This is not a key package key. It starts with "
-                             "gfkp3: and has 64 more letters and digits."),
-                          true);
+    emit SignalOpenFailed(Shell::DescribeKeyPackagePlainKeyShape(), true);
     return;
   }
   if (!with_nothing && typed.Empty()) {
@@ -310,61 +305,70 @@ void KeyPackageImportController::open(const QString& secret) {
   // Held by the scratch copies the work reads: a reset() meanwhile leaves
   // them in place until it is done.
   const auto holders = QList{package_, key_file_, plain_key_};
+  Shell::KeyPackageOpenRequest request;
+  request.package_path = package_->file.path;
+  if (key_file_ != nullptr) request.key_path = key_file_->file.path;
+  request.info = package_->info;
+  request.secret = typed;
 
-  struct Outcome {
-    QString error;
-    GFBuffer key_data;
-  };
-  auto outcome = std::make_shared<Outcome>();
-  // Deliberately slow (Argon2id): on the engine's runner, as the desktop's.
-  OffThread(
-      this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
-      [outcome, with_nothing, with_key_file, package_path, key_path, typed,
-       channel, holders]() {
+  // Deliberately slow (Argon2id): on the engine's runner, as the desktop's,
+  // and under the channel's engine lease, so a reload of the key databases
+  // cannot reclaim the context meanwhile.
+  QPointer<KeyPackageImportController> self(this);
+  RunGpgOperaAsync(
+      channel,
+      [request, channel, holders](const DataObjectPtr& data) -> GFError {
         auto [error, key_data] =
-            with_nothing
-                ? KeyPackageOperator::OpenPublicKeyPackage(package_path)
-            : with_key_file
-                ? KeyPackageOperator::GetInstance(channel).OpenKeyPackage(
-                      package_path, key_path, typed)
-                : KeyPackageOperator::OpenKeyPackageWithSecret(package_path,
-                                                               typed);
-        outcome->error = error;
-        outcome->key_data = key_data;
+            Shell::OpenKeyPackageForImport(channel, request);
+        data->Swap({error, key_data});
+        return {};
       },
-      [this, outcome, generation, channel, with_key_file]() {
-        set_busy(false);
-        if (generation != generation_) return;
+      [self, generation, channel, with_key_file, info = request.info](
+          const GFError&, const DataObjectPtr& data) {
+        if (self == nullptr) return;
+        self->set_busy(false);
+        if (generation != self->generation_) return;
 
-        if (!outcome->error.isEmpty()) {
-          const auto failure =
-              Shell::DescribeKeyPackageImportError(outcome->error);
-          emit SignalOpenFailed(failure.retry_pin && !with_key_file
-                                    ? tr("This key does not open the package.")
-                                    : failure.message,
-                                failure.retry_pin);
-          return;
+        // Refused before it ran (the database was replaced): not read.
+        QString error = QString{kKeyPackageReadError};
+        GFBuffer key_data;
+        if (data != nullptr && data->Check<QString, GFBuffer>()) {
+          error = ExtractParams<QString>(data, 0);
+          key_data = ExtractParams<GFBuffer>(data, 1);
         }
 
-        const auto keys =
-            KeyPackageOperator::ListKeyPackageKeys(outcome->key_data);
-        if (keys.isEmpty()) {
-          emit SignalOpenFailed(
-              Shell::DescribeKeyPackageImportError(
-                  QString::fromLatin1(Shell::kKeyPackageHoldsNoKeysError))
-                  .message,
-              false);
-          return;
+        const auto opened =
+            Shell::ClassifyKeyPackageOpen(channel, info, error, key_data);
+        switch (opened.verdict) {
+          case Shell::KeyPackageOpenVerdict::kOpened:
+            break;
+          case Shell::KeyPackageOpenVerdict::kWrongSecret:
+            emit self->SignalOpenFailed(
+                with_key_file
+                    ? Shell::DescribeKeyPackageImportError(opened.error).message
+                    : tr("This key does not open the package."),
+                true);
+            return;
+          case Shell::KeyPackageOpenVerdict::kFailed:
+            emit self->SignalOpenFailed(
+                Shell::DescribeKeyPackageImportError(opened.error).message,
+                false);
+            return;
         }
 
-        key_data_ = outcome->key_data;
-        found_ = Shell::ResolveKeyPackageImportKeys(channel, keys);
-        selected_.clear();
-        for (const auto& found : found_) selected_.append(found.key.fpr);
-        opened_ = true;
-        emit SignalChanged();
-        emit SignalOpened();
-      });
+        self->key_data_ = opened.key_data;
+        self->found_ = opened.keys;
+        self->unreadable_ = opened.unreadable;
+        self->unprotected_ = opened.unprotected;
+        self->selected_.clear();
+        for (const auto& found : self->found_) {
+          self->selected_.append(found.key.fpr);
+        }
+        self->opened_ = true;
+        emit self->SignalChanged();
+        emit self->SignalOpened();
+      },
+      QString::fromLatin1(kTaskName), KeyPackageEngines());
 }
 
 void KeyPackageImportController::setSelected(const QString& fpr,
@@ -403,41 +407,49 @@ void KeyPackageImportController::importSelected() {
   const auto key_data = key_data_;
   const auto fprs = selected_;
 
-  struct Outcome {
-    QString error;
-    QSharedPointer<GpgImportInformation> info;
-  };
-  auto outcome = std::make_shared<Outcome>();
-  OffThread(
-      this, Thread::TaskRunnerGetter::kTaskRunnerType_GPG,
-      [outcome, channel, key_data, fprs]() {
+  // Under the channel's engine lease, so a reload of the key databases
+  // cannot reclaim the context while the keys go in.
+  QPointer<KeyPackageImportController> self(this);
+  RunGpgOperaAsync(
+      channel,
+      [channel, key_data, fprs](const DataObjectPtr& data) -> GFError {
         auto [error, info] =
             KeyPackageOperator::GetInstance(channel).ImportKeyPackageKeys(
                 key_data, fprs);
-        outcome->error = error;
-        outcome->info = info;
+        data->Swap({error, info});
+        return {};
       },
-      [this, outcome, generation]() {
+      [self, generation](const GFError&, const DataObjectPtr& data) {
+        // Counted down whatever became of the page: left counted, no key
+        // database could be switched again in this session.
         KeyActionsController::CountRunning(-1);
-        set_busy(false);
-        if (generation != generation_) return;
+        if (self == nullptr) return;
+        self->set_busy(false);
+        if (generation != self->generation_) return;
 
-        if (outcome->info == nullptr) {
-          emit SignalFinished(
-              false,
-              Shell::DescribeKeyPackageImportError(outcome->error).message);
+        QString error;
+        QSharedPointer<GpgImportInformation> info;
+        if (data != nullptr &&
+            data->Check<QString, QSharedPointer<GpgImportInformation>>()) {
+          error = ExtractParams<QString>(data, 0);
+          info = ExtractParams<QSharedPointer<GpgImportInformation>>(data, 1);
+        }
+        if (info == nullptr) {
+          emit self->SignalFinished(
+              false, Shell::DescribeKeyPackageImportError(error).message);
           return;
         }
 
         bool imported = false;
-        std::tie(result_, imported) =
-            KeyImportController::DescribeImport(*outcome->info);
+        std::tie(self->result_, imported) =
+            KeyImportController::DescribeImport(*info);
         // Done with: the opened package is not kept past its import.
-        drop_opened();
-        emit SignalChanged();
-        emit SignalResultChanged();
-        emit SignalFinished(imported, {});
-      });
+        self->drop_opened();
+        emit self->SignalChanged();
+        emit self->SignalResultChanged();
+        emit self->SignalFinished(imported, {});
+      },
+      QString::fromLatin1(kTaskName), KeyPackageEngines());
 }
 
 void KeyPackageImportController::closePackage() {
@@ -464,6 +476,8 @@ void KeyPackageImportController::drop_opened() {
   key_data_ = GFBuffer{};
   found_.clear();
   selected_.clear();
+  unreadable_.clear();
+  unprotected_ = false;
 }
 
 void KeyPackageImportController::set_busy(bool busy) {

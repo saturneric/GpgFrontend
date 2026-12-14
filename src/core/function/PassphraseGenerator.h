@@ -60,7 +60,7 @@ GF_CORE_EXPORT auto MapRandomBytesToAlphanum(const char *src, size_t src_size,
  * @brief Singleton that generates passphrases and random byte sequences.
  *
  * Wraps SecureRandomGenerator to produce alphanumeric passphrases (Generate)
- * or raw random bytes (GenerateBytes / GenerateBytesByOpenSSL). None of them
+ * or raw random bytes (GenerateBytes). None of them
  * falls back to a weaker random source: when the secure generator fails they
  * return nothing.
  */
@@ -95,24 +95,7 @@ class GF_CORE_EXPORT PassphraseGenerator
    * @param len number of bytes to generate
    * @return buffer of @p len random bytes, or empty on failure
    */
-  auto GenerateBytes(int len) -> GFBufferOrNone;
-
-  /**
-   * @brief Generate @p len raw random bytes (delegates to
-   * SecureRandomGenerator).
-   *
-   * Despite the name, this currently uses libsodium via SecureRandomGenerator
-   * rather than OpenSSL directly. Behaviour is identical to GenerateBytes().
-   *
-   * @param len number of bytes to generate
-   * @return buffer of @p len random bytes, or empty on failure
-   */
-  static auto GenerateBytesByOpenSSL(int len) -> GFBufferOrNone;
-
- private:
-  SecureRandomGenerator &rand_ = SecureRandomGenerator::GetInstance(
-      SingletonFunctionObject::GetChannel());  ///< Secure random source for
-                                               ///< this channel
+  static auto GenerateBytes(int len) -> GFBufferOrNone;
 };
 
 }  // namespace GpgFrontend

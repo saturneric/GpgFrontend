@@ -28,22 +28,25 @@
 
 #pragma once
 
-#include "shell/rules/KeyGenProfile.h"
+/**
+ * @file PlatformLog.h
+ * @brief Where a formatted log line goes besides the application's own log:
+ * the console, or logcat on Android, where stdout and stderr go nowhere.
+ */
 
-namespace GpgFrontend::UI {
+#include <QString>
+#include <QtGlobal>
 
-// Decided by the shell (shell/rules/KeyGenProfile.h), which the phone
-// shares.
-using GpgFrontend::CheckUidPattern;
-using GpgFrontend::DescribeUidPatternProblem;
-using GpgFrontend::ExpandedUid;
-using GpgFrontend::ExpandUidPattern;
-using GpgFrontend::SystemUidPatternRandom;
-using GpgFrontend::UidPattern;
-using GpgFrontend::UidPatternCheck;
-using GpgFrontend::UidPatternFromJson;
-using GpgFrontend::UidPatternProblem;
-using GpgFrontend::UidPatternRandom;
-using GpgFrontend::UidPatternToJson;
+namespace GpgFrontend::Platform {
 
-}  // namespace GpgFrontend::UI
+/**
+ * @brief Write one formatted log line where a developer reads this
+ * platform's logs, at once.
+ *
+ * logcat on Android, at the priority @p type maps to and tagged with
+ * @p category as Qt's own handler does ("GpgFrontend" when there is none);
+ * stdout on Windows; stderr elsewhere.
+ */
+void WriteLogLine(QtMsgType type, const char *category, const QString &line);
+
+}  // namespace GpgFrontend::Platform

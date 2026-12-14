@@ -33,10 +33,18 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
+#include "core/function/ArchiveFileOperator.h"
 #include "plat/common/PlatformFs.h"
+#include "plat/common/PlatformModule.h"
 
 #ifdef Q_OS_UNIX
 #include <fcntl.h>
+#endif
+
+#ifdef Q_OS_MACOS
+#include <sys/xattr.h>
+
+#include <array>
 #endif
 
 namespace GpgFrontend::Test {
@@ -168,6 +176,37 @@ TEST(PlatformFsTest, RenameRetryingWhileBusyMovesButNeverReplaces) {
       Platform::RenameFileRetryingWhileBusy(dir.filePath("placed"), taken));
 }
 
+TEST(PlatformFsTest, ReplaceRetryingWhileBusyPutsAFileOverAFile) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto from = dir.filePath("from");
+  const auto to = dir.filePath("to");
+  for (const auto& name : {from, to}) {
+    QFile file(name);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(name.toUtf8());
+  }
+
+  EXPECT_TRUE(Platform::ReplaceFileRetryingWhileBusy(from, to));
+  EXPECT_FALSE(QFileInfo::exists(from));
+  QFile replaced(to);
+  ASSERT_TRUE(replaced.open(QIODevice::ReadOnly));
+  EXPECT_EQ(replaced.readAll(), from.toUtf8());
+
+  // Nothing there is a plain move.
+  EXPECT_TRUE(
+      Platform::ReplaceFileRetryingWhileBusy(to, dir.filePath("fresh")));
+  EXPECT_TRUE(QFileInfo::exists(dir.filePath("fresh")));
+
+  // A folder is never put over anything, an empty one included.
+  ASSERT_TRUE(QDir(dir.path()).mkpath("staged"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("empty"));
+  EXPECT_FALSE(Platform::ReplaceFileRetryingWhileBusy(dir.filePath("staged"),
+                                                      dir.filePath("empty")));
+  EXPECT_TRUE(QFileInfo(dir.filePath("staged")).isDir());
+}
+
 TEST(PlatformFsTest, CaseIsFoldedOnlyWhereNoFilesystemKeepsItApart) {
   const QString path = u"/Some/Key DB"_s;
 #ifdef Q_OS_WINDOWS
@@ -181,6 +220,18 @@ TEST(PlatformFsTest, CaseIsFoldedOnlyWhereNoFilesystemKeepsItApart) {
 #else
   EXPECT_EQ(Platform::FileNameCaseSensitivity(), Qt::CaseSensitive);
 #endif
+}
+
+// The archive policy, the file panel and the export names all ask this one
+// question, so they cannot disagree about which platform refuses the names.
+TEST(PlatformFsTest, OnlyWindowsRefusesWindowsUnsafeNames) {
+#ifdef Q_OS_WINDOWS
+  EXPECT_TRUE(Platform::RefusesWindowsUnsafeNames());
+#else
+  EXPECT_FALSE(Platform::RefusesWindowsUnsafeNames());
+#endif
+  EXPECT_EQ(ArchiveExtractPolicy{}.reject_windows_unsafe_names,
+            Platform::RefusesWindowsUnsafeNames());
 }
 
 // Every question has an answer on every platform, so callers need no
@@ -214,6 +265,48 @@ TEST(PlatformFsTest, EveryPlatformAnswersEveryQuestion) {
   EXPECT_EQ(Platform::EffectiveUserId(), 0U);
   EXPECT_FALSE(Platform::ClaimPrivateDirectory(dir.filePath("p"), reason));
 #endif
+}
+
+// Which places a session's profile may go is the platform's answer, so the
+// storage probe needs no #ifdef of its own.
+TEST(PlatformFsTest, SessionStorageRungsFollowThePlatform) {
+  const auto rungs = Platform::AvailableSessionStorageRungs();
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+  EXPECT_TRUE(rungs.memory);
+  EXPECT_TRUE(rungs.fscrypt);
+  EXPECT_TRUE(rungs.shared_temp_folder);
+#else
+  EXPECT_FALSE(rungs.memory);
+  EXPECT_FALSE(rungs.fscrypt);
+  EXPECT_FALSE(rungs.shared_temp_folder);
+#endif
+#ifdef Q_OS_WINDOWS
+  EXPECT_TRUE(rungs.efs);
+#else
+  EXPECT_FALSE(rungs.efs);
+#endif
+}
+
+TEST(PlatformFsTest, OnlyThisPlatformsLibraryHeaderIsANativeImage) {
+  const QByteArray elf(
+      "\x7f"
+      "ELF\x02\x01\x01",
+      7);
+  const QByteArray pe("MZ\x90\x00", 4);
+  const QByteArray mach_o("\xcf\xfa\xed\xfe", 4);
+#if defined(Q_OS_WINDOWS)
+  EXPECT_TRUE(Platform::HasNativeImageHeader(pe));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(elf));
+#elif defined(Q_OS_MACOS)
+  EXPECT_TRUE(Platform::HasNativeImageHeader(mach_o));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(elf));
+#else
+  EXPECT_TRUE(Platform::HasNativeImageHeader(elf));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(pe));
+  EXPECT_FALSE(Platform::HasNativeImageHeader(mach_o));
+#endif
+  EXPECT_FALSE(Platform::HasNativeImageHeader("#!/bin/sh\n"));
+  EXPECT_FALSE(Platform::HasNativeImageHeader({}));
 }
 
 TEST(PlatformFsTest, LockedMemoryLimitIsALimitOrUnknown) {
@@ -257,6 +350,29 @@ TEST(PlatformFsTest, ExcludeFromIndexAndBackupLeavesTheDirectoryUsable) {
   QFile file(dir.filePath("after"));
   EXPECT_TRUE(file.open(QIODevice::WriteOnly));
 }
+
+#ifdef Q_OS_MACOS
+
+TEST(PlatformFsTest, ExcludeFromIndexAndBackupMarksTheFolderAsTimeMachineDoes) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  Platform::ExcludeFromIndexAndBackup(dir.path());
+
+  EXPECT_TRUE(QFileInfo::exists(dir.filePath(".metadata_never_index")));
+  // What `tmutil addexclusion` writes: "com.apple.backupd" as a binary
+  // property list.
+  std::array<char, 128> value{};
+  const auto size = getxattr(QFile::encodeName(dir.path()).constData(),
+                             "com.apple.metadata:com_apple_backup_excludeItem",
+                             value.data(), value.size(), 0, 0);
+  ASSERT_GT(size, 0);
+  const QByteArray stored(value.data(), static_cast<qsizetype>(size));
+  EXPECT_TRUE(stored.startsWith("bplist00"));
+  EXPECT_TRUE(stored.contains("com.apple.backupd"));
+}
+
+#endif  // Q_OS_MACOS
 
 #ifdef Q_OS_UNIX
 

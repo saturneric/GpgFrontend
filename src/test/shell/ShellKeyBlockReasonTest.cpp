@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include "core/model/GpgKeyGroup.h"
 #include "shell/rules/EncryptBlockReason.h"
 
 namespace GpgFrontend::Test {
@@ -125,6 +126,16 @@ TEST(ShellKeyBlockReasonTest, OnlyAKeyOfYourOwnSigns) {
   key.usable = true;
   EXPECT_TRUE(SignBlockNote(key).isEmpty());
   EXPECT_TRUE(DescribeSignBlock(key).isEmpty());
+}
+
+// An address-only key is named by its address, with no space before it.
+TEST(ShellKeyBlockReasonTest, AKeyWithoutANameIsNamedByItsAddress) {
+  const GpgKeyGroup group("", "team@example.org", "", {});
+  EXPECT_EQ(Shell::CollectEncryptKeyFacts(&group).label, u"team@example.org"_s);
+
+  const GpgKeyGroup named("Team", "team@example.org", "", {});
+  EXPECT_EQ(Shell::CollectEncryptKeyFacts(&named).label,
+            u"Team <team@example.org>"_s);
 }
 
 TEST(ShellKeyBlockReasonTest, AKeyGroupNeverSigns) {

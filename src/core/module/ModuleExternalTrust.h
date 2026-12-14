@@ -112,10 +112,36 @@ auto GF_CORE_EXPORT IsExternalModuleEnabled(const QString& module_id,
                                             const QByteArray& publisher_key)
     -> bool;
 
-/// Record the second decision. Does not trust the key.
+/// Record the second decision. Does not trust the key. Enabling also clears
+/// the recorded security epoch: the user accepts whatever release of the
+/// module is installed now, an older one included.
 auto GF_CORE_EXPORT SetExternalModuleEnabled(const QString& module_id,
                                              const QByteArray& publisher_key,
                                              bool enabled) -> bool;
+
+/**
+ * @brief The highest security epoch admitted for @p module_id under
+ *        @p publisher_key; 0 when none was recorded.
+ *
+ * A descriptor whose `security_epoch` is lower is an older release that its
+ * publisher superseded for a security reason. The loader holds it for the
+ * user rather than loading it; enabling the module again accepts it.
+ */
+auto GF_CORE_EXPORT ExternalModuleSecurityEpoch(const QString& module_id,
+                                                const QByteArray& publisher_key)
+    -> int;
+
+/**
+ * @brief Raise the recorded security epoch to @p security_epoch.
+ *
+ * Only ever raises, and only for a module the user enabled under exactly this
+ * key. Called by the loader once a module has passed every check.
+ *
+ * @return true when the record now holds at least @p security_epoch
+ */
+auto GF_CORE_EXPORT RaiseExternalModuleSecurityEpoch(
+    const QString& module_id, const QByteArray& publisher_key,
+    int security_epoch) -> bool;
 
 /**
  * @brief Both decisions, as one answer.
@@ -131,5 +157,18 @@ auto GF_CORE_EXPORT ExternalModuleAuthorization(const QString& module_id,
 /// For logs and reports.
 auto GF_CORE_EXPORT
 ModuleAuthorizationStateToString(ModuleAuthorizationState state) -> const char*;
+
+/**
+ * @brief Remove the module trust a profile package brought with it, once.
+ *
+ * A profile adopted from a package carries the writer's trusted publisher
+ * keys and enabled modules in its sealed data objects. Those are decisions
+ * made on somebody else's computer; this removes them on the first start
+ * after adoption (ProfileMarker::reset_module_trust) and clears the flag.
+ * Run before anything reads the trust store.
+ *
+ * @return true when nothing was pending or the trust store was emptied
+ */
+auto GF_CORE_EXPORT ForgetCarriedModuleTrust() -> bool;
 
 }  // namespace GpgFrontend::Module

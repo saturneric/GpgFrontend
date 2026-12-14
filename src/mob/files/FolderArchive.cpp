@@ -29,6 +29,7 @@
 #include "files/FolderArchive.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -39,6 +40,7 @@
 #include "core/function/ArchiveFileOperator.h"
 #include "files/FileOperations.h"
 #include "files/StagingArea.h"
+#include "shell/rules/FileNameRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -49,7 +51,7 @@ auto SafeComponent(const QString& name) -> QString {
   QString safe;
   safe.reserve(name.size());
   for (const auto c : name) {
-    if (c.unicode() < 0x20 || c.unicode() == 0x7f) continue;
+    if (IsHiddenNameCharacter(c)) continue;
     // A backslash is a separator to the extractor, as on Windows.
     safe.append(
         c == QLatin1Char('/') || c == QLatin1Char('\\') ? QLatin1Char('_') : c);
@@ -59,16 +61,6 @@ auto SafeComponent(const QString& name) -> QString {
     return QStringLiteral("_");
   }
   return safe;
-}
-
-/// "a (2).txt" for a file, "a (2)" for a folder.
-auto Numbered(const QString& name, int n, bool folder) -> QString {
-  const auto dot = folder ? -1 : name.lastIndexOf(QLatin1Char('.'));
-  if (dot <= 0) return QStringLiteral("%1 (%2)").arg(name).arg(n);
-  return QStringLiteral("%1 (%2)%3")
-      .arg(name.left(dot))
-      .arg(n)
-      .arg(name.mid(dot));
 }
 
 auto Join(const QString& parent, const QString& name) -> QString {
@@ -105,7 +97,7 @@ auto ArchivePaths(const QList<FolderNode>& nodes)
         SafeComponent(cut < 0 ? node.path : node.path.mid(cut + 1));
     auto path = Join(under, safe);
     for (int n = 2; taken.contains(path.toLower()); ++n) {
-      path = Join(under, Numbered(safe, n, node.folder));
+      path = Join(under, NumberedFileName(safe, n, node.folder));
     }
     QString normalised;
     if (ValidateArchiveEntryPath(path, policy, normalised) !=
@@ -245,6 +237,37 @@ auto LooksLikeFolderArchive(const QString& path) -> bool {
   return LooksLikeZipArchive(path) || LooksLikeTarArchive(path);
 }
 
+auto DescribeArchiveRefusal(ArchiveRefusal refusal) -> QString {
+  switch (refusal) {
+    case ArchiveRefusal::kTOO_LARGE:
+      return QCoreApplication::translate(
+          "FolderArchive", "It unpacks to more than the app can take at once.");
+    case ArchiveRefusal::kTOO_MANY:
+      return QCoreApplication::translate(
+          "FolderArchive",
+          "It holds more files than the app can take at once.");
+    case ArchiveRefusal::kBAD_NAME:
+      return QCoreApplication::translate(
+          "FolderArchive", "A name in it cannot be used for a file here.");
+    case ArchiveRefusal::kNAME_TWICE:
+      return QCoreApplication::translate(
+          "FolderArchive", "It holds two files of the same name.");
+    case ArchiveRefusal::kLINK:
+      return QCoreApplication::translate(
+          "FolderArchive", "The archive holds a link, which is not extracted.");
+    case ArchiveRefusal::kUNSUPPORTED:
+      return QCoreApplication::translate(
+          "FolderArchive", "It holds something other than files and folders.");
+    case ArchiveRefusal::kNOT_WRITTEN:
+      return QCoreApplication::translate(
+          "FolderArchive",
+          "It could not be unpacked here. There may not be enough room.");
+    default:
+      return QCoreApplication::translate(
+          "FolderArchive", "It is not an archive that can be read.");
+  }
+}
+
 auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
                             const QString& name, const QString& staging_dir,
                             qint64 limit, const std::atomic_bool& stop,
@@ -264,17 +287,36 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
   policy.reject_case_colliding_paths = true;
   policy.max_depth = kMaxFolderTreeDepth + 1;
   policy.max_path_length = 4096;
+  // Unpacked, then copied over: each pass moves the archive's bytes once, so
+  // each is half of the way. What the unpacking comes to is known only once
+  // it is out: the archive's own size stands in (a ZIP's is less, and its
+  // half is full before it is done).
+  const auto estimate = std::max<qint64>(QFileInfo(archive).size(), 1);
+  // Stopped while it is unpacked, not only once it is out: up to the limit,
+  // which takes a while.
+  policy.keep_going = [&stop, &progress, estimate,
+                       reported = qint64{0}](qint64 written) mutable {
+    if (progress && written - reported >= kChunk) {
+      reported = written;
+      progress(std::min(written, estimate), 2 * estimate);
+    }
+    return !stop.load();
+  };
   QString refused;
+  auto refusal = ArchiveRefusal::kNONE;
   if (ArchiveFileOperator::ExtractArchiveFromFileSync(
-          archive, staging_dir, policy, {}, {}, {}, &refused) != 0) {
+          archive, staging_dir, policy, {}, {}, &refused, &refusal) != 0) {
     clean();
-    result.reason =
-        refused.isEmpty()
-            ? QCoreApplication::translate(
-                  "FolderArchive", "It is not an archive that can be read.")
-            : QCoreApplication::translate("FolderArchive",
-                                          "The archive was refused: %1")
-                  .arg(refused);
+    if (stop.load()) {
+      result.cancelled = true;
+      return result;
+    }
+    // The core's words are for the log: written in English for diagnosis,
+    // about packages. Said here in the app's own.
+    if (!refused.isEmpty()) {
+      qWarning() << "the archive was refused:" << refused;
+    }
+    result.reason = DescribeArchiveRefusal(refusal);
     return result;
   }
   if (stop.load()) {
@@ -282,6 +324,7 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
     result.cancelled = true;
     return result;
   }
+  if (progress) progress(1, 2);
 
   // What it holds, a folder before what is in it.
   struct Item {
@@ -378,7 +421,7 @@ auto ExtractArchiveToFolder(const QString& archive, const QUrl& destination,
       copied += chunk.size();
       if (progress && copied - reported >= kChunk) {
         reported = copied;
-        progress(copied, total);
+        progress(total + copied, 2 * total);
       }
     }
     // A document provider may tell of a failed write only as it closes: a

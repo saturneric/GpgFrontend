@@ -28,6 +28,7 @@
 
 #include "ModuleManager.h"
 
+#include <QDeadlineTimer>
 #include <algorithm>
 #include <atomic>
 #include <map>
@@ -233,6 +234,28 @@ class ModuleManager::Impl {
                        read.signer_public_key, true});
         return false;
       }
+
+      // An older release than one already admitted, which its publisher
+      // marked as superseded for a security reason. Signed by the same key
+      // and enabled all the same, so nothing above notices it: a copy of the
+      // old package put back in place would otherwise load in silence. Held
+      // for the user like any other decision, not refused outright, because
+      // going back can be what they want.
+      const auto admitted_epoch =
+          ExternalModuleSecurityEpoch(read.manifest.id, read.signer_public_key);
+      if (read.manifest.security_epoch < admitted_epoch) {
+        const QString why = QObject::tr(
+            "This is an older release than one that was used before, and "
+            "its publisher replaced that release for a security reason. "
+            "Enable it again to use this release anyway.");
+        LOG_W() << "module manager holds external module: " << package_path
+                << ", reason: its security epoch"
+                << read.manifest.security_epoch << "is below the admitted"
+                << admitted_epoch;
+        RecordRefusal({package_path, origin, read.manifest.id, why,
+                       read.signer_public_key, true});
+        return false;
+      }
 #endif
     }
 
@@ -279,6 +302,42 @@ class ModuleManager::Impl {
       RecordRefusal({package_path, origin, read.manifest.id, entry.reason,
                      read.signer_public_key, false});
       return false;
+    }
+
+    // An external module is its descriptor and its entry, and nothing else:
+    // the platform loader looks for the entry's dependencies beside it, so a
+    // file dropped into a namespace the user can write would run under the
+    // signed module's name with nothing signed about it.
+    if (origin == ModuleOrigin::kEXTERNAL) {
+      const auto unbound = UnboundNativeFiles(root, entry.path);
+      if (!unbound.isEmpty()) {
+        QStringList names;
+        for (const auto& file : unbound) {
+          names.append(QFileInfo(file).fileName());
+        }
+        const auto why =
+            QObject::tr(
+                "Its native folder holds files that its signature does not "
+                "cover: %1. An external module may contain only its own "
+                "library.")
+                .arg(names.join(", "));
+        LOG_W() << "module manager refuses external module: " << package_path
+                << ", reason: " << why;
+        RecordRefusal({package_path, origin, read.manifest.id, why,
+                       read.signer_public_key, false});
+        return false;
+      }
+    }
+
+    // Every check passed, so this epoch is what later releases are held to.
+    // A failure to record it is logged and does not refuse this release:
+    // the module is not a downgrade, and the mark only protects the future.
+    if (origin == ModuleOrigin::kEXTERNAL &&
+        !RaiseExternalModuleSecurityEpoch(read.manifest.id,
+                                          read.signer_public_key,
+                                          read.manifest.security_epoch)) {
+      LOG_W() << "module manager could not record the security epoch of"
+              << read.manifest.id;
     }
 
     // It loaded this time, so whatever was said about it last time is no
@@ -348,19 +407,37 @@ class ModuleManager::Impl {
   }
 
   auto LoadPreparedModule(const ModuleLoadCandidate& candidate) -> bool {
-    // Every refusal below owes the same three things: say why, stop waiting
-    // for this module, and count it. Written out each time, one copy would
+    // Every refusal below owes the same four things: say why, keep the
+    // reason where the Controller and --module-status look, stop waiting for
+    // this module, and count it. Written out each time, one copy would
     // eventually forget one of them -- and a forgotten decrement is a startup
     // that never finishes waiting for registration.
-    const auto refuse = [this](const QString& why) {
-      LOG_W() << "module manager refuses module: " << why;
+    const auto refuse = [this, &candidate](const QString& why) {
+      LOG_W() << "module manager refuses module: " << candidate.source_path
+              << ", reason: " << why;
+      // Phase one forgot what it said about this package last time, since
+      // it verified; without a record here, a package refused at this stage
+      // was counted as refused and listed nowhere.
+      RecordRefusal(
+          {candidate.source_path,
+           candidate.origin,
+           candidate.manifest.has_value() ? candidate.manifest->id : QString(),
+           why,
+           {},
+           false});
       DropFromExpectedRegistrations();
       ModuleLoadStats::GetInstance().AddRefusedModule();
       return false;
     };
 
+    // Phase one already recorded why, and a second record would replace its
+    // reason with a worse one.
     if (!candidate.ok || !candidate.manifest.has_value()) {
-      return refuse(candidate.source_path);
+      LOG_D() << "module manager skips a module phase one refused: "
+              << candidate.source_path;
+      DropFromExpectedRegistrations();
+      ModuleLoadStats::GetInstance().AddRefusedModule();
+      return false;
     }
 
     // Phase two is serial because QLibrary::load() below runs third-party
@@ -393,17 +470,29 @@ class ModuleManager::Impl {
     // external namespace is writable by the user, and a library swapped in
     // after verification would run with the signed package's identity.
     if (CaptureModuleFileIdentity(library_path) != candidate.identity) {
-      return refuse(QString("%1, reason: it changed after it was verified")
+      return refuse(QObject::tr("Its library changed after it was verified: %1")
                         .arg(library_path));
+    }
+
+    // Asked again for the same reason: a file placed beside an external entry
+    // after phase one looked would still be on the loader's search path.
+    if (candidate.origin == ModuleOrigin::kEXTERNAL &&
+        !UnboundNativeFiles(
+             ModuleNativeRoot{QFileInfo(library_path).absolutePath()},
+             library_path)
+             .isEmpty()) {
+      return refuse(
+          QObject::tr("Files appeared beside its library after it was "
+                      "verified: %1")
+              .arg(library_path));
     }
 
     auto module_library = std::make_unique<QLibrary>(library_path);
 
     ScopedModuleLibrarySearchPath search_path(library_path);
     if (!module_library->load()) {
-      return refuse(
-          QString("%1, reason: %2")
-              .arg(module_library->fileName(), module_library->errorString()));
+      return refuse(QObject::tr("Its library could not be loaded: %1")
+                        .arg(module_library->errorString()));
     }
 
     // Ownership moves into the Module, which is what gives teardown something
@@ -417,7 +506,8 @@ class ModuleManager::Impl {
     if (!module->IsGood()) {
       module->UnloadLibrary(false);
       return refuse(
-          QString("%1, reason: it is not a usable module").arg(library_path));
+          QObject::tr("Its library is not a usable module. It may have been "
+                      "built for another version of this application."));
     }
 
     // Runtime identity against signed identity. Without this the signature
@@ -427,9 +517,9 @@ class ModuleManager::Impl {
     if (module->GetModuleIdentifier() != manifest.id) {
       const auto said = module->GetModuleIdentifier();
       module->UnloadLibrary(false);
-      return refuse(QString("%1, reason: its manifest says %2 and the module "
-                            "inside says %3")
-                        .arg(package_path, manifest.id, said));
+      return refuse(QObject::tr("Its manifest says %1 and the module inside "
+                                "says %2.")
+                        .arg(manifest.id, said));
     }
 
     // The same argument applies to the version: it is what an update
@@ -437,10 +527,9 @@ class ModuleManager::Impl {
     if (module->GetModuleVersion() != manifest.version) {
       const auto said = module->GetModuleVersion();
       module->UnloadLibrary(false);
-      return refuse(
-          QString("%1, reason: its manifest says version %2 and the module "
-                  "inside says %3")
-              .arg(package_path, manifest.version, said));
+      return refuse(QObject::tr("Its manifest says version %1 and the module "
+                                "inside says %2.")
+                        .arg(manifest.version, said));
     }
 
     module->SetModuleMetaData(manifest.metadata);
@@ -669,6 +758,10 @@ class ModuleManager::Impl {
               FailListener(trigger_id, listener, u"the module is not active"_s);
               return kModuleUnloadingCode;
             }
+            // Already answered for: the module was deactivated after this
+            // was posted, and its caller was told so. Reactivated since, it
+            // would otherwise act on an event its caller saw fail.
+            if (!awaits(trigger_id, listener)) return kModuleUnloadingCode;
 
             const auto rc = module->Exec(event);
             if (rc < 0) {
@@ -749,13 +842,30 @@ class ModuleManager::Impl {
 
   auto DeactivateAndUnregisterAllForShutdown() -> QStringList {
     const auto ids = ListAllRegisteredModuleID();
-    for (const auto& id : ids) deactivate_now(id, false);
+    DeactivateAndUnregisterForShutdown(ids);
+    return ids;
+  }
+
+  void DeactivateAndUnregisterForShutdown(const QStringList& ids) {
+    // One drain deadline for all of them, not one each. Nothing new enters
+    // any module once shutdown has closed the process gate, so the calls
+    // inside every module drain at the same time, and the caller waits for
+    // one drain plus the hooks: a fresh deadline per module outlasted that
+    // with two stuck modules, and teardown went on beside a runner still
+    // inside a module.
+    const QDeadlineTimer drain(kModuleEntryDrainTimeoutMs);
+    for (const auto& id : ids) {
+      deactivate_now(
+          id, false,
+          static_cast<int>(std::max<qint64>(0, drain.remainingTime())));
+    }
+    // A module whose calls did not drain keeps its unregister hook too; see
+    // Module::UnRegister().
     for (const auto& id : ids) {
       if (auto module = SearchModule(id); module != nullptr) {
         module->UnRegister();
       }
     }
-    return ids;
   }
 
   auto UpsertRTValue(Namespace n, Key k, std::any v) -> bool {
@@ -1030,8 +1140,11 @@ class ModuleManager::Impl {
       // A deactivation that timed out waiting for calls inside the module
       // skipped its hook and left them running. Opening the gate again would
       // let new calls in beside those, into a module whose deactivate never
-      // ran. The gate's lock never takes this one, so nesting it is safe.
-      if (!ModuleEntryGate(id).WaitQuiescent(0)) {
+      // ran -- and activate() would run under such a call when it is on this
+      // thread's own stack. The gate's lock never takes this one, so nesting
+      // it is safe.
+      if (!ModuleEntryGate(id).WaitQuiescent(0) ||
+          ModuleEntryGate(id).HeldByCurrentThread() > 0) {
         LOG_W() << "refusing to activate module" << id
                 << ": calls from its previous activation are still inside it";
         return false;
@@ -1060,7 +1173,9 @@ class ModuleManager::Impl {
     return false;
   }
 
-  auto deactivate_now(const ModuleIdentifier& id, bool revoke) -> bool {
+  auto deactivate_now(const ModuleIdentifier& id, bool revoke,
+                      int drain_timeout_ms = kModuleEntryDrainTimeoutMs)
+      -> bool {
     // Declared first, so it runs after every lock below has been released.
     const auto publish = qScopeGuard([&]() { publish_module(id); });
 
@@ -1081,7 +1196,7 @@ class ModuleManager::Impl {
 
     publish_module(id);  // Deactivating
     // Cannot be refused: whatever the module says, it is inactive after this.
-    if (const auto rc = module->Deactivate(revoke); rc != 0) {
+    if (const auto rc = module->Deactivate(revoke, drain_timeout_ms); rc != 0) {
       LOG_W() << "module" << id
               << "reported a failure while deactivating:" << rc;
     }
@@ -1102,6 +1217,14 @@ class ModuleManager::Impl {
     // It can no longer answer what it was asked; its askers are told so.
     fail_awaiting(id, u"the module was deactivated"_s);
     return true;
+  }
+
+  /// Whether @p listener still owes @p trigger_id an answer.
+  auto awaits(const EventTriggerIdentifier& trigger_id,
+              const ModuleIdentifier& listener) -> bool {
+    const QMutexLocker lock(&mutex_);
+    const auto it = triggers_.find(trigger_id);
+    return it != triggers_.end() && it->second.awaiting.contains(listener);
   }
 
   /// Claim @p listener's answer to @p trigger_id. Null when it owes none.
@@ -1166,10 +1289,28 @@ auto ListRTChildKeys(const QString& namespace_, const QString& key)
   return ModuleManager::GetInstance().ListRTChildKeys(namespace_, key);
 }
 
+auto ModuleSettingsObjectName(const QString& module_id) -> QString {
+  return QString("module.%1.so").arg(module_id);
+}
+
+auto ReadModuleSettings(const QString& module_id) -> ModuleSO {
+  SettingsObject so(ModuleSettingsObjectName(module_id));
+  return ModuleSO(so);
+}
+
+void SetModuleAutoActivateByUser(const QString& module_id, bool auto_activate) {
+  SettingsObject so(ModuleSettingsObjectName(module_id));
+  ModuleSO module_so(so);
+
+  module_so.auto_activate = auto_activate;
+  module_so.set_by_user = true;
+  so.Store(module_so.ToJson());
+}
+
 auto ReconcileModuleSettings(const QString& module_id,
                              const QString& module_hash, bool integrated)
     -> ModuleSO {
-  SettingsObject so(QString("module.%1.so").arg(module_id));
+  SettingsObject so(ModuleSettingsObjectName(module_id));
   ModuleSO module_so(so);
 
   // A changed hash is a different build -- a developer's rebuild, or an
@@ -1250,6 +1391,11 @@ void ModuleManager::DeactivateModule(ModuleIdentifier id,
 
 auto ModuleManager::DeactivateAndUnregisterAllForShutdown() -> QStringList {
   return p_->DeactivateAndUnregisterAllForShutdown();
+}
+
+void ModuleManager::DeactivateAndUnregisterForShutdown(
+    const QStringList& module_ids) {
+  p_->DeactivateAndUnregisterForShutdown(module_ids);
 }
 
 auto ModuleManager::UpsertRTValue(Namespace n, Key k, std::any v) -> bool {

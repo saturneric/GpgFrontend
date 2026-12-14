@@ -44,6 +44,36 @@ namespace GpgFrontend {
 auto GF_SHELL_EXPORT IsKeyDatabaseNameText(const QString& name) -> bool;
 
 /**
+ * @brief Why a key database name is refused.
+ */
+// NOLINTNEXTLINE(performance-enum-size)
+enum class KeyDatabaseNameProblem {
+  kNone,
+  kEmpty,
+  kInvalidText,  ///< a character kKeyDatabaseNamePattern does not take
+  kDeviceName,   ///< a name Windows keeps for a device (IsOSReservedFileName())
+  kReserved,     ///< the built-in database's (IsReservedKeyDatabaseName())
+  kTaken,        ///< another database answers to it (IsKeyDatabaseNameTaken())
+};
+
+/**
+ * @brief Whether @p name, trimmed, may name a key database, in the order
+ * both interfaces ask: not empty, only kKeyDatabaseNamePattern's characters,
+ * not a device's name, not the built-in database's, and not another's.
+ *
+ * @param others the other databases; the one being renamed left out
+ */
+auto GF_SHELL_EXPORT CheckKeyDatabaseName(const QString& name,
+                                          const QList<KeyDatabaseInfo>& others)
+    -> KeyDatabaseNameProblem;
+
+/**
+ * @brief Why a name is refused, in one sentence; empty for kNone.
+ */
+auto GF_SHELL_EXPORT
+DescribeKeyDatabaseNameProblem(KeyDatabaseNameProblem problem) -> QString;
+
+/**
  * @brief Whether a database in @p infos already answers to @p name, by its
  * stored name or the one it is shown under, compared case-insensitively:
  * "Work" and "work" are one folder on some systems.

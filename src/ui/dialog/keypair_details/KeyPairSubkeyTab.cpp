@@ -75,6 +75,37 @@ constexpr int kFingerprintLines = 2;
 
 namespace GpgFrontend::UI {
 
+namespace {
+
+/// A key as the keyring holds it now, and where the subkeys asked for are.
+struct CurrentSubkeys {
+  GpgKeyPtr key;
+  QList<int> positions;
+};
+
+/**
+ * @brief Look up @p fingerprints in the key @p key_fpr as it is now, on the
+ * GPG runner just before the change.
+ *
+ * Not from the cache, and not from the tab's own copy of the key: that may
+ * be older than the keyring (the refresh after the last delete can still be
+ * on its way), and a position taken from it names another subkey once one
+ * before it has gone. The engines delete and revoke by position.
+ *
+ * @return nullopt when the key or one of the subkeys is no longer there
+ */
+auto LookUpCurrentSubkeys(int channel, const QString& key_fpr,
+                          const QStringList& fingerprints)
+    -> std::optional<CurrentSubkeys> {
+  auto key = GpgKeyRepository::GetInstance(channel).GetKeyPtr(key_fpr, false);
+  if (key == nullptr) return std::nullopt;
+  auto positions = Shell::SubkeyPositions(*key, fingerprints);
+  if (!positions) return std::nullopt;
+  return CurrentSubkeys{std::move(key), *std::move(positions)};
+}
+
+}  // namespace
+
 KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
     : QWidget(parent),
       current_gpg_context_channel_(channel),
@@ -115,11 +146,13 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
 
   auto* uid_buttons_layout = new QHBoxLayout();
 
-  const bool can_add_subkey =
-      key_->IsPrivateKey() && key_->IsHasMasterKey() && add_subkey_supported_;
+  // An own key with its primary secret, as the phone decides it.
+  const bool own =
+      Shell::CheckOwnKeyChange(key_.get()) == Shell::OwnKeyChange::kAllowed;
 
-  const bool can_add_adsk =
-      key_->IsPrivateKey() && key_->IsHasMasterKey() && add_adsk_supported_;
+  const bool can_add_subkey = own && add_subkey_supported_;
+
+  const bool can_add_adsk = own && add_adsk_supported_;
 
   // Everything that adds a key sits behind one button, as in the profile
   // manager: side by side they read as unrelated things.
@@ -422,7 +455,7 @@ void KeyPairSubkeyTab::slot_refresh_subkey_list() {
       }
     }
 
-    if (!s_key.IsSecretKey()) {
+    if (!s_key.IsPrivateKey()) {
       for (auto i = 0; i < subkey_list_->columnCount(); i++) {
         auto* item = subkey_list_->item(row, i);
         if (item == nullptr) continue;
@@ -518,7 +551,7 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
 
   // Show the situation that secret key not exists.
   master_key_exist_var_label_->setText(
-      s_key.IsSecretKey() ? tr("Exists") : tr("Does not exist"));
+      s_key.IsPrivateKey() ? tr("Exists") : tr("Does not exist"));
 
   // Show the situation if key in a smart card.
   auto smart_card_info = s_key.IsCardKey() ? tr("Yes") : tr("No");
@@ -529,14 +562,13 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
   card_key_label_->setText(smart_card_info);
 
   // A public key has no secret to miss: muted, not flagged.
-  SetLabelTextColor(master_key_exist_var_label_,
-                    s_key.IsSecretKey()    ? AccentColor(palette(), true)
-                    : key_->IsPrivateKey() ? WarningColor(palette())
-                                           : MutedTextColor(palette()));
+  SetLabelTextTone(master_key_exist_var_label_,
+                   s_key.IsPrivateKey()   ? TextTone::kPOSITIVE
+                   : key_->IsPrivateKey() ? TextTone::kWARNING
+                                          : TextTone::kMUTED);
 
-  SetLabelTextColor(card_key_label_,
-                    s_key.IsCardKey() ? AccentColor(palette(), true)
-                                      : palette().color(QPalette::WindowText));
+  SetLabelTextTone(card_key_label_,
+                   s_key.IsCardKey() ? TextTone::kPOSITIVE : TextTone::kNORMAL);
 
   if (set_expire_supported_) {
     const auto expires = Shell::ExpiryOrNull(&s_key);
@@ -544,11 +576,10 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
     expire_var_label_->setText(expires.isNull() ? tr("Never Expires")
                                                 : LongDateTimeText(expires));
 
-    SetLabelTextColor(
-        expire_var_label_,
-        !expires.isNull() && expires < QDateTime::currentDateTime()
-            ? DangerColor(palette())
-            : AccentColor(palette(), true));
+    SetLabelTextTone(expire_var_label_,
+                     !expires.isNull() && expires < QDateTime::currentDateTime()
+                         ? TextTone::kDANGER
+                         : TextTone::kPOSITIVE);
   } else {
     expire_var_label_->clear();
   }
@@ -570,9 +601,8 @@ void KeyPairSubkeyTab::slot_refresh_subkey_detail() {
                                                  : tr("Subkey"));
 
   revoke_var_label_->setText(s_key.IsRevoked() ? tr("Yes") : tr("No"));
-  SetLabelTextColor(revoke_var_label_, s_key.IsRevoked()
-                                           ? DangerColor(palette())
-                                           : AccentColor(palette(), true));
+  SetLabelTextTone(revoke_var_label_,
+                   s_key.IsRevoked() ? TextTone::kDANGER : TextTone::kPOSITIVE);
 }
 
 void KeyPairSubkeyTab::create_subkey_opera_menu() {
@@ -685,12 +715,13 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   // Every change but an export re-signs with the primary key's secret; the
   // subkey's own secret is not needed (or need not be here) for its expiry,
   // revocation or deletion.
-  const bool editable = key_->IsPrivateKey() && key_->IsHasMasterKey();
+  const bool editable =
+      Shell::CheckOwnKeyChange(key_.get()) == Shell::OwnKeyChange::kAllowed;
   const bool one = selected.size() == 1;
 
   const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&
                           only_subkeys && all([](const GpgSubKey& s_key) {
-                            return s_key.IsSecretKey() && !s_key.IsADSK();
+                            return s_key.IsPrivateKey() && !s_key.IsADSK();
                           });
   const bool can_edit_expire =
       set_expire_supported_ && editable && only_subkeys &&
@@ -703,14 +734,14 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   const bool can_modify_passphrase =
       modify_subkey_passphrase_supported_ && editable && one && only_subkeys &&
       all([](const GpgSubKey& s_key) {
-        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsRevoked();
+        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsRevoked();
       });
   // Only a usable private key that isn't already a card stub can be moved;
   // the primary key too.
   const bool can_move_to_card =
       move_to_card_supported_ && editable && one &&
       all([](const GpgSubKey& s_key) {
-        return s_key.IsSecretKey() && !s_key.IsADSK() && !s_key.IsCardKey() &&
+        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsCardKey() &&
                !s_key.IsRevoked() && !s_key.IsExpired();
       });
 
@@ -798,7 +829,7 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
   const auto selected = selected_subkeys();
   if (selected.isEmpty()) return;
 
-  QList<int> indices;
+  QStringList fingerprints;
   QStringList ids;
   QString shared;
   for (const auto& s_key : selected) {
@@ -809,7 +840,7 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
           tr("Cannot delete the primary key or an invalid subkey."));
       return;
     }
-    indices.append(index);
+    fingerprints.append(s_key.Fingerprint());
     ids.append(s_key.ID());
     shared += shared_key_notice(s_key, tr("Deleting it here removes it from "
                                           "this key pair only; it stays in "
@@ -834,20 +865,23 @@ void KeyPairSubkeyTab::slot_delete_subkey() {
 
   if (ret != QMessageBox::Yes) return;
 
-  // Highest first: each engine finds a subkey by its position in the key as
-  // it is now, and deleting one moves every later subkey up.
-  std::sort(indices.begin(), indices.end(), std::greater<>());
   const auto channel = current_gpg_context_channel_;
-  const auto key = key_;
+  const auto key_fpr = key_->Fingerprint();
   auto deleted = std::make_shared<int>(0);
   // The wait runs a nested event loop: the dialog may close in it.
   const QPointer<KeyPairSubkeyTab> self = this;
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Deleting Subkey"), channel, [=]() {
+        auto current = LookUpCurrentSubkeys(channel, key_fpr, fingerprints);
+        if (!current) return GFError::Application(GFErrorCode::kNOT_FOUND);
+        // Highest first: each engine finds a subkey by its position in the
+        // key as it is now, and deleting one moves every later subkey up.
+        auto indices = current->positions;
+        std::sort(indices.begin(), indices.end(), std::greater<>());
         for (const auto index : indices) {
           auto err =
               KeyManagementOperation::GetInstance(channel).DeleteSubkeySync(
-                  key, index);
+                  current->key, index);
           if (!err.Ok()) return err;
           ++*deleted;
         }
@@ -882,7 +916,17 @@ void KeyPairSubkeyTab::slot_modify_subkey_passphrase() {
   if (!modify_subkey_passphrase_supported_) return;
 
   const auto& s_key = get_selected_subkey();
-  if (!s_key.IsSecretKey() || s_key.IsADSK()) return;
+  if (!s_key.IsPrivateKey() || s_key.IsADSK()) return;
+
+  // GnuPG changes a subkey's passphrase through gpg-agent's own prompt, not
+  // through GpgFrontend's passphrase dialog: say so, so the other look is
+  // expected.
+  if (engine_ == OpenPGPEngine::kGNUPG) {
+    QMessageBox::information(
+        this, tr("Change Passphrase"),
+        tr("GnuPG will ask for the old and the new passphrase in its own "
+           "window."));
+  }
 
   // See KeyPairOperaTab::slot_modify_password(): the tab may be gone by the
   // time the answer comes.
@@ -925,7 +969,7 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
   const auto selected = selected_subkeys();
   if (selected.isEmpty()) return;
 
-  QList<int> indices;
+  QStringList fingerprints;
   QStringList ids;
   QString shared;
   for (const auto& s_key : selected) {
@@ -936,7 +980,7 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
           tr("Cannot revoke the primary key or an invalid subkey."));
       return;
     }
-    indices.append(index);
+    fingerprints.append(s_key.Fingerprint());
     ids.append(s_key.ID());
     shared += shared_key_notice(
         s_key, tr("Revoking it here revokes it for this key pair only; those "
@@ -971,17 +1015,25 @@ void KeyPairSubkeyTab::slot_revoke_subkey() {
 
   connect(revocation_options_dialog,
           &RevocationOptionsDialog::SignalRevokeOptionAccepted, this,
-          [key = key_, indices, count, channel = current_gpg_context_channel_,
+          [key_fpr = key_->Fingerprint(), fingerprints, count,
+           channel = current_gpg_context_channel_,
            this](int code, const QString& text) {
-            // A revocation removes nothing, so every position stays valid.
             auto revoked = std::make_shared<int>(0);
             // The wait runs a nested event loop: the dialog may close in it.
             const QPointer<KeyPairSubkeyTab> self = this;
             const auto err = GpgOperaHelper::RunOffGuiThread(
                 this, tr("Revoking Subkey"), channel, [=]() {
-                  for (const auto index : indices) {
-                    auto err = KeyManagementOperation::GetInstance(channel)
-                                   .RevokeSubkeySync(key, index, code, text);
+                  // A revocation removes nothing, so the positions looked up
+                  // once stay valid for each of them.
+                  const auto current =
+                      LookUpCurrentSubkeys(channel, key_fpr, fingerprints);
+                  if (!current) {
+                    return GFError::Application(GFErrorCode::kNOT_FOUND);
+                  }
+                  for (const auto index : current->positions) {
+                    auto err =
+                        KeyManagementOperation::GetInstance(channel)
+                            .RevokeSubkeySync(current->key, index, code, text);
                     if (!err.Ok()) return err;
                     ++*revoked;
                   }

@@ -57,10 +57,10 @@ class KeyGroupCreationDialog : public GeneralDialog {
  private slots:
 
   /**
-   * @brief
+   * @brief Create the key group from the form, then close.
    *
    */
-  void slot_create_new_uid();
+  void slot_create_group();
 
  private:
   // Re-run validation and gate the create button on the result.

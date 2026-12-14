@@ -30,6 +30,7 @@
 
 #include "core/function/gpg/GpgAutomatonHandler.h"
 #include "core/function/gpg/GpgErrorMap.h"
+#include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/KeyImportExport.h"
 #include "core/function/rpgp/KeyManagement.h"
 #include "core/model/GFEngineSupportIf.h"
@@ -37,6 +38,7 @@
 #include "core/model/GpgSubKey.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
+#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
 
@@ -62,17 +64,18 @@ auto ResolveEcdhKdfParam(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return {GPG_ERR_NO_ERROR, {}};
   }
 
-  // rPGP derives the KDF parameters, but it cannot parse GnuPG's v5 key
-  // packets. Probe the binary key's version first and refuse a v5 key with a
-  // specific message rather than letting rPGP fail with a generic parse error
-  // (a wrong/missing KDF parameter would silently break decryption).
-  auto [berr, bin] =
-      ExportKeysGnuPGImpl(ctx, {key}, false, false, false, false);
-  if (berr != GPG_ERR_NO_ERROR || bin.Empty()) {
+  auto [eerr, pub] = ExportKeysGnuPGImpl(ctx, {key}, false, true, false);
+  if (eerr != GPG_ERR_NO_ERROR || pub.Empty()) {
     return {GPG_ERR_GENERAL,
             "Failed to export the public key for ECDH parameters."};
   }
-  if (GpgSmartCardManager::FirstKeyPacketVersion(bin) == 5) {
+
+  // rPGP derives the KDF parameters, but it cannot parse GnuPG's v5 key
+  // packets. Refuse a v5 key with a specific message rather than letting rPGP
+  // fail with a generic parse error (a wrong/missing KDF parameter would
+  // silently break decryption). The version itself is read by rPGP, which
+  // peeks at a v5 packet it will not parse.
+  if (DetectKeyVersionByRpgp(pub) == 5) {
     return {
         GPG_ERR_NOT_SUPPORTED,
         "This encryption key uses GnuPG's v5 packet format, which the rPGP "
@@ -80,11 +83,6 @@ auto ResolveEcdhKdfParam(OpenPGPContext& ctx, const GpgKeyPtr& key,
         "Moving a v5 ECDH key to a card is not supported."};
   }
 
-  auto [eerr, pub] = ExportKeysGnuPGImpl(ctx, {key}, false, true, false, false);
-  if (eerr != GPG_ERR_NO_ERROR || pub.Empty()) {
-    return {GPG_ERR_GENERAL,
-            "Failed to export the public key for ECDH parameters."};
-  }
   auto [kerr, hex] = GetEcdhKdfParamsRpgpImpl(pub, skey.Fingerprint());
   if (!kerr.Ok() || hex.isEmpty()) {
     return {kerr.Ok() ? GPG_ERR_GENERAL : ToGpgError(kerr),
@@ -125,12 +123,14 @@ auto GpgSmartCardManager::Fetch(const QString& serial_number) -> GpgError {
         };
       };
 
-  AutomatonActionHandler action_handler = [](AutomatonHandelStruct&,
+  AutomatonActionHandler action_handler = [](AutomatonHandelStruct& handler,
                                              AutomatonState state) {
     switch (state) {
       case GpgAutomatonHandler::kAS_COMMAND:
         return QString("fetch");
       case GpgAutomatonHandler::kAS_QUIT:
+        // gpg ran the fetch and is back at the card menu.
+        handler.SetSuccess(true);
         return QString("quit");
       case GpgAutomatonHandler::kAS_START:
       case GpgAutomatonHandler::kAS_ERROR:
@@ -353,9 +353,17 @@ auto GpgSmartCardManager::GenerateKey(const QString& serial_number,
     return {GPG_ERR_INV_ARG, "name or email is empty"};
   }
 
+  // gpg reads 0 days as "never" and asks again on a negative count, so a date
+  // that has passed is refused here as SetExpire refuses it.
   qint64 days_before_expire = 0;
   if (!non_expire) {
-    days_before_expire = QDateTime::currentDateTime().daysTo(expire);
+    const auto days = GnuPGDaysFromNow(expire);
+    if (!days) {
+      LOG_W() << "refusing a card key expiry that is not in the future:"
+              << expire;
+      return {GPG_ERR_INV_VALUE, "expiry date is not in the future"};
+    }
+    days_before_expire = *days;
   }
 
   GpgAutomatonHandler::AutomatonNextStateHandler next_state_handler =
@@ -452,6 +460,8 @@ auto GpgSmartCardManager::GenerateKey(const QString& serial_number,
         return QString{};
       }
       case GpgAutomatonHandler::kAS_QUIT:
+        // Reached only after gpg reported the keys it made.
+        handler.SetSuccess(true);
         return QString("quit");
       case GpgAutomatonHandler::kAS_INFO:
       case GpgAutomatonHandler::kAS_START:
@@ -495,50 +505,6 @@ auto GpgSmartCardManager::BuildKeyToCardCommand(const QString& hexgrip,
   return command;
 }
 
-auto GpgSmartCardManager::FirstKeyPacketVersion(const GFBuffer& binary) -> int {
-  const auto* data = reinterpret_cast<const unsigned char*>(binary.Data());
-  const auto size = binary.Size();
-  if (data == nullptr || size < 2) return 0;
-
-  const unsigned char tag_byte = data[0];
-  if ((tag_byte & 0x80U) == 0) return 0;  // not a packet header
-
-  size_t body_pos = 0;
-  if ((tag_byte & 0x40U) != 0) {
-    // new-format header: tag in low 6 bits, then a variable length
-    if ((tag_byte & 0x3FU) != 6) return 0;  // want a Public-Key packet
-    const unsigned char l0 = data[1];
-    if (l0 < 192) {
-      body_pos = 2;
-    } else if (l0 < 224) {
-      body_pos = 3;
-    } else if (l0 == 255) {
-      body_pos = 6;
-    } else {
-      return 0;  // partial length is invalid for a key packet
-    }
-  } else {
-    // old-format header: tag in bits 5..2, length-type in low 2 bits
-    if (((tag_byte >> 2U) & 0x0FU) != 6) return 0;  // want a Public-Key packet
-    switch (tag_byte & 0x03U) {
-      case 0:
-        body_pos = 2;
-        break;
-      case 1:
-        body_pos = 3;
-        break;
-      case 2:
-        body_pos = 5;
-        break;
-      default:
-        return 0;  // indeterminate length is invalid for a key packet
-    }
-  }
-
-  if (body_pos >= size) return 0;
-  return static_cast<int>(data[body_pos]);
-}
-
 auto GpgSmartCardManager::MoveKeyToCard(const GpgKeyPtr& key, int subkey_index,
                                         const QString& serial_number,
                                         int card_slot)
@@ -558,7 +524,7 @@ auto GpgSmartCardManager::MoveKeyToCard(const GpgKeyPtr& key, int subkey_index,
   // the local container (which outlives skey), so a reference is safe here.
   const auto& skey = subkeys[subkey_index];
 
-  if (!skey.IsSecretKey()) {
+  if (!skey.IsPrivateKey()) {
     return {GPG_ERR_INV_ARG, "No private key material to move."};
   }
   if (skey.IsCardKey()) {

@@ -56,19 +56,6 @@ auto GpgAdvancedOperator::KillAllGpgComponents() -> bool {
   return GpgCtx(ctx_).KillGpgAgent();
 }
 
-auto GpgAdvancedOperator::ResetConfigures() -> bool {
-  if (!GPG_CTX_MIN_SUPPORT()) return false;
-
-  return mgr_.ReloadGpgAgent();
-}
-
-auto GpgAdvancedOperator::LaunchAllGpgComponents() -> bool {
-  if (!GPG_CTX_MIN_SUPPORT()) return false;
-
-  mgr_.Reset();
-  return GpgCtx(ctx_).RestartGpgAgent();
-}
-
 auto GpgAdvancedOperator::RestartGpgComponents() -> bool {
   if (!GPG_CTX_MIN_SUPPORT()) return false;
 

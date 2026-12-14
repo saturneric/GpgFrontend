@@ -521,8 +521,8 @@ auto BuildEnv(const Run& run) -> QJsonObject {
 /**
  * @brief Pin one GnuPG homedir's clock and have gpgconf vet both conf files.
  *
- * @return whether gpg.conf and gpg-agent.conf were accepted, and gpgconf's
- *         word on the agent's when it was not
+ * @return whether gpg.conf and gpg-agent.conf were written and accepted, and
+ *         gpgconf's word on the agent's (or the write that failed) when not
  */
 auto PinGnuPGClock(const QString& home, const QDateTime& clock)
     -> std::tuple<bool, bool, QString> {
@@ -534,7 +534,11 @@ auto PinGnuPGClock(const QString& home, const QDateTime& clock)
   if (Injected("gpg-reject")) {
     conf += u"no-such-option-injected\n"_s;
   }
-  WriteConf(QDir(home).filePath("gpg.conf"), conf);
+  // gpgconf passes a missing or stale conf, so one that was not written would
+  // be vetted as applied while GnuPG runs on the real clock.
+  if (!WriteConf(QDir(home).filePath("gpg.conf"), conf)) {
+    return {false, false, u"gpg.conf-write-failed"_s};
+  }
 
   QString output;
   const auto gpg_ok =
@@ -543,7 +547,10 @@ auto PinGnuPGClock(const QString& home, const QDateTime& clock)
           : false;
 
   const auto agent_conf = QDir(home).filePath("gpg-agent.conf");
-  WriteConf(agent_conf, line);
+  if (!WriteConf(agent_conf, line)) {
+    QFile::remove(agent_conf);
+    return {gpg_ok, false, u"write-failed"_s};
+  }
   const auto agent_ok =
       RunGpgconf({"--homedir", home, "--check-options", "gpg-agent"}, &output)
           ? ParseCheckOptions(output, "gpg-agent").value_or(false)
@@ -1269,6 +1276,22 @@ auto IsScreenshotRun(const QCommandLineParser& parser) -> bool {
          parser.isSet(kOptBattle);
 }
 
+auto RefuseRealProfile(const ProfileSelection& selection,
+                       const QCommandLineParser& parser) -> std::optional<int> {
+  if (!IsScreenshotRun(parser) || selection.kind == ProfileKind::kEPHEMERAL) {
+    return std::nullopt;
+  }
+  // Refused in RunScreenshotMode() only, the real profile had already been
+  // mounted, locked and asked for its PIN under the render's environment.
+  // The options are read for where the report goes.
+  Run run;
+  if (const auto f = ParseOptions(parser, &run.options);
+      f.exit_code != kEXIT_OK) {
+    return Report(run, f);
+  }
+  return Report(run, {kEXIT_USAGE, "profile-not-ephemeral", "--temp-profile"});
+}
+
 auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     -> int {
   if (parser.isSet(kOptBattle)) return RunBattleMode(ctx, parser);
@@ -1367,14 +1390,11 @@ auto RunScreenshotMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     QApplication::exec();
     app->removeEventFilter(&guard);
     app->removeEventFilter(&pointer);
-#if defined(Q_OS_WINDOWS)
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
     app->removeEventFilter(&unclamp);
 #endif
   }
 
-  // Anything but a deep restart or the crash default, which would make
-  // shutdown relaunch this very command line.
-  ctx->rtn = rtn;
   ShutdownGlobalBasicEnv(ctx, &UI::RelaunchApplication);
   KillAgents(run);
   return rtn;

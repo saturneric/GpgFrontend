@@ -138,26 +138,47 @@ auto DecodeContext(GFBufferView view, quint64 call_id)
 void HandlerTrampoline(void* user, uint64_t call_id, GFBufferView context_cbor,
                        GFBufferRef args_cbor, GFBufferRef* blobs,
                        size_t blob_count) {
-  const auto* binding = static_cast<const gf::cmd::Binding*>(user);
-  auto ctx = DecodeContext(context_cbor, call_id);
-  auto args = TakeMap(args_cbor);
-  auto wrapped = WrapBlobs(blobs, blob_count);
+  // Whether the call was completed. A handler that throws before it replied
+  // is completed here instead, and a reply it left behind is then dropped
+  // rather than completing the same call twice.
+  auto completed = std::make_shared<std::atomic<bool>>(false);
 
-  binding->run(ctx, std::move(args), std::move(wrapped),
-               [call_id](gf::cmd::RawResult r) {
-                 auto* result = IssueMap(r.result);
-                 auto refs = IssueBlobs(r.blobs);
-                 const auto error = r.error.toUtf8();
-                 GFCommandComplete(
-                     gf::runtime::SdkContext(), call_id, r.status, result,
-                     refs.data(), refs.size(),
-                     r.error.isEmpty() ? nullptr : error.constData());
-               });
+  const auto returned = gf::runtime::Contain("a command handler", false, [&]() {
+    const auto* binding = static_cast<const gf::cmd::Binding*>(user);
+    auto ctx = DecodeContext(context_cbor, call_id);
+    auto args = TakeMap(args_cbor);
+    auto wrapped = WrapBlobs(blobs, blob_count);
+
+    binding->run(ctx, std::move(args), std::move(wrapped),
+                 [call_id, completed](gf::cmd::RawResult r) {
+                   if (completed->exchange(true)) return;
+                   auto* result = IssueMap(r.result);
+                   auto refs = IssueBlobs(r.blobs);
+                   const auto error = r.error.toUtf8();
+                   GFCommandComplete(
+                       gf::runtime::SdkContext(), call_id, r.status, result,
+                       refs.data(), refs.size(),
+                       r.error.isEmpty() ? nullptr : error.constData());
+                 });
+    return true;
+  });
+
+  // A handler that threw before replying still owes its caller an answer. One
+  // that returned without replying has deferred it, and keeps the call.
+  if (!returned && !completed->exchange(true)) {
+    GFCommandComplete(gf::runtime::SdkContext(), call_id, GF_CMD_E_FAILED,
+                      nullptr, nullptr, 0,
+                      "the command handler raised an error");
+  }
 }
 
 auto StateTrampoline(void* user, GFBufferView context_cbor) -> uint32_t {
-  const auto* binding = static_cast<const gf::cmd::Binding*>(user);
-  return binding->state(DecodeContext(context_cbor, 0));
+  // Shown but not offered: a state that cannot be computed is not "enabled".
+  return gf::runtime::Contain(
+      "a command state", static_cast<uint32_t>(GF_CMD_STATE_VISIBLE), [&]() {
+        const auto* binding = static_cast<const gf::cmd::Binding*>(user);
+        return binding->state(DecodeContext(context_cbor, 0));
+      });
 }
 
 // ------------------------------------------------------------ invoking
@@ -228,8 +249,10 @@ void DoneTrampoline(void* user, uint64_t call_id, int status,
   }
   if (!c->fn) return;
 
+  // The continuation is module code too, called back from the host here or
+  // from the event loop below; neither may be unwound through.
   if (!c->has_receiver) {
-    c->fn(r);
+    gf::runtime::Contain("a command result", [&]() { c->fn(r); });
     return;
   }
   if (c->receiver.isNull() || c->anchor == nullptr) return;  // gone
@@ -242,7 +265,7 @@ void DoneTrampoline(void* user, uint64_t call_id, int status,
           owed.live.remove(c.get());
         }
         if (c->dropped.load() || c->receiver.isNull()) return;
-        c->fn(r);
+        gf::runtime::Contain("a command result", [&]() { c->fn(r); });
       },
       Qt::QueuedConnection);
 }

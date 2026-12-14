@@ -196,14 +196,6 @@ enum EncryptionTarget {
     Primary,
 }
 
-/// Seconds since the Unix epoch, for expiry checks.
-fn unix_now() -> u32 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as u32)
-        .unwrap_or(0)
-}
-
 /// Whether an absolute expiry (`0` = never) has passed at `now`.
 fn has_expired(expires_at: u32, now: u32) -> bool {
     expires_at != 0 && expires_at <= now
@@ -227,22 +219,12 @@ fn flags_allow_encryption(sig: &Signature) -> bool {
 /// fail the whole message rather than skip this one recipient.
 fn ecdh_kdf_hash_is_weak(params: &pgp::types::PublicParams) -> bool {
     use pgp::crypto::hash::HashAlgorithm;
-    use pgp::types::{EcdhPublicParams, PublicParams};
-    let hash = match params {
-        PublicParams::ECDH(
-            EcdhPublicParams::Curve25519Legacy { hash, .. }
-            | EcdhPublicParams::P256 { hash, .. }
-            | EcdhPublicParams::P384 { hash, .. }
-            | EcdhPublicParams::P521 { hash, .. }
-            | EcdhPublicParams::Brainpool256 { hash, .. }
-            | EcdhPublicParams::Brainpool384 { hash, .. }
-            | EcdhPublicParams::Brainpool512 { hash, .. },
-        ) => hash,
-        _ => return false,
-    };
     matches!(
-        hash,
-        HashAlgorithm::Md5 | HashAlgorithm::Sha1 | HashAlgorithm::Ripemd160
+        crate::utils::ecdh_kdf_params(params),
+        Some((
+            HashAlgorithm::Md5 | HashAlgorithm::Sha1 | HashAlgorithm::Ripemd160,
+            _
+        ))
     )
 }
 
@@ -656,22 +638,20 @@ fn select_container(recipients: &[RecipientCaps]) -> Result<Container, GfrStatus
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    if recipients.iter().all(|r| r.seipd_v2) {
-        if let Some(&(sym, aead)) = AEAD_RANKING
+    if recipients.iter().all(|r| r.seipd_v2)
+        && let Some(&(sym, aead)) = AEAD_RANKING
             .iter()
             .find(|suite| recipients.iter().all(|r| r.aead.contains(suite)))
-        {
-            return Ok(Container::SeipdV2(sym, aead));
-        }
+    {
+        return Ok(Container::SeipdV2(sym, aead));
     }
 
-    if recipients.iter().all(|r| r.seipd_v1) {
-        if let Some(&sym) = SYMMETRIC_RANKING
+    if recipients.iter().all(|r| r.seipd_v1)
+        && let Some(&sym) = SYMMETRIC_RANKING
             .iter()
             .find(|alg| recipients.iter().all(|r| r.symmetric.contains(alg)))
-        {
-            return Ok(Container::SeipdV1(sym));
-        }
+    {
+        return Ok(Container::SeipdV1(sym));
     }
 
     set_last_error(
@@ -688,6 +668,7 @@ fn select_container(recipients: &[RecipientCaps]) -> Result<Container, GfrStatus
 /// [`select_container`]: SEIPD v2 with v6 PKESKs when every recipient supports
 /// it, else SEIPD v1 with v3 PKESKs, with ciphers all recipients prefer. Uses
 /// 512 KiB partial packets for streaming efficiency on large payloads.
+#[allow(clippy::too_many_arguments)]
 pub fn encrypt_and_sign_stream_internal<R, W>(
     channel: i32,
     name: &str,
@@ -720,7 +701,7 @@ where
 /// MDC method (2 for a v1 SEIPD, 0 for AEAD), the cipher's id, and the AEAD
 /// mode's id (0 for none). `None` when no recipient is usable.
 pub fn planned_container(public_key_blocks: &[&str]) -> Option<(u8, u8, u8)> {
-    let now = unix_now();
+    let now = now_unix_secs() as u32;
     let caps: Vec<RecipientCaps> = public_key_blocks
         .iter()
         .filter_map(|block| {
@@ -744,12 +725,16 @@ pub fn planned_container(public_key_blocks: &[&str]) -> Option<(u8, u8, u8)> {
 /// `hidden` is true is not named in the message: its session-key packet
 /// carries a wildcard key ID (RFC 9580 §5.1), as gpg's `--hidden-recipient`
 /// writes it. A missing entry is false.
+///
+/// `name` (the filename hint of the public entry points) never reaches the
+/// message: rPGP writes an empty file name into the literal packet, as RFC
+/// 9580 §5.9 recommends.
 #[allow(clippy::too_many_arguments)]
 pub fn encrypt_and_sign_stream_hiding_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     public_key_blocks: &[&str],
     hidden: &[bool],
     secret_key_blocks: &[&str],
@@ -766,7 +751,7 @@ where
     // 1. Validate every recipient and resolve it to the component that receives
     // the session key, before any passphrase prompt for signing. Unusable
     // certificates are reported, not fatal, as long as one usable one remains.
-    let now = unix_now();
+    let now = now_unix_secs() as u32;
     let mut invalid_recipients = Vec::new();
     let mut targets = Vec::new();
 
@@ -826,78 +811,28 @@ where
 
     let parsed_skeys = parse_secret_signers(secret_key_blocks)?;
 
-    // Wrap the source so a user cancel request aborts the streaming read.
-    let input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // Wrap the source so a user cancel request aborts the streaming read. A
+    // failed read or write is an I/O error, as the verifiers report one.
+    let failures = StreamFailures::default();
+    let input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
     let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
     builder.partial_chunk_size(512 * 1024).into_gfr()?; // Set chunk size to 512KB for better performance on large files
 
-    let mut created_signatures = Vec::new();
-
     // 3. Process signing if secret keys are provided (if empty, skip signing)
-    if !parsed_skeys.is_empty() {
-        let current_time = unix_now();
-
-        let fetch_pwd_for_key = |is_encrypted: bool, fpr: &str| -> Result<Password, GfrStatus> {
-            if is_encrypted {
-                let pwd_bytes = fetch_password_with_cache(
-                    Some(&PASSWORD_CACHE),
-                    PasswordCachePolicy::Default,
-                    channel,
-                    PassphraseStateInternal {
-                        fpr: fpr.to_string(),
-                        info: "Unlock key for signing".to_string(),
-                        retry: false,
-                        ask_for_new: false,
-                        should_confirm: false,
-                    },
-                    fetch_cb,
-                )?;
-                Ok(password_from_zeroizing_bytes(pwd_bytes))
-            } else {
-                debug!("Target secret key is unlocked. Bypassing password callback for signing.");
-                Ok(Password::empty())
-            }
-        };
-
-        let mut at_least_one_signer = false;
-
-        // Iterate over all parsed secret keys and apply signatures to the builder
-        for (skey, target) in &parsed_skeys {
-            with_signing_key(skey, target.as_deref(), |selected_key| {
-                let fpr = selected_key.fpr();
-                let is_enc = selected_key.is_encrypted();
-                let algo_str = algo_to_string_simple(selected_key.algorithm());
-                let pwd = fetch_pwd_for_key(is_enc, &fpr)?;
-                selected_key.check_passphrase(&pwd)?;
-
-                // rpgp's builder API will handle the streaming signing
-                // internally, we just need to call sign() for each key
-                match selected_key {
-                    SelectedKey::Primary(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                    SelectedKey::Sub(k) => builder.sign(k, pwd, HashAlgorithm::Sha512),
-                };
-
-                created_signatures.push(SignatureResultInternal {
-                    fpr,
-                    status: GfrSignatureStatus::Valid,
-                    created_at: current_time,
-                    expires_at: 0,
-                    pub_algo: algo_str,
-                    hash_algo: "SHA512".to_string(),
-                    sig_type: GfrSignMode::Inline,
-                    sig_class: 0,
-                    sig_digest: Vec::new(),
-                    other_issuers: Vec::new(),
-                });
-                at_least_one_signer = true;
-                Ok(())
-            })?;
-        }
-
-        if !at_least_one_signer {
-            return Err(GfrStatus::ErrorInvalidInput);
-        }
-    }
+    let created_signatures = if parsed_skeys.is_empty() {
+        Vec::new()
+    } else {
+        let fetch_pwd_for_key =
+            signer_password_fetcher(channel, fetch_cb, "Unlock key for signing");
+        add_builder_signers(&mut builder, &parsed_skeys, &fetch_pwd_for_key)?
+    };
 
     let mut recipients = Vec::new();
 
@@ -985,11 +920,10 @@ where
         }
     };
 
-    result
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+    result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     output_stream
         .flush()
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+        .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
 
     Ok(EncryptAndSignStreamResultInternal {
         signatures: created_signatures,
@@ -1044,7 +978,7 @@ pub fn encrypt_stream_with_password_internal<R, W>(
     channel: i32,
     name: &str,
     input_stream: R,
-    mut output_stream: W,
+    output_stream: W,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     ascii_armor: bool,
 ) -> Result<(), GfrStatus>
@@ -1055,8 +989,17 @@ where
     let mut rng = thread_rng();
     let filename_bytes = name.as_bytes().to_vec();
 
-    // Wrap the source so a user cancel request aborts the streaming read.
-    let input_stream = crate::cancel::CancellableReader::new(channel, input_stream);
+    // Wrap the source so a user cancel request aborts the streaming read. A
+    // failed read or write is an I/O error, as the verifiers report one.
+    let failures = StreamFailures::default();
+    let input_stream = IoFailureTrap {
+        inner: crate::cancel::CancellableReader::new(channel, input_stream),
+        failed: &failures.read,
+    };
+    let mut output_stream = IoFailureTrap {
+        inner: output_stream,
+        failed: &failures.write,
+    };
     let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
     builder.partial_chunk_size(512 * 1024).into_gfr()?;
 
@@ -1099,11 +1042,10 @@ where
         enc_builder.to_writer(&mut rng, &mut output_stream)
     };
 
-    result
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+    result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     output_stream
         .flush()
-        .record_err_with(|| crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInternal))?;
+        .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
     Ok(())
 }
 
@@ -1244,7 +1186,7 @@ mod encrypt_tests {
         target: Option<&str>,
     ) -> Result<EncryptionTarget, GfrStatus> {
         let pref = crate::key::preference_self_signature(cert).expect("a valid self-signature");
-        choose_encryption_target(cert, pref, target, unix_now())
+        choose_encryption_target(cert, pref, target, now_unix_secs() as u32)
     }
 
     fn encrypt_to(fixture: &keys::Fixture, data: &[u8]) -> EncryptResultInternal {
@@ -1573,7 +1515,7 @@ mod encrypt_tests {
 
     /// The container [`select_container`] picks for these recipients.
     fn container_for(recipients: &[&Recipient]) -> Result<Container, GfrStatus> {
-        let now = unix_now();
+        let now = now_unix_secs() as u32;
         let caps: Vec<RecipientCaps> = recipients
             .iter()
             .map(|(public, _)| {
@@ -2020,7 +1962,7 @@ mod encrypt_tests {
         });
         let cert = SignedPublicKey::from_string(&unbound).unwrap().0;
         assert_eq!(
-            validate_recipient(&cert, None, unix_now()).err(),
+            validate_recipient(&cert, None, now_unix_secs() as u32).err(),
             Some(GfrStatus::ErrorNoKey)
         );
     }
@@ -2720,10 +2662,13 @@ mod encrypt_tests {
             &*corpus::KEY2_CERT,
         ] {
             let outcome = std::panic::catch_unwind(|| {
-                validate_recipient(cert, None, unix_now()).is_ok()
-                    && RecipientCaps::of(cert, &validate_recipient(cert, None, unix_now()).unwrap())
-                        .aead
-                        .contains(&(SymmetricKeyAlgorithm::AES128, AeadAlgorithm::Ocb))
+                validate_recipient(cert, None, now_unix_secs() as u32).is_ok()
+                    && RecipientCaps::of(
+                        cert,
+                        &validate_recipient(cert, None, now_unix_secs() as u32).unwrap(),
+                    )
+                    .aead
+                    .contains(&(SymmetricKeyAlgorithm::AES128, AeadAlgorithm::Ocb))
             });
             assert!(outcome.is_ok());
         }

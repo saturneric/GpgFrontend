@@ -60,11 +60,21 @@ if(TARGET gfpipe)
     GF_TEST_GFPIPE="$<TARGET_FILE:gfpipe>")
 endif()
 
-# The module packager's command line (GpgCoreTestModulePackagerCli.cpp).
+# The module tools' command lines (GpgCoreTestModulePackagerCli.cpp).
 if(TARGET gf_module_packager)
   add_dependencies(gf_core_tests gf_module_packager)
   target_compile_definitions(gf_core_tests PRIVATE
     GF_TEST_MODULE_PACKAGER="$<TARGET_FILE:gf_module_packager>")
+endif()
+if(TARGET gf_module_externalize)
+  add_dependencies(gf_core_tests gf_module_externalize)
+  target_compile_definitions(gf_core_tests PRIVATE
+    GF_TEST_MODULE_EXTERNALIZE="$<TARGET_FILE:gf_module_externalize>")
+endif()
+if(TARGET gf_module_keygen)
+  add_dependencies(gf_core_tests gf_module_keygen)
+  target_compile_definitions(gf_core_tests PRIVATE
+    GF_TEST_MODULE_KEYGEN="$<TARGET_FILE:gf_module_keygen>")
 endif()
 
 # The phone application's own tests.
@@ -129,7 +139,8 @@ target_compile_definitions(${LIBRARY_TARGET} PRIVATE
   # where they are: the capability vocabulary, which exists in both CMake and
   # C++, and the module boundary script, which a test runs over the built
   # natives. Same reasoning as the module key list above -- a path CMake
-  # knows is passed in, and an absent file fails instead of skipping.
+  # knows is passed in. An absent capability file fails, and so does an
+  # absent boundary script or a directory the boundary tests scan.
   GF_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   GF_TEST_MODULE_BOUNDARY_SCRIPT="${CMAKE_SOURCE_DIR}/scripts/check_module_boundary.sh"
   # Where the application and the host libraries actually land, so the
@@ -193,6 +204,25 @@ gf_pin_output_directory(gf_mod_test_sentinel
   "${CMAKE_BINARY_DIR}/test-bin")
 
 # Not installed: a test fixture is not something a user gets.
+
+# A shared library that imports from the host by name, for the test that the
+# module boundary check refuses one (GpgCoreTestModuleEventRegistry.cpp).
+# ELF only: a PE image cannot leave a symbol undefined, and the Mach-O linker
+# refuses to without a flag the check would then be testing instead.
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+  add_library(gf_test_boundary_offender SHARED
+    boundary_offender/offender.cpp)
+  set_target_properties(gf_test_boundary_offender PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    AUTOMOC OFF
+    AUTOUIC OFF
+    AUTORCC OFF)
+  gf_pin_output_directory(gf_test_boundary_offender
+    "${CMAKE_BINARY_DIR}/test-bin")
+  add_dependencies(${LIBRARY_TARGET} gf_test_boundary_offender)
+  target_compile_definitions(${LIBRARY_TARGET} PRIVATE
+    GF_TEST_BOUNDARY_OFFENDER="$<TARGET_FILE:gf_test_boundary_offender>")
+endif()
 
 # The module-side runtime is only built when modules are, and it is tested
 # against stubs rather than against the host -- so it gets its own target

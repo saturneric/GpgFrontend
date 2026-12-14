@@ -30,6 +30,9 @@
 
 #include <optional>
 
+#include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyManagementTraits.h"
 #include "core/model/DataObject.h"
@@ -37,19 +40,73 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/**
+ * @brief Whether @p reason_code is one a key or subkey revocation can give
+ * (RFC 9580 §5.2.3.31): none, compromised, superseded or retired.
+ *
+ * One rule for every engine. rPGP turned any other code into "no reason"
+ * without a word, and gpg asked for the reason again on every invalid answer,
+ * which it then got again.
+ */
+auto IsKeyRevocationReason(int reason_code) -> bool {
+  if (reason_code >= 0 && reason_code <= 3) return true;
+  LOG_W() << "illegal reason code for a key revocation:" << reason_code;
+  return false;
+}
+
+/**
+ * @brief @p result, once the key cache of @p channel is marked stale: for the
+ * synchronous calls that change keys (see MarkingKeysStale()).
+ */
+template <typename T>
+auto KeysChanged(int channel, T result) -> T {
+  GpgKeyRepository::GetInstance(channel).MarkStale();
+  return result;
+}
+
+}  // namespace
+
 KeyManagementOperation::KeyManagementOperation(int channel)
     : SingletonFunctionObject<KeyManagementOperation>(channel) {}
 
 auto KeyManagementOperation::DeleteKeys(const GpgAbstractKeyPtrList& keys)
     -> bool {
-  return RunRegisteredForward<DeleteKeysOpTag>(ctx_, keys);
+  // Key groups belong to the repository, not to an engine: they are removed
+  // here whatever the engine, and only the rest goes on to it.
+  GpgAbstractKeyPtrList engine_keys;
+  for (const auto& key : keys) {
+    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
+      KeyGroupRepository::GetInstance(GetChannel()).Remove(key->ID());
+      continue;
+    }
+    engine_keys.append(key);
+  }
+  if (engine_keys.isEmpty()) return true;
+  const auto deleted = RunRegisteredForward<DeleteKeysOpTag>(ctx_, engine_keys);
+  // Also after a partial failure: the keys that did go are gone. Neither
+  // engine refreshed the cache, and the deleted keys were still listed to
+  // anyone who was not a window.
+  AbstractKeyRepository::GetInstance(GetChannel()).FlushCache();
+  return deleted;
 }
 
 auto KeyManagementOperation::SetExpire(const GpgKeyPtr& key,
                                        const SubkeyId& skey_fpr,
                                        const std::optional<QDateTime>& expires)
     -> GFError {
-  return RunRegisteredForward<SetExpireOpTag>(ctx_, key, skey_fpr, expires);
+  // An expiry is set ahead. GnuPG refused one that has passed, while rPGP
+  // set it, and the key was expired from that moment on.
+  if (expires.has_value() &&
+      expires->toSecsSinceEpoch() <=
+          QDateTime::currentDateTimeUtc().toSecsSinceEpoch()) {
+    LOG_W() << "refusing an expiry date that is not in the future:"
+            << expires.value();
+    return GFError::Application(GFErrorCode::kINVALID_VALUE);
+  }
+  return KeysChanged(GetChannel(), RunRegisteredForward<SetExpireOpTag>(
+                                       ctx_, key, skey_fpr, expires));
 }
 
 auto KeyManagementOperation::GenerateRevokeCert(const GpgKeyPtr& key,
@@ -57,30 +114,33 @@ auto KeyManagementOperation::GenerateRevokeCert(const GpgKeyPtr& key,
                                                 int reason_code,
                                                 const QString& reason_text)
     -> bool {
+  if (!IsKeyRevocationReason(reason_code)) return false;
   return RunRegisteredForward<GenerateRevCertOpTag>(ctx_, key, output_path,
                                                     reason_code, reason_text);
 }
 
 void KeyManagementOperation::ModifyPassword(const GpgKeyPtr& key,
                                             const GFOperationCallback& cb) {
-  RunRegisteredAsync<ModifyKeyPassphraseOpTag>(ctx_, cb, key);
+  RunKeyChangingAsync<ModifyKeyPassphraseOpTag>(ctx_, cb, OpGuard{}, key);
 }
 
 void KeyManagementOperation::ModifySubkeyPassword(
     const GpgKeyPtr& key, const SubkeyId& skey_fpr,
     const GFOperationCallback& cb) {
-  RunRegisteredAsync<ModifySubkeyPassphraseOpTag>(ctx_, cb, key, skey_fpr);
+  RunKeyChangingAsync<ModifySubkeyPassphraseOpTag>(ctx_, cb, OpGuard{}, key,
+                                                   skey_fpr);
 }
 
 auto KeyManagementOperation::ModifyPasswordSync(const GpgKeyPtr& key)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<ModifyKeyPassphraseOpTag>(ctx_, key);
+  return RunKeyChangingSync<ModifyKeyPassphraseOpTag>(ctx_, OpGuard{}, key);
 }
 
 auto KeyManagementOperation::ModifySubkeyPasswordSync(const GpgKeyPtr& key,
                                                       const SubkeyId& skey_fpr)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<ModifySubkeyPassphraseOpTag>(ctx_, key, skey_fpr);
+  return RunKeyChangingSync<ModifySubkeyPassphraseOpTag>(ctx_, OpGuard{}, key,
+                                                         skey_fpr);
 }
 
 auto KeyManagementOperation::DeleteKey(const GpgAbstractKeyPtr& key) -> bool {
@@ -90,7 +150,7 @@ auto KeyManagementOperation::DeleteKey(const GpgAbstractKeyPtr& key) -> bool {
 auto KeyManagementOperation::AddADSKSync(const GpgKeyPtr& key,
                                          const GpgSubKey& adsk)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<AddADSKOpTag>(ctx_, key, adsk);
+  return RunKeyChangingSync<AddADSKOpTag>(ctx_, OpGuard{}, key, adsk);
 }
 
 void KeyManagementOperation::SignKey(const GpgKeyPtr& key,
@@ -98,14 +158,16 @@ void KeyManagementOperation::SignKey(const GpgKeyPtr& key,
                                      const QString& uid,
                                      const std::optional<QDateTime>& expires,
                                      const GFOperationCallback& cb) {
-  RunRegisteredAsync<SignKeyOpTag>(ctx_, cb, key, keys, uid, expires);
+  RunKeyChangingAsync<SignKeyOpTag>(ctx_, cb, OpGuard{}, key, keys, uid,
+                                    expires);
 }
 
 auto KeyManagementOperation::SignKeySync(
     const GpgKeyPtr& key, const GpgAbstractKeyPtrList& keys, const QString& uid,
     const std::optional<QDateTime>& expires)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<SignKeyOpTag>(ctx_, key, keys, uid, expires);
+  return RunKeyChangingSync<SignKeyOpTag>(ctx_, OpGuard{}, key, keys, uid,
+                                          expires);
 }
 
 auto KeyManagementOperation::ListCertifications(const GpgKeyPtr& key)
@@ -116,31 +178,40 @@ auto KeyManagementOperation::ListCertifications(const GpgKeyPtr& key)
 void KeyManagementOperation::RevKeySignature(const GpgKeyPtr& key,
                                              const SignIdArgsList& signature_id,
                                              const GFOperationCallback& cb) {
-  RunRegisteredAsync<RevKeySignatureOpTag>(ctx_, cb, key, signature_id);
+  RunKeyChangingAsync<RevKeySignatureOpTag>(ctx_, cb, OpGuard{}, key,
+                                            signature_id);
 }
 
 auto KeyManagementOperation::RevKeySignatureSync(
     const GpgKeyPtr& key, const SignIdArgsList& signature_id)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<RevKeySignatureOpTag>(ctx_, key, signature_id);
+  return RunKeyChangingSync<RevKeySignatureOpTag>(ctx_, OpGuard{}, key,
+                                                  signature_id);
 }
 
 auto KeyManagementOperation::SetOwnerTrustLevel(const GpgAbstractKeyPtr& key,
                                                 int trust_level) -> bool {
-  return RunRegisteredForward<SetOwnerTrustLevelOpTag>(ctx_, key, trust_level);
+  return KeysChanged(
+      GetChannel(),
+      RunRegisteredForward<SetOwnerTrustLevelOpTag>(ctx_, key, trust_level));
 }
 
 auto KeyManagementOperation::DeleteSubkeySync(const GpgKeyPtr& key,
                                               int skey_idx) -> GFError {
-  return RunRegisteredForward<DeleteSubKeyOpTag>(ctx_, key, skey_idx);
+  return KeysChanged(GetChannel(), RunRegisteredForward<DeleteSubKeyOpTag>(
+                                       ctx_, key, skey_idx));
 }
 
 auto KeyManagementOperation::RevokeSubkeySync(const GpgKeyPtr& key,
                                               int skey_idx, int reason_code,
                                               const QString& reason_text)
     -> GFError {
-  return RunRegisteredForward<RevokeSubKeyOpTag>(ctx_, key, skey_idx,
-                                                 reason_code, reason_text);
+  if (!IsKeyRevocationReason(reason_code)) {
+    return GFError::Application(GFErrorCode::kINVALID_VALUE);
+  }
+  return KeysChanged(GetChannel(),
+                     RunRegisteredForward<RevokeSubKeyOpTag>(
+                         ctx_, key, skey_idx, reason_code, reason_text));
 }
 
 auto KeyManagementOperation::DeleteSubkey(const GpgKeyPtr& key, int skey_idx)

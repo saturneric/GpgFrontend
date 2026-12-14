@@ -35,9 +35,6 @@
 
 namespace GpgFrontend {
 
-// 16MB
-constexpr size_t kStrlenMaxLength = static_cast<const size_t>(16 * 1024 * 1024);
-
 struct GFBuffer::Impl {
   void* sec_ptr_ = nullptr;
   size_t sec_size_ = 0;
@@ -106,9 +103,11 @@ GFBuffer::GFBuffer(const QString& str) {
   sodium_memzero(b.data(), b.size());
 }
 
+// The text runs to its terminator, however long: a cap here would cut an
+// engine's armored output short without a word.
 GFBuffer::GFBuffer(const char* str)
-    : impl_(SecureCreateUniqueObject<Impl>(
-          (str != nullptr) ? strnlen(str, kStrlenMaxLength) : 0)) {
+    : impl_(SecureCreateUniqueObject<Impl>((str != nullptr) ? std::strlen(str)
+                                                            : 0)) {
   if ((str != nullptr) && impl_->sec_size_ > 0) {
     std::memcpy(impl_->sec_ptr_, str, impl_->sec_size_);
   }
@@ -134,6 +133,12 @@ auto GFBuffer::cloned_impl() const -> std::shared_ptr<Impl> {
   auto fresh = SecureCreateUniqueObject<Impl>(impl_->sec_size_);
   std::memcpy(fresh->sec_ptr_, impl_->sec_ptr_, impl_->sec_size_);
   return fresh;
+}
+
+auto GFBuffer::Detached() const -> GFBuffer {
+  GFBuffer copy;
+  copy.impl_ = cloned_impl();
+  return copy;
 }
 
 void GFBuffer::detach() {
@@ -259,7 +264,7 @@ auto GFBuffer::ConvertToQString() const -> QString {
 
 auto GFBuffer::operator==(const char* str) const -> bool {
   if (str == nullptr) return Size() == 0;
-  return Size() == strnlen(str, kStrlenMaxLength) &&
+  return Size() == std::strlen(str) &&
          (Size() == 0 || std::memcmp(Data(), str, Size()) == 0);
 }
 

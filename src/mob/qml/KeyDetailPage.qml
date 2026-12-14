@@ -694,6 +694,7 @@ Page {
     ValiditySheet {
         id: validitySheet
         choices: actions.validities
+        defaultChoice: actions.defaultValidity
         onAccepted: validity => actions.setExpiration(
                         page.details.fingerprint,
                         page.expiring.primary === true ? "" : page.expiring.fingerprint,
@@ -704,6 +705,8 @@ Page {
         id: addSubkeySheet
         busy: actions.busy
         validities: actions.validities
+        noPassphraseWarning: actions.noPassphraseWarning
+        defaultValidity: actions.defaultValidity
         fingerprint: page.details.fingerprint || ""
         onCustomAccepted: (choices, withPassphrase) => actions.addCustomSubkey(
                               page.details.fingerprint, choices, withPassphrase)

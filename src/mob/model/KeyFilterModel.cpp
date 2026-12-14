@@ -35,6 +35,7 @@
 #include "model/KeyRoleModel.h"
 #include "shell/models/KeySearchMatcher.h"
 #include "shell/present/KeyStatus.h"
+#include "shell/rules/KeyTableEmptyState.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -54,7 +55,18 @@ KeyFilterModel::KeyFilterModel(QObject* parent)
 
 void KeyFilterModel::setSourceModel(QAbstractItemModel* source) {
   if (sourceModel() == source) return;
+  for (const auto& connection : source_connections_) disconnect(connection);
+  source_connections_.clear();
   QSortFilterProxyModel::setSourceModel(source);
+  if (source != nullptr) {
+    for (const auto& signal : {&QAbstractItemModel::rowsInserted,
+                               &QAbstractItemModel::rowsRemoved}) {
+      source_connections_ << connect(source, signal, this,
+                                     &KeyFilterModel::SignalCountChanged);
+    }
+    source_connections_ << connect(source, &QAbstractItemModel::modelReset,
+                                   this, &KeyFilterModel::SignalCountChanged);
+  }
   emit SignalSourceModelChanged();
   emit SignalCountChanged();
 }
@@ -126,6 +138,30 @@ void KeyFilterModel::refreshCategory() {
 
 auto KeyFilterModel::rowCount(const QModelIndex& parent) const -> int {
   return QSortFilterProxyModel::rowCount(parent);
+}
+
+auto KeyFilterModel::EmptyReason() const -> QString {
+  // A built-in category, the key groups' among them, is a desktop tab that
+  // no key qualifies for; only the person's own is one nothing was put in.
+  const bool own_category = !category_.isEmpty() &&
+                            !IsBuiltinKeyCategory(category_) &&
+                            category_ != QLatin1String(kKeyGroupCategory);
+  const auto* source = sourceModel();
+  switch (Shell::ClassifyKeyTableEmptyState(
+      rowCount(), source != nullptr ? source->rowCount() : 0,
+      !search_text_.isEmpty(), own_category)) {
+    case Shell::KeyTableEmptyReason::kNotEmpty:
+      return {};
+    case Shell::KeyTableEmptyReason::kKeyringEmpty:
+      return QStringLiteral("keyring_empty");
+    case Shell::KeyTableEmptyReason::kNoSearchMatch:
+      return QStringLiteral("no_search_match");
+    case Shell::KeyTableEmptyReason::kCategoryEmpty:
+      return QStringLiteral("category_empty");
+    case Shell::KeyTableEmptyReason::kFilteredOut:
+      return QStringLiteral("filtered_out");
+  }
+  return {};
 }
 
 auto KeyFilterModel::filterAcceptsRow(int source_row,

@@ -36,6 +36,9 @@
 
 #include "GFShellExport.h"
 #include "core/model/GpgKeyGenerateInfo.h"
+#include "shell/rules/KeyAlgoNames.h"
+#include "shell/rules/KeyGenValidity.h"
+#include "shell/rules/UidPattern.h"
 
 namespace GpgFrontend {
 
@@ -51,13 +54,13 @@ struct GF_SHELL_EXPORT KeyGenProfile {
   QString description;  ///< what the profile is for, in a sentence or two
   QString key_algo;
   QString key_algo_type;
-  QString key_validity = u"2y"_s;
+  QString key_validity = kDefaultKeyValidity;
   QString key_sub_algo;  ///< the second half of a hybrid primary, if any
   QString key_sub_algo_type;
   bool has_s_key = false;
   QString s_key_algo;
   QString s_key_algo_type;
-  QString s_key_validity = u"2y"_s;
+  QString s_key_validity = kDefaultKeyValidity;
   QString s_key_sub_algo;  ///< the second half of a hybrid subkey, if any
   QString s_key_sub_algo_type;
   /// The key format version asked for (6 for v6), 0 for the engine's
@@ -103,15 +106,34 @@ constexpr int kKeyGenProfileDescriptionMaxLen = 200;
 constexpr int kKeyGenProfileNameMaxLen = 96;
 
 /**
+ * @brief The type of an algorithm id a stored profile names without one.
+ *
+ * @p primary says the id is a primary key's, which a subkey table may not know
+ * (a hybrid signing algorithm). Empty when the id is unknown.
+ */
+using KeyAlgoTypeOf = std::function<QString(const QString& id, bool primary)>;
+
+/**
+ * @brief KeyAlgoTypeOf as the engine in use offers the algorithms.
+ *
+ * Asked only for an id stored without its type, so a profile that names every
+ * type is read without an engine.
+ */
+auto GF_SHELL_EXPORT EngineKeyAlgoTypeOf() -> KeyAlgoTypeOf;
+
+/**
  * @brief Read one profile from its stored form.
  *
  * The form is the one the old dialog cached, so profiles saved by an earlier
  * release read unchanged.
  *
  * @param obj the stored object
+ * @param type_of the type of an id stored without one
  * @return the profile, or nothing when the object is not one
  */
-auto GF_SHELL_EXPORT KeyGenProfileFromJson(const QJsonObject& obj)
+auto GF_SHELL_EXPORT
+KeyGenProfileFromJson(const QJsonObject& obj,
+                      const KeyAlgoTypeOf& type_of = EngineKeyAlgoTypeOf())
     -> std::optional<KeyGenProfile>;
 
 /**
@@ -123,7 +145,9 @@ auto GF_SHELL_EXPORT KeyGenProfileToJson(const KeyGenProfile& profile)
 /**
  * @brief Read a stored list, skipping entries that are not profiles.
  */
-auto GF_SHELL_EXPORT KeyGenProfilesFromJson(const QJsonArray& array)
+auto GF_SHELL_EXPORT
+KeyGenProfilesFromJson(const QJsonArray& array,
+                       const KeyAlgoTypeOf& type_of = EngineKeyAlgoTypeOf())
     -> QList<KeyGenProfile>;
 
 /**
@@ -195,42 +219,6 @@ auto GF_SHELL_EXPORT CheckKeyGenProfileName(
  */
 auto GF_SHELL_EXPORT
 DescribeKeyGenProfileNameProblem(KeyGenProfileNameProblem problem) -> QString;
-
-/// The validity choices offered, in order. "custom" is not among them.
-auto GF_SHELL_EXPORT KeyGenValidityPresets() -> QStringList;
-
-/**
- * @brief Whether a validity string means the key never expires.
- */
-auto GF_SHELL_EXPORT IsNeverExpiringValidity(const QString& validity) -> bool;
-
-/**
- * @brief When a key given @p validity from @p now expires.
- *
- * Understands the presets and the "<N>d" (days) and "<N>t" (seconds) forms.
- * Anything else means two years. A never-expiring validity gives a date a
- * century away, which is only a placeholder: the caller marks the key as not
- * expiring.
- */
-auto GF_SHELL_EXPORT ParseKeyGenValidity(const QString& validity,
-                                         const QDateTime& now) -> QDateTime;
-
-/**
- * @brief The validity string that describes an expiry.
- *
- * A preset when @p expire is that preset from @p now give or take a day, so
- * saving a profile right after choosing "1 year" keeps saying "1 year".
- * Otherwise the whole days to it, as "<N>d".
- */
-auto GF_SHELL_EXPORT KeyGenValidityFor(bool non_expired,
-                                       const QDateTime& expire,
-                                       const QDateTime& now) -> QString;
-
-/**
- * @brief How a validity string is shown: "2 years", "Never", "90 days".
- */
-auto GF_SHELL_EXPORT KeyGenValidityDisplayName(const QString& validity)
-    -> QString;
 
 /**
  * @brief A profile matched against what an engine can generate.
@@ -357,6 +345,19 @@ auto GF_SHELL_EXPORT KeyGenProfileFromInfo(
     const QDateTime& now) -> KeyGenProfile;
 
 /**
+ * @brief The profile an edit of @p base describes, for an editor that shows
+ * the algorithms and validity but not the key format.
+ *
+ * As KeyGenProfileFromInfo(), except for the format: the one @p base chose
+ * is kept, and one that only its old algorithms needed is dropped rather
+ * than written down as a choice nobody made.
+ */
+auto GF_SHELL_EXPORT
+KeyGenProfileFromEdit(const KeyGenProfile& base, const KeyGenerateInfo& key,
+                      const QSharedPointer<KeyGenerateInfo>& subkey,
+                      const QDateTime& now) -> KeyGenProfile;
+
+/**
  * @brief The key format a key must have to hold these algorithms.
  *
  * Post-quantum algorithms exist only in the v6 format.
@@ -376,6 +377,14 @@ auto GF_SHELL_EXPORT RequiredKeyVersion(
 auto GF_SHELL_EXPORT GetAlgoByIdType(const QString& id, const QString& type,
                                      const QList<KeyAlgo>& algos)
     -> std::tuple<bool, KeyAlgo>;
+
+/**
+ * @brief ResolveKeyGenProfile() against what the engine on @p channel can
+ * generate.
+ */
+auto GF_SHELL_EXPORT ResolveKeyGenProfileOn(int channel,
+                                            const KeyGenProfile& profile)
+    -> std::optional<ResolvedKeyGenProfile>;
 
 /**
  * @brief The profiles a channel's engine can generate, in stored order.
@@ -411,25 +420,6 @@ auto GF_SHELL_EXPORT CheckKeyGenIdentity(const QString& name,
                                          const QString& comment)
     -> KeyGenIdentityCheck;
 
-/// The settings object the key generation settings are stored under.
-inline constexpr const char* kKeyGenSettingsObject = "key_gen_settings";
-
-/// The profiles a profile stores, and the one Quick Generate uses.
-struct StoredKeyGenProfiles {
-  QList<KeyGenProfile> profiles;
-  QString default_profile;  ///< a profile's stored name; empty: the built-in
-};
-
-/**
- * @brief The key generation profiles stored in kKeyGenSettingsObject, or the
- * defaults when it holds none.
- *
- * Read only, profiles never written coming from the old cache as
- * LoadKeyGenSettings() finds them: an interface that just generates keys uses
- * what is there, and leaves the migration to the settings that write back.
- */
-auto GF_SHELL_EXPORT LoadStoredKeyGenProfiles() -> StoredKeyGenProfiles;
-
 /**
  * @brief What a new subkey is for.
  */
@@ -438,15 +428,6 @@ enum class SubkeyPurpose {
   kSign,
   kAuthenticate,
 };
-
-/**
- * @brief An existing key's algorithm, as a generation algorithm id.
- *
- * The engines name a key's algorithm in their own ways ("RSA3072" and
- * "RSA 3072", "ML-DSA-65_ED25519"); this is the id the generation tables use
- * for it ("rsa3072", "mldsa65").
- */
-auto GF_SHELL_EXPORT NormalizeKeyAlgoId(const QString& engine_name) -> QString;
 
 /**
  * @brief The algorithm a subkey for @p purpose should use under @p primary.
@@ -474,6 +455,21 @@ auto GF_SHELL_EXPORT ParseSubkeyPurpose(const QString& name)
     -> std::optional<SubkeyPurpose>;
 
 /**
+ * @brief The name ParseSubkeyPurpose() reads back: "encrypt", "sign" or
+ * "authenticate".
+ */
+auto GF_SHELL_EXPORT SubkeyPurposeName(SubkeyPurpose purpose) -> QString;
+
+/**
+ * @brief What a new subkey can be for under @p primary: the purposes
+ * SuggestSubkeyAlgo() finds an algorithm for in @p supported, encryption
+ * first. The others are offered, but cannot be chosen.
+ */
+auto GF_SHELL_EXPORT AvailableSubkeyPurposes(const QString& primary,
+                                             const QList<KeyAlgo>& supported)
+    -> QList<SubkeyPurpose>;
+
+/**
  * @brief Make @p info a subkey of @p algo for one job only: an algorithm that
  * could also sign is not made to.
  */
@@ -492,17 +488,12 @@ void GF_SHELL_EXPORT ApplySubkeyPurpose(KeyGenerateInfo& info,
 
 /**
  * @brief Give @p key the format its algorithms need: v6 for a post-quantum
- * one (RequiredKeyVersion()), else the interoperable v4.
+ * one (RequiredKeyVersion()). Otherwise a format already chosen (a profile's,
+ * after ApplyKeyGenProfile()) stays, and no choice becomes the interoperable
+ * v4.
  */
 void GF_SHELL_EXPORT ApplyDefaultKeyVersion(
     KeyGenerateInfo& key, const QSharedPointer<KeyGenerateInfo>& subkey);
-
-/**
- * @brief How an algorithm is called: "Ed25519", "RSA-4096", or both halves of
- * a hybrid, "ML-KEM-768 + X25519".
- */
-auto GF_SHELL_EXPORT DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub)
-    -> QString;
 
 /**
  * @brief A profile's algorithms in one line: "Ed25519 · X25519".
@@ -541,128 +532,6 @@ auto GF_SHELL_EXPORT KeyGenCurveWarning(
  */
 auto GF_SHELL_EXPORT KeyGenProfileCurveWarning(const ResolvedKeyGenProfile& r)
     -> QString;
-
-// ---- The made-up user ids of an anonymous key (the desktop's "Fill In
-// Anonymously" and Quick Generate; the phone's as well), from a pattern kept
-// with the key generation settings.
-
-/**
- * @brief How a quick user id is made up: one template per part.
- *
- * Each part is literal text with placeholders in braces:
- *
- * - `{token}`: 8 random letters and digits; `{token:N}` for N of them (4-32).
- *   Every `{token}` in one user id is the same, so the name and the email can
- *   share it; a shorter one is the start of a longer one.
- * - `{domain}`: a random 8-character domain label.
- * - `{tld}`: one of the reserved top-level domains (test, example, invalid),
- *   so a made-up address can never reach anybody.
- * - `{date}`: today, as yyyyMMdd; `{date:FORMAT}` in any Qt date and time
- *   format, such as `{date:yyyy-MM-dd}` or `{date:yyMMdd-HHmm}`.
- * - `{time}`: the time of day, as HHmmss.
- * - `{timestamp}`: seconds since 1970-01-01 UTC; `{timestamp:ms}` in
- *   milliseconds.
- * - `{{` and `}}`: a literal brace.
- *
- * Deliberately nothing that names this computer or its user: a public key is
- * published, and a user id made from the login name would say who made it.
- */
-struct GF_SHELL_EXPORT UidPattern {
-  QString name = u"anon-{token}"_s;
-  QString email = u"anon-{token}@{domain}.{tld}"_s;
-  QString comment;
-
-  auto operator==(const UidPattern& o) const -> bool {
-    return name == o.name && email == o.email && comment == o.comment;
-  }
-};
-
-/**
- * @brief A user id made from a pattern.
- */
-struct GF_SHELL_EXPORT ExpandedUid {
-  QString name;
-  QString email;
-  QString comment;
-};
-
-/// Where the randomness comes from; any 64 bits will do.
-using UidPatternRandom = std::function<quint64()>;
-
-/**
- * @brief The system's random source, for real use.
- */
-auto GF_SHELL_EXPORT SystemUidPatternRandom() -> UidPatternRandom;
-
-/**
- * @brief Fill a pattern in.
- *
- * An unknown placeholder is left as it is written; CheckUidPattern() is what
- * says it is wrong.
- *
- * @param pattern the pattern
- * @param random the random source
- * @param now what {date}, {time} and {timestamp} are; read in local time
- */
-auto GF_SHELL_EXPORT ExpandUidPattern(const UidPattern& pattern,
-                                      const UidPatternRandom& random,
-                                      const QDateTime& now) -> ExpandedUid;
-
-/**
- * @brief What is wrong with one part of a pattern.
- */
-enum class UidPatternProblem {
-  kNone,
-  kUnknownPlaceholder,
-  kUnbalancedBrace,
-  kNameEmpty,     ///< the name part gives an empty name
-  kInvalidText,   ///< the result holds '(', ')', '<', '>' or control chars
-  kInvalidEmail,  ///< the result is not an email address
-};
-
-/**
- * @brief What is wrong with each part of a pattern.
- */
-struct GF_SHELL_EXPORT UidPatternCheck {
-  UidPatternProblem name = UidPatternProblem::kNone;
-  UidPatternProblem email = UidPatternProblem::kNone;
-  UidPatternProblem comment = UidPatternProblem::kNone;
-
-  [[nodiscard]] auto Ok() const -> bool {
-    return name == UidPatternProblem::kNone &&
-           email == UidPatternProblem::kNone &&
-           comment == UidPatternProblem::kNone;
-  }
-};
-
-/**
- * @brief Whether a pattern makes a usable user id, whatever the random draw.
- *
- * The email part may be empty: a user id needs no address. The comment is
- * usually empty.
- */
-auto GF_SHELL_EXPORT CheckUidPattern(const UidPattern& pattern)
-    -> UidPatternCheck;
-
-/**
- * @brief The translated sentence for a problem; empty for kNone.
- */
-auto GF_SHELL_EXPORT DescribeUidPatternProblem(UidPatternProblem problem)
-    -> QString;
-
-/**
- * @brief Read a stored pattern; missing parts take their defaults.
- */
-auto GF_SHELL_EXPORT UidPatternFromJson(const QJsonObject& obj) -> UidPattern;
-
-/**
- * @brief The stored form of a pattern.
- */
-auto GF_SHELL_EXPORT UidPatternToJson(const UidPattern& pattern) -> QJsonObject;
-
-/// The durable cache the profiles lived in before they moved to Settings.
-inline constexpr const char* kLegacyKeyGenProfileCache =
-    "key_gen_easy_mode_config";
 
 /**
  * @brief The name a tile role is stored under.
@@ -857,24 +726,5 @@ auto GF_SHELL_EXPORT MigrateKeyGenSettings(KeyGenSO& settings) -> bool;
 auto GF_SHELL_EXPORT KeyGenSettingsFromStored(const QJsonObject& stored,
                                               const QJsonArray& legacy)
     -> KeyGenSO;
-
-/**
- * @brief The key generation settings, migrating them on first use.
- */
-auto GF_SHELL_EXPORT LoadKeyGenSettings() -> KeyGenSO;
-
-/**
- * @brief Store the key generation settings. Keys a newer build added are
- * kept.
- */
-void GF_SHELL_EXPORT StoreKeyGenSettings(const KeyGenSO& settings);
-
-/**
- * @brief Remember whether the key dialogs open in Expert Mode.
- *
- * Only that one value: a dialog holding an older copy of the settings must not
- * write the rest of it back.
- */
-void GF_SHELL_EXPORT StoreKeyGenExpertMode(bool on);
 
 }  // namespace GpgFrontend

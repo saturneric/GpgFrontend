@@ -28,9 +28,7 @@
 
 #include "ModuleListView.h"
 
-#include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
-#include "core/struct/settings_object/ModuleSO.h"
 #include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::UI {
@@ -311,7 +309,9 @@ void ModuleListView::init_view_style() {
   setEditTriggers(QAbstractItemView::NoEditTriggers);
   setSelectionMode(QAbstractItemView::SingleSelection);
   setMouseTracking(true);
-  setUniformItemSizes(true);
+  // Not uniform: a card without a description is a line shorter, and uniform
+  // sizes gave every card the first one's height, so the cards below it
+  // overlapped.
   setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
   setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
@@ -346,8 +346,7 @@ void ModuleListView::load_module_information() {
     const auto integrated_module = provenance.integrated;
     const auto activated = provenance.activated;
 
-    SettingsObject so(QString("module.%1.so").arg(module_id));
-    ModuleSO const module_so(so);
+    const auto module_so = Module::ReadModuleSettings(module_id);
 
     if (activated) active_count++;
 
@@ -357,6 +356,7 @@ void ModuleListView::load_module_information() {
 
     auto* item = new QStandardItem(name);
     item->setData(module_id, kModuleIdRole);
+    item->setData(u"module:"_s + module_id, kModuleRowKeyRole);
     item->setData(name, kModuleNameRole);
     item->setData(description, kModuleDescriptionRole);
     item->setData(author, kModuleAuthorRole);
@@ -400,6 +400,7 @@ void ModuleListView::load_module_information() {
     item->setData(false, kModuleAutoActivateRole);
     item->setData(true, kModulePackagedRole);
     item->setData(refusal.descriptor_path, kModuleRefusedDescriptorRole);
+    item->setData(u"refused:"_s + refusal.descriptor_path, kModuleRowKeyRole);
     item->setData(QStringList{display_id, refusal.reason}.join(' '),
                   kModuleSearchTextRole);
     item->setToolTip(PlainTextToolTip(refusal.reason));
@@ -415,11 +416,41 @@ void ModuleListView::load_module_information() {
 }
 
 void ModuleListView::Refresh() {
-  const auto previous = GetCurrentModuleID();
+  const auto previous = current_row_key();
+  const auto previous_id = GetCurrentModuleID();
 
   load_module_information();
 
-  if (!previous.isEmpty()) SelectModule(previous);
+  restore_selection(previous, previous_id, true);
+}
+
+auto ModuleListView::current_row_key() -> QString {
+  return currentIndex().data(kModuleRowKeyRole).toString();
+}
+
+void ModuleListView::restore_selection(
+    const QString& row_key, const Module::ModuleIdentifier& module_id,
+    bool by_id_too) {
+  if (row_key.isEmpty()) return;
+
+  // By the row, not by the module id: a refused copy of a module shares the
+  // live one's id, which sorts first and took the selection.
+  for (auto row = 0; row < proxy_model_->rowCount(); ++row) {
+    const auto index = proxy_model_->index(row, 0);
+    if (index.data(kModuleRowKeyRole).toString() == row_key) {
+      setCurrentIndex(index);
+      return;
+    }
+  }
+
+  if (by_id_too && !module_id.isEmpty()) {
+    SelectModule(module_id);
+    return;
+  }
+
+  // selection is gone (filtered out or removed)
+  setCurrentIndex({});
+  emit SignalSelectModule({});
 }
 
 void ModuleListView::SelectModule(const Module::ModuleIdentifier& module_id) {
@@ -437,15 +468,15 @@ void ModuleListView::SelectModule(const Module::ModuleIdentifier& module_id) {
 }
 
 void ModuleListView::SetSearchFilter(const QString& text) {
-  const auto previous = GetCurrentModuleID();
+  const auto previous = current_row_key();
   proxy_model_->setFilterFixedString(text);
-  if (!previous.isEmpty()) SelectModule(previous);
+  restore_selection(previous, {}, false);
 }
 
 void ModuleListView::SetCategoryFilter(ModuleCategory category) {
-  const auto previous = GetCurrentModuleID();
+  const auto previous = current_row_key();
   proxy_model_->SetCategory(category);
-  if (!previous.isEmpty()) SelectModule(previous);
+  restore_selection(previous, {}, false);
 }
 
 auto ModuleListView::GetCurrentModuleID() -> Module::ModuleIdentifier {

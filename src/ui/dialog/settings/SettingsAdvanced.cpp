@@ -37,6 +37,7 @@
 #include "core/function/SystemSecretStore.h"
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
+#include "core/utils/CommonUtils.h"
 #include "shell/present/SecurityDisplayNames.h"
 #include "ui/dialog/AppKeyPinDialog.h"
 
@@ -47,10 +48,9 @@ namespace {
 /// The memory-hardening level at which weekly key rotation is on.
 constexpr int kRotationSecureLevel = 3;
 
-/// Ring buffer bounds. The floor keeps a crash report useful; the ceiling keeps
-/// the buffer from dominating memory, since every entry is held in RAM.
-constexpr int kMinRingCapacity = 128;
-constexpr int kMaxRingCapacity = 65536;
+/// Ring buffer bounds, the same startup applies to every layer.
+constexpr int kMinRingCapacity = SettingItems::kMinLogRingBufferCapacity;
+constexpr int kMaxRingCapacity = SettingItems::kMaxLogRingBufferCapacity;
 
 /**
  * @brief Make a tooltip word-wrap instead of rendering as one long line.
@@ -75,7 +75,7 @@ auto WrappingToolTip(const QString& text) -> QString {
 }  // namespace
 
 AdvancedTab::AdvancedTab(QWidget* parent) : QWidget(parent) {
-  env_locked_keys_ = qApp->property("GFEnvLockedKeys").toStringList();
+  env_locked_keys_ = qApp->property(kAppPropEnvLockedKeys).toStringList();
 
   auto* security_box = new QGroupBox(tr("Security"), this);
   auto* security_form = new QFormLayout(security_box);
@@ -275,9 +275,10 @@ auto AdvancedTab::lock_if_pinned(QWidget* widget, const QString& user_key)
 void AdvancedTab::SetSettings() {
   // Read the resolved values off qApp rather than the settings store: those are
   // what the running process actually used, deployment overrides included.
-  const auto secure_level = qApp->property("GFSecureLevel").toInt();
-  const auto log_level = qApp->property("GFLogLevel").toInt();
-  const auto ring_capacity = qApp->property("GFLogRingBufferCapacity").toInt();
+  const auto secure_level = SecureLevelFromApp();
+  const auto log_level = qApp->property(kAppPropLogLevel).toInt();
+  const auto ring_capacity =
+      qApp->property(kAppPropLogRingBufferCapacity).toInt();
 
   const auto select = [](QComboBox* combo, int value) {
     const auto index = combo->findData(value);
@@ -291,7 +292,7 @@ void AdvancedTab::SetSettings() {
   const QSignalBlocker block_log(log_level_combo_);
   const QSignalBlocker block_ring(ring_capacity_spin_);
 
-  const auto protection = qApp->property("GFAppKeyProtection").toString();
+  const auto protection = qApp->property(kAppPropAppKeyProtection).toString();
   const auto protection_index = protection_combo_->findData(protection);
   if (protection_index != -1) {
     protection_combo_->setCurrentIndex(protection_index);
@@ -299,9 +300,11 @@ void AdvancedTab::SetSettings() {
 
   select(secure_level_combo_, secure_level);
   select(log_level_combo_, log_level);
-  ring_capacity_spin_->setValue(qBound(kMinRingCapacity,
-                                       ring_capacity > 0 ? ring_capacity : 1024,
-                                       kMaxRingCapacity));
+  ring_capacity_spin_->setValue(
+      qBound(kMinRingCapacity,
+             ring_capacity > 0 ? ring_capacity
+                               : SettingItems::kLogRingBufferCapacity.Default(),
+             kMaxRingCapacity));
 
   // What the controls showed, so ApplySettings() stores only what the user
   // moved. The resolved values include a `--log-level` given for this run and
@@ -478,7 +481,9 @@ auto AdvancedTab::apply_app_key_protection() -> bool {
   // Leaving PIN protection needs the PIN, as changing it does: otherwise
   // anyone at an unlocked machine could strip the protection in two clicks.
   if (from == AppKeyProtection::kPIN) {
-    AppKeyPinDialog verify(AppKeyPinDialog::Mode::kUNLOCK, this);
+    // Not the startup wording: cancelling here does not quit.
+    AppKeyPinDialog verify(AppKeyPinDialog::Mode::kUNLOCK,
+                           AppKeyConfirmPinTexts(), this);
     bool verified = false;
     while (verify.exec() == QDialog::Accepted) {
       const auto stored = mgr.ReadStoredKey();
@@ -531,7 +536,7 @@ auto AdvancedTab::apply_app_key_protection() -> bool {
 
   // Keep the resolved property honest: SetSettings() and the dialog's revert
   // path both read it, and it is what the file on disk now actually says.
-  qApp->setProperty("GFAppKeyProtection", AppKeyProtectionToString(to));
+  ProfileLoader::SetAppKeyProtectionInApp(to);
   change_pin_button_->setEnabled(to == AppKeyProtection::kPIN);
   return true;
 }

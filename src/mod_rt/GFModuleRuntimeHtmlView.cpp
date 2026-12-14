@@ -29,6 +29,7 @@
 #include "GFModuleRuntimeHtmlView.h"
 
 #include <QHash>
+#include <QScopeGuard>
 #include <list>
 #include <memory>
 
@@ -55,8 +56,14 @@ auto ViewHandlers() -> QHash<quint64, HtmlView::Handlers>& {
   return h;
 }
 
-auto PartRequests() -> QHash<quint64, HtmlViewRenderer::PartDone>& {
-  static QHash<quint64, HtmlViewRenderer::PartDone> r;
+/// A part asked for, and the view it was asked for.
+struct PartRequest {
+  quint64 view = 0;
+  HtmlViewRenderer::PartDone done;
+};
+
+auto PartRequests() -> QHash<quint64, PartRequest>& {
+  static QHash<quint64, PartRequest> r;
   return r;
 }
 
@@ -77,24 +84,28 @@ auto Registrations() -> std::list<Registration>& {
 
 void OnEvent(void* /*user*/, uint64_t view, int event, int value,
              const char* text) {
-  const auto it = ViewHandlers().constFind(view);
-  if (it == ViewHandlers().constEnd()) return;
-  const auto handlers = *it;  // a handler may destroy the view
-  switch (event) {
-    case GF_HTML_VIEW_EVENT_LOADED:
-      if (handlers.loaded) handlers.loaded(value != 0);
-      break;
-    case GF_HTML_VIEW_EVENT_LINK:
-      if (handlers.link) handlers.link(QString::fromUtf8(text));
-      break;
-    case GF_HTML_VIEW_EVENT_LOST:
-      // The Host has already forgotten it; so does the module.
-      ViewHandlers().remove(view);
-      if (handlers.lost) handlers.lost();
-      break;
-    default:
-      break;
-  }
+  // The Host calls this through a C pointer: a handler that throws is
+  // stopped here, and the event counts as delivered.
+  gf::runtime::Contain("html_view.event", [&]() {
+    const auto it = ViewHandlers().constFind(view);
+    if (it == ViewHandlers().constEnd()) return;
+    const auto handlers = *it;  // a handler may destroy the view
+    switch (event) {
+      case GF_HTML_VIEW_EVENT_LOADED:
+        if (handlers.loaded) handlers.loaded(value != 0);
+        break;
+      case GF_HTML_VIEW_EVENT_LINK:
+        if (handlers.link) handlers.link(QString::fromUtf8(text));
+        break;
+      case GF_HTML_VIEW_EVENT_LOST:
+        // The Host has already forgotten it; so does the module.
+        ViewHandlers().remove(view);
+        if (handlers.lost) handlers.lost();
+        break;
+      default:
+        break;
+    }
+  });
 }
 
 // --- renderer ops
@@ -103,34 +114,61 @@ auto RendererOf(void* user) -> HtmlViewRenderer* {
   return static_cast<Registration*>(user)->renderer.get();
 }
 
+// Each op is the Host calling through the renderer table. A renderer that
+// throws is stopped here: no widget, a failed load, nothing more.
+
 auto OpCreate(void* user, uint64_t view, const GFHtmlViewPolicy* policy)
     -> void* {
   if (policy == nullptr) return nullptr;
-  return RendererOf(user)->Create(view, *policy);
+  return gf::runtime::Contain(
+      "html_renderer.create", static_cast<void*>(nullptr),
+      [&]() -> void* { return RendererOf(user)->Create(view, *policy); });
 }
 
 auto OpLoad(void* user, uint64_t view, const char* session,
             GFBufferView document) -> int {
-  return RendererOf(user)->Load(view, QString::fromUtf8(session),
-                                gf::runtime::ViewBytes(document))
-             ? 0
-             : -1;
+  return gf::runtime::Contain("html_renderer.load", -1, [&]() {
+    return RendererOf(user)->Load(view, QString::fromUtf8(session),
+                                  gf::runtime::ViewBytes(document))
+               ? 0
+               : -1;
+  });
 }
 
-void OpClear(void* user, uint64_t view) { RendererOf(user)->Clear(view); }
+void OpClear(void* user, uint64_t view) {
+  gf::runtime::Contain("html_renderer.clear",
+                       [&]() { RendererOf(user)->Clear(view); });
+}
 
 void OpDestroyed(void* user, uint64_t view) {
-  RendererOf(user)->Destroyed(view);
+  gf::runtime::Contain("html_renderer.destroyed",
+                       [&]() { RendererOf(user)->Destroyed(view); });
+  // The Host delivers nothing to a view that is gone, so whatever was still
+  // asked for it would otherwise wait here, callback and all, until the
+  // module is deactivated. After the renderer, which may cancel its own, and
+  // even when it threw.
+  gf::runtime::Contain("html_renderer.destroyed", [&]() {
+    PartRequests().removeIf([view](QHash<quint64, PartRequest>::iterator it) {
+      return it.value().view == view;
+    });
+  });
 }
 
 void OnPartDone(void* /*user*/, uint64_t request, int status, const char* mime,
                 GFBufferRef data) {
   auto* ctx = gf::runtime::SdkContext();
-  const auto bytes =
-      data == nullptr ? QByteArray() : gf::runtime::ViewBytes(data);
-  if (data != nullptr) GFBufferRelease(ctx, data);
-  const auto done = PartRequests().take(request);
-  if (done) done(status, QString::fromUtf8(mime), bytes);
+  gf::runtime::Contain("html_renderer.part_done", [&]() {
+    QByteArray bytes;
+    if (data != nullptr) {
+      // The handle is the module's: released before the callback runs, and
+      // even when the copy fails.
+      const auto release =
+          qScopeGuard([ctx, data]() { GFBufferRelease(ctx, data); });
+      bytes = gf::runtime::ViewBytes(data);
+    }
+    const auto part = PartRequests().take(request);
+    if (part.done) part.done(status, QString::fromUtf8(mime), bytes);
+  });
 }
 
 }  // namespace
@@ -216,7 +254,7 @@ auto HtmlViewRenderer::RequestPart(quint64 view, const QString& session,
   if (rc != GF_HTML_VIEW_OK) return 0;
   // Recorded before anything can answer: the Host never answers inside the
   // request itself.
-  PartRequests().insert(request, std::move(done));
+  PartRequests().insert(request, {view, std::move(done)});
   return request;
 }
 

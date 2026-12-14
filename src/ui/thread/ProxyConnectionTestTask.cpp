@@ -76,9 +76,7 @@ void GpgFrontend::UI::ProxyConnectionTestTask::slot_process_network_reply(
 
   const bool reachable =
       reply->error() == QNetworkReply::NoError && !buffer.isEmpty();
-  result_ = reachable ? "Reachable" : "Not Reachable";
 
   emit SignalProxyConnectionTestDone(reachable);
-  emit SignalProxyConnectionTestResult(result_);
   emit SignalTaskShouldEnd(0);
 }

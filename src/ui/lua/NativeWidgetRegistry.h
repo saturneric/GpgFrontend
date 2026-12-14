@@ -43,6 +43,13 @@ enum class NativeWidgetKind {
   kPAGE = 4,  ///< a page in the main window's tab area
 };
 
+/// A document view's answer to a close.
+enum class NativeCloseAnswer {
+  kMAY,     ///< the tab may close now
+  kKEEP,    ///< the view, or the user it asked, keeps it
+  kFAILED,  ///< the module failed while answering: the user is asked
+};
+
 /// What the Host may ask of a document view. Adapted from the C ops table by
 /// the SDK host layer, which enters module code properly for each call.
 struct GF_UI_EXPORT NativeDocumentOps {
@@ -67,8 +74,7 @@ struct GF_UI_EXPORT NativeDocumentOps {
   // A document the module persists itself (persistence = "module").
   std::function<bool(quint64, const QString&)> open_path;
   std::function<bool(quint64, bool save_as)> save_requested;
-  /// true: it may close now.
-  std::function<bool(quint64)> close_requested;
+  std::function<NativeCloseAnswer(quint64)> close_requested;
   std::function<void(quint64)> find_requested;
   /// true: taken; the view encrypts the document itself.
   std::function<bool(quint64)> encrypt_requested;
@@ -79,8 +85,9 @@ struct GF_UI_EXPORT NativeDocumentOps {
   /// false: Save and Save As are greyed out.
   std::function<bool(quint64)> save_allowed;
   /// The user's save (true) or discard choice, carried out without asking.
-  /// true: it may close now; nullopt: not supported, ask close_requested.
-  std::function<std::optional<bool>(quint64, bool save)> close_decided;
+  /// nullopt: not supported, ask close_requested.
+  std::function<std::optional<NativeCloseAnswer>(quint64, bool save)>
+      close_decided;
   /// Quitting with Restore text editor pages on: bring what save gives up to
   /// date. true: done, the tab is cached instead of asked about.
   std::function<bool(quint64)> prepare_recovery;

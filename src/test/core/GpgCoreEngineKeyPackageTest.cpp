@@ -89,7 +89,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageOpensOnlyWithItsPin) {
   // the wizard can ask for it again.
   auto [wrong_err, wrong_data] =
       opera.OpenKeyPackage(package_path, key_path, GFBuffer(QString("nope")));
-  EXPECT_EQ(wrong_err, "Decrypt the Key of Key Package Failed");
+  EXPECT_EQ(wrong_err, QString{kKeyPackageKeyFileDecryptError});
   EXPECT_TRUE(wrong_data.Empty());
 
   auto [err, data] = opera.OpenKeyPackage(package_path, key_path,
@@ -226,6 +226,7 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   const auto written = opera.GenerateKeyPackageV3Sync(request);
   ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
   ASSERT_FALSE(written.plain_key.Empty());
+  EXPECT_FALSE(written.key_not_owner_only);
   EXPECT_TRUE(written.plain_key.ConvertToQString().startsWith("gfkp3:"));
   EXPECT_FALSE(QFileInfo::exists(dir.filePath("pkg.key")));
 
@@ -257,6 +258,42 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithAPlainKeyOpensWithItsText) {
   EXPECT_TRUE(wrong_data.Empty());
 
   DeleteKey(key);
+}
+
+// On a file system without permissions (FAT on a USB stick) the package and
+// its key are written all the same, and the caller learns the key is not
+// owner-only.
+TEST_P(GpgCoreEngineTest, KeyPackageV3IsWrittenWhereFilesCannotBeOwnerOnly) {
+  auto key = GenerateFullKey("key_package_v3_fat");
+  ASSERT_TRUE(key != nullptr);
+  const auto drop_key = qScopeGuard([this, &key] { DeleteKey(key); });
+
+  RefuseOwnerOnlyForTesting(true);
+  const auto restore = qScopeGuard([] { RefuseOwnerOnlyForTesting(false); });
+
+  for (const auto protection :
+       {KeyPackageProtection::kPLAIN, KeyPackageProtection::kPIN_FILE}) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    KeyPackageV3Request request;
+    request.package_path = dir.filePath("pkg.gfpack");
+    request.key_path = dir.filePath("pkg.gfkey");
+    request.keys = {key};
+    request.protection = protection;
+    // As the two tests above write them.
+    request.secret = protection == KeyPackageProtection::kPIN_FILE;
+    if (protection == KeyPackageProtection::kPIN_FILE) {
+      request.pin = GFBuffer(QString("1234-pin"));
+    }
+
+    const auto written =
+        KeyPackageOperator::GetInstance(Channel()).GenerateKeyPackageV3Sync(
+            request);
+    ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+    EXPECT_TRUE(written.key_not_owner_only);
+    EXPECT_TRUE(QFileInfo::exists(request.package_path));
+    EXPECT_TRUE(QFileInfo::exists(request.key_path));
+  }
 }
 
 TEST_P(GpgCoreEngineTest, KeyPackageV3OfPublicKeysOpensWithNothing) {
@@ -410,6 +447,46 @@ TEST_P(GpgCoreEngineTest, KeyPackageV3WithADamagedHeaderSaysSo) {
   auto [err, data] =
       opera.OpenKeyPackage(request.package_path, request.key_path, request.pin);
   EXPECT_EQ(err, "The Key Package Is Damaged");
+  EXPECT_TRUE(data.Empty());
+
+  DeleteKey(key);
+}
+
+// A version 3 package whose header reads but whose keys do not says it is
+// damaged with its own stage, not with the engine's sentence, which no import
+// wizard knows and which fell through to "could not be imported".
+TEST_P(GpgCoreEngineTest, KeyPackageV3WithDamagedKeysSaysSo) {
+  auto key = GenerateFullKey("key_package_v3_damaged_keys");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  KeyPackageV3Request request;
+  request.package_path = dir.filePath("pkg.gfpack");
+  request.key_path = dir.filePath("pkg.key");
+  request.keys = {key};
+  request.protection = KeyPackageProtection::kPIN_FILE;
+  request.pin = GFBuffer(QString("1234-pin"));
+
+  auto& opera = KeyPackageOperator::GetInstance(Channel());
+  const auto written = opera.GenerateKeyPackageV3Sync(request);
+  ASSERT_TRUE(written.error.isEmpty()) << written.error.toStdString();
+
+  // Keep the header, garble the end, where the sealed keys are.
+  auto [read_ok, bytes] = ReadFileGFBuffer(request.package_path);
+  ASSERT_TRUE(read_ok);
+  auto damaged = bytes.ConvertToQByteArray();
+  ASSERT_GT(damaged.size(), 128);
+  for (qsizetype i = damaged.size() - 32; i < damaged.size(); ++i) {
+    damaged[i] = static_cast<char>(damaged.at(i) ^ 0x5A);
+  }
+  ASSERT_TRUE(WriteFileGFBuffer(request.package_path, GFBuffer(damaged)));
+  EXPECT_FALSE(
+      KeyPackageOperator::InspectKeyPackage(request.package_path).damaged);
+
+  auto [err, data] =
+      opera.OpenKeyPackage(request.package_path, request.key_path, request.pin);
+  EXPECT_EQ(err, QString{kKeyPackageContentDamagedError});
   EXPECT_TRUE(data.Empty());
 
   DeleteKey(key);

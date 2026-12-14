@@ -36,6 +36,7 @@
 #include <QScopeGuard>
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <thread>
 
@@ -132,7 +133,14 @@ auto ClearSessionRootContents(const QString &path) -> void {
   for (const auto &entry :
        dir.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot |
                          QDir::Hidden | QDir::System)) {
-    if (entry.fileName() == "profile.lock") continue;
+    // The lock is the live process's. The two backup-exclusion markers were
+    // written by Provision() and nothing writes them again: removing them
+    // would let a backup tool copy the plaintext session tree.
+    const auto name = entry.fileName();
+    if (name == "profile.lock" || name == "CACHEDIR.TAG" ||
+        name == ".nobackup") {
+      continue;
+    }
     RemoveTreeWithoutFollowingLinks(entry.absoluteFilePath());
   }
 }
@@ -835,6 +843,22 @@ auto ProfilePackagePayloadCap() -> qint64 {
   return kPayloadCapCeiling;
 }
 
+auto ProfilePackageExtractCeiling(qint64 package_bytes,
+                                  qint64 declared_uncompressed) -> qint64 {
+  constexpr qint64 kFloor = static_cast<qint64>(64) * 1024 * 1024;
+  constexpr qint64 kMax = std::numeric_limits<qint64>::max();
+
+  if (declared_uncompressed > 0) {
+    const auto headroom = declared_uncompressed / 10;
+    if (declared_uncompressed > kMax - headroom) return kMax;
+    return qMax(kFloor, declared_uncompressed + headroom);
+  }
+
+  constexpr qint64 kRatio = 100;
+  if (package_bytes > kMax / kRatio) return kMax;
+  return qMax(kFloor, package_bytes * kRatio);
+}
+
 auto MakeProfilePackageScratchDir(const QString &profiles_root,
                                   const QString &purpose) -> QString {
   for (int attempt = 0; attempt < 64; ++attempt) {
@@ -845,6 +869,21 @@ auto MakeProfilePackageScratchDir(const QString &profiles_root,
     if (!QFileInfo::exists(candidate)) return candidate;
   }
   return {};
+}
+
+auto RemoveProfilePackageScratchDirs(const QString &profiles_root,
+                                     const QString &purpose) -> int {
+  if (profiles_root.isEmpty() || purpose.isEmpty()) return 0;
+
+  int removed = 0;
+  const QDir root(profiles_root);
+  const auto names = root.entryList(
+      {QString(".gfp-%1-*").arg(purpose)},
+      QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks);
+  for (const auto &name : names) {
+    if (QDir(root.filePath(name)).removeRecursively()) ++removed;
+  }
+  return removed;
 }
 
 auto SettingTravelsInPackage(const QString &key) -> bool {
@@ -1041,7 +1080,8 @@ auto PeekProfilePackageManifest(const QString &package_path,
 
 auto ReadProfilePackage(const QString &package_path, const QString &staging_dir,
                         const GFBuffer &passphrase,
-                        const ProfileExtractionRouting &routing)
+                        const ProfileExtractionRouting &routing,
+                        qint64 declared_uncompressed)
     -> ProfilePackageReadResult {
   ProfilePackageReadResult result;
 
@@ -1129,11 +1169,11 @@ auto ReadProfilePackage(const QString &package_path, const QString &staging_dir,
     }
   }
 
-  // Derived from what the file weighs rather than from anything it claims about
-  // itself: an archive that says it is small and is not dies early instead of
-  // filling the disk.
+  // From the size the manifest recorded when the caller has read it, else from
+  // what the file weighs: an archive that says it is small and is not dies
+  // early instead of filling the storage that was sized from that claim.
   auto policy = ArchiveExtractPolicy::Strict(
-      qMax(static_cast<qint64>(64) * 1024 * 1024, file_bytes * 100), 200000);
+      ProfilePackageExtractCeiling(file_bytes, declared_uncompressed), 200000);
 
   auto exchanger = CreateStandardGFDataExchanger();
 
@@ -1229,7 +1269,7 @@ auto ReadProfilePackage(const QString &package_path, const QString &staging_dir,
 
   QString unpack_reason;
   const auto error = ArchiveFileOperator::ExtractArchiveFromDataExchangerSync(
-      exchanger, staging_dir, policy, divert, sink, {}, &unpack_reason);
+      exchanger, staging_dir, policy, divert, sink, &unpack_reason);
 
   // Before the join, always. The exchanger is a bounded ring and its writer
   // blocks when it fills, so a feeder still pushing when the extraction gives
@@ -1544,6 +1584,44 @@ auto MoveTreeAcrossFilesystems(const QString &source,
   return true;
 }
 
+namespace {
+
+/// Remove from an extracted package tree whatever IsAcceptedFromPackage()
+/// refuses, and say what went.
+auto DropEntriesNotAcceptedFromPackage(const QString &tree) -> QStringList {
+  const QDir base(tree);
+  QStringList dropped;
+
+  // Collected first and removed afterwards, so the walk never descends into a
+  // directory it has already deleted. Links are not followed: extraction
+  // refuses them, and a walk that followed one could leave the tree.
+  QStringList doomed;
+  QDirIterator it(tree,
+                  QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot |
+                      QDir::Hidden | QDir::System,
+                  QDirIterator::Subdirectories);
+  while (it.hasNext()) {
+    const auto path = it.next();
+    const auto relative = base.relativeFilePath(path);
+    if (IsAcceptedFromPackage(relative)) continue;
+
+    // Inside a directory already being dropped: the directory covers it.
+    const bool covered = std::any_of(doomed.cbegin(), doomed.cend(),
+                                     [&relative](const QString &parent) {
+                                       return relative.startsWith(parent + "/");
+                                     });
+    if (!covered) doomed << relative;
+  }
+
+  for (const auto &relative : doomed) {
+    RemoveTreeWithoutFollowingLinks(base.filePath(relative));
+    dropped << relative;
+  }
+  return dropped;
+}
+
+}  // namespace
+
 auto AdoptExtractedProfile(const QString &staging_dir,
                            const QString &profile_root, const QString &id,
                            const QString &display_name,
@@ -1557,6 +1635,16 @@ auto AdoptExtractedProfile(const QString &staging_dir,
 
   if (!QDir().mkpath(profile_root)) {
     return "the profile folder could not be created";
+  }
+
+  // Before anything moves: the package is not ours, and an export's own rules
+  // say nothing about what a hand-made one holds. Whatever an export never
+  // writes -- native modules, logs, GnuPG option files, a top-level name the
+  // area table does not know -- is left behind rather than adopted.
+  const auto dropped = DropEntriesNotAcceptedFromPackage(tree);
+  if (!dropped.isEmpty()) {
+    LOG_W() << "profile package: left out" << dropped.size()
+            << "entries a profile package never carries:" << dropped;
   }
 
   // Moved entry by entry rather than renamed wholesale, because the destination
@@ -1602,6 +1690,11 @@ auto AdoptExtractedProfile(const QString &staging_dir,
   // them up, not to a file that arrived from somewhere else, so none of them
   // is taken over.
   marker.deployment.clear();
+
+  // The same goes for which module publishers it trusts and which modules it
+  // enabled: sealed data objects, removed at the first start (see
+  // ForgetCarriedModuleTrust()).
+  marker.reset_module_trust = true;
 
   if (!WriteProfileMarker(ProfileMarkerPathFor(profile_root), marker)) {
     return "the profile could not be recorded";
@@ -1701,7 +1794,7 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
     // Held, not probed, until the session is gone: a probe lets go at once,
     // and a window opening this very package in that gap would have its live
     // session deleted underneath it.
-    const auto held = ProfileLock::Hold(path);
+    auto held = ProfileLock::Hold(path);
     if (held == nullptr) continue;
 
     // The storage first, because the anchor is the only thing that knows where
@@ -1722,7 +1815,7 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
       continue;
     }
 
-    if (RemoveTreeWithoutFollowingLinks(path).isEmpty()) {
+    if (ProfileLock::RemoveHeldRoot(std::move(held), path).isEmpty()) {
       LOG_I() << "removed a session left behind by a process that is gone:"
               << path;
       ++removed;
@@ -1733,7 +1826,8 @@ auto SweepTransientProfileRoots(const QString &profiles_root,
 }
 
 auto OpenPackageSession(const QString &package_path, ProfileAccessor &storage,
-                        const GFBuffer &passphrase, int this_schema_version)
+                        const GFBuffer &passphrase, int this_schema_version,
+                        qint64 declared_uncompressed)
     -> ProfileSessionOpenResult {
   ProfileSessionOpenResult result;
 
@@ -1810,8 +1904,8 @@ auto OpenPackageSession(const QString &package_path, ProfileAccessor &storage,
     };
   }
 
-  const auto read =
-      ReadProfilePackage(package_path, staging, passphrase, routing);
+  const auto read = ReadProfilePackage(package_path, staging, passphrase,
+                                       routing, declared_uncompressed);
   if (!read.Ok()) {
     result.status = read.status;
     result.detail = read.detail;

@@ -145,7 +145,7 @@ KeyGenProfileEditDialog::KeyGenProfileEditDialog(
 
 auto KeyGenProfileEditDialog::Profile() const -> KeyGenProfile {
   auto profile =
-      KeyGenProfileFromInfo(*key_info_, subkey_info_, CurrentDateTime());
+      KeyGenProfileFromEdit(base_, *key_info_, subkey_info_, CurrentDateTime());
   profile.name = name_edit_->text().trimmed();
   profile.description = description_edit_->text().trimmed();
   profile.hidden = base_.hidden;

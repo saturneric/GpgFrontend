@@ -28,7 +28,8 @@
 
 #include "IOUtils.h"
 
-#include "core/function/GFBufferFactory.h"
+#include <atomic>
+
 #include "core/utils/FilesystemUtils.h"
 #include "plat/common/PlatformFs.h"
 
@@ -43,7 +44,10 @@ struct FileDigests {
 /// MD5, SHA-1 and SHA-256 of the file at @p file_path, read once; nullopt
 /// when it cannot be opened or a read fails (a digest of what was read so
 /// far would look valid and be wrong).
-auto GetFileDigestsQt(const QString& file_path) -> std::optional<FileDigests> {
+/// Nothing when the file cannot be read whole, or when @p stop was set before
+/// it was.
+auto GetFileDigestsQt(const QString& file_path, const std::atomic_bool* stop)
+    -> std::optional<FileDigests> {
   QFile file(file_path);
   if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
 
@@ -55,6 +59,8 @@ auto GetFileDigestsQt(const QString& file_path) -> std::optional<FileDigests> {
   const auto buffer_size = static_cast<qint64>(buffer.Size());
 
   while (!file.atEnd()) {
+    // Checked between reads: a multi-gigabyte image is a long wait.
+    if (stop != nullptr && stop->load()) return std::nullopt;
     const auto n = file.read(buffer.Data(), buffer_size);
     if (n < 0) return std::nullopt;
     if (n == 0) break;
@@ -216,7 +222,24 @@ auto ReadFileGFBuffer(const QString& file_name) -> std::tuple<bool, GFBuffer> {
   return {true, std::move(buf)};
 }
 
-auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
+namespace {
+
+#ifdef GF_BUILD_TESTS
+std::atomic_bool g_refuse_owner_only{false};
+#endif
+
+auto MakeOwnerOnly(QFileDevice& file) -> bool {
+#ifdef GF_BUILD_TESTS
+  if (g_refuse_owner_only) return false;
+#endif
+  return file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+}
+
+auto WriteGFBufferAtomically(const QString& file_name, const GFBuffer& data,
+                             bool require_owner_only, bool& owner_only)
+    -> bool {
+  owner_only = false;
+
   // QSaveFile writes through a link to its target. Secret material must land
   // at the path that was chosen, not wherever a link there points.
   if (QFileInfo(file_name).isSymLink()) {
@@ -233,10 +256,13 @@ auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
   QSaveFile file(file_name);
   if (!file.open(QIODevice::WriteOnly)) return false;
 
-  if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+  owner_only = MakeOwnerOnly(file);
+  if (!owner_only) {
     LOG_W() << "cannot restrict the permissions of:" << file_name;
-    file.cancelWriting();
-    return false;
+    if (require_owner_only) {
+      file.cancelWriting();
+      return false;
+    }
   }
 
   const auto size = static_cast<qint64>(data.Size());
@@ -245,10 +271,38 @@ auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
     return false;
   }
 
-  return file.commit();
+  if (!file.commit()) return false;
+
+  // A file system without permissions can also take the change and keep
+  // none of it (FAT mounted "quiet"): what counts is the mode it reports.
+  if (owner_only && !require_owner_only &&
+      Platform::OwnerOnlyPermissionsAreEnforced()) {
+    constexpr auto kOthers = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                             QFileDevice::ReadOther | QFileDevice::WriteOther;
+    owner_only = (QFileInfo(file_name).permissions() & kOthers) == 0;
+  }
+  return true;
 }
 
-auto CalculateFileHashInfo(const QString& file_path)
+}  // namespace
+
+auto WriteFileGFBuffer(const QString& file_name, GFBuffer data) -> bool {
+  bool owner_only = false;
+  return WriteGFBufferAtomically(file_name, data, true, owner_only);
+}
+
+auto WriteFileGFBufferOwnerOnlyIfPossible(const QString& file_name,
+                                          const GFBuffer& data,
+                                          bool& owner_only) -> bool {
+  return WriteGFBufferAtomically(file_name, data, false, owner_only);
+}
+
+#ifdef GF_BUILD_TESTS
+void RefuseOwnerOnlyForTesting(bool refuse) { g_refuse_owner_only = refuse; }
+#endif
+
+auto CalculateFileHashInfo(const QString& file_path,
+                           const std::atomic_bool* stop)
     -> QList<QPair<QString, QString>> {
   QList<QPair<QString, QString>> fields;
 
@@ -257,7 +311,7 @@ auto CalculateFileHashInfo(const QString& file_path)
 
   // Read and hash the file exactly once; everything else is derived from these
   // fields so no consumer ever has to parse formatted text back into data.
-  const auto digests = GetFileDigestsQt(file_path);
+  const auto digests = GetFileDigestsQt(file_path, stop);
   if (!digests) return fields;
 
   fields.append({QCoreApplication::tr("Filename"), info.fileName()});
@@ -285,28 +339,6 @@ auto FormatFileHashInfo(const QList<QPair<QString, QString>>& fields)
   ss << Qt::endl;
 
   return ss.readAll();
-}
-
-auto CalculateHash(const QString& file_path) -> QString {
-  QFileInfo const info(file_path);
-  const auto fields = CalculateFileHashInfo(file_path);
-  if (fields.isEmpty()) {
-    QString buffer;
-    QTextStream ss(&buffer);
-    ss << "# " << QCoreApplication::tr("Error: cannot read target file")
-       << Qt::endl;
-    ss << "- " << QCoreApplication::tr("Filename") << QCoreApplication::tr(": ")
-       << info.fileName() << Qt::endl;
-    return ss.readAll();
-  }
-
-  return FormatFileHashInfo(fields);
-}
-
-auto GetTempFilePath() -> QString {
-  QString const temp_dir = QDir::tempPath();
-  QString const filename = QUuid::createUuid().toString() + ".data";
-  return temp_dir + "/" + filename;
 }
 
 namespace {
@@ -408,6 +440,18 @@ auto CommitSafeOutputFile(const QString& temp_path, const QString& final_path,
                   .arg(final_info.fileName(), UnpredictableSuffix()));
 
   bool has_backup = false;
+
+  // A file over a file in one step. Moved aside first, as below, a crash
+  // between the two renames left the user's file under a hidden name and
+  // nothing at its own. The two steps stay for a folder, which no rename
+  // replaces, and for a file the one step could not replace (read-only on
+  // Windows), so this is never worse than before.
+  const QFileInfo staged_info(temp_path);
+  if (final_info.isFile() && !final_info.isSymLink() && staged_info.isFile() &&
+      !staged_info.isSymLink() &&
+      Platform::ReplaceFileRetryingWhileBusy(temp_path, final_path)) {
+    return true;
+  }
 
   // Files and directories alike (an archive decryption stages a directory).
   // Retried for a moment on Windows, where a virus scanner or the indexer
@@ -519,37 +563,6 @@ auto DirectorySize(const QString& path) -> qint64 {
     }
   }
   return total;
-}
-
-auto CalculateBinaryChacksum(QIODevice& io) -> QString {
-  // Integrity digests belong to GFBufferFactory, which is where the module
-  // pipeline computes every one it compares against. This kept a private
-  // QCryptographicHash loop, so the digest a module was admitted on came from
-  // a different library than the digest its package was signed over.
-  // (GetFileDigestsQt() above is unrelated: it offers several algorithms for
-  // the file-info panel to display, and nothing decides anything on its
-  // output.)
-  return GFBufferFactory::Sha256HexOfDevice(io);
-}
-
-auto CalculateBinaryChacksum(const QString& path) -> QString {
-  // check file info and access rights
-  QFileInfo info(path);
-  if (!info.exists() || !info.isFile() || !info.isReadable()) {
-    LOG_W() << "get info for file: " << info.filePath()
-            << " error, exists: " << info.exists();
-    return {};
-  }
-
-  // open and read file
-  QFile f(info.filePath());
-  if (!f.open(QIODevice::ReadOnly)) {
-    LOG_W() << "open " << path
-            << "to calculate checksum error: " << f.errorString();
-    return {};
-  }
-
-  return CalculateBinaryChacksum(f);
 }
 
 }  // namespace GpgFrontend

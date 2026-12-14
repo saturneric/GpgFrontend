@@ -33,18 +33,17 @@
 
 extern "C" {
 
-// Wipe and free a NUL-terminated C string the host allocated (SMAMalloc) and
-// handed to the Rust engine, as GFCoreRust.h declares it. NOLINTNEXTLINE
-void gfc_secure_free_cstr(char *cstr);
-
-// NOLINTNEXTLINE
-void gfc_secure_free(void *ptr, void *);
+// Wipe and free a NUL-terminated C string the host allocated (SMASecMalloc) and
+// handed to the Rust engine, as GFCoreRust.h declares it. Exported so the unit
+// tests can call it as the engine does. NOLINTNEXTLINE
+void GF_CORE_EXPORT gfc_secure_free_cstr(char *cstr);
 
 // Securely free a length-delimited byte buffer allocated by the host
-// (SMAMalloc) and handed to the Rust engine. Unlike gfc_secure_free_cstr(), the
-// length is passed explicitly, so the wipe never depends on a NUL terminator
-// and can never read past the allocation. Use this for any non-C-string buffer
-// (e.g. the passphrase bytes returned by FetchPasswordCallback). Passing
-// nullptr / len 0 is a no-op free. NOLINTNEXTLINE
-void gfc_secure_free_buffer(uint8_t *ptr, size_t len);
+// (SMASecMalloc) and handed to the Rust engine. Unlike gfc_secure_free_cstr(),
+// the length is passed explicitly, so the wipe never depends on a NUL
+// terminator and can never read past the allocation. Use this for any
+// non-C-string buffer (e.g. the passphrase bytes returned by
+// FetchPasswordCallback). Passing nullptr / len 0 is a no-op free.
+// NOLINTNEXTLINE
+void GF_CORE_EXPORT gfc_secure_free_buffer(uint8_t *ptr, size_t len);
 }

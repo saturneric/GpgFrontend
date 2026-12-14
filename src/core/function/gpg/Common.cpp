@@ -31,25 +31,25 @@
 #include "core/function/gpg/GpgComponentManager.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/module/ModuleManager.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
 
+auto GnuPGEngineVersionOf(const QString& gpg_version,
+                          const QString& agent_version) -> QString {
+  if (gpg_version.isEmpty() && agent_version.isEmpty()) return "0.0.0";
+  if (gpg_version.isEmpty()) return agent_version;
+  if (agent_version.isEmpty()) return gpg_version;
+  return GFCompareSoftwareVersion(gpg_version, agent_version) <= 0
+             ? gpg_version
+             : agent_version;
+}
+
 auto GetEngineVersionGnuPGImpl(OpenPGPContext& ctx) -> QString {
-  auto ver =
-      GpgComponentManager::GetInstance(ctx.GetChannel()).GetGpgAgentVersion();
-
-  if (!ver.isEmpty()) {
-    return ver;
-  }
-
-  auto gnupg_version = Module::RetrieveRTValueTypedOrDefault<>(
-      "core", "gpgme.ctx.gnupg_version", QString{});
-
-  if (!gnupg_version.isEmpty()) {
-    return gnupg_version;
-  }
-
-  return "0.0.0";
+  return GnuPGEngineVersionOf(
+      Module::RetrieveRTValueTypedOrDefault<>("core", "gpgme.ctx.gnupg_version",
+                                              QString{}),
+      GpgComponentManager::GetInstance(ctx.GetChannel()).GetGpgAgentVersion());
 }
 
 auto BuildOpenPGPContextGnuPGImpl(int channel,

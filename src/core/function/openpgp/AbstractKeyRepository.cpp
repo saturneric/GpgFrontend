@@ -52,7 +52,12 @@ auto AbstractKeyRepository::Fetch() -> GpgAbstractKeyPtrList {
 }
 
 auto AbstractKeyRepository::FlushCache() -> bool {
-  return key_.FlushKeyCache() && kg_.FlushCache();
+  // Both, whatever the first answers: a key listing that failed keeps the
+  // keys read last time, and the groups are checked against those rather than
+  // left as they were before the change that asked for this flush.
+  const auto keys_flushed = key_.FlushKeyCache();
+  const auto groups_flushed = kg_.FlushCache();
+  return keys_flushed && groups_flushed;
 }
 
 auto AbstractKeyRepository::GetKey(const QString& key_id) -> GpgAbstractKeyPtr {

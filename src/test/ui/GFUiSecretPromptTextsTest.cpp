@@ -35,6 +35,7 @@ namespace GpgFrontend::Test {
 
 namespace {
 
+using UI::AppKeyConfirmPinTexts;
 using UI::DefaultSecretPromptTexts;
 using UI::kMinSecretLength;
 using UI::SecretPromptMode;
@@ -208,6 +209,27 @@ TEST(SecretPromptTextsTest, EveryStringAPromptWillRenderIsPopulated) {
       }
     }
   }
+}
+
+TEST(SecretPromptTextsTest, ConfirmingThePinInSettingsDoesNotSpeakOfQuitting) {
+  // Settings asks for the current PIN before it drops or changes the
+  // protection. The startup prompt's words do not fit there: its cancel button
+  // says "Quit", and here cancelling only keeps the protection as it is.
+  const auto startup = AppKey(SecretPromptMode::kUNLOCK);
+  const auto confirm = AppKeyConfirmPinTexts();
+
+  EXPECT_EQ(startup.cancel_button, "Quit");
+  EXPECT_TRUE(confirm.cancel_button.isEmpty()) << "the platform's Cancel";
+  EXPECT_NE(confirm.window_title, startup.window_title);
+  EXPECT_NE(confirm.subtitle, startup.subtitle);
+  EXPECT_NE(confirm.accept_button, startup.accept_button);
+
+  // Still the application PIN, asked in the same one-field shape.
+  EXPECT_EQ(confirm.current_label, startup.current_label);
+  EXPECT_FALSE(
+      confirm.window_title.contains("passphrase", Qt::CaseInsensitive));
+  EXPECT_TRUE(confirm.warning.isEmpty());
+  EXPECT_LT(confirm.subtitle.size(), 120) << confirm.subtitle.toStdString();
 }
 
 TEST(SecretPromptTextsTest, TheFloorAppearsInItsOwnMessage) {

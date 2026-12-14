@@ -116,6 +116,11 @@ class KeyListController : public QObject {
   [[nodiscard]] Q_INVOKABLE int defaultRevocationReason(
       const QString& target) const;
 
+  /// @p fingerprint in the groups the desktop shows it in
+  /// (Shell::FingerprintGroups): fours for a v4 key, fives for a v6 one.
+  [[nodiscard]] Q_INVOKABLE QStringList
+  fingerprintGroups(const QString& fingerprint) const;
+
   /// Show the keys the core has read already, without reading the databases
   /// again: at the end of startup, when it has just read every one of them
   /// (a second read of a thousand keys took the phone a second). Nothing

@@ -28,11 +28,13 @@
 
 #include "GpgCoreTest.h"
 #include "GpgFrontendTest.h"
+#include "GpgFrontendTestOperation.h"
 #include "core/GFConstants.h"
 #include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend::Test {
@@ -229,20 +231,16 @@ TEST_F(GpgCoreTest, CoreExportAllKeysSecretProtectedTestA) {
   ASSERT_TRUE(gpg_key != nullptr);
 
   const auto export_all = [&]() {
-    std::atomic<bool> done{false};
-    GFError result = GFError::Application(GFErrorCode::kGENERAL);
+    const auto [result, data_object] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+              .ExportAllKeys({gpg_key}, true, true, done);
+        },
+        30000);
     GFBuffer buffer;
-    KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
-        .ExportAllKeys(
-            {gpg_key}, true, true,
-            [&](GFError err, const DataObjectPtr& data_object) {
-              result = err;
-              if (data_object != nullptr && data_object->Check<GFBuffer>()) {
-                buffer = ExtractParams<GFBuffer>(data_object, 0);
-              }
-              done = true;
-            });
-    WAIT_FOR_TRUE(done.load(), 30000);
+    if (data_object != nullptr && data_object->Check<GFBuffer>()) {
+      buffer = ExtractParams<GFBuffer>(data_object, 0);
+    }
     return std::make_pair(result, buffer);
   };
 
@@ -375,6 +373,55 @@ TEST_F(GpgCoreTest, CoreExportSubkeyTestD) {
           .toHex(),
       QByteArray(
           "6e3375060aa889d9eb61e2966eabb31eb6b5359a7742ee7adeedec09e6afa36a"));
+}
+
+// An OpenSSH export has an operation of its own, which only GnuPG offers; it
+// used to ride on the key export with a flag the rPGP engine refused at run
+// time, after the support check had said yes.
+TEST_F(GpgCoreTest, AnOpenSshExportWritesOneSshKeyLine) {
+  ASSERT_TRUE(
+      IsOpSupported<ExportKeyAsOpenSSHFormatOpTag>(kGpgChannelForUnitTest));
+
+  auto& g_ctx = GpgCtx(OpenPGPContext::GetInstance(kGpgChannelForUnitTest));
+  auto* ctx = g_ctx.DefaultContext();
+  const auto uid =
+      QString("SSH Export Test <%1@example.org>").arg(GenerateRandomString(8));
+  ASSERT_EQ(
+      gpgme_err_code(gpgme_op_createkey(
+          ctx, uid.toUtf8().constData(), "ed25519", 0, 0, nullptr,
+          GPGME_CREATE_AUTH | GPGME_CREATE_NOEXPIRE | GPGME_CREATE_NOPASSWD)),
+      GPG_ERR_NO_ERROR);
+  const auto* created = gpgme_op_genkey_result(ctx);
+  ASSERT_TRUE(created != nullptr && created->fpr != nullptr);
+  const auto fpr = QString::fromLatin1(created->fpr);
+  const auto remove = qScopeGuard([ctx, fpr]() {
+    gpgme_key_t key = nullptr;
+    if (gpgme_get_key(ctx, fpr.toLatin1().constData(), &key, 1) ==
+            GPG_ERR_NO_ERROR &&
+        key != nullptr) {
+      gpgme_op_delete_ext(ctx, key,
+                          GPGME_DELETE_ALLOW_SECRET | GPGME_DELETE_FORCE);
+      gpgme_key_unref(key);
+    }
+    GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).FlushKeyCache();
+  });
+
+  GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).FlushKeyCache();
+  auto key =
+      GpgKeyRepository::GetInstance(kGpgChannelForUnitTest).GetKeyPtr(fpr);
+  ASSERT_TRUE(key != nullptr);
+
+  const auto [err, data_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        KeyImportExportOperation::GetInstance(kGpgChannelForUnitTest)
+            .ExportKeyAsOpenSSH(key, done);
+      },
+      30000);
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE(data_object != nullptr && data_object->Check<GFBuffer>());
+  const auto line =
+      ExtractParams<GFBuffer>(data_object, 0).ConvertToQByteArray();
+  EXPECT_TRUE(line.startsWith("ssh-ed25519 ")) << line.toStdString();
 }
 
 }  // namespace GpgFrontend::Test

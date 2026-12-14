@@ -14,10 +14,25 @@ BottomSheet {
     property KeyCategoriesController categories
     // The key: {keyId, name}.
     property var key: ({})
+    // What could not be stored, said under the list.
+    property string problem: ""
 
     function begin(k) {
         key = k
+        problem = ""
         open()
+    }
+
+    // Store the tick @p button (the row of @p choice, or its mark) was
+    // given; one not stored shows what is stored again, and says so.
+    function store(choice, button) {
+        problem = ""
+        if (sheet.categories.setMember(choice.modelData.id, sheet.key.keyId || "",
+                                       button.checked))
+            return
+        choice.checked = Qt.binding(() => choice.member)
+        choice.indicator.checked = Qt.binding(() => choice.checked)
+        problem = qsTr("“%1” could not be changed.").arg(choice.modelData.name)
     }
 
     objectName: "keyCategoriesSheet"
@@ -56,18 +71,19 @@ BottomSheet {
                 leftPadding: Theme.sheetPad
                 text: modelData.name
                 checked: member
-                onToggled: sheet.categories.setMember(modelData.id,
-                                                      sheet.key.keyId, checked)
+                onToggled: sheet.store(choice, choice)
 
                 indicator: CheckBox {
                     x: choice.width - width - choice.rightPadding
                     anchors.verticalCenter: parent.verticalCenter
                     checked: choice.checked
+                    // The row's mark, not a second stop for a screen reader:
+                    // the row says its name and whether it is checked.
+                    focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
                     // The row's toggle() would flip it without saying so:
                     // stored here, as a tap on the row stores it.
-                    onToggled: sheet.categories.setMember(choice.modelData.id,
-                                                          sheet.key.keyId,
-                                                          checked)
+                    onToggled: sheet.store(choice, choice.indicator)
                 }
 
                 contentItem: RowLayout {
@@ -82,13 +98,22 @@ BottomSheet {
 
                     Label {
                         Layout.fillWidth: true
-                        Layout.rightMargin: 48
+                        // Clear of the mark, as the other sheets' rows are.
+                        Layout.rightMargin: choice.indicator.width
+                                            + choice.spacing
                         text: choice.text
                         elide: Text.ElideRight
                         font.pixelSize: Theme.bodySize
                     }
                 }
             }
+        }
+
+        ProblemLabel {
+            objectName: "keyCategoriesProblem"
+            Layout.leftMargin: Theme.sheetPad
+            Layout.rightMargin: Theme.sheetPad
+            text: sheet.problem
         }
 
         ListRow {

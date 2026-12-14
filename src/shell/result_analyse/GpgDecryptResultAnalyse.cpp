@@ -41,18 +41,8 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
   setOperation(kOperation);
   recordEngineError(error_, result_.ErrorDetail());
 
-  stream_ << "# " << tr("Decrypt Operation") << " (" << EngineInfo() << ") ";
-
-  if (error_.Ok()) {
-    stream_ << "- " << tr("Success") << " " << Qt::endl;
-  } else {
-    stream_ << "- " << tr("Failed") << ": " << DescribeGFError(error_).second
-            << Qt::endl;
-    setStatus(-1);
-    if (!result_.ErrorDetail().isEmpty()) {
-      stream_ << "    - " << tr("Detail") << ": " << result_.ErrorDetail()
-              << Qt::endl;
-    }
+  writeHeader(tr("Decrypt Operation"), error_, result_.ErrorDetail());
+  if (!error_.Ok()) {
     if (!result_.UnsupportedAlgorithm().isEmpty()) {
       stream_ << Qt::endl;
       stream_ << "## " << tr("Unsupported Algo") << ": "
@@ -145,7 +135,7 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
   } else if (status_ == 0) {
     int unknown = 0;
     for (const auto& r : op_info_.recipients) {
-      if (!r.keyFound) unknown++;
+      if (!r.keyFound && !r.hidden) unknown++;
     }
     op_info_.description =
         unknown > 0
@@ -159,23 +149,34 @@ void GpgFrontend::GpgDecryptResultAnalyse::doAnalyse() {
            "protection, so tampering with it cannot be detected. It may be a "
            "legacy message.");
   } else {
-    const auto detail = result_.ErrorDetail();
     op_info_.description =
         tr("Decryption failed: %1.")
-            .arg(detail.isEmpty() ? DescribeGFError(error_).second : detail);
+            .arg(failureReason(error_, result_.ErrorDetail()));
   }
 }
 
 void GpgFrontend::GpgDecryptResultAnalyse::print_recipient(
     QTextStream& stream, const GpgRecipient& recipient) {
-  auto key =
-      AbstractKeyRepository::GetInstance(GetChannel()).GetKey(recipient.keyid);
+  // The sender hid who the message is for (gpg --throw-keyids): such a
+  // recipient is listed by the all-zero wildcard key ID. No key can be looked
+  // up for it, and none is missing, so it lowers nothing.
+  const bool hidden = recipient.keyid == QString(16, QChar('0'));
+  GpgAbstractKeyPtr key;
+  if (!hidden) {
+    key = AbstractKeyRepository::GetInstance(GetChannel())
+              .GetKey(recipient.keyid);
+  }
 
   GpgRecipientInfo ri;
   ri.keyId = recipient.keyid;
   ri.pubkeyAlgo = recipient.pubkey_algo;
 
-  if (key != nullptr) {
+  if (hidden) {
+    ri.uid = tr("Hidden recipient");
+    ri.hidden = true;
+    op_info_.details << ri.uid;
+    stream << ri.uid;
+  } else if (key != nullptr) {
     ri.uid = key->UID();
     ri.fingerprint = key->Fingerprint();
     ri.keyFound = true;

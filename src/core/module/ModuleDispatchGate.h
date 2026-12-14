@@ -30,6 +30,8 @@
 
 #include <QMutex>
 #include <QWaitCondition>
+#include <exception>
+#include <utility>
 
 #include "core/module/Module.h"
 
@@ -76,6 +78,17 @@ class GF_CORE_EXPORT ModuleDispatchGate {
 
   /// In-flight calls right now. Diagnostic; do not branch on it.
   [[nodiscard]] auto InFlight() -> int;
+
+  /**
+   * @brief How many of the calls inside are the CALLING thread's own.
+   *
+   * WaitQuiescent() does not wait for these, so a thread that is about to
+   * free what module code uses must ask this as well: non-zero means a frame
+   * of that module is further up its own stack -- the module runner spinning
+   * a nested event loop inside the module, say -- and that frame resumes
+   * after whatever this thread does now.
+   */
+  [[nodiscard]] auto HeldByCurrentThread() const -> int;
 
   /**
    * @brief Wait until no call is inside module code.
@@ -142,5 +155,36 @@ auto GF_CORE_EXPORT GlobalModuleDispatchGate() -> ModuleDispatchGate&;
  */
 auto GF_CORE_EXPORT ModuleEntryGate(const QString& module_id)
     -> ModuleDispatchGate&;
+
+/// Log an exception that module code let escape into the host. @p what is its
+/// message, or nullptr when it was not a std::exception.
+void GF_CORE_EXPORT ReportModuleException(const QString& module_id,
+                                          const char* where, const char* what);
+
+/**
+ * @brief Call module code and stop any exception it lets escape.
+ *
+ * The module ABI is C, so nothing may unwind out of it, and a module built on
+ * the module runtime never lets anything do so. One that is not cannot be
+ * trusted to: an exception reaching the host would skip the bookkeeping after
+ * the call (a module left half activated, an event never answered) or end the
+ * process in Qt's event loop.
+ *
+ * @return false when @p fn threw; it was logged, and whatever @p fn was to
+ *         write is left as the caller initialised it
+ */
+template <typename Fn>
+auto CallIntoModule(const QString& module_id, const char* where, Fn&& fn)
+    -> bool {
+  try {
+    std::forward<Fn>(fn)();
+    return true;
+  } catch (const std::exception& e) {
+    ReportModuleException(module_id, where, e.what());
+  } catch (...) {
+    ReportModuleException(module_id, where, nullptr);
+  }
+  return false;
+}
 
 }  // namespace GpgFrontend::Module

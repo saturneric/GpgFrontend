@@ -65,7 +65,7 @@ inline auto CurrentRequest() -> QVariantMap {
 
 inline auto WaitForRequest(int timeout_ms = 20000) -> QVariantMap {
   QVariantMap request;
-  WaitFor(
+  PollUntil(
       [&request]() {
         request = CurrentRequest();
         return !request.isEmpty();
@@ -117,7 +117,9 @@ inline auto RecordOfFile(int file_id) -> QVariantMap {
 inline auto GenerateKey(const QString& name, const QString& passphrase) -> QString {
   auto info = SecureCreateSharedObject<KeyGenerateInfo>();
   info->SetName(name);
-  info->SetEmail(name.toLower() + "@mobile.example.invalid");
+  // A valid address: key generation refuses a malformed one.
+  info->SetEmail(name.toLower().replace(QLatin1Char(' '), QLatin1Char('.')) +
+                 "@mobile.example.invalid");
   info->SetAlgo(std::get<1>(KeyGenerateInfo::SearchPrimaryKeyAlgo("ed25519")));
   info->SetNonPassPhrase(passphrase.isEmpty());
   info->SetNonExpired(true);
@@ -128,8 +130,8 @@ inline auto GenerateKey(const QString& name, const QString& passphrase) -> QStri
   const auto channel = UsableDefaultChannelHandle();
   auto subkey = SecureCreateSharedObject<KeyGenerateInfo>();
   subkey->SetIsSubKey(true);
-  subkey->SetAlgo(
-      std::get<1>(KeyGenerateInfo::SearchSubKeyAlgo("cv25519", channel)));
+  subkey->SetAlgo(std::get<1>(
+      KeyGenerationOperation::SearchSubKeyAlgo("cv25519", channel)));
   subkey->SetNonPassPhrase(passphrase.isEmpty());
   subkey->SetNonExpired(true);
   auto generating = std::async(std::launch::async, [channel, info, subkey]() {

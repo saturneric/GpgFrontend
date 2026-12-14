@@ -84,7 +84,7 @@ int GFStorageSettingRemove(GFSDKContext* ctx, int scope, const char* key);
  *
  * The secure tier used to CONSUME both of its arguments and free them through
  * two different allocators, a rule nothing in the signature hinted at. These
- * borrow, like every other argument in this SDK.
+ * borrow both.
  */
 
 /** @return 0 on a hit with @p out owned; negative when absent. */

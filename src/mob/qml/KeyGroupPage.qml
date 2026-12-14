@@ -159,13 +159,11 @@ MemberListPage {
     }
 
     deleteTitle: qsTr("Delete “%1”?").arg(group.name || "")
-    // The groups it is a member of lose it too: named, as the desktop does.
-    readonly property var parentNames: groups.revision >= 0 ? groups.parentNames(groupId) : []
+    // The groups it is a member of lose it too: named in the desktop's words.
+    readonly property string deletionParents: groups.revision >= 0
+                                              ? groups.deletionParents(groupId) : ""
     deleteMessage: qsTr("Only the group goes: its keys stay in the key list.")
-                   + (parentNames.length > 0
-                      ? "\n\n" + qsTr("It is also in %1, which will lose it.")
-                        .arg(parentNames.join(", "))
-                      : "")
+                   + (deletionParents.length > 0 ? "\n\n" + deletionParents : "")
     confirmDelete.acceptText: qsTr("Delete")
     // Gone, then the page with it; not gone, said, and the page stays.
     onDeleteAccepted: {

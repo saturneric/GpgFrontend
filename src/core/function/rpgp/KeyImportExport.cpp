@@ -33,6 +33,7 @@
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
@@ -42,8 +43,7 @@ namespace {
 auto IsRevocationCertificate(const GFBuffer& buffer) -> bool {
   char* out_fpr = nullptr;
   const auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
-      {reinterpret_cast<const uint8_t*>(buffer.Data()), buffer.Size()},
-      &out_fpr);
+      AsRustBuffer(buffer), &out_fpr);
   if (out_fpr != nullptr) Rust::gfr_crypto_free_string(out_fpr);
   return status == Rust::GfrStatus::Success;
 }
@@ -90,12 +90,8 @@ auto MergeGFKeyRpgpImpl(const QList<GFKey>& gf_keys, bool secret,
     char* out_sec = nullptr;
     char* out_pub = nullptr;
 
-    Rust::GfrBuffer base_buffer = {
-        reinterpret_cast<const uint8_t*>(current_merged_block.Data()),
-        current_merged_block.Size()};
-    Rust::GfrBuffer incoming_buffer = {
-        reinterpret_cast<const uint8_t*>(blocks_to_merge[i].Data()),
-        blocks_to_merge[i].Size()};
+    const auto base_buffer = AsRustBuffer(current_merged_block);
+    const auto incoming_buffer = AsRustBuffer(blocks_to_merge[i]);
 
     bool reached = false;
     auto err = Rust::gfr_crypto_merge_key_blocks(base_buffer,      // base
@@ -154,8 +150,7 @@ auto CanonicalizeGFKeyRpgpImpl(const GFKey& gf_key, bool& check_limit_reached)
   char* out_sec = nullptr;
   char* out_pub = nullptr;
   auto err = Rust::gfr_crypto_canonicalize_key_block(
-      {reinterpret_cast<const uint8_t*>(block.Data()), block.Size()}, &out_sec,
-      &out_pub, &check_limit_reached);
+      AsRustBuffer(block), &out_sec, &out_pub, &check_limit_reached);
   if (err != Rust::GfrStatus::Success) {
     LOG_E() << "canonicalizing a key failed, code: " << static_cast<int>(err);
     if (out_sec != nullptr) Rust::gfr_crypto_free_string(out_sec);
@@ -291,7 +286,7 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
     -> QSharedPointer<GpgImportInformation> {
   if (in_buffer.Empty()) return {};
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
 
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
@@ -299,7 +294,8 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   }
 
   auto info = QSharedPointer<GpgImportInformation>::create();
-  auto pd_gf_keys = GetGFKeysFromKeyBlock(in_buffer);
+  size_t unreadable = 0;
+  auto pd_gf_keys = GetGFKeysFromKeyBlock(in_buffer, &unreadable);
   if (pd_gf_keys.empty()) {
     // No key, but perhaps a revocation certificate, which GnuPG imports the
     // same way: a pasted or dropped one read as "No keys found".
@@ -307,7 +303,15 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
       return ImportRevCertRpgpImpl(ctx, in_buffer);
     }
     LOG_E() << "failed to extract any keys from the provided key block";
-    return {};
+    if (unreadable == 0) return {};
+  }
+  // Keys the engine cannot read (a v5 key, a damaged packet) are reported as
+  // GnuPG reports a key it skips: considered, and not imported.
+  if (unreadable != 0) {
+    LOG_W() << "left out" << unreadable
+            << "key(s) of the block that the engine cannot read";
+    info->considered += static_cast<int>(unreadable);
+    info->not_imported += static_cast<int>(unreadable);
   }
 
   for (const auto& pd_gf_key : pd_gf_keys) {
@@ -364,32 +368,26 @@ auto ImportKeyRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
       info->imported_keys.push_back(
           {final_gf_key->metadata.fpr.toUpper(), status});
     } else {
-      // Counted, so the report says a key was left out instead of nothing.
+      // Counted and listed, so the report says which key was left out.
       info->not_imported += 1;
+      info->imported_keys.push_back({pd_gf_key.metadata.fpr.toUpper(), 0,
+                                     RpgpError(GFErrorCode::kGENERAL)});
       LOG_E() << "failed to import key with fpr: " << pd_gf_key.metadata.fpr;
     }
   }
 
-  GpgKeyRepository::GetInstance(ctx.GetChannel()).FlushKeyCache();
+  // The cache is refreshed by KeyImportExportOperation, for every engine.
   return info;
 }
 
 auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
-                        bool secret, bool ascii, bool shortest, bool ssh_mode)
+                        bool secret, bool ascii, bool shortest)
     -> std::tuple<GFError, GFBuffer> {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
 
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return {RpgpError(GFErrorCode::kGENERAL), {}};
-  }
-
-  // An SSH public key is a different format altogether, which this engine
-  // does not write; handing out an OpenPGP key instead was a silently wrong
-  // file.
-  if (ssh_mode) {
-    LOG_W() << "rPGP cannot export a key in SSH format";
-    return {RpgpError(GFErrorCode::kNOT_SUPPORTED), {}};
   }
 
   QStringList key_ids;
@@ -401,7 +399,10 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   auto key_blocks = GetArmoredKeyBlocksForKeys(*key_db, key_ids, secret);
   if (key_blocks.empty()) {
     LOG_E() << "no valid key blocks found for export";
-    return {RpgpError(GFErrorCode::kNO_DATA), {}};
+    // As GnuPG says it: none of the keys has a secret part here.
+    return {
+        RpgpError(secret ? GFErrorCode::kNO_SECRET_KEY : GFErrorCode::kNO_DATA),
+        {}};
   }
 
   // NUL-terminated copies in secure memory: a secret block copied into a
@@ -440,7 +441,7 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
 
 auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
                            bool ascii) -> std::tuple<GFError, GFBuffer> {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return {RpgpError(GFErrorCode::kGENERAL), {}};
@@ -485,10 +486,9 @@ auto ExportSubkeysRpgpImpl(OpenPGPContext& ctx, const QStringList& subkey_fprs,
 
 auto ExportKeysAsyncRpgpImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys, bool secret,
-                             bool ascii, bool shortest, bool ssh_mode,
+                             bool ascii, bool shortest,
                              const DataObjectPtr& data_object) -> GFError {
-  auto [err, buffer] =
-      ExportKeysRpgpImpl(ctx, keys, secret, ascii, shortest, ssh_mode);
+  auto [err, buffer] = ExportKeysRpgpImpl(ctx, keys, secret, ascii, shortest);
   data_object->Swap({buffer});
   return err;
 }
@@ -499,14 +499,17 @@ auto ExportAllKeysRpgpImpl(OpenPGPContext& ctx,
     -> GFError {
   if (keys.empty()) return RpgpError(GFErrorCode::kCANCELED);
 
-  auto [err, buffer] =
-      ExportKeysRpgpImpl(ctx, keys, false, ascii, false, false);
+  auto [err, buffer] = ExportKeysRpgpImpl(ctx, keys, false, ascii, false);
   if (!err.Ok()) return err;
 
   if (secret) {
     auto [sec_err, sec_buffer] =
-        ExportKeysRpgpImpl(ctx, keys, true, ascii, false, false);
-    if (!sec_err.Ok()) return sec_err;
+        ExportKeysRpgpImpl(ctx, keys, true, ascii, false);
+    // None of the keys having a secret part leaves the public keys a complete
+    // answer, as on GnuPG.
+    if (!sec_err.Ok() && sec_err.code != GFErrorCode::kNO_SECRET_KEY) {
+      return sec_err;
+    }
 
     buffer.Append(sec_buffer);
   }
@@ -526,8 +529,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 
   // The bytes as given: the engine takes a binary certificate as well as an
   // armored one, and a binary one read as UTF-8 text was corrupted.
-  Rust::GfrBuffer rev_cert_buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size()};
+  const auto rev_cert_buffer = AsRustBuffer(in_buffer);
 
   auto status = Rust::gfr_crypto_extract_rev_cert_target_fpr(
       rev_cert_buffer, &out_fpr);
@@ -548,7 +550,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
 
   LOG_D() << "extracted fingerprint from revocation certificate: " << qs_fpr;
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "key database is not initialized";
     return {};
@@ -582,9 +584,7 @@ auto ImportRevCertRpgpImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer)
   char* out_sec = nullptr;
   char* out_pub = nullptr;
 
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_utf8.Data()),
-      key_block_utf8.Size()};
+  const auto key_block_buffer = AsRustBuffer(key_block_utf8);
 
   status = Rust::gfr_crypto_import_rev_cert(
       key_block_buffer, rev_cert_buffer, &out_sec, &out_pub);

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import QtQuick
 import QtTest
 import GpgFrontend.Mobile
@@ -93,6 +95,26 @@ Item {
             compare(files.notice.text, "This folder could not be read.")
             files.folderAdded(-1, "too_large")
             verify(files.notice.text.indexOf("too many") > 0)
+        }
+
+        // The sort order in use stays ticked when it is chosen again: one
+        // order is always shown as chosen.
+        function test_the_sort_in_use_stays_ticked() {
+            const menu = findByName(files, "filesMenu").menu
+            let byName = null
+            for (let i = 0; i < menu.count; ++i) {
+                if (menu.itemAt(i).objectName === "sortByName") byName = menu.itemAt(i)
+            }
+            verify(byName !== null)
+            const was = files.workspace.sortKey
+            files.workspace.sortKey = "name"
+            verify(byName.checked)
+            // Tapped again, as a tap does it: flipped, told, then chosen.
+            byName.toggle()
+            byName.toggled()
+            byName.triggered()
+            verify(byName.checked)
+            files.workspace.sortKey = was
         }
 
         // Nothing started says why, as it is: a file that cannot be
@@ -294,6 +316,26 @@ Item {
             ws.clear()
         }
 
+        // Verify follows the files: one gone while the sheet is up turns it
+        // off and says why, rather than doing nothing when tapped.
+        function test_verify_follows_its_files() {
+            const ws = files.workspace
+            ws.addFiles([Qt.resolvedUrl("data/notes.txt"),
+                         Qt.resolvedUrl("data/notes.txt.sig"),
+                         Qt.resolvedUrl("data/notes.txt.asc")])
+            const data = ws.idNamed("notes.txt")
+            tryVerify(() => verifier.usable(data))
+            verifier.begin(data)
+            tryVerify(() => verifier.opened)
+            const run = findByName(verifier.contentItem, "verifyRun")
+            tryVerify(() => run.enabled)
+            ws.remove([verifier.signatureId])
+            verify(!run.enabled)
+            verifier.close()
+            tryVerify(() => !verifier.visible)
+            ws.clear()
+        }
+
         // Two files of the name a signature is made for, from two folders:
         // which one it is over is not known, so the person chooses.
         function test_two_files_of_one_name_are_never_paired_at_once() {
@@ -459,6 +501,28 @@ Item {
             const id = ws.idNamed("tst_files.qml")
             files.fileDetails.begin(id)
             tryVerify(() => files.fileDetails.opened)
+            ws.remove([id])
+            tryVerify(() => !files.fileDetails.visible)
+            ws.clear()
+        }
+
+        // The details follow their file from the moment they are asked for:
+        // a change while the sheet still comes up is not missed.
+        function test_details_follow_their_file_as_they_come_up() {
+            const ws = files.workspace
+            ws.addFiles([Qt.resolvedUrl("tst_files.qml")])
+            const id = ws.idNamed("tst_files.qml")
+            files.fileDetails.begin(id)
+            verify(!files.fileDetails.opened)
+            ws.setSelected(id, true)
+            tryVerify(() => files.fileDetails.opened)
+            compare(files.fileDetails.file.chosen, true)
+            files.fileDetails.close()
+            tryVerify(() => !files.fileDetails.visible)
+
+            // Taken off the list meanwhile: the details go with it.
+            files.fileDetails.begin(id)
+            verify(!files.fileDetails.opened)
             ws.remove([id])
             tryVerify(() => !files.fileDetails.visible)
             ws.clear()

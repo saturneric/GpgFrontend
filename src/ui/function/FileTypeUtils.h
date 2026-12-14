@@ -33,12 +33,6 @@
 
 namespace GpgFrontend::UI {
 
-// Decided by the shell (shell/rules/FileNameRules.h), which the phone's Files
-// page shares.
-using GpgFrontend::IsOpenPGPMessageFile;
-using GpgFrontend::IsOpenPGPRelatedFile;
-using GpgFrontend::IsOpenPGPSignatureFile;
-
 /**
  * @brief Whether the entry is a profile file.
  *

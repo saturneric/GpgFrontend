@@ -42,7 +42,7 @@ auto GpgVerifyResult::IsGood() const -> bool {
   return gf_result_ref_ != nullptr;
 }
 
-auto GpgVerifyResult::GetSignature() const -> QList<GpgSignature> {
+auto GpgVerifyResult::Signatures() const -> QList<GpgSignature> {
   QList<GpgSignature> signatures;
   // a default-constructed result (every failed verify operation) holds none.
   if (gf_result_ref_ == nullptr) return signatures;

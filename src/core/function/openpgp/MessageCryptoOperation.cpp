@@ -29,9 +29,57 @@
 #include "MessageCryptoOperation.h"
 
 #include "core/function/openpgp/helper/Async.h"
+#include "core/function/openpgp/helper/RecipientGuard.h"
 #include "core/function/openpgp/traits/MessageCryptoTraits.h"
+#include "core/model/GpgSignResult.h"
+#include "core/model/GpgVerifyResult.h"
+#include "core/utils/CommonUtils.h"
 
 namespace GpgFrontend {
+
+namespace {
+
+/// UsableRecipientsGuard() for an encryption, whose data object holds its
+/// result and the output.
+auto EncryptGuard(int channel, const GpgAbstractKeyPtrList& keys) -> OpGuard {
+  return UsableRecipientsGuard(
+      channel, keys,
+      [](const DataObjectPtr& data_object, const GpgEncryptResult& result) {
+        data_object->Swap({result, GFBuffer{}});
+      });
+}
+
+/// UsableRecipientsGuard() for an encryption that also signs.
+auto EncryptSignGuard(int channel, const GpgAbstractKeyPtrList& keys)
+    -> OpGuard {
+  return UsableRecipientsGuard(
+      channel, keys,
+      [](const DataObjectPtr& data_object, const GpgEncryptResult& result) {
+        data_object->Swap({result, GpgSignResult(GFSignResult{}), GFBuffer{}});
+      });
+}
+
+/**
+ * @brief Refuses verifying a message that carries its signature when there is
+ * text outside the signed block.
+ *
+ * The engines verify the armored block and skip anything around it, and the
+ * verdict would then stand next to text nobody signed.
+ */
+auto SignedTextGuard(const GFBuffer& in_buffer, const GFBuffer& sig_buffer)
+    -> OpGuard {
+  return [in_buffer, sig_buffer](const DataObjectPtr& data_object) -> GFError {
+    if (!sig_buffer.Empty() ||
+        !HasTextOutsideSignedArmor(in_buffer.ConvertToQByteArray())) {
+      return {};
+    }
+    LOG_W() << "refusing to verify: the input has text outside its signature";
+    data_object->Swap({GpgVerifyResult(GFVerifyResult{}), GFBuffer{}});
+    return GFError::Application(GFErrorCode::kBAD_DATA);
+  };
+}
+
+}  // namespace
 
 MessageCryptoOperation::MessageCryptoOperation(int channel)
     : SingletonFunctionObject<MessageCryptoOperation>(channel) {}
@@ -39,13 +87,15 @@ MessageCryptoOperation::MessageCryptoOperation(int channel)
 void MessageCryptoOperation::Encrypt(const GpgAbstractKeyPtrList& keys,
                                      const GFBuffer& in_buffer, bool ascii,
                                      const GFOperationCallback& cb) {
-  RunRegisteredAsync<EncryptOpTag>(ctx_, cb, keys, in_buffer, ascii);
+  RunGuardedAsync<EncryptOpTag>(ctx_, cb, EncryptGuard(GetChannel(), keys),
+                                keys, in_buffer, ascii);
 }
 
 auto MessageCryptoOperation::EncryptSync(const GpgAbstractKeyPtrList& keys,
                                          const GFBuffer& in_buffer, bool ascii)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<EncryptOpTag>(ctx_, keys, in_buffer, ascii);
+  return RunGuardedSync<EncryptOpTag>(ctx_, EncryptGuard(GetChannel(), keys),
+                                      keys, in_buffer, ascii);
 }
 
 void MessageCryptoOperation::EncryptSymmetric(const GFBuffer& in_buffer,
@@ -79,13 +129,15 @@ auto MessageCryptoOperation::DecryptSymmetricSync(const GFBuffer& in_buffer,
 void MessageCryptoOperation::Verify(const GFBuffer& in_buffer,
                                     const GFBuffer& sig_buffer,
                                     const GFOperationCallback& cb) {
-  RunRegisteredAsync<VerifyOpTag>(ctx_, cb, in_buffer, sig_buffer);
+  RunGuardedAsync<VerifyOpTag>(ctx_, cb, SignedTextGuard(in_buffer, sig_buffer),
+                               in_buffer, sig_buffer);
 }
 
 auto MessageCryptoOperation::VerifySync(const GFBuffer& in_buffer,
                                         const GFBuffer& sig_buffer)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<VerifyOpTag>(ctx_, in_buffer, sig_buffer);
+  return RunGuardedSync<VerifyOpTag>(
+      ctx_, SignedTextGuard(in_buffer, sig_buffer), in_buffer, sig_buffer);
 }
 
 void MessageCryptoOperation::Sign(const GpgAbstractKeyPtrList& signers,
@@ -115,16 +167,18 @@ void MessageCryptoOperation::EncryptSign(const GpgAbstractKeyPtrList& keys,
                                          const GpgAbstractKeyPtrList& signers,
                                          const GFBuffer& in_buffer, bool ascii,
                                          const GFOperationCallback& cb) {
-  RunRegisteredAsync<EncryptSignOpTag>(ctx_, cb, keys, signers, in_buffer,
-                                       ascii);
+  RunGuardedAsync<EncryptSignOpTag>(ctx_, cb,
+                                    EncryptSignGuard(GetChannel(), keys), keys,
+                                    signers, in_buffer, ascii);
 }
 
 auto MessageCryptoOperation::EncryptSignSync(
     const GpgAbstractKeyPtrList& keys, const GpgAbstractKeyPtrList& signers,
     const GFBuffer& in_buffer, bool ascii)
     -> std::tuple<GFError, DataObjectPtr> {
-  return RunRegisteredSync<EncryptSignOpTag>(ctx_, keys, signers, in_buffer,
-                                             ascii);
+  return RunGuardedSync<EncryptSignOpTag>(ctx_,
+                                          EncryptSignGuard(GetChannel(), keys),
+                                          keys, signers, in_buffer, ascii);
 }
 
 }  // namespace GpgFrontend

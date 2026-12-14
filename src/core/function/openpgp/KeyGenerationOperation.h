@@ -29,12 +29,10 @@
 #pragma once
 
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/model/GpgKeyGenerateInfo.h"
 #include "core/typedef/GpgTypedef.h"
 
 namespace GpgFrontend {
-
-// Forward declaration; defined in core/model/KeyGenerateInfo.h.
-class KeyGenerateInfo;
 
 /**
  * @brief Singleton for key and subkey generation operations.
@@ -119,6 +117,40 @@ class GF_CORE_EXPORT KeyGenerationOperation
       const QSharedPointer<KeyGenerateInfo>& p_params,
       const QSharedPointer<KeyGenerateInfo>& s_params)
       -> std::tuple<GFError, DataObjectPtr>;
+
+  /**
+   * @brief The subkey algorithms the engine on @p channel can add to @p key:
+   * KeyGenerateInfo::GetSupportedSubkeyAlgo(), narrowed by the engine to
+   * what goes with the key's own algorithm and version.
+   *
+   * @param channel the channel whose engine is asked
+   * @param key the key the subkey would be added to
+   * @return the algorithms, in GetSupportedSubkeyAlgo()'s order
+   */
+  static auto GetSupportedSubkeyAlgo(int channel, const GpgKey& key)
+      -> QList<KeyAlgo>;
+
+  /**
+   * @brief The subkey algorithm @p algo_id as the engine on @p channel
+   * offers it.
+   *
+   * Use it for the engine in use (UsableDefaultChannelHandle()): channel 0 is
+   * the first Runtime's, which a key database switch retires and reclaims.
+   * The channel is leased while it is asked, so it is not reclaimed under the
+   * lookup; a retired channel offers nothing.
+   *
+   * An id names one algorithm per type: nistp256 and the brainpool curves
+   * are there as ECDSA and as ECDH. Give @p type to say which; without it the
+   * ECDH entry is found, as it sorts first.
+   *
+   * @param algo_id the algorithm id, e.g. "cv25519"
+   * @param channel the channel whose engine is asked
+   * @param type the algorithm type (KeyAlgo::Type()), or empty for any
+   * @return whether it was found, and the algorithm
+   */
+  static auto SearchSubKeyAlgo(const QString& algo_id, int channel,
+                               const QString& type = {})
+      -> std::tuple<bool, KeyAlgo>;
 
  private:
   // OpenPGP context for this channel.

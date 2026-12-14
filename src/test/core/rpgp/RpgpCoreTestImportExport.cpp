@@ -33,7 +33,9 @@
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/GpgUtils.h"
@@ -105,9 +107,10 @@ TEST_F(RpgpCoreTest, AnExportIsWhatWasAskedFor) {
   ASSERT_TRUE(minimal_err.Ok());
   EXPECT_LE(minimal.Size(), armored.Size());
 
-  auto [ssh_err, ssh] = op.ExportKey(key, false, true, false, true);
-  EXPECT_EQ(ssh_err.code, GFErrorCode::kNOT_SUPPORTED);
-  EXPECT_TRUE(ssh.Empty());
+  // An SSH public key is a format of its own, which this engine does not
+  // write: the operation is not offered here at all.
+  EXPECT_FALSE(
+      IsOpSupported<ExportKeyAsOpenSSHFormatOpTag>(kRpgpChannelForUnitTest));
 }
 
 // rPGP counted every saved key as newly imported, a key it already had
@@ -350,6 +353,36 @@ auto ExportAuxGood() -> QByteArray {
 
 }  // namespace
 
+// A key the engine cannot read (here a v5 key, which GnuPG writes) among
+// others was dropped without a word: the report said all were imported.
+// GnuPG counts such a key as considered and not imported.
+TEST_F(RpgpCoreTest, AKeyTheEngineCannotReadIsCountedNotImported) {
+  auto packets = FreshAuxGood();
+  ASSERT_FALSE(packets.empty());
+  packets.push_back({6, QByteArray::fromHex("05600000001600000003010203")});
+  packets.push_back({13, QByteArray("<v5@test.example>")});
+
+  auto info = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .ImportKey(GFBuffer(JoinPackets(packets)));
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_EQ(info->considered, 2);
+  EXPECT_EQ(info->imported, 1);
+  EXPECT_EQ(info->not_imported, 1);
+
+  // Its User ID did not join the key before it.
+  const auto stored = ExportAuxGood();
+  ASSERT_FALSE(stored.isEmpty());
+  EXPECT_FALSE(stored.contains("<v5@test.example>"));
+
+  // Alone, it is reported the same way, not as an empty block.
+  auto alone = KeyImportExportOperation::GetInstance(kRpgpChannelForUnitTest)
+                   .ImportKey(GFBuffer(JoinPackets(
+                       {packets[packets.size() - 2], packets.back()})));
+  ASSERT_TRUE(alone != nullptr);
+  EXPECT_EQ(alone->considered, 1);
+  EXPECT_EQ(alone->not_imported, 1);
+}
+
 // sq canonicalizes a certificate before storing it. rPGP stored a new key
 // as it came, so a User ID anyone appended (here with the key's own
 // certification copied onto it, which does not verify there) was kept and
@@ -554,7 +587,7 @@ TEST_F(RpgpCoreTest, AKeyBoundAsAnotherCertificatesSubkeyStillImports) {
   ASSERT_EQ(repo.GetKeyPtr(kSecretFixtureFpr), nullptr);
 
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
   const QString squatter = "5151515151515151515151515151515151515151";
   ASSERT_TRUE(
@@ -580,7 +613,7 @@ TEST_F(RpgpCoreTest, DeletingAKeyDeletesThatKeyNotOneSharingItsKeyId) {
   auto& repo = GpgKeyRepository::GetInstance(kRpgpChannelForUnitTest);
   ASSERT_TRUE(repo.GetKeyPtr(kSecretFixtureFpr) != nullptr);
   auto key_db =
-      OpenPGPContext::GetInstance(kRpgpChannelForUnitTest).KeyDatabase();
+      RpgpKeyDatabase(OpenPGPContext::GetInstance(kRpgpChannelForUnitTest));
   ASSERT_TRUE(key_db != nullptr);
 
   const QString squatter = "6262626262626262626262626262626262626262";
@@ -719,8 +752,8 @@ TEST_F(RpgpCoreTest, AnOpenKeychainKeySignsWithItsPassword) {
             .VerifySync(ExtractParams<GFBuffer>(signed_data, 1), GFBuffer());
     ASSERT_TRUE(verify_err.Ok());
     const auto result = ExtractParams<GpgVerifyResult>(verified, 0);
-    ASSERT_FALSE(result.GetSignature().empty());
-    EXPECT_EQ(result.GetSignature().at(0).GetFingerprint(), kOkcFpr);
+    ASSERT_FALSE(result.Signatures().empty());
+    EXPECT_EQ(result.Signatures().at(0).GetFingerprint(), kOkcFpr);
   }
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);

@@ -314,8 +314,8 @@ auto GF_CORE_EXPORT ListRuntimeChannels(int generation = -1)
 auto GF_CORE_EXPORT ResolveDatabaseHandle(const QString& database_id) -> int;
 
 /**
- * @brief Rewrite the register table's `gpgme.ctx.list` from the current
- * Runtime.
+ * @brief Rewrite the register table's key database list (`keydb.list`) from
+ * the current Runtime.
  *
  * Removes every entry first, so a retired handle does not linger in what
  * modules read, then writes one per database that opened.
@@ -385,9 +385,11 @@ class GF_CORE_EXPORT KeyDatabaseDeletionReservation {
  * @brief Hold the directory at @p path so nothing opens it while it is
  * deleted.
  *
- * Every key database, whichever engine, is opened through the one shared
- * session per directory, and that open is refused while a reservation is held.
- * Taken under the same lock, so an open and a deletion never overlap.
+ * An rPGP key database is opened through the one shared session per
+ * directory, and that open is refused while a reservation is held; taken under
+ * the same lock, so such an open and a deletion never overlap. A GnuPG context
+ * holds no session, but it checks the reservations when it opens and is
+ * refused too; one opened before is caught by the in-use check here.
  *
  * @param path a key database directory
  * @return the reservation, or nullptr when the location is open, still in use

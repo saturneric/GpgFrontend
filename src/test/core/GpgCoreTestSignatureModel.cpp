@@ -46,7 +46,7 @@ TEST(SignatureModelTest, DefaultVerifyResultIsNotGood) {
   GpgVerifyResult result;
 
   EXPECT_FALSE(result.IsGood());
-  EXPECT_TRUE(result.GetSignature().isEmpty());
+  EXPECT_TRUE(result.Signatures().isEmpty());
 }
 
 // Any engine's result is a result, as it is for the sign, decrypt and verify
@@ -70,7 +70,7 @@ TEST(SignatureModelTest, EngineNeutralDecryptResultDefaults) {
 TEST(SignatureModelTest, DefaultVerifyResultReturnsNoSignatures) {
   GpgVerifyResult result;
 
-  auto signatures = result.GetSignature();
+  auto signatures = result.Signatures();
   EXPECT_TRUE(signatures.isEmpty());
 }
 
@@ -152,6 +152,21 @@ TEST(SignatureModelTest, ValidityFollowsTheStatusWithoutATrustModel) {
   EXPECT_EQ(GpgSignature(sig).GetValidity(), GpgValidity::kMARGINAL);
 }
 
+// rPGP tells a signature made after the revocation from one made before it;
+// the second used to read exactly like the first.
+TEST(SignatureModelTest, ARevocationBeforeSigningIsToldApart) {
+  GFSignature sig;
+  sig.status = GFSignatureStatus::kKEY_REVOKED;
+  EXPECT_TRUE(GpgSignature(sig).IsKeyRevokedAtSigning());
+  EXPECT_EQ(GpgSignature(sig).GetStatus().code, GFErrorCode::kKEY_REVOKED);
+
+  sig.status = GFSignatureStatus::kKEY_REVOKED_SINCE;
+  EXPECT_FALSE(GpgSignature(sig).IsKeyRevokedAtSigning());
+  EXPECT_EQ(GpgSignature(sig).GetStatus().code, GFErrorCode::kKEY_REVOKED);
+
+  EXPECT_FALSE(GpgSignature().IsKeyRevokedAtSigning());
+}
+
 namespace {
 
 /// A key that can do everything: a certifying and signing primary and an
@@ -186,10 +201,10 @@ auto CapableKeyMetadata() -> GFKeyMetadata {
 TEST(KeyModelTest, AUsableKeyHasEveryActualCapability) {
   const GpgKey key(CapableKeyMetadata());
 
-  EXPECT_TRUE(key.IsHasActualCertCap());
-  EXPECT_TRUE(key.IsHasActualSignCap());
-  EXPECT_TRUE(key.IsHasActualAuthCap());
-  EXPECT_TRUE(key.IsHasActualEncrCap());
+  EXPECT_TRUE(key.IsHasCertCap());
+  EXPECT_TRUE(key.IsHasSignCap());
+  EXPECT_TRUE(key.IsHasAuthCap());
+  EXPECT_TRUE(key.IsHasEncrCap());
 }
 
 // A revoked, expired or disabled key cannot be used through any subkey, even
@@ -202,10 +217,62 @@ TEST(KeyModelTest, TheKeyStateGatesEverySubkey) {
     if (which == 2) meta.is_disabled = true;
     const GpgKey key(meta);
 
-    EXPECT_FALSE(key.IsHasActualCertCap()) << which;
-    EXPECT_FALSE(key.IsHasActualSignCap()) << which;
-    EXPECT_FALSE(key.IsHasActualAuthCap()) << which;
-    EXPECT_FALSE(key.IsHasActualEncrCap()) << which;
+    EXPECT_FALSE(key.IsHasCertCap()) << which;
+    EXPECT_FALSE(key.IsHasSignCap()) << which;
+    EXPECT_FALSE(key.IsHasAuthCap()) << which;
+    EXPECT_FALSE(key.IsHasEncrCap()) << which;
+  }
+}
+
+// A subkey read on its own (a subkey row, a recipient chosen by subkey ID)
+// reads as revoked, expired or disabled when its key is, though the engine
+// left the subkey's own flags alone.
+TEST(KeyModelTest, ASubkeyTakesItsKeysState) {
+  const GpgKey usable(CapableKeyMetadata());
+  for (const auto& s_key : usable.SubKeys()) {
+    EXPECT_FALSE(s_key.IsRevoked());
+    EXPECT_FALSE(s_key.IsExpired());
+    EXPECT_FALSE(s_key.IsDisabled());
+  }
+
+  for (int which = 0; which < 4; ++which) {
+    auto meta = CapableKeyMetadata();
+    if (which == 0) meta.is_revoked = true;
+    if (which == 1) meta.is_expired = true;
+    // No expiry flag from the engine: the date decides.
+    if (which == 2) meta.expires_at = 1;
+    if (which == 3) meta.is_disabled = true;
+    const GpgKey key(meta);
+    const auto s_keys = key.SubKeys();
+    ASSERT_EQ(s_keys.size(), 2) << which;
+    for (const auto& s_key : s_keys) {
+      EXPECT_EQ(s_key.IsRevoked(), which == 0) << which;
+      EXPECT_EQ(s_key.IsExpired(), which == 1 || which == 2) << which;
+      EXPECT_EQ(s_key.IsDisabled(), which == 3) << which;
+    }
+  }
+}
+
+// The engines store "never expires" as 0. The models hand that out as an
+// invalid date, so no caller reads it as an expiry in 1970.
+TEST(KeyModelTest, NeverExpiringReadsAsAnInvalidDate) {
+  auto meta = CapableKeyMetadata();
+  const GpgKey never(meta);
+  EXPECT_FALSE(never.ExpirationTime().isValid());
+  for (const auto& s_key : never.SubKeys()) {
+    EXPECT_FALSE(s_key.ExpirationTime().isValid());
+  }
+  EXPECT_FALSE(
+      GpgKeyGroup("Team Alpha", {}, {}, {}).ExpirationTime().isValid());
+  EXPECT_FALSE(GpgSignature().GetExpireTime().isValid());
+
+  constexpr qint64 kExpiresAt = 4102444800;  // 2100-01-01
+  meta.expires_at = kExpiresAt;
+  for (auto& s_meta : meta.subkeys) s_meta.expires_at = kExpiresAt;
+  const GpgKey expiring(meta);
+  EXPECT_EQ(expiring.ExpirationTime().toSecsSinceEpoch(), kExpiresAt);
+  for (const auto& s_key : expiring.SubKeys()) {
+    EXPECT_EQ(s_key.ExpirationTime().toSecsSinceEpoch(), kExpiresAt);
   }
 }
 
@@ -217,8 +284,8 @@ TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   EXPECT_TRUE(key.Name().isEmpty());
   EXPECT_FALSE(key.IsPrivateKey());
   EXPECT_FALSE(key.IsHasMasterKey());
-  EXPECT_FALSE(key.IsHasActualCertCap());
-  EXPECT_FALSE(key.IsHasActualEncrCap());
+  EXPECT_FALSE(key.IsHasCertCap());
+  EXPECT_FALSE(key.IsHasEncrCap());
   EXPECT_TRUE(key.SubKeys().isEmpty());
   EXPECT_TRUE(key.UIDs().isEmpty());
   EXPECT_FALSE(key.PrimaryKey().IsGood());
@@ -228,9 +295,13 @@ TEST(KeyModelTest, DefaultKeysReadAsEmptyInsteadOfCrashing) {
   EXPECT_FALSE(sub.IsGood());
   EXPECT_TRUE(sub.ID().isEmpty());
   EXPECT_FALSE(sub.IsHasEncrCap());
-  EXPECT_FALSE(sub.IsSecretKey());
+  EXPECT_FALSE(sub.IsPrivateKey());
   EXPECT_TRUE(sub.Convert2GpgKey() == nullptr);
   EXPECT_TRUE(key.PrimaryKey().ID().isEmpty());
+
+  const GpgUID uid;
+  EXPECT_TRUE(uid.GetSignatures().isEmpty());
+  EXPECT_TRUE(uid.GetTofuInfos().isEmpty());
 }
 
 TEST(KeyModelTest, ADefaultKeyGroupIsNotAGroup) {

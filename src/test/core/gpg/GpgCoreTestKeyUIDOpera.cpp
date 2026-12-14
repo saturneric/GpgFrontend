@@ -26,10 +26,12 @@
  *
  */
 
+#include <array>
 #include <optional>
 
 #include "GpgCoreTest.h"
 #include "core/GFConstants.h"
+#include "core/function/gpg/GpgAttributeHelper.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
@@ -136,6 +138,153 @@ TEST_F(GpgCoreTest, CoreDeleteUIDBehindPhotoTest) {
 
   KeyManagementOperation::GetInstance().DeleteKey(key);
   GpgKeyRepository::GetInstance().FlushKeyCache();
+}
+
+TEST_F(GpgCoreTest, CoreAttributesOfAPhotoKeyTest) {
+  auto key = ImportPhotoKey();
+  ASSERT_TRUE(key != nullptr);
+
+  const auto attrs =
+      GpgAttributeHelper::GetInstance().GetAttributes(key->Fingerprint());
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_TRUE(attrs.front().valid);
+  EXPECT_EQ(attrs.front().ext, u"jpg"_s);
+  EXPECT_EQ(attrs.front().fpr.toUpper(), key->Fingerprint().toUpper());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+}
+
+namespace {
+
+/// An image attribute: a 16-byte header saying JPEG, then the payload.
+auto PhotoBlob(const QByteArray& payload) -> QByteArray {
+  QByteArray blob(16, '\0');
+  blob[0] = 16;
+  blob[2] = 1;
+  blob[3] = 1;
+  return blob + payload;
+}
+
+auto AttributeLine(const QString& fpr, qsizetype octets) -> QByteArray {
+  return u"[GNUPG:] ATTRIBUTE %1 %2 1 1 1 1700000000 0 1\n"_s.arg(fpr)
+      .arg(octets)
+      .toUtf8();
+}
+
+}  // namespace
+
+// A key ID can name more than one key, and a listing by it then holds the
+// photos of all of them. Only the asked-for key's photos are its own.
+TEST(GpgAttributeParseTest, KeepsOnlyTheAskedForKey) {
+  const auto mine = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto other = u"0000000000000000000000001D32C31E0ED33B06"_s;
+  const auto other_blob = PhotoBlob("\xFF\xD8\xFFother");
+  const auto my_blob = PhotoBlob("\xFF\xD8\xFFmine");
+
+  const auto attrs = GpgAttributeHelper::ParseAttributes(
+      AttributeLine(other, other_blob.size()) +
+          AttributeLine(mine.toLower(), my_blob.size()),
+      other_blob + my_blob, mine);
+
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_TRUE(attrs.front().valid);
+  EXPECT_EQ(attrs.front().payload, QByteArray("\xFF\xD8\xFFmine"));
+}
+
+// The blobs are cut by the sizes the status lines give. Anything else on the
+// stream shifts them all, so none is taken then.
+TEST(GpgAttributeParseTest, StrayBytesInvalidateTheBlobs) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto blob = PhotoBlob("\xFF\xD8\xFFmine");
+
+  const auto attrs = GpgAttributeHelper::ParseAttributes(
+      AttributeLine(fpr, blob.size()), "x" + blob, fpr);
+
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_FALSE(attrs.front().valid);
+}
+
+// gpg logs some warnings (an unsafe home directory) on stderr before it reads
+// --logger-fd. They come before the blobs, as whole lines, and are skipped.
+TEST(GpgAttributeParseTest, LogLinesBeforeTheBlobsAreSkipped) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto blob = PhotoBlob("\xFF\xD8\xFFmine");
+
+  const auto attrs = GpgAttributeHelper::ParseAttributes(
+      AttributeLine(fpr, blob.size()),
+      "gpg: WARNING: unsafe permissions on homedir '/tmp/h'\n" + blob, fpr);
+
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_TRUE(attrs.front().valid);
+  EXPECT_EQ(attrs.front().payload, QByteArray("\xFF\xD8\xFFmine"));
+}
+
+// The image header gives its own length in its first two bytes (little
+// endian), and its encoding in the fourth. A header that is too short, longer
+// than the blob, or a blob too short for any header, is not an image; one
+// that is not marked JPEG is still one, kept as bytes unless they say JPEG.
+TEST(GpgAttributeParseTest, TheImageHeaderIsReadAsItSays) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto parse = [&fpr](const QByteArray& blob) {
+    return GpgAttributeHelper::ParseAttributes(AttributeLine(fpr, blob.size()),
+                                               blob, fpr);
+  };
+  // A header of @p size bytes that says it is @p length long.
+  const auto with_header = [](int length, int size, int encoding,
+                              const QByteArray& payload) {
+    QByteArray blob(size, '\0');
+    blob[0] = static_cast<char>(length & 0xFF);
+    blob[1] = static_cast<char>((length >> 8) & 0xFF);
+    blob[2] = 1;
+    blob[3] = static_cast<char>(encoding);
+    return blob + payload;
+  };
+
+  struct Case {
+    const char* what;
+    QByteArray blob;
+    bool valid;
+    QByteArray payload;
+    QString ext;
+  };
+  const std::array cases{
+      Case{"a header shorter than 16 bytes", with_header(8, 16, 1, "pic"),
+           false},
+      Case{"a header longer than the blob", with_header(256, 16, 1, "pic"),
+           false},
+      Case{"a blob too short for a header", QByteArray(15, '\x10'), false},
+      Case{"a longer header", with_header(20, 20, 1, "pic"), true, "pic",
+           u"jpg"_s},
+      Case{"no encoding, JPEG bytes", with_header(16, 16, 0, "\xFF\xD8\xFFpic"),
+           true, "\xFF\xD8\xFFpic", u"jpg"_s},
+      Case{"no encoding, other bytes", with_header(16, 16, 0, "\x89PNG"), true,
+           "\x89PNG", u"bin"_s},
+  };
+
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.what);
+    const auto attrs = parse(c.blob);
+    ASSERT_EQ(attrs.size(), 1);
+    EXPECT_EQ(attrs.front().valid, c.valid);
+    if (!c.valid) continue;
+    EXPECT_EQ(attrs.front().payload, c.payload);
+    EXPECT_EQ(attrs.front().ext, c.ext);
+  }
+}
+
+// A status line promising more bytes than the stream holds takes none of
+// them.
+TEST(GpgAttributeParseTest, ABlobLongerThanTheStreamIsNotTaken) {
+  const auto fpr = u"DB84BAE041A404D69EBCBFEB1D32C31E0ED33B06"_s;
+  const auto blob = PhotoBlob("\xFF\xD8\xFFmine");
+
+  const auto attrs = GpgAttributeHelper::ParseAttributes(
+      AttributeLine(fpr, blob.size() + 1), blob, fpr);
+
+  ASSERT_EQ(attrs.size(), 1);
+  EXPECT_FALSE(attrs.front().valid);
+  EXPECT_TRUE(attrs.front().payload.isEmpty());
 }
 
 TEST_F(GpgCoreTest, CoreRevokeUIDBehindPhotoTest) {
@@ -269,7 +418,7 @@ auto CertifierKeys() -> GpgAbstractKeyPtrList {
 auto RevocationsBy(const GpgUID& uid, const QString& signer_id) -> int {
   int count = 0;
   auto signatures = uid.GetSignatures();
-  for (const auto& sig : *signatures) {
+  for (const auto& sig : signatures) {
     if (sig.GetKeyID() == signer_id && sig.IsRevoked()) count++;
   }
   return count;

@@ -36,20 +36,20 @@
 namespace GpgFrontend::UI {
 
 /**
- * @brief Describe a module in rows: what was verified, then what is claimed.
+ * @brief Describe a module in rows: what was verified, then what its package
+ * says about it.
  *
  * The order is the whole point, and it is the same argument as
  * BuildProfilePackageRows(): a fact and a claim shown as one list read as two
  * facts. What the application established for itself comes first -- whether
  * this came from a signed package, which package, its ABI, what it was built
- * against. Only then, under a heading that says so, what the module says about
- * itself.
+ * against. Only then, under a heading that says so, what its package says
+ * about the module.
  *
  * For a packaged module the name, description and author are *not* claims:
  * they come from a manifest whose signature the host checked before any of the
  * module's code ran. For a loose library the same three values have nothing
- * behind them, so they are marked unverified and the panel refuses to render
- * them without their caveat.
+ * behind them, so they are not listed at all.
  *
  * A signature here shows the package was not altered after it was built. It
  * does not show who built it -- the key travels inside the package -- and the

@@ -149,10 +149,27 @@ auto ClassifyFileHeadOf(const QString& name, const QByteArray& head)
   if (blocks.isEmpty()) return refuted;
   const auto packets =
       blocks.first().toObject().value(QStringLiteral("packets")).toArray();
-  if (packets.isEmpty()) return refuted;
+  // Marker and Padding packets in front say nothing (RFC 9580 §5.8, §5.14):
+  // a reader ignores them, and older tools put a Marker before a message.
+  qsizetype at = 0;
+  while (at < packets.size()) {
+    const auto tag = packets.at(at).toObject().value(QStringLiteral("tag"));
+    if (tag.toInt() != 10 && tag.toInt() != 21) break;
+    ++at;
+  }
+  if (at == packets.size()) {
+    // Nothing else: refuted, unless the last ran past what was read (a long
+    // Padding packet), which leaves the name to say what follows.
+    const auto error =
+        packets.isEmpty()
+            ? QJsonValue()
+            : packets.last().toObject().value(QStringLiteral("error"));
+    const auto cut = !error.isNull() && !error.isUndefined();
+    return cut ? FileKind{by_name} : refuted;
+  }
   // A packet the inspector could not read refutes the name, unless it is
   // one of the bulk data packets that run past what was read.
-  const auto first = packets.first().toObject();
+  const auto first = packets.at(at).toObject();
   const auto tag = first.value(QStringLiteral("tag")).toInt();
   const auto bulk = tag == 8 || tag == 9 || tag == 11 || tag == 18 || tag == 20;
   const auto error = first.value(QStringLiteral("error"));

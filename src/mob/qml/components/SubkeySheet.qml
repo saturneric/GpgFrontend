@@ -53,16 +53,6 @@ BottomSheet {
         color: Material.accentColor
     }
 
-    component SheetAction: ListRow {
-        Layout.fillWidth: true
-        Layout.leftMargin: -Theme.sheetPad
-        Layout.rightMargin: -Theme.sheetPad
-        leftPadding: Theme.sheetPad
-        symbolColor: Material.foreground
-        enabled: !sheet.busy
-        onClicked: sheet.close()
-    }
-
     // Only when it is no longer usable: its expiration date is a fact below.
     Label {
         objectName: "subkeyState"
@@ -102,8 +92,9 @@ BottomSheet {
         visible: expiry.visible || revoke.visible || remove.visible
     }
 
-    SheetAction {
+    SheetActionRow {
         id: expiry
+        host: sheet
         objectName: "subkeyExpiration"
         // The primary key's is the key's own, changed from the key's page.
         visible: sheet.can.setExpiration === true && !sheet.primary
@@ -113,8 +104,9 @@ BottomSheet {
         onClicked: sheet.expirationRequested(sheet.subkey)
     }
 
-    SheetAction {
+    SheetActionRow {
         id: revoke
+        host: sheet
         objectName: "subkeyRevoke"
         visible: sheet.can.revokeSubkey === true && !sheet.primary
                  && sheet.subkey.revoked !== true
@@ -127,8 +119,9 @@ BottomSheet {
         onClicked: sheet.revokeRequested(sheet.subkey)
     }
 
-    SheetAction {
+    SheetActionRow {
         id: remove
+        host: sheet
         objectName: "subkeyDelete"
         Layout.bottomMargin: Theme.gapSmall
         visible: sheet.can.deleteSubkey === true && !sheet.primary

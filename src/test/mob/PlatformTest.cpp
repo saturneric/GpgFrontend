@@ -35,18 +35,10 @@
 #include <QUrl>
 #include <atomic>
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
-#include <sys/prctl.h>
-#include <sys/resource.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
-
 #include "MobileTest.h"
 #include "files/OutputActions.h"
 #include "lifecycle/SecureWindowGuard.h"
 #include "plat/common/PlatformClipboard.h"
-#include "plat/common/PlatformHardening.h"
 #include "plat/common/PlatformPrivacy.h"
 #include "plat/common/PlatformShare.h"
 
@@ -120,7 +112,7 @@ TEST_F(ShareSessionTest, ATargetChosenBeforeTheReturnIsHandedOff) {
   ShareSession::Instance().TargetChosen(id);
   SetState(Qt::ApplicationActive);
 
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kHandedOff);
   EXPECT_TRUE(done.last.target_chosen);
 }
@@ -131,7 +123,7 @@ TEST_F(ShareSessionTest, AReturnWithNoTargetIsDismissed) {
   SetState(Qt::ApplicationSuspended);
   SetState(Qt::ApplicationActive);
 
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kDismissed);
   EXPECT_FALSE(done.last.target_chosen);
 }
@@ -143,7 +135,7 @@ TEST_F(ShareSessionTest, ATargetReportedJustAfterTheReturnStillCounts) {
   SetState(Qt::ApplicationActive);
   ShareSession::Instance().TargetChosen(id);
 
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kHandedOff);
 }
 
@@ -152,7 +144,7 @@ TEST_F(ShareSessionTest, ALateEventChangesNothing) {
   const auto id = Begin(&done);
   SetState(Qt::ApplicationSuspended);
   SetState(Qt::ApplicationActive);
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   ASSERT_EQ(done.last.outcome, ShareOutcome::kDismissed);
 
   ShareSession::Instance().TargetChosen(id);
@@ -173,7 +165,7 @@ TEST_F(ShareSessionTest, NothingIsConcludedBeforeTheApplicationLeaves) {
   EXPECT_EQ(done.count, 0);
 
   ShareSession::Instance().Failed(id, "no share sheet");
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kFailed);
   EXPECT_EQ(done.last.detail, "no share sheet");
 }
@@ -186,7 +178,7 @@ TEST_F(ShareSessionTest, ATargetChosenWithoutLeavingIsHandedOff) {
   const auto id = Begin(&done, 200);
   SetState(Qt::ApplicationActive);
   ShareSession::Instance().TargetChosen(id);
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kHandedOff);
   PastTheGrace();
   EXPECT_EQ(done.count, 1);
@@ -198,16 +190,16 @@ TEST_F(ShareSessionTest, ASheetThatNeverAppearedFails) {
   // shown. The request ends instead of staying open for the process's life.
   Completions done;
   Begin(&done, 100);
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kFailed);
 
   // One that was shown is not ended by that clock.
   Completions shown;
   Begin(&shown, 100);
   SetState(Qt::ApplicationInactive);
-  EXPECT_FALSE(WaitFor([&shown]() { return shown.count > 0; }, 500));
+  EXPECT_FALSE(PollUntil([&shown]() { return shown.count > 0; }, 500));
   SetState(Qt::ApplicationActive);
-  ASSERT_TRUE(WaitFor([&shown]() { return shown.count > 0; }));
+  ASSERT_TRUE(PollUntil([&shown]() { return shown.count > 0; }));
   EXPECT_EQ(shown.last.outcome, ShareOutcome::kDismissed);
 }
 
@@ -224,7 +216,7 @@ TEST_F(ShareSessionTest, LeavingAgainWithinTheGraceWaitsForTheNextReturn) {
 
   ShareSession::Instance().TargetChosen(id);
   SetState(Qt::ApplicationActive);
-  ASSERT_TRUE(WaitFor([&done]() { return done.count > 0; }));
+  ASSERT_TRUE(PollUntil([&done]() { return done.count > 0; }));
   EXPECT_EQ(done.last.outcome, ShareOutcome::kHandedOff);
   PastTheGrace();
   EXPECT_EQ(done.count, 1);
@@ -243,7 +235,7 @@ TEST(PlatformStubTest, SharingIsReportedUnsupported) {
     EXPECT_FALSE(actions->CanShare());
     actions->share("ciphertext");
   });
-  ASSERT_TRUE(WaitFor([&shared]() {
+  ASSERT_TRUE(PollUntil([&shared]() {
     int count = 0;
     RunOnMainThread([&]() { count = static_cast<int>(shared->count()); });
     return count > 0;
@@ -328,47 +320,6 @@ TEST(PlatformStubTest, AGuardHoldsTheWindowOnlyWhileActive) {
   });
 }
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
-// Hardened, the process can no longer be attached to or dumped by another of
-// the same user. Done in a child: the test process itself stays debuggable.
-TEST(ProcessHardeningTest, AHardenedProcessIsNotDumpable) {
-  const auto child = fork();
-  ASSERT_GE(child, 0);
-  if (child == 0) {
-    const auto done = ApplyProcessHardening();
-    rlimit core{1, 1};
-    getrlimit(RLIMIT_CORE, &core);
-    const bool ok = done.not_dumpable && done.no_core_dumps &&
-                    prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0 &&
-                    core.rlim_cur == 0 && core.rlim_max == 0;
-    _exit(ok ? 0 : 1);
-  }
-  int status = -1;
-  ASSERT_EQ(waitpid(child, &status, 0), child);
-  ASSERT_TRUE(WIFEXITED(status));
-  EXPECT_EQ(WEXITSTATUS(status), 0);
-}
-
-// A debug build is left alone, so a debugger can still attach to it.
-TEST(ProcessHardeningTest, OnlyAReleaseBuildIsHardened) {
-  const auto child = fork();
-  ASSERT_GE(child, 0);
-  if (child == 0) {
-    const auto done = HardenProcess();
-    const auto dumpable = prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
-#ifdef QT_NO_DEBUG
-    _exit(done.not_dumpable && dumpable == 0 ? 0 : 1);
-#else
-    _exit(!done.not_dumpable && !done.no_core_dumps && dumpable == 1 ? 0 : 1);
-#endif
-  }
-  int status = -1;
-  ASSERT_EQ(waitpid(child, &status, 0), child);
-  ASSERT_TRUE(WIFEXITED(status));
-  EXPECT_EQ(WEXITSTATUS(status), 0);
-}
-#endif
-
 TEST(SensitiveClipboardTest, ExpiresWhenItsTimeIsUp) {
   // Read back on the interface thread before the timer can run there.
   QString copied;
@@ -377,7 +328,7 @@ TEST(SensitiveClipboardTest, ExpiresWhenItsTimeIsUp) {
     copied = QGuiApplication::clipboard()->text();
   });
   EXPECT_EQ(copied, "decrypted");
-  ASSERT_TRUE(WaitFor([]() { return ClipboardText().isEmpty(); }));
+  ASSERT_TRUE(PollUntil([]() { return ClipboardText().isEmpty(); }));
 }
 
 TEST(SensitiveClipboardTest, NeverClearsSomethingNewer) {

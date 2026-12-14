@@ -29,10 +29,10 @@
 #include "ui/function/ExportKey.h"
 
 #include "core/function/openpgp/KeyImportExportOperation.h"
-#include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
 #include "ui/function/GpgErrorMessageBox.h"
+#include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
 
@@ -46,6 +46,7 @@ void ExportKey::exec_export(int channel, const GpgKeyPtr& key,
   }
   const auto options = Shell::KeyExportOptionsFor(kind);
   run_export(
+      channel,
       [=]() {
         return KeyImportExportOperation::GetInstance(channel).ExportKey(
             key, options.secret, options.ascii, options.shortest);
@@ -65,6 +66,7 @@ void ExportKey::ExecSubkeys(int channel, const GpgKeyPtr& key,
   // Named after the one subkey, or after the key when there are several.
   const auto id = subkeys.size() == 1 ? subkeys.front().ID() : key->ID();
   run_export(
+      channel,
       [=]() {
         return KeyImportExportOperation::GetInstance(channel).ExportSubkeys(
             fprs, true);
@@ -72,80 +74,78 @@ void ExportKey::ExecSubkeys(int channel, const GpgKeyPtr& key,
       Shell::ExportKeyFileName(key->Name(), key->Email(), id, "s_key"));
 }
 
-void ExportKey::run_export(const ExportFunction& export_function,
+void ExportKey::run_export(int channel, const ExportFunction& export_function,
                            const QString& file_name) {
-  // Dialogs are parented to the widget that asked for the export, not to this
-  // object: this one deletes itself as soon as the callback is done, and a
-  // dialog outliving its parent would take the parent's window with it.
-  auto* dialog_parent = parentWidget();
   QPointer<ExportKey> self(this);
+  const auto cleanup = qScopeGuard([self]() {
+    if (!self.isNull()) self->deleteLater();
+  });
 
-  auto* task = new Thread::Task(
-      [=](const DataObjectPtr& data_object) -> int {
-        auto [err, gf_buffer] = export_function();
-        data_object->Swap({err, gf_buffer});
-        return 0;
-      },
-      "key_export", TransferParams(),
-      [=](int ret, const DataObjectPtr& data_object) {
-        // Everything below runs long after run_export() returned; if the
-        // window went away in between there is nobody left to show a dialog to.
-        if (self.isNull()) return;
-
-        const auto cleanup = qScopeGuard([self]() {
-          if (!self.isNull()) self->deleteLater();
-        });
-
-        if (ret < 0) {
-          QMessageBox::critical(
-              dialog_parent, tr("Unknown Error"),
-              tr("Caught unknown error while exporting the key."));
-          return;
-        }
-
-        if (!data_object->Check<GFError, GFBuffer>()) return;
-
-        auto err = ExtractParams<GFError>(data_object, 0);
-        auto gf_buffer = ExtractParams<GFBuffer>(data_object, 1);
-
-        // A dismissed passphrase prompt is the user's answer, not a failure.
-        if (err.Canceled()) return;
-        if (!err.Ok()) {
-          RaiseMessageBox(dialog_parent, err);
-          return;
-        }
-
-        // An engine that reported success with nothing to show for it must
-        // not lead to an empty file the user then keeps as a backup.
-        if (gf_buffer.Empty()) {
-          QMessageBox::critical(
-              dialog_parent, tr("Export Error"),
-              tr("Nothing was exported, so no file was saved. The key may "
-                 "have no part that could be exported this way."));
-          return;
-        }
-
-        auto filepath = QFileDialog::getSaveFileName(
-            dialog_parent, tr("Export Key To File"), file_name,
-            tr("Key Files") + " (*.asc *.txt);;All Files (*)");
-
-        if (filepath.isEmpty()) return;
-
-        if (!WriteFileGFBuffer(filepath, gf_buffer)) {
-          QMessageBox::critical(
-              dialog_parent, tr("Export Error"),
-              tr("Couldn't open %1 for writing").arg(filepath));
-          return;
-        }
-
-        QMessageBox::information(
-            dialog_parent, tr("Export Successful"),
-            tr("The key has been successfully exported to %1.").arg(filepath));
+  // On the GPG runner, behind a waiting dialog: the export may wait on a
+  // passphrase prompt. Run under the channel's engine lease, so a reload of
+  // the key databases cannot reclaim the context while it runs.
+  auto gf_buffer = std::make_shared<GFBuffer>();
+  const auto err = GpgOperaHelper::RunOffGuiThread(
+      parentWidget(), tr("Exporting"), channel, [=]() -> GFError {
+        auto [err, buffer] = export_function();
+        *gf_buffer = buffer;
+        return err;
       });
 
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_GPG)
-      ->PostTask(task);
+  // If the window went away during the wait there is nobody left to show a
+  // dialog to.
+  if (self.isNull()) return;
+
+  // Dialogs are parented to the widget that asked for the export, not to this
+  // object: this one deletes itself as soon as it is done, and a dialog
+  // outliving its parent would take the parent's window with it.
+  auto* dialog_parent = parentWidget();
+
+  // A dismissed passphrase prompt is the user's answer, not a failure.
+  if (err.Canceled()) return;
+  if (!err.Ok()) {
+    RaiseMessageBox(dialog_parent, err);
+    return;
+  }
+
+  // An engine that reported success with nothing to show for it must not lead
+  // to an empty file the user then keeps as a backup.
+  if (gf_buffer->Empty()) {
+    QMessageBox::critical(
+        dialog_parent, tr("Export Error"),
+        tr("Nothing was exported, so no file was saved. The key may "
+           "have no part that could be exported this way."));
+    return;
+  }
+
+  const auto filepath = SaveExportedKeyToFile(
+      dialog_parent, tr("Export Key To File"), file_name, *gf_buffer);
+  if (filepath.isEmpty()) return;
+
+  QMessageBox::information(
+      dialog_parent, tr("Export Successful"),
+      tr("The key has been successfully exported to %1.").arg(filepath));
+}
+
+auto SaveExportedKeyToFile(QWidget* parent, const QString& title,
+                           const QString& suggested_name, const GFBuffer& data)
+    -> QString {
+  const auto path = QFileDialog::getSaveFileName(
+      parent, title, suggested_name,
+      QCoreApplication::translate("GpgFrontend::UI", "Key Files") +
+          " (*.asc *.txt);;" +
+          QCoreApplication::translate("GpgFrontend::UI", "All Files") + " (*)");
+  if (path.isEmpty()) return {};
+
+  if (!WriteFileGFBuffer(path, data)) {
+    QMessageBox::critical(
+        parent, QCoreApplication::translate("GpgFrontend::UI", "Export Error"),
+        QCoreApplication::translate("GpgFrontend::UI",
+                                    "Couldn't open %1 for writing")
+            .arg(path));
+    return {};
+  }
+  return path;
 }
 
 void ExportKey::ExecPublic(int channel, const GpgKeyPtr& key) {

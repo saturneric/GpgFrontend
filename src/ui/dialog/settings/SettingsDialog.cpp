@@ -32,7 +32,6 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/CommonUtils.h"
-#include "shell/present/TranslationUtils.h"
 #include "ui/UIModuleManager.h"
 #include "ui/dialog/settings/SettingsAdvanced.h"
 #include "ui/dialog/settings/SettingsAppearance.h"
@@ -293,8 +292,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     if (!suppress_restart_declaration_) runtime_apply_needed_ = true;
   };
   connect(key_dbs_tab_, &KeyDatabasesTab::SignalRuntimeApplyNeeded, this,
-          runtime_apply);
-  connect(general_tab_, &GeneralTab::SignalRuntimeApplyNeeded, this,
           runtime_apply);
 #if GF_ENGINE_GNUPG
   connect(gnupg_tab_, &GnuPGTab::SignalRuntimeApplyNeeded, this, runtime_apply);
@@ -625,8 +622,8 @@ void SettingsDialog::SlotAccept() {
   // Network settings are not offered in a sandbox, and are not applied there.
   if (is_offered(network_tab_)) network_tab_->ApplySettings();
 
-  // A list the user declined to overwrite names no renamed folder, so none
-  // is moved.
+  // A list the user declined to overwrite, or one that could not be saved,
+  // names no renamed folder, so none is moved.
   if (!key_dbs_tab_->ApplySettings()) {
     for (const auto& move : moves)
       ForgetPendingKeyDatabaseMove(move.database_id);
@@ -688,13 +685,8 @@ void SettingsDialog::SlotAccept() {
   Module::TriggerEvent("SETTINGS_DIALOG_CLOSED");
 }
 
-auto SettingsDialog::ListLanguages() -> QHash<QString, QString> {
-  QHash<QString, QString> languages;
-  languages.insert(QString(), tr("System Default"));
-  for (const auto& [locale, name] : AvailableUILanguages()) {
-    languages.insert(locale, name);
-  }
-  return languages;
+auto SettingsDialog::SystemDefaultLanguageName() -> QString {
+  return tr("System Default");
 }
 
 }  // namespace GpgFrontend::UI

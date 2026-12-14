@@ -42,9 +42,10 @@ use crate::types::{
 #[cfg(test)]
 use crate::utils::armor_opts;
 use crate::utils::{
-    PassphraseStateInternal, build_revocation_reason_subpacket, choose_template_self_sig,
-    determine_algo, extract_key_length, fetch_password_with_cache, is_property_self_sig, is_v4_era,
-    key_armor_opts, password_from_zeroizing_bytes, push_issuer, refresh_reissued_config,
+    PassphraseStateInternal, armored_capacity, armored_secret_key,
+    build_revocation_reason_subpacket, choose_template_self_sig, determine_algo,
+    extract_key_length, fetch_password_with_cache, is_property_self_sig, is_v4_era, key_armor_opts,
+    password_from_zeroizing_bytes, push_issuer, refresh_reissued_config, zeroizing_utf8,
 };
 use pgp::armor::{self, BlockType};
 use pgp::composed::{SignedKeyDetails, SignedPublicSubKey, SignedSecretSubKey};
@@ -53,8 +54,8 @@ use pgp::packet::{
     Subpacket, SubpacketData,
 };
 use pgp::types::{
-    EcdhPublicParams, ExpirationDuration, KeyDetails, KeyVersion, Password, PublicParams,
-    SecretParams, SignedUser, Tag,
+    ExpirationDuration, KeyDetails, KeyVersion, Password, PublicParams, SecretParams, SignedUser,
+    Tag,
 };
 use pgp::{
     composed::{Deserializable, SignedPublicKey, SignedSecretKey},
@@ -129,6 +130,16 @@ pub struct ExtractedMetadata {
 /// The revocation is verified, not merely matched by its Issuer subpacket, so a
 /// fabricated revocation smuggled into a foreign certificate is never honored,
 /// and a genuine self-revocation always is. See [[project_rpgp_rfc9580_verify_gaps]].
+///
+/// A revocation is never lifted by a newer self-certification of the same
+/// User ID. This is deliberately stricter than GnuPG and Sequoia, which both
+/// un-revoke a User ID that its owner certifies again after revoking it. What
+/// a user sees: such a User ID is listed revoked, and a v4 key whose only User
+/// ID it is shows no usable capabilities and no expiry, and its signatures are
+/// reported as not authorized (the key is usable again once it gets a new User
+/// ID). GpgFrontend never writes such a certification itself: changing the
+/// expiry skips a revoked User ID (`update_primary_expiration`), and adding
+/// one with a revoked User ID's text is refused (`add_user_id_at`).
 pub(crate) fn is_user_id_revoked(primary: &PublicKey, user: &SignedUser) -> bool {
     user_id_revoked_at(primary, user, None)
 }
@@ -358,7 +369,7 @@ where
 /// A self-signature past its own Signature Expiration Time at that instant is
 /// no longer valid (§5.2.3.18), so it yields `None` rather than letting an
 /// older one speak again.
-fn sig_in_force<'a>(sigs: Vec<&'a Signature>, at: Option<u32>) -> Option<&'a Signature> {
+fn sig_in_force(sigs: Vec<&Signature>, at: Option<u32>) -> Option<&Signature> {
     let chosen = match at {
         None => newest_sig(sigs),
         Some(t) => newest_sig(sigs.iter().copied().filter(|sig| created_secs(sig) <= t))
@@ -889,11 +900,6 @@ impl From<KeyVersion> for GfrOpenPGPKeyVersion {
     }
 }
 
-/// Index of the User ID whose self-certification is in force now (see
-/// [`uid_certification_in_force`]), and whether that certification marks it
-/// primary. Expiry, preferences and capabilities follow the same signature,
-/// so the listing and the engine always agree on which User ID speaks for
-/// the key.
 /// True if `user` carries at least one verified self-certification
 /// (0x10-0x13). Anyone can append a User ID packet to someone else's public
 /// key; only one the key holder certified belongs to the key.
@@ -944,6 +950,11 @@ fn listed_user_ids(pk: &SignedPublicKey) -> Vec<ExtractUserId> {
     user_ids
 }
 
+/// Index of the User ID whose self-certification is in force now (see
+/// [`uid_certification_in_force`]), and whether that certification marks it
+/// primary. Expiry, preferences and capabilities follow the same signature,
+/// so the listing and the engine always agree on which User ID speaks for
+/// the key.
 fn primary_user_index(primary: &PublicKey, details: &SignedKeyDetails) -> (usize, bool) {
     let Some(in_force) = uid_certification_in_force(primary, details, None) else {
         return (0, false);
@@ -956,98 +967,38 @@ fn primary_user_index(primary: &PublicKey, details: &SignedKeyDetails) -> (usize
     (idx, in_force.is_primary())
 }
 
-// Helper: Extract metadata from a secret key
+/// Metadata of a secret key. Subkeys whose secret part lives elsewhere (a
+/// card, another machine) are listed in packet order: they precede the secret
+/// subkeys.
 fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
     let pk = SignedPublicKey::from(sk.clone());
-    // Subkeys whose secret part lives elsewhere (a card, another machine),
-    // listed in packet order: they precede the secret subkeys.
-    let mut subs: Vec<ExtractedSubkey> = sk
+    let primary = &pk.primary_key;
+    let public_subkeys = sk
         .public_subkeys
         .iter()
-        .filter(|sub| subkey_is_bound(&pk.primary_key, &sub.key, &sub.signatures))
-        .map(|sub| public_subkey_metadata(&pk, sub))
-        .collect();
-
-    for sub in &sk.secret_subkeys {
-        let sub_pub = sub.key.public_key();
-        if !subkey_is_bound(&pk.primary_key, sub_pub, &sub.signatures) {
-            continue;
-        }
-        let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
-            &pk.primary_key,
-            sub_pub,
-            subkey_binding_signature(&pk.primary_key, sub_pub, &sub.signatures),
-        );
-        let key_length = extract_key_length(sub.key.public_params());
-        let is_revoked = is_subkey_revoked(&pk.primary_key, sub_pub, &sub.signatures);
-        let created_at = sub.key.created_at().as_secs();
-        let expires_at = subkey_expires_at(&pk.primary_key, sub_pub, &sub.signatures);
-        subs.push(ExtractedSubkey {
-            ver: sub.version().into(),
-            fpr: sub.key.fingerprint().to_string(),
-            key_id: sub.key.legacy_key_id().to_string(),
-            algo: determine_algo(sub.key.public_params()),
-            created_at,
-            expires_at,
+        .filter(|sub| subkey_is_bound(primary, &sub.key, &sub.signatures))
+        .map(|sub| subkey_metadata(primary, &sub.key, &sub.signatures, false));
+    let secret_subkeys = sk
+        .secret_subkeys
+        .iter()
+        .filter(|sub| subkey_is_bound(primary, sub.key.public_key(), &sub.signatures))
+        .map(|sub| {
             // A GnuPG stub carries no secret (see `is_gnu_stub`).
-            has_secret: !is_gnu_stub(sub.key.secret_params()),
-            can_sign,
-            can_encrypt,
-            can_auth,
-            can_certify,
-            can_renc,
-            key_length: key_length.unwrap_or(0),
-            is_revoked,
+            let has_secret = !is_gnu_stub(sub.key.secret_params());
+            subkey_metadata(primary, sub.key.public_key(), &sub.signatures, has_secret)
         });
-    }
-
-    let user_ids = listed_user_ids(&pk);
-
-    let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
-        extract_capabilities(
-            primary_sig_in_force(&pk.primary_key, &pk.details, None),
-            pk.primary_key.algorithm(),
-            true,
-        ),
-        pk.primary_key.public_params(),
-        pk.primary_key.public_params(),
-    );
-    let key_length = extract_key_length(pk.primary_key.public_params());
-    let is_revoked = is_primary_key_revoked(&pk.primary_key, &pk.details.revocation_signatures)
-        || is_primary_key_revoked(&pk.primary_key, &pk.details.direct_signatures);
-    let created_at = pk.primary_key.created_at().as_secs();
-    let expires_at = primary_key_expires_at(&pk);
+    let subkeys = public_subkeys.chain(secret_subkeys).collect();
 
     ExtractedMetadata {
-        ver: pk.version().into(),
-        fpr: pk.primary_key.fingerprint().to_string(),
-        key_id: pk.primary_key.legacy_key_id().to_string(),
-        algo: determine_algo(pk.primary_key.public_params()),
-        created_at,
-        expires_at,
         has_secret: true,
         // A primary stub holds no secret: the key signs and decrypts with its
         // subkeys but cannot certify.
         primary_has_secret: !is_gnu_stub(sk.primary_key.secret_params()),
-        is_revoked,
-        can_sign,
-        can_encrypt,
-        can_auth,
-        can_certify,
-        user_ids, // Assign the collected vector here
-        subkeys: subs,
-        public_key_block: pk
-            .to_armored_string(key_armor_opts(pk.primary_key.version()))
-            .unwrap_or_default(),
-        secret_key_block: sk
-            .to_armored_string(key_armor_opts(sk.primary_key.version()))
-            .ok()
-            .map(Zeroizing::new),
-        key_length: key_length.unwrap_or(0),
+        secret_key_block: armored_secret_key(sk).ok(),
+        ..metadata_with_subkeys(&pk, subkeys)
     }
 }
 
-// Helper: metadata of a subkey whose secret part is not held
 /// True if `subkey` carries a verified binding signature from `primary`, or
 /// was revoked by it. Anyone can put someone else's subkey into their own
 /// certificate; listed anyway, the key database recorded the subkey as the
@@ -1058,45 +1009,50 @@ fn subkey_is_bound(primary: &PublicKey, subkey: &PublicSubkey, signatures: &[Sig
         || is_subkey_revoked(primary, subkey, signatures)
 }
 
-fn public_subkey_metadata(pk: &SignedPublicKey, sub: &SignedPublicSubKey) -> ExtractedSubkey {
+/// Metadata of `subkey`, bound to `primary` by `signatures`; `has_secret`
+/// says whether its secret part is held.
+fn subkey_metadata(
+    primary: &PublicKey,
+    subkey: &PublicSubkey,
+    signatures: &[Signature],
+    has_secret: bool,
+) -> ExtractedSubkey {
     let ((can_sign, can_encrypt, can_auth, can_certify), can_renc) = subkey_capabilities(
-        &pk.primary_key,
-        &sub.key,
-        subkey_binding_signature(&pk.primary_key, &sub.key, &sub.signatures),
+        primary,
+        subkey,
+        subkey_binding_signature(primary, subkey, signatures),
     );
-    let key_length = extract_key_length(sub.key.public_params()).unwrap_or(0);
-    let is_revoked = is_subkey_revoked(&pk.primary_key, &sub.key, &sub.signatures);
-    let created_at = sub.key.created_at().as_secs();
-    let expires_at = subkey_expires_at(&pk.primary_key, &sub.key, &sub.signatures);
     ExtractedSubkey {
-        ver: sub.version().into(),
-        fpr: sub.key.fingerprint().to_string(),
-        key_id: sub.key.legacy_key_id().to_string(),
-        algo: determine_algo(sub.key.public_params()),
-        created_at,
-        expires_at,
-        has_secret: false,
+        ver: subkey.version().into(),
+        fpr: subkey.fingerprint().to_string(),
+        key_id: subkey.legacy_key_id().to_string(),
+        algo: determine_algo(subkey.public_params()),
+        created_at: subkey.created_at().as_secs(),
+        expires_at: subkey_expires_at(primary, subkey, signatures),
+        has_secret,
         can_sign,
         can_encrypt,
         can_auth,
         can_certify,
         can_renc,
-        key_length,
-        is_revoked,
+        key_length: extract_key_length(subkey.public_params()).unwrap_or(0),
+        is_revoked: is_subkey_revoked(primary, subkey, signatures),
     }
 }
 
-// Helper: Extract metadata from a public key
+/// Metadata of a public key.
 pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
-    let subs: Vec<ExtractedSubkey> = pk
+    let subkeys = pk
         .public_subkeys
         .iter()
         .filter(|sub| subkey_is_bound(&pk.primary_key, &sub.key, &sub.signatures))
-        .map(|sub| public_subkey_metadata(pk, sub))
+        .map(|sub| subkey_metadata(&pk.primary_key, &sub.key, &sub.signatures, false))
         .collect();
+    metadata_with_subkeys(pk, subkeys)
+}
 
-    let user_ids = listed_user_ids(pk);
-
+/// The metadata of `pk` as a public key, listing `subkeys`.
+fn metadata_with_subkeys(pk: &SignedPublicKey, subkeys: Vec<ExtractedSubkey>) -> ExtractedMetadata {
     // use only cryptographically valid self-signatures of the primary key and its
     // primary User ID to determine capabilities / expiry / revocation.
     let (can_sign, can_encrypt, can_auth, can_certify) = usable_capabilities(
@@ -1108,24 +1064,20 @@ pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
         pk.primary_key.public_params(),
         pk.primary_key.public_params(),
     );
-    let key_length = extract_key_length(pk.primary_key.public_params());
-    let is_revoked = is_primary_key_revoked(&pk.primary_key, &pk.details.revocation_signatures)
-        || is_primary_key_revoked(&pk.primary_key, &pk.details.direct_signatures);
-    let created_at = pk.primary_key.created_at().as_secs();
-    let expires_at = primary_key_expires_at(&pk);
     ExtractedMetadata {
         ver: pk.version().into(),
         fpr: pk.primary_key.fingerprint().to_string(),
         key_id: pk.primary_key.legacy_key_id().to_string(),
-        user_ids,
+        user_ids: listed_user_ids(pk),
         algo: determine_algo(pk.primary_key.public_params()),
-        key_length: key_length.unwrap_or(0),
-        created_at,
-        expires_at,
+        key_length: extract_key_length(pk.primary_key.public_params()).unwrap_or(0),
+        created_at: pk.primary_key.created_at().as_secs(),
+        expires_at: primary_key_expires_at(pk),
         has_secret: false,
         primary_has_secret: false,
-        is_revoked,
-        subkeys: subs,
+        is_revoked: primary_revocation_state(&pk.primary_key, &pk.details)
+            != RevocationState::NotRevoked,
+        subkeys,
         can_sign,
         can_encrypt,
         can_auth,
@@ -1142,21 +1094,26 @@ pub(crate) fn build_public_metadata(pk: &SignedPublicKey) -> ExtractedMetadata {
 /// User IDs and subkeys at the first packet it does not expect, so a Trust
 /// packet from a GnuPG keyring export would silently cut the certificate
 /// short. A block without Trust packets is returned unchanged.
-fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
+fn without_trust_packets(block: &str) -> KeyText<'_> {
     use pgp::packet::PacketParser;
-    use std::borrow::Cow;
     // May hold unprotected secret key packets: wiped on drop.
     let bytes = Zeroizing::new(crate::crypto::dearmor_all(block.as_bytes()).into_owned());
     let packets: Vec<Packet> = PacketParser::new(Cursor::new(&bytes[..]))
         .flatten()
         .collect();
     if !packets.iter().any(|p| matches!(p, Packet::Trust(_))) {
-        return Cow::Borrowed(block);
+        return KeyText::Given(block);
     }
-    let mut kept = Vec::new();
-    for packet in packets.iter().filter(|p| !matches!(p, Packet::Trust(_))) {
-        if packet.to_writer(&mut kept).is_err() {
-            return Cow::Borrowed(block);
+    let kept: Vec<&Packet> = packets
+        .iter()
+        .filter(|p| !matches!(p, Packet::Trust(_)))
+        .collect();
+    // Sized up front, as every buffer here that may hold secret packets.
+    let mut packet_bytes =
+        Zeroizing::new(Vec::with_capacity(kept.iter().map(|p| p.write_len()).sum()));
+    for packet in kept {
+        if packet.to_writer(&mut *packet_bytes).is_err() {
+            return KeyText::Given(block);
         }
     }
     let typ = if block.contains("PRIVATE KEY BLOCK") {
@@ -1164,16 +1121,41 @@ fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
     } else {
         BlockType::PublicKey
     };
-    let mut out = Vec::new();
-    match armor::write(
-        &MergedRawKeys { packet_bytes: kept },
-        typ,
-        &mut out,
-        None,
-        false,
-    ) {
-        Ok(()) => String::from_utf8(out).map_or(Cow::Borrowed(block), Cow::Owned),
-        Err(_) => Cow::Borrowed(block),
+    let mut out = Zeroizing::new(Vec::with_capacity(armored_capacity(packet_bytes.len())));
+    let source = MergedRawKeys {
+        packet_bytes: std::mem::take(&mut *packet_bytes),
+    };
+    match armor::write(&source, typ, &mut *out, None, false) {
+        Ok(()) => zeroizing_utf8(out).map_or(KeyText::Given(block), KeyText::Built),
+        Err(_) => KeyText::Given(block),
+    }
+}
+
+/// `text` with its armor whitespace normalized
+/// ([`crate::utils::strip_armor_whitespace`]); a normalized copy may be a
+/// secret key block, and is wiped when it goes.
+fn stripped_key_text(text: &str) -> KeyText<'_> {
+    match crate::utils::strip_armor_whitespace(text) {
+        std::borrow::Cow::Borrowed(text) => KeyText::Given(text),
+        std::borrow::Cow::Owned(text) => KeyText::Built(Zeroizing::new(text)),
+    }
+}
+
+/// Key text as it was given, or as it was rebuilt here. What was rebuilt may
+/// hold secret key packets, and is wiped when it goes.
+pub(crate) enum KeyText<'a> {
+    Given(&'a str),
+    Built(Zeroizing<String>),
+}
+
+impl std::ops::Deref for KeyText<'_> {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            KeyText::Given(text) => text,
+            KeyText::Built(text) => text.as_str(),
+        }
     }
 }
 
@@ -1182,18 +1164,35 @@ fn without_trust_packets(block: &str) -> std::borrow::Cow<'_, str> {
 /// re-armored, armored input is returned as is. Each key in a binary stream
 /// gets its own block, a secret key block when its primary is secret, so a
 /// stream mixing secret and public keys reads back as both.
-pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>, GfrStatus> {
+pub(crate) fn armored_key_input(data: &[u8]) -> Result<KeyText<'_>, GfrStatus> {
     use pgp::packet::PacketParser;
-    use std::borrow::Cow;
-    if let Ok(text) = std::str::from_utf8(data) {
-        if text.contains("-----BEGIN PGP") {
-            return Ok(Cow::Borrowed(text));
-        }
+    use pgp::types::{PacketLength, Tag};
+    if let Ok(text) = std::str::from_utf8(data)
+        && text.contains("-----BEGIN PGP")
+    {
+        return Ok(KeyText::Given(text));
     }
-    let packets: Vec<Packet> = PacketParser::new(Cursor::new(data)).flatten().collect();
+    // Each packet as it came, by its tag, one rPGP cannot read included: a
+    // key it cannot read is then still seen, and counted, when the block is
+    // read, and its packets do not join the key before it. The packets may
+    // be secret ones, unprotected: each buffer is sized up front and wiped.
+    let mut packets: Vec<(Tag, Zeroizing<Vec<u8>>)> = Vec::new();
+    let mut parser = PacketParser::new(Cursor::new(data));
+    while let Some(Ok(mut body)) = parser.next_ref() {
+        let header = body.packet_header();
+        let body_len = match header.packet_length() {
+            PacketLength::Fixed(len) => len as usize,
+            _ => data.len(),
+        };
+        let mut raw = Zeroizing::new(Vec::with_capacity(header.write_len() + body_len));
+        if header.to_writer(&mut *raw).is_err() || body.read_to_end(&mut raw).is_err() {
+            break;
+        }
+        packets.push((header.tag(), raw));
+    }
     if !matches!(
-        packets.first(),
-        Some(Packet::SecretKey(_) | Packet::PublicKey(_) | Packet::Signature(_))
+        packets.first().map(|(tag, _)| *tag),
+        Some(Tag::SecretKey | Tag::PublicKey | Tag::Signature)
     ) {
         crate::err::set_last_error("input is neither an armored nor a binary OpenPGP key block");
         return Err(GfrStatus::ErrorInvalidInput);
@@ -1201,26 +1200,38 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
 
     // One run per key: a primary key packet starts the next one. A secret
     // subkey makes a key with a public primary a secret key too (RFC 9580
-    // §10.2), as Sequoia exports secret subkeys.
-    let mut runs: Vec<(bool, Vec<u8>)> = Vec::new();
-    for packet in &packets {
-        let starts = match packet {
-            Packet::SecretKey(_) => Some(true),
-            Packet::PublicKey(_) => Some(false),
+    // §10.2), as Sequoia exports secret subkeys. A run is its secrecy, its
+    // packets and their length on the wire.
+    let mut runs: Vec<(bool, Vec<&[u8]>, usize)> = Vec::new();
+    for (tag, raw) in &packets {
+        let starts = match tag {
+            Tag::SecretKey => Some(true),
+            Tag::PublicKey => Some(false),
             _ => None,
         };
         match (starts, runs.last_mut()) {
-            (Some(secret), _) => runs.push((secret, Vec::new())),
-            (None, None) => runs.push((false, Vec::new())),
+            (Some(secret), _) => runs.push((secret, Vec::new(), 0)),
+            (None, None) => runs.push((false, Vec::new(), 0)),
             (None, Some(_)) => {}
         }
-        let (secret, bytes) = runs.last_mut().expect("a run was just ensured");
-        *secret |= matches!(packet, Packet::SecretSubkey(_));
-        packet.to_writer(bytes).into_gfr()?;
+        let (secret, run, len) = runs.last_mut().expect("a run was just ensured");
+        *secret |= *tag == Tag::SecretSubkey;
+        run.push(&raw[..]);
+        *len += raw.len();
     }
 
-    let mut out = Vec::new();
-    for (secret, bytes) in runs {
+    // The packets may be secret ones, unprotected: every buffer is sized up
+    // front and wiped when it goes.
+    let capacity = runs
+        .iter()
+        .map(|(_, _, len)| armored_capacity(*len) + 1)
+        .sum();
+    let mut out = Zeroizing::new(Vec::with_capacity(capacity));
+    for (secret, run, len) in runs {
+        let mut packet_bytes = Zeroizing::new(Vec::with_capacity(len));
+        for raw in run {
+            packet_bytes.extend_from_slice(raw);
+        }
         let typ = if secret {
             BlockType::PrivateKey
         } else {
@@ -1228,24 +1239,28 @@ pub(crate) fn armored_key_input(data: &[u8]) -> Result<std::borrow::Cow<'_, str>
         };
         armor::write(
             &MergedRawKeys {
-                packet_bytes: bytes,
+                packet_bytes: std::mem::take(&mut *packet_bytes),
             },
             typ,
-            &mut out,
+            &mut *out,
             None,
             false,
         )
         .into_gfr()?;
         out.push(b'\n');
     }
-    String::from_utf8(out)
-        .map(Cow::Owned)
+    zeroizing_utf8(out)
+        .map(KeyText::Built)
         .map_err(|_| GfrStatus::ErrorArmorFailed)
 }
 
-fn split_pgp_blocks(input: &str) -> Vec<String> {
+/// The armored blocks of `input`, each wiped when it goes: they may be
+/// secret key blocks.
+fn split_pgp_blocks(input: &str) -> Vec<Zeroizing<String>> {
     let mut blocks = Vec::new();
-    let mut current_block = String::new();
+    // Room for the whole input, so it never grows: a String that grows frees
+    // its old allocation without wiping it.
+    let mut current_block = Zeroizing::new(String::with_capacity(input.len() + 1));
     let mut in_block = false;
 
     for line in input.lines() {
@@ -1261,7 +1276,9 @@ fn split_pgp_blocks(input: &str) -> Vec<String> {
 
         if line.contains("-----END PGP") {
             in_block = false;
-            blocks.push(without_trust_packets(&current_block).into_owned());
+            blocks.push(Zeroizing::new(
+                without_trust_packets(&current_block).to_string(),
+            ));
         }
     }
 
@@ -1275,11 +1292,13 @@ fn split_pgp_blocks(input: &str) -> Vec<String> {
 /// keyring entries) are merged in input order, as `sq` imports each copy in
 /// turn; a secret copy is the base, so its secret parts win. Nothing is
 /// filtered here: importing canonicalizes before storing. Keys are returned
-/// in the order they first appear.
-pub fn extract_metadata_many_internal(
+/// in the order they first appear, with how many keys of the input were left
+/// out: a key whose packets rPGP cannot read (a v5 key, a damaged packet) or
+/// that could not be merged. The keys read may then be none.
+pub fn extract_metadata_counting_internal(
     key_blocks: &str,
-) -> Result<Vec<ExtractedMetadata>, GfrStatus> {
-    let key_blocks = crate::utils::strip_armor_whitespace(key_blocks);
+) -> Result<(Vec<ExtractedMetadata>, usize), GfrStatus> {
+    let key_blocks = stripped_key_text(key_blocks);
     let individual_blocks = split_pgp_blocks(&key_blocks);
 
     if individual_blocks.is_empty() {
@@ -1304,37 +1323,51 @@ pub fn extract_metadata_many_internal(
         }
     };
 
+    // A key that cannot be merged is left out and counted, as one that
+    // cannot be read: it must not take the other keys of the input with it.
+    let mut skipped = 0;
+    let mut taken = |cert: Result<WorkCert, GfrStatus>| match cert.and_then(&mut add) {
+        Ok(()) => 1,
+        Err(e) => {
+            log::error!("left out a key that cannot be merged: {e:?}");
+            0
+        }
+    };
     for block in individual_blocks {
+        // Each key of the block is read as a secret key, or as a public one:
+        // the keys the better reading missed are the ones left out.
+        let mut secret_read = 0;
+        let mut public_read = 0;
         let mut secret_found = false;
         if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
             for sk_res in sk_iter {
                 match sk_res {
                     Ok(sk) => {
                         secret_found = true;
-                        add(WorkCert::from_secret(sk)?)?
+                        secret_read += taken(WorkCert::from_secret(sk));
                     }
                     Err(e) => log::error!("Failed to parse a secret key from block: {e}"),
                 }
             }
         }
-        if !secret_found {
-            if let Some(stubbed) = public_primary_as_stub(&block) {
-                if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed) {
-                    for sk in sk_iter.flatten() {
-                        add(WorkCert::from_secret(sk)?)?;
-                    }
-                }
+        if !secret_found
+            && let Some(stubbed) = public_primary_as_stub(&block)
+            && let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&stubbed)
+        {
+            for sk in sk_iter.flatten() {
+                secret_read += taken(WorkCert::from_secret(sk));
             }
         }
 
         if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
             for pk_res in pk_iter {
                 match pk_res {
-                    Ok(pk) => add(WorkCert::from_public(pk)?)?,
+                    Ok(pk) => public_read += taken(WorkCert::from_public(pk)),
                     Err(e) => log::error!("Failed to parse a public key from block: {e}"),
                 }
             }
         }
+        skipped += primary_key_packets(&block).saturating_sub(secret_read.max(public_read));
     }
 
     log::info!(
@@ -1351,17 +1384,50 @@ pub fn extract_metadata_many_internal(
         });
     }
 
-    if results.is_empty() {
+    if results.is_empty() && skipped == 0 {
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    Ok(results)
+    Ok((results, skipped))
+}
+
+/// [`extract_metadata_counting_internal`] without the count, failing when no
+/// key was read.
+#[cfg(test)]
+pub fn extract_metadata_many_internal(
+    key_blocks: &str,
+) -> Result<Vec<ExtractedMetadata>, GfrStatus> {
+    match extract_metadata_counting_internal(key_blocks)? {
+        (results, _) if results.is_empty() => Err(GfrStatus::ErrorInvalidInput),
+        (results, _) => Ok(results),
+    }
+}
+
+/// How many primary key packets the armored `block` holds, whether rPGP can
+/// read them or not.
+fn primary_key_packets(block: &str) -> usize {
+    use pgp::packet::PacketParser;
+    use pgp::types::Tag;
+
+    let mut count = 0;
+    for binary in crate::crypto::dearmor_blocks(block.as_bytes()).unwrap_or_default() {
+        let mut parser = PacketParser::new(Cursor::new(&binary[..]));
+        while let Some(Ok(mut body)) = parser.next_ref() {
+            if matches!(body.packet_header().tag(), Tag::PublicKey | Tag::SecretKey) {
+                count += 1;
+            }
+            if std::io::copy(&mut body, &mut std::io::sink()).is_err() {
+                break;
+            }
+        }
+    }
+    count
 }
 
 /// Report the packet version (v4 / v6) of the primary key in an armored block.
 ///
 /// Only the first armor block is inspected: the caller asks about one key. This
-/// is deliberately cheaper than [`extract_metadata_many_internal`], which
+/// is deliberately cheaper than [`extract_metadata_counting_internal`], which
 /// re-armors both the public and secret blocks and builds the whole subkey and
 /// user ID tree just to reach the same single field.
 ///
@@ -1378,16 +1444,16 @@ pub fn detect_key_version_internal(key_block: &str) -> Result<GfrOpenPGPKeyVersi
         .next()
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
-        if let Some(pk) = pk_iter.flatten().next() {
-            return Ok(pk.primary_key.version().into());
-        }
+    if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block)
+        && let Some(pk) = pk_iter.flatten().next()
+    {
+        return Ok(pk.primary_key.version().into());
     }
 
-    if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
-        if let Some(sk) = sk_iter.flatten().next() {
-            return Ok(sk.primary_key.version().into());
-        }
+    if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block)
+        && let Some(sk) = sk_iter.flatten().next()
+    {
+        return Ok(sk.primary_key.version().into());
     }
 
     peek_primary_key_version(&block).ok_or(GfrStatus::ErrorInvalidInput)
@@ -1584,9 +1650,8 @@ fn armor_key_packets(
     v4_only: bool,
 ) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
     // Armor is 4/3 of its input, plus line breaks, headers and the checksum.
-    let mut armored_output = Zeroizing::new(Vec::with_capacity(
-        packet_bytes.len() / 3 * 4 + packet_bytes.len() / 32 + 1024,
-    ));
+    let mut armored_output =
+        Zeroizing::new(Vec::with_capacity(armored_capacity(packet_bytes.len())));
     let merged_source = MergedRawKeys {
         packet_bytes: std::mem::take(&mut *packet_bytes),
     };
@@ -1645,7 +1710,7 @@ fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
 /// without their primary, and how [`write_secret_key_for_export`] writes a v6
 /// key. rPGP reads a secret key only with a secret primary, and the stub is
 /// how GpgFrontend stores one it does not hold.
-fn public_primary_as_stub(block: &str) -> Option<String> {
+fn public_primary_as_stub(block: &str) -> Option<Zeroizing<String>> {
     use pgp::packet::PacketParser;
 
     let reader = BufReader::new(armor::Dearmor::new(Cursor::new(block.as_bytes())));
@@ -1678,7 +1743,7 @@ fn public_primary_as_stub(block: &str) -> Option<String> {
         return None;
     }
     let armored = armor_key_packets(out, true, v4_only).ok()?;
-    String::from_utf8(armored.to_vec()).ok()
+    zeroizing_utf8(armored).ok()
 }
 
 /// Write `key` for others to read. A v6 key whose primary secret is a stub
@@ -1823,7 +1888,7 @@ pub struct FilteredPublicKeys {
     pub dropped: usize,
 }
 
-/// Keep only the certificates in `key_blocks` whose primary key is one of
+/// Keep only the certificates in `key_data` whose primary key is one of
 /// `wanted`: a full fingerprint, or a 16-hex-digit key ID. Shorter IDs are
 /// never matched, since anyone can make a key with a chosen short ID.
 ///
@@ -1831,8 +1896,10 @@ pub struct FilteredPublicKeys {
 /// importing that verbatim let a server, or anyone between it and an
 /// `http://` URL, slip in keys nobody asked for. Secret blocks are reduced
 /// to their public part, which is all a key server has any business sending.
+///
+/// `key_data` is armored text or binary packets, as an import takes either.
 pub fn filter_public_keys_internal(
-    key_blocks: &str,
+    key_data: &[u8],
     wanted: &[&str],
 ) -> Result<FilteredPublicKeys, GfrStatus> {
     let normalise = |s: &str| -> String {
@@ -1847,14 +1914,29 @@ pub fn filter_public_keys_internal(
         .filter(|w| w.len() >= 16)
         .collect();
 
-    let key_blocks = crate::utils::strip_armor_whitespace(key_blocks);
     let mut certs: Vec<SignedPublicKey> = Vec::new();
-    for block in split_pgp_blocks(&key_blocks) {
-        if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
-            certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+    match std::str::from_utf8(key_data) {
+        Ok(text) if text.contains("-----BEGIN PGP") => {
+            let key_blocks = stripped_key_text(text);
+            for block in split_pgp_blocks(&key_blocks) {
+                if let Ok((sk_iter, _)) = SignedSecretKey::from_string_many(&block) {
+                    certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+                }
+                if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
+                    certs.extend(pk_iter.flatten());
+                }
+            }
         }
-        if let Ok((pk_iter, _)) = SignedPublicKey::from_string_many(&block) {
-            certs.extend(pk_iter.flatten());
+        _ => {
+            // Binary: secret certificates first, as a key file holds one kind.
+            if let Ok(sk_iter) = SignedSecretKey::from_bytes_many(key_data) {
+                certs.extend(sk_iter.flatten().map(SignedPublicKey::from));
+            }
+            if certs.is_empty()
+                && let Ok(pk_iter) = SignedPublicKey::from_bytes_many(key_data)
+            {
+                certs.extend(pk_iter.flatten());
+            }
         }
     }
 
@@ -2050,6 +2132,10 @@ const PASSPHRASE_RETRY_LIMIT: usize = 3;
 /// operation. Exhausting the retries reports `ErrorBadPassphrase`, which the C++
 /// side turns into `GPG_ERR_BAD_PASSPHRASE` — a bare `ErrorInvalidInput` from
 /// the underlying unlock would surface to the user as "General error".
+///
+/// Returns the passphrase a retry prompt supplied when that is what opened the
+/// key, so the caller can try it first on the next key of the block; `None`
+/// when `initial` opened it.
 fn remove_password_with_retry<F>(
     channel: i32,
     fpr: &str,
@@ -2057,7 +2143,7 @@ fn remove_password_with_retry<F>(
     initial: Option<&Password>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     mut remove: F,
-) -> Result<(), GfrStatus>
+) -> Result<Option<Password>, GfrStatus>
 where
     F: FnMut(&Password) -> pgp::errors::Result<()>,
 {
@@ -2072,7 +2158,7 @@ where
     };
     if let Some(pw) = initial {
         if remove(pw) {
-            return Ok(());
+            return Ok(None);
         }
         // Whatever is cached for this key was just proven wrong; leaving it in
         // place would feed the same rejected passphrase to the next operation.
@@ -2083,7 +2169,7 @@ where
     for _ in 0..PASSPHRASE_RETRY_LIMIT {
         let pw = fetch_retry_password(channel, fpr, purpose, fetch_pwd_cb)?;
         if remove(&pw) {
-            return Ok(());
+            return Ok(Some(pw));
         }
         log::warn!("passphrase rejected for key {}, re-prompting", fpr);
     }
@@ -2092,10 +2178,76 @@ where
     Err(GfrStatus::ErrorBadPassphrase)
 }
 
+/// Remove the passphrase from every component of `secret_key` that has one.
+/// The key's passphrase is asked for once (`purpose` completes the prompts,
+/// e.g. "to change password") and reused; a component that rejects it is
+/// asked for on its own. A passphrase re-entered that way replaces the first
+/// one for the components after it, so one typo costs one retry prompt, not
+/// one per component. A GnuPG stub holds no secret, so it has no
+/// passphrase to remove: it is kept as it is.
+fn unlock_all_components(
+    channel: i32,
+    secret_key: &mut SignedSecretKey,
+    purpose: &str,
+    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
+) -> Result<(), GfrStatus> {
+    let primary_fpr = secret_key
+        .primary_key
+        .fingerprint()
+        .to_string()
+        .to_uppercase();
+    let any_encrypted = is_locked(secret_key.primary_key.secret_params())
+        || secret_key
+            .secret_subkeys
+            .iter()
+            .any(|s| is_locked(s.key.secret_params()));
+    let mut old_pw = if any_encrypted {
+        Some(fetch_old_password(
+            channel,
+            &primary_fpr,
+            &format!("Unlock Key {purpose}"),
+            fetch_pwd_cb,
+        )?)
+    } else {
+        None
+    };
+
+    if is_locked(secret_key.primary_key.secret_params()) {
+        let primary = &mut secret_key.primary_key;
+        if let Some(pw) = remove_password_with_retry(
+            channel,
+            &primary_fpr,
+            &format!("Unlock Primary Key {purpose}"),
+            old_pw.as_ref(),
+            fetch_pwd_cb,
+            |pw| primary.remove_password(pw),
+        )? {
+            old_pw = Some(pw);
+        }
+    }
+    for subkey in secret_key.secret_subkeys.iter_mut() {
+        if is_locked(subkey.key.secret_params()) {
+            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
+            let key = &mut subkey.key;
+            if let Some(pw) = remove_password_with_retry(
+                channel,
+                &sub_fpr,
+                &format!("Unlock Subkey {purpose}"),
+                old_pw.as_ref(),
+                fetch_pwd_cb,
+                |pw| key.remove_password(pw),
+            )? {
+                old_pw = Some(pw);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Check that `pwd` unlocks `key` before anything is signed with it.
 ///
-/// A wrong passphrase is then reported as such — `ErrorBadPassphrase`, which
-/// the C++ side reads as a bad passphrase — rather than as whatever the
+/// A wrong passphrase is then reported as such (`ErrorBadPassphrase`, which
+/// the C++ side reads as a bad passphrase) rather than as whatever the
 /// signing step fails with (an invalid-data error the user would see as
 /// "General error"), and it is dropped from the cache so the next try asks
 /// again. A key whose secret is not encrypted needs no passphrase.
@@ -2116,7 +2268,43 @@ pub(crate) fn require_unlocking_passphrase(
     Err(GfrStatus::ErrorBadPassphrase)
 }
 
-/// Re-protect every secret key in the block — primary and all subkeys — under a
+/// Ask for the passphrase of the primary key `key` through the cache, with
+/// `info` as the prompt's purpose, and check that it unlocks the key (see
+/// [`require_unlocking_passphrase`]). A key without a passphrase is not asked
+/// for one; a GnuPG stub (see [`is_gnu_stub`]) has no secret to sign with.
+pub(crate) fn unlock_primary_password(
+    channel: i32,
+    key: &pgp::packet::SecretKey,
+    info: &str,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+) -> Result<Password, GfrStatus> {
+    if is_gnu_stub(key.secret_params()) {
+        crate::err::set_last_error("the primary key's secret is not held, only its stub");
+        return Err(GfrStatus::ErrorUnusableKey);
+    }
+    if !key.secret_params().is_encrypted() {
+        return Ok(Password::empty());
+    }
+    let fpr = key.fingerprint().to_string();
+    let bytes = fetch_password_with_cache(
+        Some(&PASSWORD_CACHE),
+        PasswordCachePolicy::Default,
+        channel,
+        PassphraseStateInternal {
+            fpr: fpr.clone(),
+            info: info.to_string(),
+            retry: false,
+            ask_for_new: false,
+            should_confirm: false,
+        },
+        fetch_cb,
+    )?;
+    let pwd = password_from_zeroizing_bytes(bytes);
+    require_unlocking_passphrase(key, &pwd, &fpr)?;
+    Ok(pwd)
+}
+
+/// Re-protect every secret key in the block, primary and all subkeys, under a
 /// single new passphrase.
 ///
 /// This mirrors `gpg --passwd` (what `gpgme_op_passwd` runs), which re-protects
@@ -2134,53 +2322,10 @@ fn change_whole_key_password(
         .to_string()
         .to_uppercase();
 
-    let any_encrypted = is_locked(secret_key.primary_key.secret_params())
-        || secret_key
-            .secret_subkeys
-            .iter()
-            .any(|s| is_locked(s.key.secret_params()));
-
     // Unlock everything first, so the new passphrase is only asked for once the
-    // key is proven to open — never prompt for a new password before the old one
-    // is verified. The old passphrase is fetched once and reused across keys; a
-    // key that rejects it is re-prompted on its own.
-    let old_pw = if any_encrypted {
-        Some(fetch_old_password(
-            channel,
-            &primary_fpr,
-            "Unlock Key to change password",
-            fetch_pwd_cb,
-        )?)
-    } else {
-        None
-    };
-
-    if is_locked(secret_key.primary_key.secret_params()) {
-        let primary = &mut secret_key.primary_key;
-        remove_password_with_retry(
-            channel,
-            &primary_fpr,
-            "Unlock Primary Key to change password",
-            old_pw.as_ref(),
-            fetch_pwd_cb,
-            |pw| primary.remove_password(pw),
-        )?;
-    }
-
-    for subkey in secret_key.secret_subkeys.iter_mut() {
-        if is_locked(subkey.key.secret_params()) {
-            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
-            let key = &mut subkey.key;
-            remove_password_with_retry(
-                channel,
-                &sub_fpr,
-                "Unlock Subkey to change password",
-                old_pw.as_ref(),
-                fetch_pwd_cb,
-                |pw| key.remove_password(pw),
-            )?;
-        }
-    }
+    // key is proven to open: never prompt for a new password before the old one
+    // is verified.
+    unlock_all_components(channel, secret_key, "to change password", fetch_pwd_cb)?;
 
     // Everything is open; now collect the single new passphrase and apply it.
     // None leaves every key unprotected.
@@ -2353,56 +2498,12 @@ pub fn remove_key_password_internal(
         log::error!("Failed to parse the binary secret key: {}", e);
         GfrStatus::ErrorInvalidData
     })?;
-    let primary_fpr = secret_key
-        .primary_key
-        .fingerprint()
-        .to_string()
-        .to_uppercase();
-
-    // A GnuPG stub holds no secret, so it has no passphrase to remove: it is
-    // kept as it is.
-    let locked = is_locked;
-    let any_encrypted = locked(secret_key.primary_key.secret_params())
-        || secret_key
-            .secret_subkeys
-            .iter()
-            .any(|s| locked(s.key.secret_params()));
-    let old_pw = if any_encrypted {
-        Some(fetch_old_password(
-            channel,
-            &primary_fpr,
-            "Unlock Key to export it without a passphrase",
-            fetch_pwd_cb,
-        )?)
-    } else {
-        None
-    };
-
-    if locked(secret_key.primary_key.secret_params()) {
-        let primary = &mut secret_key.primary_key;
-        remove_password_with_retry(
-            channel,
-            &primary_fpr,
-            "Unlock Primary Key to export it without a passphrase",
-            old_pw.as_ref(),
-            fetch_pwd_cb,
-            |pw| primary.remove_password(pw),
-        )?;
-    }
-    for subkey in secret_key.secret_subkeys.iter_mut() {
-        if locked(subkey.key.secret_params()) {
-            let sub_fpr = subkey.key.fingerprint().to_string().to_uppercase();
-            let key = &mut subkey.key;
-            remove_password_with_retry(
-                channel,
-                &sub_fpr,
-                "Unlock Subkey to export it without a passphrase",
-                old_pw.as_ref(),
-                fetch_pwd_cb,
-                |pw| key.remove_password(pw),
-            )?;
-        }
-    }
+    unlock_all_components(
+        channel,
+        &mut secret_key,
+        "to export it without a passphrase",
+        fetch_pwd_cb,
+    )?;
 
     Ok(Zeroizing::new(secret_key.to_bytes().into_gfr()?))
 }
@@ -2500,17 +2601,17 @@ fn update_primary_expiration(
     let default_hash = pgp::types::SigningKey::hash_alg(&secret_key.primary_key);
 
     if secret_key.primary_key.version() == KeyVersion::V6 {
-        let template = direct_reissue_template(&pk, &secret_key.details.direct_signatures)
+        let template = direct_reissue_template(pk, &secret_key.details.direct_signatures)
             .cloned()
             .ok_or(GfrStatus::ErrorInvalidData)?;
 
-        let cfg = build_expiration_sig_config(&template, &pk, default_hash, duration)?;
+        let cfg = build_expiration_sig_config(&template, pk, default_hash, duration)?;
         let new_sig = cfg.sign_key(&secret_key.primary_key, pwd, &pk).into_gfr()?;
 
         secret_key
             .details
             .direct_signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
         secret_key.details.direct_signatures.push(new_sig);
 
         return Ok(());
@@ -2521,21 +2622,21 @@ fn update_primary_expiration(
     // would un-revoke it for GnuPG and Sequoia.
     let mut updated_any = false;
     for user in secret_key.details.users.iter_mut() {
-        if is_user_id_revoked(&pk, user) {
+        if is_user_id_revoked(pk, user) {
             continue;
         }
-        let Some(template) = uid_reissue_template(&pk, user).cloned() else {
+        let Some(template) = uid_reissue_template(pk, user).cloned() else {
             continue;
         };
 
-        let cfg = build_expiration_sig_config(&template, &pk, default_hash, duration)?;
+        let cfg = build_expiration_sig_config(&template, pk, default_hash, duration)?;
         let new_sig = cfg
             .sign_certification(&secret_key.primary_key, &pk, pwd, Tag::UserId, &user.id)
             .into_gfr()?;
 
         // Replace the certifications only: a 0x30 revocation must survive.
         user.signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
         user.signatures.push(new_sig);
         updated_any = true;
     }
@@ -2640,34 +2741,14 @@ pub fn update_key_expiration_internal(
         Some(fpr) => fpr == primary_fpr,
     };
 
-    let is_enc = matches!(
-        secret_key.primary_key.secret_params(),
-        SecretParams::Encrypted(_)
-    );
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: primary_fpr.clone(),
-                info: "Unlock Primary Key to change expiration".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-
     // Check the passphrase before re-signing, so a wrong one is reported as
     // such rather than as whatever the signing step fails with.
-    if is_enc {
-        require_unlocking_passphrase(&secret_key.primary_key, &pwd, &primary_fpr)?;
-    }
+    let pwd = unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to change expiration",
+        fetch_cb,
+    )?;
 
     if is_primary_target {
         let created_at = secret_key.primary_key.created_at().as_secs();
@@ -2772,9 +2853,7 @@ pub fn delete_subkey_internal(
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .into_gfr()?;
+    let armored_s_key = armored_secret_key(&secret_key).into_gfr()?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -2782,7 +2861,7 @@ pub fn delete_subkey_internal(
         .into_gfr()?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint: fingerprint_str,
     })
@@ -2829,22 +2908,10 @@ pub fn get_ecdh_kdf_params_internal(
     }
     .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let PublicParams::ECDH(ecdh) = params else {
-        return Err(GfrStatus::ErrorInvalidData);
-    };
-
-    // Every ECDH variant carries the KDF hash and the key-wrap (KEK) symmetric
-    // algorithm; that pair is the card-relevant part of the KDF parameters.
-    let (hash, alg_sym) = match ecdh {
-        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
-        | EcdhPublicParams::P256 { hash, alg_sym, .. }
-        | EcdhPublicParams::P384 { hash, alg_sym, .. }
-        | EcdhPublicParams::P521 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool256 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool384 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool512 { hash, alg_sym, .. }
-        | EcdhPublicParams::Unsupported { hash, alg_sym, .. } => (*hash, *alg_sym),
-    };
+    // The KDF hash and the key-wrap (KEK) algorithm are the card-relevant
+    // part of the KDF parameters.
+    let (hash, alg_sym) =
+        crate::utils::ecdh_kdf_params(params).ok_or(GfrStatus::ErrorInvalidData)?;
 
     // `03` = length of the parameter block, `01` = native fingerprint KDF type.
     Ok(format!(
@@ -2874,6 +2941,7 @@ pub fn revoke_subkey_internal(
     }
     let (mut secret_key, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
 
+    // Only a subkey matches, so the primary's fingerprint is refused here too.
     let target_fpr = target_subkey_fpr.to_uppercase();
     if subkey_entry_mut(
         &mut secret_key.secret_subkeys,
@@ -2885,41 +2953,12 @@ pub fn revoke_subkey_internal(
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    if secret_key
-        .primary_key
-        .fingerprint()
-        .to_string()
-        .to_uppercase()
-        == target_subkey_fpr.to_uppercase()
-    {
-        return Err(GfrStatus::ErrorInvalidInput);
-    }
-
-    let fpr = secret_key.primary_key.fingerprint().to_string();
-    let is_enc = matches!(
-        secret_key.primary_key.secret_params(),
-        SecretParams::Encrypted(_)
-    );
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Unlock Primary Key to revoke subkey".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&secret_key.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to revoke subkey",
+        fetch_cb,
+    )?;
 
     let pk = secret_key.primary_key.public_key();
 
@@ -2969,20 +3008,7 @@ pub fn revoke_subkey_internal(
 
     signatures.push(revoke_sig);
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
-
-    let public_key = SignedPublicKey::from(secret_key);
-    let armored_p_key = public_key
-        .to_armored_string(key_armor_opts(public_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
-
-    Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
-        public: armored_p_key,
-        fingerprint: fpr,
-    })
+    export_secret_key(secret_key)
 }
 
 /// Generate a standalone revocation certificate for the primary key.
@@ -3009,35 +3035,12 @@ pub fn generate_key_rev_cert_internal(
 
     let (skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Generate Key Revocation Certificate".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-
-    if is_enc {
-        let inner = skey
-            .primary_key
-            .unlock(&pwd, |_, _| Ok(()))
-            .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
-        inner.map_err(|_| GfrStatus::ErrorPasswordFailed)?;
-    }
+    let pwd = unlock_primary_password(
+        channel,
+        &skey.primary_key,
+        "Generate Key Revocation Certificate",
+        fetch_cb,
+    )?;
 
     let pk = skey.primary_key.public_key();
 
@@ -3109,7 +3112,7 @@ fn serialize_bytes<T: Serialize>(obj: &T) -> Result<Vec<u8>, GfrStatus> {
 fn export_secret_key(sk: SignedSecretKey) -> Result<GeneratedKeys, GfrStatus> {
     let fingerprint = sk.fingerprint().to_string();
     let opts = key_armor_opts(sk.primary_key.version());
-    let secret = Zeroizing::new(sk.to_armored_string(opts.clone()).into_gfr()?);
+    let secret = armored_secret_key(&sk).into_gfr()?;
     let public = SignedPublicKey::from(sk)
         .to_armored_string(opts)
         .into_gfr()?;
@@ -3210,6 +3213,8 @@ const MAX_SIGNATURE_CHECKS: usize = 4096;
 // * Of a duplicate's unhashed area only an issuer agreeing with one already
 //   named, and an embedded primary key binding that verifies, are taken
 //   over; sequoia merges the whole area.
+// * A User ID revocation stays in force when the User ID is certified
+//   again later; sequoia (and GnuPG) un-revoke it. See `is_user_id_revoked`.
 //
 // Deviation: stored secret key material always wins; an incoming secret
 // only fills a key that has none. A GnuPG stub (S2K 101 "GNU", mode 1001
@@ -3396,7 +3401,7 @@ fn adopt_issuers(kept: &mut Signature, other: &Signature) {
     for subpacket in &config.unhashed_subpackets {
         match &subpacket.data {
             SubpacketData::IssuerKeyId(id) => {
-                let named = kept.issuer_key_id().iter().any(|k| *k == id);
+                let named = kept.issuer_key_id().contains(&id);
                 let agrees = kept
                     .issuer_fingerprint()
                     .iter()
@@ -3497,28 +3502,28 @@ fn union_signatures(
         let key = normalized_sig_bytes(&sig)?;
         if let Some(&i) = index.get(&key) {
             adopt_issuers(&mut dst[i], &sig);
-            if let Some((primary, subkey)) = ctx.subkey {
-                if backsig_tried.insert(i) {
-                    adopt_backsig(&mut dst[i], &sig, primary, subkey, ctx.budget);
-                }
+            if let Some((primary, subkey)) = ctx.subkey
+                && backsig_tried.insert(i)
+            {
+                adopt_backsig(&mut dst[i], &sig, primary, subkey, ctx.budget);
             }
             continue;
         }
-        if let Some(cap) = ctx.cap {
-            if !cap.verified.contains(&key) {
-                let (count, limit) = if cap.unverifiable.contains(&key) {
-                    (&mut uncheckable, MAX_UNVERIFIABLE_SELF_SIGNATURES)
-                } else if is_revocation(&sig) {
-                    (&mut revocations, MAX_MERGED_REVOCATIONS)
-                } else {
-                    (&mut others, MAX_MERGED_SIGNATURES)
-                };
-                if *count >= limit {
-                    capped += 1;
-                    continue;
-                }
-                *count += 1;
+        if let Some(cap) = ctx.cap
+            && !cap.verified.contains(&key)
+        {
+            let (count, limit) = if cap.unverifiable.contains(&key) {
+                (&mut uncheckable, MAX_UNVERIFIABLE_SELF_SIGNATURES)
+            } else if is_revocation(&sig) {
+                (&mut revocations, MAX_MERGED_REVOCATIONS)
+            } else {
+                (&mut others, MAX_MERGED_SIGNATURES)
+            };
+            if *count >= limit {
+                capped += 1;
+                continue;
             }
+            *count += 1;
         }
         index.insert(key, dst.len());
         dst.push(sig);
@@ -3639,6 +3644,9 @@ fn repairs_mislabelled_usage(stored: &SecretParams, incoming: &SecretParams) -> 
 }
 
 /// A subkey of a certificate being merged, with or without its secret part.
+/// Held only while one certificate is merged, so the size of the variants
+/// does not matter.
+#[allow(clippy::large_enum_variant)]
 enum WorkSubkey {
     Public(SignedPublicSubKey),
     Secret(SignedSecretSubKey),
@@ -3757,7 +3765,7 @@ impl WorkCert {
 
     /// The first certificate in an armored `block`, secret if it is one.
     fn parse(block: &str) -> Result<Self, GfrStatus> {
-        let block = crate::utils::strip_armor_whitespace(block);
+        let block = stripped_key_text(block);
         let block = without_trust_packets(&block);
         if let Ok((sk, _)) = SignedSecretKey::from_string(&block) {
             return Self::from_secret(sk);
@@ -3984,13 +3992,13 @@ impl WorkCert {
         // A subkey stub holds no secret: stored as a public subkey. A primary
         // stub is kept only to hold a real subkey secret.
         for sub in &mut self.subkeys {
-            if let WorkSubkey::Secret(secret) = sub {
-                if is_gnu_stub(secret.key.secret_params()) {
-                    *sub = WorkSubkey::Public(SignedPublicSubKey::new(
-                        secret.key.public_key().clone(),
-                        std::mem::take(&mut secret.signatures),
-                    ));
-                }
+            if let WorkSubkey::Secret(secret) = sub
+                && is_gnu_stub(secret.key.secret_params())
+            {
+                *sub = WorkSubkey::Public(SignedPublicSubKey::new(
+                    secret.key.public_key().clone(),
+                    std::mem::take(&mut secret.signatures),
+                ));
             }
         }
         if self
@@ -4380,6 +4388,8 @@ impl WorkCert {
     }
 }
 
+/// The result of a merge, held only until it is exported.
+#[allow(clippy::large_enum_variant)]
 enum SignedSecretKeyOrPublic {
     Secret(SignedSecretKey),
     Public(SignedPublicKey),
@@ -4532,9 +4542,9 @@ pub fn import_rev_cert_internal(
 /// would change keys the person never saw while they looked at this one.
 pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<String, GfrStatus> {
     let payload = crate::crypto::dearmor_all(rev_cert_block.as_bytes());
-    let mut fingerprint: Option<String> = None;
-    let mut key_ids: Vec<String> = Vec::new();
-    let mut key_fingerprints: Vec<String> = Vec::new();
+    let mut fingerprint: Option<pgp::types::Fingerprint> = None;
+    let mut key_ids: Vec<[u8; 8]> = Vec::new();
+    let mut key_fingerprints: Vec<pgp::types::Fingerprint> = Vec::new();
     let mut revocations = 0usize;
 
     for packet in pgp::packet::PacketParser::new(Cursor::new(&payload[..])) {
@@ -4545,20 +4555,21 @@ pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<Stri
                 }
                 revocations += 1;
                 if let Some(fp) = sig.issuer_fingerprint().first() {
-                    let fp = fp.to_string().to_uppercase();
                     match &fingerprint {
-                        Some(seen) if *seen != fp => return Err(GfrStatus::ErrorInvalidInput),
-                        _ => fingerprint = Some(fp),
+                        Some(seen) if seen != *fp => return Err(GfrStatus::ErrorInvalidInput),
+                        _ => fingerprint = Some((*fp).clone()),
                     }
                 } else if let Some(id) = sig.issuer_key_id().first() {
-                    key_ids.push(id.to_string().to_uppercase());
+                    let id: [u8; 8] = id
+                        .as_ref()
+                        .try_into()
+                        .map_err(|_| GfrStatus::ErrorInvalidInput)?;
+                    key_ids.push(id);
                 } else {
                     return Err(GfrStatus::ErrorInvalidInput);
                 }
             }
-            Packet::PublicKey(key) => {
-                key_fingerprints.push(key.fingerprint().to_string().to_uppercase());
-            }
+            Packet::PublicKey(key) => key_fingerprints.push(key.fingerprint()),
             // Packets without meaning here that a keyring export may carry.
             Packet::Marker(_) | Packet::Trust(_) => {}
             _ => return Err(GfrStatus::ErrorInvalidInput),
@@ -4568,29 +4579,27 @@ pub fn extract_rev_cert_target_fpr_internal(rev_cert_block: &str) -> Result<Stri
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    // Every Key ID, and every key packet, must be the one issuer.
-    let target = match fingerprint {
-        Some(fp) => {
-            if key_ids.iter().any(|id| !fp.ends_with(id.as_str())) {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            fp
-        }
-        None => {
-            let first = key_ids[0].clone();
-            if key_ids.iter().any(|id| *id != first) {
-                return Err(GfrStatus::ErrorInvalidInput);
-            }
-            first
-        }
+    // Every Key ID, and every key packet, must be the one issuer. A Key ID
+    // is compared as RFC 9580 §5.5.4 derives it from a fingerprint: the low
+    // 64 bits of a v4 one, the high 64 bits of a v6 one.
+    let target_id = match &fingerprint {
+        Some(fp) => key_id_of(fp).ok_or(GfrStatus::ErrorInvalidInput)?,
+        None => key_ids[0],
     };
-    if key_fingerprints
-        .iter()
-        .any(|fp| !(fp == &target || fp.ends_with(target.as_str())))
-    {
+    if key_ids.iter().any(|id| *id != target_id) {
         return Err(GfrStatus::ErrorInvalidInput);
     }
-    Ok(target)
+    let same_key = |key_fp: &pgp::types::Fingerprint| match &fingerprint {
+        Some(fp) => key_fp == fp,
+        None => key_id_of(key_fp) == Some(target_id),
+    };
+    if !key_fingerprints.iter().all(same_key) {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    Ok(match fingerprint {
+        Some(fp) => fp.to_string().to_uppercase(),
+        None => hex::encode_upper(target_id),
+    })
 }
 
 #[cfg(test)]
@@ -4825,6 +4834,57 @@ mod key_tests {
             .expect("one key")
     }
 
+    // -- unlock_all_components ---------------------------------------------
+
+    #[test]
+    fn a_passphrase_re_entered_after_a_typo_opens_the_other_keys_too() {
+        use crate::testutil::cb;
+        use crate::testutil::keys::{cfg, generate};
+        use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+        // A key of its own, so no cached passphrase answers a prompt.
+        let v4 = GfrOpenPGPKeyVersion::V4;
+        let mut key = generate(
+            "Typo Fixture <typo@example.test>",
+            &cfg(GfrKeyAlgo::ED25519, true, false, v4),
+            &[
+                cfg(GfrKeyAlgo::ED25519, true, false, v4),
+                cfg(GfrKeyAlgo::CV25519, false, true, v4),
+            ],
+        );
+        let pw = Password::from(cb::CORRECT_PASSPHRASE);
+        let mut rng = rand::thread_rng();
+        key.primary_key.set_password(&mut rng, &pw).unwrap();
+        for sub in &mut key.secret_subkeys {
+            sub.key.set_password(&mut rng, &pw).unwrap();
+        }
+        let fprs: Vec<String> = std::iter::once(key.primary_key.fingerprint())
+            .chain(key.secret_subkeys.iter().map(|s| s.key.fingerprint()))
+            .map(|fp| fp.to_string().to_uppercase())
+            .collect();
+
+        cb::reset_prompt_count();
+        let open = remove_key_password_internal(
+            0,
+            &key.to_bytes().unwrap(),
+            Some(cb::pwd_correct_on_retry),
+        );
+        let prompts = cb::prompt_count();
+        for fpr in &fprs {
+            PASSWORD_CACHE.remove_by_fpr(fpr);
+        }
+
+        let open = SignedSecretKey::from_bytes(&open.expect("the retry opens it")[..]).unwrap();
+        assert!(!open.primary_key.secret_params().is_encrypted());
+        assert!(
+            open.secret_subkeys
+                .iter()
+                .all(|s| !s.key.secret_params().is_encrypted())
+        );
+        // The mistyped first prompt and one retry for the primary; the subkeys
+        // take the corrected passphrase without asking.
+        assert_eq!(prompts, 2);
+    }
+
     // -- split_pgp_blocks ---------------------------------------------------
 
     #[test]
@@ -5045,17 +5105,38 @@ mod key_tests {
 
     #[test]
     fn a_revoked_user_id_is_flagged() {
-        let revoked = crate::user_id::revoke_user_id_internal(
+        let block = crate::user_id::add_user_id_internal(
             0,
             &keys::V4_SIGN.secret_armored,
-            &meta_of(&keys::V4_SIGN.secret_armored).user_ids[0].user_id,
+            "Kept <kept@example.test>",
+            None,
+        )
+        .expect("add uid");
+        let gone = meta_of(&keys::V4_SIGN.secret_armored).user_ids[0]
+            .user_id
+            .clone();
+        let revoked = crate::user_id::revoke_user_id_internal(
+            0,
+            &block,
+            &gone,
             GfrRevocationCode::UserIdInvalid,
             None,
             None,
         )
         .expect("revoke uid");
         let meta = meta_of(&revoked);
-        assert!(meta.user_ids.iter().any(|u| u.is_revoked));
+        let mut flags: Vec<(String, bool)> = meta
+            .user_ids
+            .iter()
+            .map(|u| (u.user_id.clone(), u.is_revoked))
+            .collect();
+        flags.sort();
+        let mut want = vec![
+            (gone, true),
+            ("Kept <kept@example.test>".to_string(), false),
+        ];
+        want.sort();
+        assert_eq!(flags, want, "the revoked User ID, and only it");
     }
 
     #[test]
@@ -6201,7 +6282,7 @@ mod key_tests {
         }
         // Armored input passes through unchanged.
         assert_eq!(
-            armored_key_input(keys::V4_SIGN.public_armored.as_bytes()).unwrap(),
+            &*armored_key_input(keys::V4_SIGN.public_armored.as_bytes()).unwrap(),
             keys::V4_SIGN.public_armored.as_str()
         );
     }
@@ -6351,6 +6432,84 @@ mod key_tests {
         assert!(target.eq_ignore_ascii_case(&primary.legacy_key_id().to_string()));
     }
 
+    /// A key revocation (0x20) by `primary` that names its issuer by Key ID
+    /// only, the way GnuPG before 2.1 and PGP wrote them.
+    fn key_id_only_revocation(primary: &pgp::packet::SecretKey) -> Signature {
+        use pgp::types::Timestamp;
+        let mut cfg =
+            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+                .unwrap();
+        cfg.hashed_subpackets = vec![
+            Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
+            Subpacket::regular(SubpacketData::IssuerKeyId(primary.legacy_key_id())).unwrap(),
+        ];
+        cfg.unhashed_subpackets = Vec::new();
+        cfg.sign_key(primary, &Password::empty(), primary.public_key())
+            .unwrap()
+    }
+
+    fn armored_signature_block(packets: Vec<pgp::packet::Packet>) -> String {
+        let mut block = Vec::new();
+        pgp::armor::write(
+            &packets,
+            pgp::armor::BlockType::Signature,
+            &mut block,
+            None,
+            true,
+        )
+        .unwrap();
+        String::from_utf8(block).unwrap()
+    }
+
+    #[test]
+    fn a_v6_key_id_names_the_same_target_as_its_fingerprint() {
+        // A v6 Key ID is the high 64 bits of the fingerprint (§5.5.4), not
+        // the low 64 bits a v4 one is.
+        let fixture = &keys::V6_SIGN;
+        let primary = &fixture.secret.primary_key;
+        let by_id = key_id_only_revocation(primary);
+        let cert = generate_key_rev_cert_internal(
+            0,
+            &fixture.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let with_id_only = format!(
+            "{cert}\n{}",
+            armored_signature_block(vec![by_id.clone().into()])
+        );
+        assert_eq!(
+            extract_rev_cert_target_fpr_internal(&with_id_only)
+                .expect("one target")
+                .to_uppercase(),
+            fixture.primary_fpr
+        );
+
+        // Named by Key ID only, beside the key's own packet (§10.1.2).
+        let with_key =
+            armored_signature_block(vec![primary.public_key().clone().into(), by_id.into()]);
+        let target = extract_rev_cert_target_fpr_internal(&with_key).expect("one target");
+        assert!(target.eq_ignore_ascii_case(&primary.legacy_key_id().to_string()));
+        assert!(fixture.primary_fpr.starts_with(&target.to_uppercase()));
+    }
+
+    #[test]
+    fn a_v6_key_id_of_another_key_names_no_target() {
+        let cert = generate_key_rev_cert_internal(
+            0,
+            &keys::V6_SIGN.secret_armored,
+            GfrRevocationCode::Retired,
+            None,
+            None,
+        )
+        .expect("rev cert");
+        let other = key_id_only_revocation(&keys::V4_SIGN.secret.primary_key);
+        let mixed = format!("{cert}\n{}", armored_signature_block(vec![other.into()]));
+        assert!(extract_rev_cert_target_fpr_internal(&mixed).is_err());
+    }
+
     #[test]
     fn a_wrong_passphrase_on_an_expiry_change_is_a_bad_passphrase() {
         // INV-MAP: a passphrase problem must reach the GUI as one, not as
@@ -6384,6 +6543,33 @@ mod key_tests {
             Some(crate::testutil::cb::pwd_wrong),
         );
         assert_eq!(result.err(), Some(GfrStatus::ErrorBadPassphrase));
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
+    }
+
+    #[test]
+    fn a_wrong_passphrase_for_a_revocation_certificate_is_asked_again() {
+        // The wrong passphrase must not stay cached: the next try prompts
+        // and succeeds.
+        use crate::testutil::cb;
+        let key1 = &crate::testutil::corpus::KEY1;
+        let fpr = key1.primary_key.fingerprint().to_string();
+        crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
+        let generate = |fetch| {
+            generate_key_rev_cert_internal(
+                0,
+                crate::testutil::corpus::KEY1_SECRET,
+                GfrRevocationCode::NoReason,
+                None,
+                Some(fetch),
+            )
+        };
+        assert_eq!(
+            generate(cb::pwd_wrong).err(),
+            Some(GfrStatus::ErrorBadPassphrase)
+        );
+        cb::reset_prompt_count();
+        assert!(generate(cb::pwd_corpus).is_ok());
+        assert_eq!(cb::prompt_count(), 1);
         crate::cache::PASSWORD_CACHE.remove_by_fpr(&fpr);
     }
 
@@ -6424,7 +6610,7 @@ mod key_tests {
                 .expect("the certificate imports");
             let sk = SignedSecretKey::from_string(&revoked.secret).unwrap().0;
             assert!(is_primary_key_revoked(
-                &sk.primary_key.public_key(),
+                sk.primary_key.public_key(),
                 &sk.details.revocation_signatures
             ));
         }
@@ -6704,7 +6890,9 @@ mod key_tests {
 
         let rsa = &keys::V4_RSA1024.secret;
         let primary = &rsa.primary_key;
-        // ML-KEM-768+X25519 is the one PQ algorithm a v4 key may carry (§3.5).
+        // ML-KEM-768+X25519 is the one PQ algorithm a v4 key may carry (§3.5),
+        // though generation makes this donor v6 (see `keygen_dynamic`); only
+        // its subkey's public part is used.
         let donor = keys::generate(
             "Donor <donor@example.test>",
             &keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
@@ -6740,19 +6928,19 @@ mod key_tests {
                 .unwrap()
         };
 
-        let classical = [sha1_binding(&rsa_sub)];
+        let classical = [sha1_binding(rsa_sub)];
         assert!(
-            subkey_binding_signature(primary.public_key(), &rsa_sub, &classical).is_some(),
+            subkey_binding_signature(primary.public_key(), rsa_sub, &classical).is_some(),
             "control: a pre-cutoff SHA-1 binding over a classical subkey counts"
         );
-        let pq = [sha1_binding(&pq_sub)];
+        let pq = [sha1_binding(pq_sub)];
         assert!(
             pq[0]
                 .verify_subkey_binding(primary.public_key(), &pq_sub)
                 .is_ok(),
             "precondition: the PQ binding is mathematically valid"
         );
-        assert!(subkey_binding_signature(primary.public_key(), &pq_sub, &pq).is_none());
+        assert!(subkey_binding_signature(primary.public_key(), pq_sub, &pq).is_none());
     }
 
     #[test]
@@ -7252,7 +7440,8 @@ mod key_tests {
         let v4_id = v4.legacy_key_id().to_string();
 
         for wanted in [v4_fpr.as_str(), v4_id.as_str()] {
-            let filtered = filter_public_keys_internal(&both, &[wanted]).expect("filter");
+            let filtered =
+                filter_public_keys_internal(both.as_bytes(), &[wanted]).expect("filter");
             assert_eq!(filtered.dropped, 1, "{wanted}");
             let metas = extract_metadata_many_internal(&filtered.armored).expect("metadata");
             assert_eq!(metas.len(), 1);
@@ -7264,9 +7453,37 @@ mod key_tests {
 
         // A short key ID is anyone's to choose, so it never matches.
         let short = &v4_id[v4_id.len() - 8..];
-        let filtered = filter_public_keys_internal(&both, &[short]).expect("filter");
+        let filtered = filter_public_keys_internal(both.as_bytes(), &[short]).expect("filter");
         assert!(filtered.armored.is_empty());
         assert_eq!(filtered.dropped, 2);
+    }
+
+    #[test]
+    fn filtering_takes_binary_certificates_too() {
+        let v4 = SignedPublicKey::from(keys::V4_SIGN.secret.clone());
+        let v6 = SignedPublicKey::from(keys::V6_SIGN.secret.clone());
+        let mut binary = Vec::new();
+        pgp::ser::Serialize::to_writer(&v4, &mut binary).expect("v4 bytes");
+        pgp::ser::Serialize::to_writer(&v6, &mut binary).expect("v6 bytes");
+        let v6_fpr = v6.fingerprint().to_string();
+
+        let filtered = filter_public_keys_internal(&binary, &[v6_fpr.as_str()]).expect("filter");
+        assert_eq!(filtered.dropped, 1);
+        let metas = extract_metadata_many_internal(&filtered.armored).expect("metadata");
+        assert_eq!(metas.len(), 1);
+        assert_eq!(
+            metas[0].fpr.to_ascii_uppercase(),
+            v6_fpr.to_ascii_uppercase()
+        );
+
+        // A binary secret certificate is kept as its public part only.
+        let mut secret = Vec::new();
+        pgp::ser::Serialize::to_writer(&keys::V4_SIGN.secret, &mut secret).expect("secret bytes");
+        let v4_fpr = v4.fingerprint().to_string();
+        let filtered = filter_public_keys_internal(&secret, &[v4_fpr.as_str()]).expect("filter");
+        assert_eq!(filtered.dropped, 0);
+        assert!(filtered.armored.contains("PUBLIC KEY BLOCK"));
+        assert!(!filtered.armored.contains("PRIVATE KEY BLOCK"));
     }
 
     #[test]
@@ -7408,7 +7625,7 @@ mod key_tests {
             .iter()
             .find(|s| s.fpr.to_uppercase() == fpr)
             .expect("listed");
-        assert!(listed.expires_at > 0);
+        assert_eq!(u64::from(listed.expires_at), expiry);
 
         let deleted = delete_subkey_internal(&block, &fpr).expect("delete");
         let (deleted, _) = SignedSecretKey::from_string(&deleted.secret).expect("parse");
@@ -7508,8 +7725,7 @@ mod key_tests {
     /// A User ID packet of exactly `bytes`, which need not be UTF-8.
     fn user_id(bytes: &[u8]) -> pgp::packet::UserId {
         use pgp::packet::{Packet, PacketParser};
-        let mut packet = vec![0xC0 | 13, bytes.len() as u8];
-        packet.extend(bytes);
+        let packet = crate::testutil::packets::packet(13, bytes);
         match PacketParser::new(Cursor::new(packet)).next() {
             Some(Ok(Packet::UserId(id))) => id,
             other => panic!("not a user id: {other:?}"),
@@ -7783,7 +7999,7 @@ mod key_tests {
         let mut incoming = genuine.clone();
         for sig in &mut incoming.details.users[0].signatures {
             strip_unhashed(sig);
-            for id in [me.clone(), stranger.clone()] {
+            for id in [me, stranger] {
                 sig.unhashed_subpacket_push(
                     Subpacket::regular(SubpacketData::IssuerKeyId(id)).unwrap(),
                 )
@@ -7799,15 +8015,11 @@ mod key_tests {
             let ids: Vec<_> = unhashed
                 .iter()
                 .filter_map(|p| match &p.data {
-                    SubpacketData::IssuerKeyId(id) => Some(id.clone()),
+                    SubpacketData::IssuerKeyId(id) => Some(*id),
                     _ => None,
                 })
                 .collect();
-            assert_eq!(
-                ids,
-                vec![me.clone()],
-                "only an agreeing issuer is taken over"
-            );
+            assert_eq!(ids, vec![me], "only an agreeing issuer is taken over");
         }
 
         // Re-importing what is stored changes nothing, byte for byte.
@@ -8701,18 +8913,14 @@ mod key_tests {
         matches!(s2k, StringToKey::Private { typ: 101, unknown } if unknown.get(1..4) == Some(&b"GNU"[..]))
     }
 
-    fn secret_of(block: &str) -> SignedSecretKey {
-        SignedSecretKey::from_string(block).expect("a secret key").0
-    }
-
     #[test]
     fn a_stored_stub_is_filled_by_an_incoming_real_secret() {
         let Some(x) = stubbed_exports() else { return };
         assert!(stub_params(
-            secret_of(&x.primary_stub).primary_key.secret_params()
+            parse_secret(&x.primary_stub).primary_key.secret_params()
         ));
 
-        let out = secret_of(
+        let out = parse_secret(
             &merge_key_block_internal(&x.primary_stub, &x.full)
                 .unwrap()
                 .secret,
@@ -8723,7 +8931,7 @@ mod key_tests {
         );
 
         // A subkey stub stored before stubs counted as no secret.
-        let out = secret_of(
+        let out = parse_secret(
             &merge_key_block_internal(&x.subkey_stub, &x.full)
                 .unwrap()
                 .secret,
@@ -8747,7 +8955,7 @@ mod key_tests {
             canonicalize_key_block_internal(&x.subkey_stub).unwrap(),
             merge_key_block_internal(&x.public, &x.subkey_stub).unwrap(),
         ] {
-            let sk = secret_of(&out.secret);
+            let sk = parse_secret(&out.secret);
             assert!(
                 sk.secret_subkeys.is_empty(),
                 "a stub stored as a secret subkey"
@@ -8760,7 +8968,7 @@ mod key_tests {
     #[test]
     fn a_primary_stub_is_kept_only_with_a_real_subkey_secret() {
         let Some(x) = stubbed_exports() else { return };
-        let kept = secret_of(
+        let kept = parse_secret(
             &canonicalize_key_block_internal(&x.primary_stub)
                 .unwrap()
                 .secret,
@@ -8881,13 +9089,7 @@ mod key_tests {
     /// `key`'s secret key, with the primary and every subkey protected by
     /// `password`.
     fn protected(key: &keys::Fixture, password: &str) -> String {
-        let mut sk = key.secret.clone();
-        let mut rng = rand::thread_rng();
-        let pw = Password::from(password);
-        sk.primary_key.set_password(&mut rng, &pw).unwrap();
-        for sub in &mut sk.secret_subkeys {
-            sub.key.set_password(&mut rng, &pw).unwrap();
-        }
+        let sk = key.protected(password);
         sk.to_armored_string(key_armor_opts(sk.primary_key.version()))
             .unwrap()
     }
@@ -9060,7 +9262,7 @@ mod key_tests {
             sk.secret_subkeys[0].to_writer(&mut binary).unwrap();
 
             let armored = armored_key_input(&binary).unwrap();
-            assert!(armored.contains("PRIVATE KEY BLOCK"), "{armored}");
+            assert!(armored.contains("PRIVATE KEY BLOCK"), "{}", &*armored);
             let meta = meta_of(&armored);
             assert!(meta.has_secret);
             assert!(!meta.primary_has_secret);
@@ -9459,7 +9661,7 @@ mod key_tests {
         for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
             let export =
                 sq.subkey_export(&key.secret_armored, &key.primary_fpr, key.enc_subkey_fpr());
-            let export = armored_key_input(&export).unwrap().into_owned();
+            let export = armored_key_input(&export).unwrap().to_string();
             let meta = meta_of(&export);
             assert!(meta.has_secret);
             assert!(!meta.primary_has_secret);

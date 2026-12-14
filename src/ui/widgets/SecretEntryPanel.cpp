@@ -431,38 +431,43 @@ void SecretEntryPanel::generate() {
 
 void SecretEntryPanel::refresh_strength() {
   if (strength_bar_ == nullptr || new_edit_ == nullptr) return;
+  ShowStrength(strength_bar_, strength_label_, new_edit_->text(),
+               config_.defer_validation);
+}
+
+void SecretEntryPanel::ShowStrength(QProgressBar* bar, QLabel* label,
+                                    const QString& text, bool quiet) {
+  if (bar == nullptr || label == nullptr) return;
 
   // Fully rounded at whatever height the layout gave the bar.
-  const auto radius = QString::number(strength_bar_->maximumHeight() / 2);
+  const auto radius = QString::number(bar->maximumHeight() / 2);
 
   // An empty field has no strength to grade. Painting it as a red "Very weak"
   // scolds the user before they have typed anything.
-  if (config_.defer_validation && new_edit_->text().isEmpty()) {
-    strength_bar_->setValue(0);
-    strength_bar_->setStyleSheet(
+  if (quiet && text.isEmpty()) {
+    bar->setValue(0);
+    bar->setStyleSheet(
         u"QProgressBar { border: none; border-radius: %1px; "
         "background-color: rgba(128, 128, 128, 60); }"_s.arg(radius));
-    strength_label_->clear();
+    label->clear();
     return;
   }
 
-  const auto strength = Shell::CalculatePassphraseStrength(new_edit_->text());
+  const auto strength = Shell::CalculatePassphraseStrength(text);
   const auto color = Shell::PassphraseStrengthColor(strength);
 
-  strength_bar_->setValue(strength);
-  strength_bar_->setStyleSheet(
+  bar->setValue(strength);
+  bar->setStyleSheet(
       u"QProgressBar { border: none; border-radius: %2px; "
       "background-color: rgba(128, 128, 128, 60); }"
       "QProgressBar::chunk { border-radius: %2px; background-color: %1; }"_s
           .arg(color, radius));
 
-  // Through the palette, not a style sheet: a sheet on the label would be
-  // the only one in the panel, and fights the theme's own.
-  SetLabelTextColor(strength_label_, QColor(color));
-  auto font = strength_label_->font();
+  SetLabelTextColor(label, QColor(color));
+  auto font = label->font();
   font.setWeight(QFont::DemiBold);
-  strength_label_->setFont(font);
-  strength_label_->setText(Shell::PassphraseStrengthDescription(strength));
+  label->setFont(font);
+  label->setText(Shell::PassphraseStrengthDescription(strength));
 }
 
 void SecretEntryPanel::refresh() {

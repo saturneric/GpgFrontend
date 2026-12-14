@@ -50,6 +50,7 @@
 #include "crypto/OperationQueue.h"
 #include "model/ChangeRelay.h"
 #include "model/KeyActionsController.h"
+#include "model/OffThread.h"
 #include "shell/models/KeyDatabaseSettingsModel.h"
 #include "shell/rules/KeyDatabaseNames.h"
 
@@ -221,27 +222,24 @@ void KeyDatabasesController::switchTo(const QString& id) {
     }
     model.choice_id = id;
     model.ApplyTo(list);
-    so.Store(list.ToJson());
+    // As the desktop does: a choice that did not reach the disk is not
+    // applied, or the next start would open another one.
+    const auto lock = LockKeyDatabaseListWrites();
+    if (!so.Store(list.ToJson()) || !so.Commit()) {
+      emit SignalSwitched(false,
+                          tr("The key database list could not be saved."));
+      return;
+    }
   }
 
   apply(id);
 }
 
 auto KeyDatabasesController::nameProblem(const QString& name) const -> QString {
-  const auto trimmed = name.trimmed();
-  if (trimmed.isEmpty()) return tr("Give the key database a name.");
-  // The name becomes its folder: the characters the desktop accepts.
-  if (!IsKeyDatabaseNameText(trimmed)) {
-    return tr("Use only letters A to Z, digits, spaces, \"-\" and \"_\".");
-  }
-  if (IsReservedKeyDatabaseName(trimmed)) {
-    return tr("This name is reserved for the built-in key database.");
-  }
-  if (!ProfileSession::Loaded()) return {};
-  if (IsKeyDatabaseNameTaken(trimmed, GetAllKeyDatabaseInfoBySettings())) {
-    return tr("A key database with this name already exists.");
-  }
-  return {};
+  // The name becomes its folder: the shell's rule, the desktop's too.
+  return DescribeKeyDatabaseNameProblem(CheckKeyDatabaseName(
+      name, ProfileSession::Loaded() ? GetAllKeyDatabaseInfoBySettings()
+                                     : QList<KeyDatabaseInfo>{}));
 }
 
 auto KeyDatabasesController::suggestName() const -> QString {
@@ -321,7 +319,14 @@ void KeyDatabasesController::create(const QString& name) {
     // Made to work in: what one makes a new database for.
     model.choice_id = info.id;
     model.ApplyTo(list);
-    so.Store(list.ToJson());
+    // Not listed on the disk: the folder made for it goes again.
+    const auto lock = LockKeyDatabaseListWrites();
+    if (!so.Store(list.ToJson()) || !so.Commit()) {
+      QDir().rmdir(path);
+      emit SignalCreated(false,
+                         tr("The key database list could not be saved."));
+      return;
+    }
   }
 
   creating_ = true;
@@ -329,11 +334,11 @@ void KeyDatabasesController::create(const QString& name) {
   apply(info.id);
 }
 
-void KeyDatabasesController::keep_choice_in_use() {
+auto KeyDatabasesController::keep_choice_in_use() -> bool {
   // Stored as it is in use: the next start opens that one, not the one
   // that would not open. One made just now that would not open goes too.
   SettingsObject so(QString::fromLatin1(kKeyDatabaseListObject));
-  if (so.LoadFailed()) return;
+  if (so.LoadFailed()) return false;
   KeyDatabaseListSO list(so);
   KeyDatabaseSettingsModel model;
   model.Load(GetAllKeyDatabaseInfoBySettings(), list.default_database_id, {});
@@ -344,44 +349,47 @@ void KeyDatabasesController::keep_choice_in_use() {
   }
   model.choice_id = CurrentId();
   model.ApplyTo(list);
-  so.Store(list.ToJson());
+  const auto lock = LockKeyDatabaseListWrites();
+  return so.Store(list.ToJson()) && so.Commit();
 }
 
 void KeyDatabasesController::apply(const QString& id) {
   busy_ = true;
   emit SignalBusyChanged();
   auto result = QSharedPointer<KeyDatabaseApplyResult>::create();
-  QPointer<KeyDatabasesController> self(this);
-  auto* task = new Thread::Task(
-      [result](const DataObjectPtr&) -> int {
+  OffThread(
+      this, Thread::TaskRunnerGetter::kTaskRunnerType_Default,
+      u"mobile_switch_key_database"_s,
+      [result]() {
         // Opens every database again: seconds, maybe, and never on the
         // interface thread.
         *result = ApplyKeyDatabaseRuntime();
-        return 0;
       },
-      "mobile_switch_key_database", TransferParams(),
-      [self, result, id](int, const DataObjectPtr&) {
-        if (self == nullptr) return;
-        self->busy_ = false;
-        emit self->SignalBusyChanged();
-        emit self->SignalChanged();
+      [this, result, id]() {
+        busy_ = false;
+        emit SignalBusyChanged();
+        emit SignalChanged();
         // A database that would not open is passed over for another.
         const auto ok = CurrentId() == id;
-        if (!ok) self->keep_choice_in_use();
-        self->made_ = {};
-        const auto error = ok ? QString{}
-                           : result->errors.isEmpty()
-                               ? tr("This key database could not be opened.")
-                               : result->errors.join(QLatin1Char('\n'));
-        if (std::exchange(self->creating_, false)) {
-          emit self->SignalCreated(ok, error);
+        const auto kept = ok || keep_choice_in_use();
+        made_ = {};
+        QString error;
+        if (!ok) {
+          error = result->errors.isEmpty()
+                      ? tr("This key database could not be opened.")
+                      : result->errors.join(QLatin1Char('\n'));
+        }
+        // The next start would try the one that would not open again.
+        if (!kept) {
+          error += QLatin1Char('\n') +
+                   tr("The key database list could not be saved.");
+        }
+        if (std::exchange(creating_, false)) {
+          emit SignalCreated(ok, error);
         } else {
-          emit self->SignalSwitched(ok, error);
+          emit SignalSwitched(ok, error);
         }
       });
-  Thread::TaskRunnerGetter::GetInstance()
-      .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_Default)
-      ->PostTask(task);
 }
 
 }  // namespace GpgFrontend::Mobile

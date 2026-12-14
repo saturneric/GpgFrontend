@@ -31,6 +31,7 @@
 #include "GpgFrontendTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/thread/TaskRunnerGetter.h"
 #include "ui/function/GpgOperaHelper.h"
 
@@ -46,6 +47,113 @@ TEST(WaitForOperaTest, TheQueuedStartOfAnOperationNeverHasANullReceiver) {
   EXPECT_NE(UI::OperaStartContext(nullptr), nullptr);
 }
 
+// The wait runs on the main thread: it makes a waiting dialog. Its state is
+// shared, so an operation that reported after a wait that ended too early
+// writes into something still alive.
+TEST(WaitForOperaTest, TheWaitOutlivesAParentThatDiesWhileTheOperationRuns) {
+  auto reported = std::make_shared<bool>(false);
+  auto returned_after_report = std::make_shared<bool>(false);
+
+  RunOnMainThread([=]() {
+    QPointer<QWidget> parent = new QWidget();
+    UI::GpgOperaHelper::WaitForOpera(
+        parent, u"WaitForOperaTest"_s, [=](const UI::OperaWaitingHd& hd) {
+          // The window goes first, as a key's details do when a refresh
+          // closes them, and its waiting dialog with it; the operation
+          // reports only after that.
+          QTimer::singleShot(0, qApp, [parent]() { delete parent.data(); });
+          QTimer::singleShot(50, qApp, [reported, hd]() {
+            *reported = true;
+            hd();
+          });
+        });
+    *returned_after_report = *reported;
+    delete parent.data();
+  });
+
+  EXPECT_TRUE(*returned_after_report)
+      << "the wait ended before the operation reported";
+}
+
+// A start queued to a parent that is gone never runs, and nothing would ever
+// report: the wait must end anyway.
+TEST(WaitForOperaTest, AnOperationWhoseParentDiedBeforeItStartedEndsTheWait) {
+  auto started = std::make_shared<bool>(false);
+
+  RunOnMainThread([=]() {
+    auto* parent = new QWidget();
+    // Queued ahead of the start, which goes to the parent.
+    QMetaObject::invokeMethod(
+        qApp, [parent]() { delete parent; }, Qt::QueuedConnection);
+    UI::GpgOperaHelper::WaitForOpera(parent, u"WaitForOperaTest"_s,
+                                     [=](const UI::OperaWaitingHd& hd) {
+                                       *started = true;
+                                       hd();
+                                     });
+  });
+
+  EXPECT_FALSE(*started);
+}
+
+// --- RunOffGuiThreadTest ----------------------------------------------------
+//
+// What the key export runs through: the work holds an operation lease on its
+// key database, so a reload cannot reclaim the context under it, and a
+// database already replaced is refused before anything runs.
+
+namespace {
+
+/// A generation no Runtime is ever current in, so the handle below never
+/// shows up among the databases a run has.
+constexpr int kNoRuntimeGeneration = 0x7fff0000;
+
+}  // namespace
+
+TEST(RunOffGuiThreadTest, ARetiredKeyDatabaseIsRefusedAndTheWorkNeverRuns) {
+  // Nothing is built on the handle, so there is nothing to reclaim.
+  const auto previous = SetRetiredChannelReclaimer([](int) {});
+  // Above every handle a run issues, as the core tests take theirs.
+  const auto handle = AllocateChannelHandle() + 0x100000;
+  ASSERT_TRUE(RegisterChannelHandle(handle, u"retired-for-test"_s, true,
+                                    kNoRuntimeGeneration));
+  ASSERT_TRUE(RetireChannelHandle(handle));
+  SetRetiredChannelReclaimer(previous);
+
+  auto ran = std::make_shared<std::atomic_bool>(false);
+  GFError err;
+  RunOnMainThread([&]() {
+    err = UI::GpgOperaHelper::RunOffGuiThread(nullptr, u"RunOffGuiThreadTest"_s,
+                                              handle, [ran]() -> GFError {
+                                                *ran = true;
+                                                return {};
+                                              });
+  });
+
+  EXPECT_FALSE(*ran);
+  EXPECT_EQ(err.code, GFErrorCode::kNOT_OPERATIONAL);
+}
+
+TEST(RunOffGuiThreadTest, TheWorkHoldsAnOperationLeaseOnItsKeyDatabase) {
+  const auto channel = kGpgFrontendDefaultChannel;
+  if (!IsLiveChannelHandle(channel)) {
+    GTEST_SKIP() << "no live default channel in this profile";
+  }
+
+  auto operations = std::make_shared<std::atomic_int>(-1);
+  GFError err;
+  RunOnMainThread([&]() {
+    err = UI::GpgOperaHelper::RunOffGuiThread(
+        nullptr, u"RunOffGuiThreadTest"_s, channel,
+        [operations, channel]() -> GFError {
+          *operations = LookupChannelHandle(channel).operations;
+          return {};
+        });
+  });
+
+  EXPECT_TRUE(err.Ok());
+  EXPECT_GE(operations->load(), 1);
+}
+
 // --- GpgOperaContextHolderTest -------------------------------------------
 //
 // GpgOperaContextBasement owns a reference cycle: the operas it holds capture a
@@ -57,9 +165,10 @@ namespace {
 // Builds the real cycle: a context from the basement, captured by an opera
 // stored back inside that same basement.
 void MakeOperaCycle(const QSharedPointer<UI::GpgOperaContextBasement>& base) {
-  base->GetContextBuffer(0).append(GFBuffer(QString("plaintext")));
+  base->GetContextBuffer(UI::kFILE_CATEGORY)
+      .append(GFBuffer(QString("plaintext")));
 
-  auto context = UI::GetGpgOperaContextFromBasement(base, 0);
+  auto context = UI::GetGpgOperaContextFromBasement(base, UI::kFILE_CATEGORY);
   ASSERT_NE(context, nullptr);
 
   base->operas.push_back(
@@ -161,43 +270,54 @@ TEST(GpgOperaContextTest, SharedSymmetricPassphraseOnlyForSeveralItems) {
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(none));
 
   UI::GpgOperaContextBasement one_file;
-  one_file.GetContextPath(0).append("/tmp/a.txt");
+  one_file.GetContextPath(UI::kFILE_CATEGORY).append("/tmp/a.txt");
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(one_file));
 
   UI::GpgOperaContextBasement one_folder;
-  one_folder.GetContextPath(1).append("/tmp/dir");
+  one_folder.GetContextPath(UI::kARCHIVE_CATEGORY).append("/tmp/dir");
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(one_folder));
 
   UI::GpgOperaContextBasement two_files;
-  two_files.GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
+  two_files.GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
   EXPECT_TRUE(WantsSharedSymmetricPassphrase(two_files));
 
   UI::GpgOperaContextBasement file_and_folder;
-  file_and_folder.GetContextPath(0).append("/tmp/a.txt");
-  file_and_folder.GetContextPath(1).append("/tmp/dir");
+  file_and_folder.GetContextPath(UI::kFILE_CATEGORY).append("/tmp/a.txt");
+  file_and_folder.GetContextPath(UI::kARCHIVE_CATEGORY).append("/tmp/dir");
   EXPECT_TRUE(WantsSharedSymmetricPassphrase(file_and_folder));
 
   UI::GpgOperaContextBasement with_keys;
-  with_keys.GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
+  with_keys.GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
   with_keys.keys.append(GpgAbstractKeyPtr{});
   EXPECT_FALSE(WantsSharedSymmetricPassphrase(with_keys));
+}
+
+// Building the operations of a category only reads the basement.
+TEST(GpgOperaContextTest, AMissingCategoryIsNotAdded) {
+  auto base = QSharedPointer<UI::GpgOperaContextBasement>::create();
+  EXPECT_TRUE(
+      UI::GetGpgOperaContextFromBasement(base, UI::kARCHIVE_CATEGORY).isNull());
+  EXPECT_TRUE(base->categories.isEmpty());
 }
 
 // A batch runs its archive operations one at a time on the GPG runner itself:
 // their other half (packing or unpacking) runs on the single IO thread.
 TEST(GpgOperaContextTest, ArchiveOperationsAreMarkedToRunOneAtATime) {
   UI::GpgOperaContextHolder holder;
-  holder->GetContextPath(0) << "/tmp/a.txt" << "/tmp/b.txt";
-  holder->GetContextOutPath(0) << "/tmp/a.txt.gpg" << "/tmp/b.txt.gpg";
-  holder->GetContextPath(1) << "/tmp/dir";
-  holder->GetContextOutPath(1) << "/tmp/dir.tar.gpg";
+  holder->GetContextPath(UI::kFILE_CATEGORY) << "/tmp/a.txt" << "/tmp/b.txt";
+  holder->GetContextOutPath(UI::kFILE_CATEGORY)
+      << "/tmp/a.txt.gpg" << "/tmp/b.txt.gpg";
+  holder->GetContextPath(UI::kARCHIVE_CATEGORY) << "/tmp/dir";
+  holder->GetContextOutPath(UI::kARCHIVE_CATEGORY) << "/tmp/dir.tar.gpg";
 
   const auto factory = [](QSharedPointer<UI::GpgOperaContext>&, int,
                           int) -> UI::OperaWaitingCb {
     return [](const UI::OperaWaitingHd& hd) { hd(); };
   };
-  UI::GpgOperaHelper::BuildOperas(holder.Base(), 0, 0, factory);
-  UI::GpgOperaHelper::BuildOperas(holder.Base(), 1, 0, factory);
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), UI::kFILE_CATEGORY, 0,
+                                  factory);
+  UI::GpgOperaHelper::BuildOperas(holder.Base(), UI::kARCHIVE_CATEGORY, 0,
+                                  factory);
 
   ASSERT_EQ(holder->operas.size(), 3);
   EXPECT_EQ(holder->opera_exclusive, (QList<bool>{false, false, true}));

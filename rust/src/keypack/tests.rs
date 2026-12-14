@@ -337,6 +337,52 @@ fn a_header_this_reader_is_too_old_for_is_refused_whatever_its_shape() {
 }
 
 #[test]
+fn a_key_file_asking_for_more_work_than_any_writer_is_refused() {
+    let pin = || ProtectionRequest::Pin(Zeroizing::new(b"4711".to_vec()));
+    let written = write(&signer_and_peer(), pin()).unwrap();
+    let raw = &written.key_file.as_ref().unwrap()[KEY_FILE_MAGIC.len()..];
+    let file: KeyFile = from_cbor(raw, "the key file").unwrap();
+    let costly = [
+        KeyFile {
+            m_kib: 1024 * 1024,
+            ..file.clone()
+        },
+        KeyFile {
+            t: 16,
+            ..file.clone()
+        },
+        KeyFile {
+            p: 16,
+            ..file.clone()
+        },
+        KeyFile { p: 0, ..file },
+    ];
+    for hostile in costly {
+        let mut bytes = KEY_FILE_MAGIC.to_vec();
+        bytes.extend(to_cbor(&hostile).unwrap());
+        // Refused before deriving anything: no wrong-PIN answer, which would
+        // mean the work was done.
+        let result = open_package(
+            &written.package,
+            Unlock::Pin {
+                pin: b"4711",
+                key_file: &bytes,
+            },
+        );
+        assert_eq!(result.err(), Some(GfrStatus::ErrorDataCorrupted));
+    }
+}
+
+#[test]
+fn the_plain_key_is_written_without_its_buffer_growing() {
+    let secret: Vec<u8> = (0u8..32).collect();
+    let text = plain_key_text(&secret);
+    assert_eq!(*text, format!("{PLAIN_KEY_PREFIX}{}", hex::encode(&secret)));
+    assert_eq!(text.capacity(), text.len());
+    assert_eq!(*parse_plain_key(&text).unwrap(), secret);
+}
+
+#[test]
 fn a_key_file_from_a_newer_version_is_refused_as_such() {
     let pin = || ProtectionRequest::Pin(Zeroizing::new(b"4711".to_vec()));
     let written = write(&signer_and_peer(), pin()).unwrap();
@@ -830,6 +876,38 @@ fn an_address_names_every_key_that_has_it_in_package_order() {
 }
 
 #[test]
+fn a_short_key_id_decrypts_only_the_keys_it_matches() {
+    // The index holds every key ID: a short one used to decrypt every key's
+    // metadata once for each of its components.
+    let keys = [
+        binary(&crate::testutil::keys::V4_NISTP256.public_armored),
+        binary(&V4_SIGN.public_armored),
+        binary(&V6_SIGN.public_armored),
+    ];
+    let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let written =
+        write_package_with(&refs, ProtectionRequest::Plain, NOW, NODE_LEN, 1, None).unwrap();
+    let pack = open_plain(&written);
+
+    let sub = V4_SIGN.sign_subkey_fpr();
+    let short = &sub[sub.len() - 8..];
+    let before = pack.part_reads.get();
+    let found = pack.find_all(&format!("0x{short}!")).unwrap();
+    assert_eq!(pack.part_reads.get() - before, 1, "one key decrypted, once");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].entry.fpr_hex(), V4_SIGN.primary_fpr);
+    assert!(found[0].component.subkey());
+    assert_eq!(found[0].exact.as_deref(), Some(sub));
+
+    let primary = &V4_SIGN.primary_fpr[V4_SIGN.primary_fpr.len() - 8..];
+    let found = pack.find_all(primary).unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(!found[0].component.subkey());
+    assert_eq!(found[0].exact, None);
+    assert!(pack.find_all("00000000").unwrap().is_empty());
+}
+
+#[test]
 fn a_shared_e_mail_address_finds_the_first_key() {
     let nodes: Vec<NodeInput> = (0..5u32)
         .map(|i| NodeInput {
@@ -1000,15 +1078,10 @@ fn the_plain_key_text_round_trips() {
 /// Each test takes its own fixture: the passphrase cache is process-wide, and
 /// a cached passphrase would answer for a test running in parallel.
 fn protected(fixture: &crate::testutil::keys::Fixture) -> Vec<u8> {
-    use pgp::types::Password;
-    let pw = Password::from(crate::testutil::cb::CORRECT_PASSPHRASE);
-    let mut key = fixture.secret.clone();
-    let mut rng = rand::thread_rng();
-    key.primary_key.set_password(&mut rng, &pw).unwrap();
-    for sub in key.secret_subkeys.iter_mut() {
-        sub.key.set_password(&mut rng, &pw).unwrap();
-    }
-    key.to_bytes().unwrap()
+    fixture
+        .protected(crate::testutil::cb::CORRECT_PASSPHRASE)
+        .to_bytes()
+        .unwrap()
 }
 
 #[test]
@@ -1315,6 +1388,189 @@ fn a_key_file_gives_only_the_public_part_of_its_secret_keys() {
     assert!(!signer.entry.has_secret());
     assert_eq!(signer.entry.subkeys.len(), 2, "its subkeys stay");
     assert!(pack.secret_key(&signer.entry).unwrap().is_none());
+}
+
+/// `block`'s packets as a GnuPG keyring holds them: a Trust packet (tag 12)
+/// after each one, with a Marker in front and Padding after each User ID.
+fn as_in_a_keyring(block: &[u8]) -> Vec<u8> {
+    use crate::testutil::packets::{marker_packet, packet, padding_packet};
+    use pgp::packet::{Packet, PacketParser};
+    use pgp::ser::Serialize;
+    let mut out = marker_packet();
+    for p in PacketParser::new(std::io::Cursor::new(block)).flatten() {
+        let user_id = matches!(p, Packet::UserId(_));
+        out.extend(p.to_bytes().expect("packet bytes"));
+        out.extend(packet(12, &[0, 0]));
+        if user_id {
+            out.extend(padding_packet(4));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_keyring_with_trust_packets_keeps_every_key_whole() {
+    // rPGP would stop reading a key at its first Trust packet: the User IDs
+    // and subkeys after it would be lost, or join no key at all.
+    use pgp::packet::{Packet, PacketParser};
+    let file = [
+        as_in_a_keyring(&binary(&V4_SIGN.public_armored)),
+        as_in_a_keyring(&binary(&V6_SIGN.public_armored)),
+    ]
+    .concat();
+    for file in [file.clone(), armored(&file).into_bytes()] {
+        let made = public_package_from_key_file(&file, NOW).expect("made");
+        assert_eq!(made.unreadable_left_out, 0);
+        assert_eq!(made.written.header.key_count, 2);
+        let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+        for fixture in [&*V4_SIGN, &*V6_SIGN] {
+            let found = pack.find(&fixture.primary_fpr).unwrap().expect("found");
+            assert_eq!(found.entry.subkeys.len(), 2);
+            assert_eq!(found.entry.user_ids.len(), 1);
+            let kept = PacketParser::new(std::io::Cursor::new(&found.entry.public_key[..]))
+                .flatten()
+                .filter(|p| matches!(p, Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_)))
+                .count();
+            assert_eq!(kept, 0, "nothing but the key is stored");
+        }
+    }
+}
+
+/// `packets` in a public key block's armor, as they are.
+fn armored(packets: &[u8]) -> String {
+    struct Raw<'a>(&'a [u8]);
+    impl pgp::ser::Serialize for Raw<'_> {
+        fn to_writer<W: std::io::Write>(&self, writer: &mut W) -> pgp::errors::Result<()> {
+            writer.write_all(self.0)?;
+            Ok(())
+        }
+        fn write_len(&self) -> usize {
+            self.0.len()
+        }
+    }
+    let mut out = Vec::new();
+    pgp::armor::write(
+        &Raw(packets),
+        pgp::armor::BlockType::PublicKey,
+        &mut out,
+        None,
+        true,
+    )
+    .unwrap();
+    String::from_utf8(out).unwrap()
+}
+
+/// A v5 primary key packet (GnuPG's LibrePGP keys), which rPGP refuses,
+/// with an unbound User ID after it.
+fn unreadable_v5_key() -> Vec<u8> {
+    use crate::testutil::packets::packet;
+    let mut v5 = vec![5u8, 0x60, 0, 0, 0, 22, 0, 0, 0, 3];
+    v5.extend_from_slice(&[1, 2, 3]);
+    let mut out = packet(TAG_PUBLIC_KEY, &v5);
+    out.extend(packet(13, b"Alice <alice@example.test>"));
+    out
+}
+
+#[test]
+fn a_key_the_engine_cannot_read_is_counted_and_takes_nothing_from_its_neighbour() {
+    // Its User ID joined the key before it: the address then named that key.
+    use crate::testutil::keys::V4_PRIMARY_ONLY;
+    let file = [
+        binary(&V4_PRIMARY_ONLY.public_armored),
+        unreadable_v5_key(),
+        binary(&V6_SIGN.public_armored),
+    ]
+    .concat();
+    for file in [file.clone(), armored(&file).into_bytes()] {
+        let made = public_package_from_key_file(&file, NOW).expect("made");
+        assert_eq!(made.unreadable_left_out, 1);
+        assert_eq!(made.written.header.key_count, 2);
+        let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+        assert!(pack.find("alice@example.test").unwrap().is_none());
+        let bare = pack
+            .find(&V4_PRIMARY_ONLY.primary_fpr)
+            .unwrap()
+            .expect("found");
+        assert!(!bare.entry.public_key.windows(5).any(|w| w == b"Alice"));
+        assert!(pack.find(&V6_SIGN.primary_fpr).unwrap().is_some());
+    }
+
+    let made = public_package_from_key_file(&binary(&V6_SIGN.public_armored), NOW).unwrap();
+    assert_eq!(made.unreadable_left_out, 0);
+}
+
+#[test]
+fn a_file_of_keys_the_engine_cannot_read_says_so() {
+    assert_eq!(
+        public_package_from_key_file(&unreadable_v5_key(), NOW).err(),
+        Some(GfrStatus::ErrorInvalidData)
+    );
+    assert!(crate::err::last_error().contains("cannot read any key"));
+}
+
+#[test]
+fn a_key_is_named_only_by_its_bound_user_ids_the_primary_first() {
+    // gpg finds no key by a User ID its holder never bound or has revoked.
+    use crate::testutil::cb;
+    use crate::testutil::keys::V4_PRIMARY_ONLY;
+    let block = crate::user_id::add_user_id_internal(
+        0,
+        &V4_PRIMARY_ONLY.secret_armored,
+        "Second <second@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("added");
+    let block = crate::user_id::add_user_id_internal(
+        0,
+        &block,
+        "Gone <gone@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("added");
+    let block = crate::user_id::set_primary_user_id_internal(
+        0,
+        &block,
+        "Second <second@example.test>",
+        Some(cb::pwd_correct),
+    )
+    .expect("primary set");
+    let block = crate::user_id::revoke_user_id_internal(
+        0,
+        &block,
+        "Gone <gone@example.test>",
+        crate::types::GfrRevocationCode::UserIdInvalid,
+        None,
+        Some(cb::pwd_correct),
+    )
+    .expect("revoked");
+    let mut file = binary(&block);
+    // Anyone can append a User ID packet without a self-signature.
+    file.extend(crate::testutil::packets::packet(
+        13,
+        b"Mallory <mallory@example.test>",
+    ));
+
+    let made = public_package_from_key_file(&file, NOW).expect("made");
+    let pack = open_package(&made.written.package, Unlock::NoKey).unwrap();
+    for gone in ["mallory@example.test", "gone@example.test", "Mallory"] {
+        assert!(pack.find(gone).unwrap().is_none(), "{gone}");
+        assert!(pack.find_all(gone).unwrap().is_empty(), "{gone}");
+    }
+    let found = pack
+        .find("second@example.test")
+        .unwrap()
+        .expect("found by its bound address");
+    assert_eq!(
+        found.entry.user_ids,
+        [
+            "Second <second@example.test>",
+            "Bare Fixture <bare@example.test>"
+        ]
+    );
+    assert_eq!(
+        found.entry.primary_user_id(),
+        "Second <second@example.test>"
+    );
 }
 
 #[test]

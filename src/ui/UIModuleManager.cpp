@@ -40,6 +40,8 @@
 #include "core/module/ModuleManager.h"
 #include "core/module/ModuleSdkBridge.h"
 #include "core/utils/CommonUtils.h"
+#include "plat/common/PlatformClipboard.h"
+#include "ui/main_window/MainWindow.h"
 #include "ui/widgets/PlainTextEditorPage.h"
 #include "ui/widgets/TextEdit.h"
 #include "ui/widgets/TextEditTabWidget.h"
@@ -128,6 +130,11 @@ UIModuleManager::UIModuleManager(int channel)
 void UIModuleManager::MarkGuiLoopEnded() { g_gui_loop_ended.store(true); }
 
 void UIModuleManager::MarkGuiLoopStarted() { g_gui_loop_ended.store(false); }
+
+void UIModuleManager::CopySensitiveText(const QString& text,
+                                        std::chrono::seconds expiry) {
+  GpgFrontend::CopySensitiveText(text, expiry);
+}
 
 UIModuleManager::~UIModuleManager() {
   for (const auto& id : installed_translators_.keys()) uninstall_translator(id);

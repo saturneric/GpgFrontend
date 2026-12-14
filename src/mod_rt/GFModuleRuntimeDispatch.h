@@ -41,6 +41,9 @@ struct GFEventData {
   QString id;
   QString trigger_id;
   QMap<QString, QByteArray> params;
+  /// The one answer the event is owed, shared by every handle Answer() gives
+  /// out and by the runtime's own answer, so "at most once" holds per event.
+  GFEventAnswer answer;
 };
 
 /**

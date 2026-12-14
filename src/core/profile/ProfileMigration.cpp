@@ -76,7 +76,20 @@ auto MigrateFilePanelDefaultPathMode(const QString&)
 
 }  // namespace
 
+auto MigrateUnmarkedProfileSettings() -> ProfileMigrationOutcome {
+  // Only a setting the profile really holds under its old name: a new profile
+  // holds none, and must keep the defaults it would otherwise get.
+  if (!GetSettings().contains(
+          SettingItems::kFilePanelDefaultPathMode.legacy_key)) {
+    return {};
+  }
+  return MigrateFilePanelDefaultPathMode({});
+}
+
 auto AllProfileMigrations() -> QList<ProfileMigration> {
+  // Every kPRE_KEY rung comes before every kPOST_KEY one. The loader runs the
+  // first stage before the key and the second after it, then stamps the
+  // current version, so a kPRE_KEY rung above a kPOST_KEY one would never run.
   QList<ProfileMigration> ladder;
 
   ProfileMigration file_panel_mode;
@@ -173,11 +186,14 @@ auto ProfileMigrationsFor(int from, int to, ProfileMigrationStage stage,
   QList<ProfileMigration> out;
   if (from >= to) return out;
 
+  // Climbs only while the rungs are this stage's: one of the other stage has
+  // to run first, and a rung above it must not be applied to a profile that
+  // has not had it.
   for (auto v = from; v < to; ++v) {
     for (const auto& rung : ladder) {
-      if (rung.from == v && rung.to == v + 1 && rung.stage == stage) {
-        out.append(rung);
-      }
+      if (rung.from != v || rung.to != v + 1) continue;
+      if (rung.stage != stage) return out;
+      out.append(rung);
     }
   }
   return out;

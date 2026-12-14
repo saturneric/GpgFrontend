@@ -32,13 +32,14 @@
 #include "core/function/GFBufferFactory.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
-#include "core/model/CacheObject.h"
 #include "core/model/GFBuffer.h"
 #include "core/module/ModuleManager.h"
 #include "core/profile/ProfileSession.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/MemoryUtils.h"
 #include "sdk/GFSDKCommand.h"
+#include "shell/rules/FileNameRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/UISignalStation.h"
 #include "ui/function/CryptoOperationNames.h"
@@ -55,14 +56,8 @@ namespace GpgFrontend::UI {
 
 namespace {
 
-class ScopedOverrideCursor {
- public:
-  explicit ScopedOverrideCursor(const QCursor& cursor) {
-    QApplication::setOverrideCursor(cursor);
-  }
-
-  ~ScopedOverrideCursor() { QApplication::restoreOverrideCursor(); }
-};
+/// The largest file the text editor opens.
+constexpr qint64 kMaxTextEditorFileSize = 4 * 1024 * 1024;
 
 // Only trimmed: the unsaved mark is drawn by the tab bar, never written into
 // a title, so a "*" or "●" at the start of one is the document's own.
@@ -275,8 +270,8 @@ auto TextEditTabWidget::PathForTab(int index) const -> QString {
   return {};
 }
 
-auto TextEditTabWidget::can_open_as_text_file(const QFileInfo& file_info,
-                                              QString* error_message) -> bool {
+auto TextEditTabWidget::check_text_file_size(const QFileInfo& file_info,
+                                             QString* error_message) -> bool {
   if (!file_info.exists() || !file_info.isFile()) {
     if (error_message != nullptr) {
       *error_message = tr("The file does not exist.");
@@ -284,8 +279,6 @@ auto TextEditTabWidget::can_open_as_text_file(const QFileInfo& file_info,
     return false;
   }
 
-  constexpr auto kMaxTextEditorFileSize =
-      static_cast<const qint64>(4 * 1024 * 1024);
   if (file_info.size() > kMaxTextEditorFileSize) {
     if (error_message != nullptr) {
       *error_message = tr("The file \"%1\" is larger than 4 MB and will not be "
@@ -294,6 +287,14 @@ auto TextEditTabWidget::can_open_as_text_file(const QFileInfo& file_info,
     }
     return false;
   }
+  return true;
+}
+
+auto TextEditTabWidget::read_text_file(const QFileInfo& file_info,
+                                       QByteArray* bytes,
+                                       QString* error_message) -> bool {
+  // Checked again on the bytes read: the file may have grown since.
+  if (!check_text_file_size(file_info, error_message)) return false;
 
   QFile file(file_info.absoluteFilePath());
   if (!file.open(QIODevice::ReadOnly)) {
@@ -305,9 +306,18 @@ auto TextEditTabWidget::can_open_as_text_file(const QFileInfo& file_info,
   }
 
   // The whole of it: it is at most kMaxTextEditorFileSize, and a byte that
-  // is not UTF-8 anywhere in it would be rewritten by the first save.
-  const QByteArray bytes = file.readAll();
-  const auto problem = ClassifyTextFile(bytes);
+  // is not UTF-8 anywhere in it would be rewritten by the first save. One
+  // byte more than that tells a file that grew past it.
+  *bytes = file.read(kMaxTextEditorFileSize + 1);
+  if (bytes->size() > kMaxTextEditorFileSize) {
+    if (error_message != nullptr) {
+      *error_message = tr("The file \"%1\" is larger than 4 MB and will not be "
+                          "opened in the text editor.")
+                           .arg(file_info.fileName());
+    }
+    return false;
+  }
+  const auto problem = ClassifyTextFile(*bytes);
   if (problem != TextFileProblem::kNONE && error_message != nullptr) {
     const auto name = file_info.fileName();
     switch (problem) {
@@ -413,11 +423,13 @@ void TextEditTabWidget::SlotOpenFile(const QString& path) {
       setCurrentIndex(existing);
       return;
     }
-    const auto new_page = [&]() -> PlainTextEditorPage* {
-      const auto entry = NativeWidgetRegistry::Instance().Find(m.info.widget);
-      const auto icon = entry.has_value() ? entry->icon : QString();
+    const auto entry = NativeWidgetRegistry::Instance().Find(m.info.widget);
+    const auto icon = entry.has_value() ? entry->icon : QString();
+    const auto document_type = m.info.document_type;
+    const auto new_page = [this, document_type, icon,
+                           path]() -> PlainTextEditorPage* {
       return qobject_cast<PlainTextEditorPage*>(
-          SlotNewTab(m.info.document_type, stripped_name(path), QIcon(), icon));
+          SlotNewTab(document_type, stripped_name(path), QIcon(), icon));
     };
     if (m.info.module_persisted) {
       // The view reads the file; the Host does not.
@@ -426,34 +438,32 @@ void TextEditTabWidget::SlotOpenFile(const QString& path) {
       if (!page->ModuleOpenPath(path)) {
         // Undone the way a closed tab is, so a module that heard it created
         // also hears it gone.
-        const auto index = indexOf(page);
-        removeTab(index);
-        Module::TriggerEvent(
-            "TAB_CLOSED",
-            {{"tab_index", GFBuffer{QString::number(index)}},
-             {"tab_type", GFBuffer{page->property("type").toString()}}});
-        page->deleteLater();
+        discard_tab(page);
         return;
       }
       RefreshTabLabels();
       return;
     }
     QString error_message;
-    if (!can_open_as_text_file(file_info, &error_message)) {
+    if (!check_text_file_size(file_info, &error_message)) {
       QMessageBox::warning(this, tr("File Open Error"), error_message);
       return;
     }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-      QMessageBox::warning(this, tr("File Open Error"), file.errorString());
-      return;
-    }
-    auto* page = new_page();
-    if (page == nullptr) return;
-    page->SetContentFromBytes(file.readAll());
-    page->SetFilePath(path);
-    page->NotifyFileSaved();
-    RefreshTabLabels();
+    // The tab is made once the file is read, off this thread, and only if it
+    // is not open by then.
+    read_text_file_async(
+        file_info, [this, path, new_page](const QByteArray& bytes) {
+          if (const int existing = find_tab_by_file_path(path); existing >= 0) {
+            setCurrentIndex(existing);
+            return;
+          }
+          auto* page = new_page();
+          if (page == nullptr) return;
+          page->SetContentFromBytes(bytes);
+          page->SetFilePath(path);
+          page->NotifyFileSaved();
+          RefreshTabLabels();
+        });
     return;
   }
 
@@ -467,20 +477,77 @@ void TextEditTabWidget::SlotOpenFile(const QString& path) {
     return;
   }
 
+  // Only what is known without reading it, so a file that is too large gets
+  // no tab at all; the rest is checked on the bytes read.
   QString error_message;
-  if (!can_open_as_text_file(file_info, &error_message)) {
+  if (!check_text_file_size(file_info, &error_message)) {
     QMessageBox::warning(this, tr("File Open Error"), error_message);
     return;
   }
 
-  ScopedOverrideCursor wait_cursor(Qt::WaitCursor);
+  // The tab is there at once, loading, so opening the file again finds it.
   auto* page = create_plain_text_tab(stripped_name(path), path,
                                      QIcon(":/icons/file.png"), {});
+  const QPointer<PlainTextEditorPage> target(page);
+  read_text_file_async(
+      file_info,
+      [target](const QByteArray& bytes) {
+        if (target.isNull()) return;
+        ScopedRecoverySuspend recovery_suspend(target);
+        target->LoadFileBytes(bytes);
+      },
+      [this, target]() {
+        if (!target.isNull()) discard_tab(target);
+      });
+}
 
-  {
-    ScopedRecoverySuspend recovery_suspend(page);
-    page->ReadFile();
-  }
+void TextEditTabWidget::read_text_file_async(
+    const QFileInfo& file_info,
+    const std::function<void(const QByteArray&)>& on_read,
+    const std::function<void()>& on_refused) {
+  // Read off the GUI thread, and once: the bytes checked are the bytes
+  // loaded, so a file that grew or changed in between cannot get past the
+  // size cap or the UTF-8 check. Read whole: the chunked read paced itself
+  // at 25 ms per 8 KiB, which made a 4 MB file take seconds.
+  struct Read {
+    bool ok = false;
+    QByteArray bytes;
+    QString error;
+  };
+  auto read = std::make_shared<Read>();
+  const QPointer<TextEditTabWidget> self(this);
+  RunOperaAsync(
+      [file_info, read](const DataObjectPtr&) -> GFOperaStatus {
+        read->ok = read_text_file(file_info, &read->bytes, &read->error);
+        return 0;
+      },
+      [self, read, on_read, on_refused, name = file_info.fileName()](
+          GFOperaStatus status, const DataObjectPtr&) {
+        // A copy of the file's text is not left behind in freed memory.
+        const auto wipe = qScopeGuard([read]() { WipeByteArray(read->bytes); });
+        if (self.isNull()) return;
+        if (status != 0 || !read->ok) {
+          if (on_refused) on_refused();
+          QMessageBox::warning(
+              self, tr("File Open Error"),
+              read->error.isEmpty()
+                  ? tr("The file \"%1\" could not be opened.").arg(name)
+                  : read->error);
+          return;
+        }
+        on_read(read->bytes);
+      },
+      u"open_text_file"_s);
+}
+
+void TextEditTabWidget::discard_tab(PlainTextEditorPage* page) {
+  const auto index = indexOf(page);
+  removeTab(index);
+  Module::TriggerEvent(
+      "TAB_CLOSED",
+      {{"tab_index", GFBuffer{QString::number(index)}},
+       {"tab_type", GFBuffer{page->property("type").toString()}}});
+  page->deleteLater();
 }
 
 auto TextEditTabWidget::find_tab_by_file_path(const QString& path) const
@@ -666,25 +733,6 @@ void TextEditTabWidget::mount_module_view(PlainTextEditorPage* page,
 
   // A tab type no module has claimed stays an ordinary plain text tab, which
   // is what every tab type was before module views existed.
-}
-
-void TextEditTabWidget::SlotNewTabWithGFBuffer(QString title,
-                                               const GFBuffer& buffer) {
-  QString header = NormalizeTabTitle(std::move(title));
-  if (header.isEmpty()) {
-    header = generate_new_title("untitled", "txt");
-  }
-
-  auto* page = create_plain_text_tab(header, {}, QIcon(":/icons/file.png"), {});
-
-  {
-    ScopedRecoverySuspend recovery_suspend(page);
-    page->GetTextPage()->document()->setPlainText(buffer.ConvertToQString());
-    page->GetTextPage()->document()->setModified(true);
-    RefreshTabLabels();
-  }
-
-  page->GetTextPage()->setFocus();
 }
 
 void TextEditTabWidget::SlotNewTabWithContent(QString title,

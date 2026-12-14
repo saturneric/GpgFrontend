@@ -37,15 +37,17 @@
 #include "core/function/rpgp/KeyImportExport.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/IOUtils.h"
+#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
 
 auto DeleteKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
     -> bool {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -57,11 +59,6 @@ auto DeleteKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys)
   auto all_deleted = true;
   for (const auto& key : keys) {
     LOG_D() << "Deleting key: " << key->ID();
-
-    if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
-      KeyGroupRepository::GetInstance(ctx.GetChannel()).Remove(key->ID());
-      continue;
-    }
 
     // By the whole fingerprint, and only as a primary key: by the 64-bit key
     // ID, which anyone can collide with, the first key carrying it was
@@ -89,8 +86,8 @@ namespace {
  * An empty target_fpr re-protects the whole key -- primary and every subkey --
  * under one new passphrase; otherwise only the key at target_fpr is touched.
  */
-auto modify_key_passphrase(OpenPGPContext& ctx, const GpgKeyPtr& key,
-                           const QString& target_fpr) -> GFError {
+auto ModifyKeyPassphrase(OpenPGPContext& ctx, const GpgKeyPtr& key,
+                         const QString& target_fpr) -> GFError {
   const auto target_fpr_utf8 = target_fpr.toUtf8();
   // Reports a rejected passphrase or a cancel as such; collapsing it into a
   // general error would show "General error" for a wrong password.
@@ -104,11 +101,29 @@ auto modify_key_passphrase(OpenPGPContext& ctx, const GpgKeyPtr& key,
             FetchPasswordCallback, out);
       });
 }
+
+/**
+ * @brief Map the reason code the revocation dialogs pass (0 none,
+ * 1 compromised, 2 superseded, 3 retired) to the engine's code.
+ */
+auto RevocationReasonOf(int reason_code) -> Rust::GfrRevocationCode {
+  switch (reason_code) {
+    case 1:
+      return Rust::GfrRevocationCode::Compromised;
+    case 2:
+      return Rust::GfrRevocationCode::Superseded;
+    case 3:
+      return Rust::GfrRevocationCode::Retired;
+    default:
+      return Rust::GfrRevocationCode::NoReason;
+  }
+}
+
 }  // namespace
 
 auto ModifyKeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                                  const DataObjectPtr& data_object) -> GFError {
-  return modify_key_passphrase(ctx, key, {});
+  return ModifyKeyPassphrase(ctx, key, {});
 }
 
 auto ModifySubkeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
@@ -120,7 +135,7 @@ auto ModifySubkeyPassphraseRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
   }
 
-  return modify_key_passphrase(ctx, key, skey_fpr);
+  return ModifyKeyPassphrase(ctx, key, skey_fpr);
 }
 
 auto DeleteSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
@@ -142,21 +157,7 @@ auto RevokeSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                           int subkey_index, int reason_code,
                           const QString& reason_text) -> GFError {
   const auto reason_text_utf8 = reason_text.toUtf8();
-
-  auto mapped_reason_code = Rust::GfrRevocationCode::NoReason;
-  switch (reason_code) {
-    case 1:
-      mapped_reason_code = Rust::GfrRevocationCode::Compromised;
-      break;
-    case 2:
-      mapped_reason_code = Rust::GfrRevocationCode::Superseded;
-      break;
-    case 3:
-      mapped_reason_code = Rust::GfrRevocationCode::Retired;
-      break;
-    default:
-      break;
-  }
+  const auto mapped_reason_code = RevocationReasonOf(reason_code);
 
   return EditSecretKeyRpgp(
       ctx, key->Fingerprint(), "Revoking a subkey",
@@ -178,7 +179,7 @@ auto RevokeSubKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
 auto GenerateRevCertRpgpImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
                              const QString& output_path, int reason_code,
                              const QString& reason_text) -> bool {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return false;
@@ -204,41 +205,15 @@ auto GenerateRevCertRpgpImpl(OpenPGPContext& ctx_, const GpgKeyPtr& key,
   }
 
   auto key_block_utf8 = key_block_data->secret_key;
-  if (key_block_utf8 == nullptr) {
-    LOG_E() << "key block data is null for key with fpr: " << meta->fpr;
-    return false;
-  }
-
   auto reason_text_utf8 = reason_text.toUtf8();
-
-  int mapped_reason_code = 0;
-  switch (reason_code) {
-    case 1:
-      mapped_reason_code =
-          static_cast<int>(Rust::GfrRevocationCode::Compromised);
-      break;
-    case 2:
-      mapped_reason_code =
-          static_cast<int>(Rust::GfrRevocationCode::Superseded);
-      break;
-    case 3:
-      mapped_reason_code = static_cast<int>(Rust::GfrRevocationCode::Retired);
-      break;
-    default:
-      mapped_reason_code = 0;
-      break;
-  }
 
   auto key_fpr_utf8 = key->Fingerprint().toUtf8();
   char* out_secret_block = nullptr;
 
-  Rust::GfrBuffer key_block_buffer = {
-      reinterpret_cast<const uint8_t*>(key_block_utf8.Data()),
-      key_block_utf8.Size()};
+  const auto key_block_buffer = AsRustBuffer(key_block_utf8);
 
   auto err = Rust::gfr_crypto_generate_key_rev_cert(
-      ctx_.GetChannel(), key_block_buffer,
-      static_cast<Rust::GfrRevocationCode>(mapped_reason_code),
+      ctx_.GetChannel(), key_block_buffer, RevocationReasonOf(reason_code),
       reason_text_utf8.constData(), FetchPasswordCallback, &out_secret_block);
 
   if (err != Rust::GfrStatus::Success) {
@@ -305,7 +280,7 @@ auto SignKeyRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     expires_epoch = static_cast<std::uint64_t>(expires->toSecsSinceEpoch());
   }
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -386,7 +361,7 @@ auto ListCertificationsRpgpImpl(OpenPGPContext& ctx, const GpgKeyPtr& key)
     -> KeyCertifications {
   if (key == nullptr) return {};
 
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (key_db == nullptr) {
     LOG_E() << "key database is not initialized";
     return {};
@@ -434,9 +409,7 @@ auto GetEcdhKdfParamsRpgpImpl(const GFBuffer& public_key_block,
     return {RpgpError(GFErrorCode::kINVALID_ARGUMENT), {}};
   }
 
-  Rust::GfrBuffer block_buffer = {
-      reinterpret_cast<const uint8_t*>(public_key_block.Data()),
-      public_key_block.Size()};
+  const auto block_buffer = AsRustBuffer(public_key_block);
 
   char* out_hex = nullptr;
   auto err = Rust::gfr_crypto_get_ecdh_kdf_params(

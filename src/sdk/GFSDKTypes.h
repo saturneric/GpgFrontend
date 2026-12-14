@@ -51,6 +51,10 @@
  * with `struct_size`, written by whichever side compiled it, and grows by
  * APPENDING only. Reordering or repurposing a field makes an already-built
  * module read the wrong slot with no diagnostic anywhere.
+ *
+ * The few that shipped without one are marked FROZEN: neither side can tell
+ * how much of one the other wrote, so they never grow. A new field means a
+ * successor struct, with a struct_size, behind a new entry point.
  */
 
 #ifdef __cplusplus
@@ -175,6 +179,16 @@ typedef struct GFStringListImpl* GFStringListRef;
  *
  * Every pointer is BORROWED and dies with the owning list. Never free one.
  */
+/** @name GFGpgKeyBriefRow::usability values
+ *  The one condition worth reporting about a key, in severity order. */
+/**@{*/
+#define GF_KEY_USABLE 0
+#define GF_KEY_EXPIRING_SOON 1
+#define GF_KEY_EXPIRED 2
+#define GF_KEY_REVOKED 3
+#define GF_KEY_DISABLED 4
+/**@}*/
+
 typedef struct GFGpgKeyBriefRow {
   size_t struct_size;
   const char* fingerprint;
@@ -182,8 +196,7 @@ typedef struct GFGpgKeyBriefRow {
   const char* uid;           /**< primary UID, "Name (Comment) <email>" */
   const char* matched_email; /**< the UID email that matched the query */
   int64_t expires_at;        /**< seconds since the epoch; 0 means never */
-  /** Mirrors GpgFrontend::GpgKeyStatus:
-   *  0 ok, 1 expiring soon, 2 expired, 3 revoked, 4 disabled. */
+  /** One of GF_KEY_USABLE ... GF_KEY_DISABLED. */
   int usability;
   int can_encrypt;
   int can_sign;
@@ -301,14 +314,20 @@ typedef enum GFSettingScope {
 
 /* --- events -------------------------------------------------------------- */
 
-/** One named parameter of an event. */
+/**
+ * @brief One named parameter of an event.
+ *
+ * FROZEN (see GROWTH above). A value is a NUL-terminated string and ends at
+ * its first NUL; a binary value needs a successor node that carries its
+ * length.
+ */
 typedef struct GFModuleEventParam {
   const char* name;
   const char* value;
   struct GFModuleEventParam* next; /**< NULL at end of list */
 } GFModuleEventParam;
 
-/** One event dispatched to a module. */
+/** One event dispatched to a module. FROZEN (see GROWTH above). */
 typedef struct GFModuleEvent {
   const char* id;         /**< unique event identifier, UPPER-CASE */
   const char* trigger_id; /**< identifies which trigger to answer */
@@ -346,7 +365,13 @@ typedef struct GFModuleEventAnswer {
 typedef void (*GFCommandExecuteCallback)(void* data, int errcode,
                                          const char* out, const char* err);
 
-/** One command in a batch. Borrowed for the duration of the call. */
+/**
+ * @brief One command in a batch. Borrowed for the duration of the call.
+ *
+ * FROZEN (see GROWTH above). Its callback gets the output as NUL-terminated
+ * strings, so output with a NUL in it is cut there; a callback that takes a
+ * length needs a successor struct behind a new entry point.
+ */
 typedef struct {
   char* cmd; /**< command path or name */
   int32_t argc;
@@ -434,8 +459,10 @@ typedef struct GFDocumentWidgetOps {
   /** Save (Save As when @p save_as). 0: taken -- it may finish later and
    *  says so with document_saved. */
   int (*save_requested)(void* user, uint64_t instance, int save_as);
-  /** The tab, or the application, is closing. 0: it may; non-zero: keep it.
-   *  May ask the user, modally, before answering. */
+  /** The tab, or the application, is closing. 0: it may; positive: keep it.
+   *  May ask the user, modally, before answering. Negative: the view failed
+   *  and cannot say; the Host keeps the tab unless the user closes it
+   *  anyway. */
   int (*close_requested)(void* user, uint64_t instance);
   /** The user asked to find text in this document. */
   void (*find_requested)(void* user, uint64_t instance);
@@ -463,8 +490,9 @@ typedef struct GFDocumentWidgetOps {
    *  tabs, to save (@p save 1) or discard (0) this document's changes. Do
    *  that without asking, finish any write, and answer like close_requested:
    *  0, the tab may close; positive, keep it (the save failed, or left
-   *  changes unsaved). Negative: not supported; the Host asks
-   *  close_requested instead. Absent: the same. */
+   *  changes unsaved). -1: not supported; the Host asks close_requested
+   *  instead. Absent: the same. Any other negative: the view failed, as for
+   *  close_requested, which is not asked then. */
   int (*close_decided)(void* user, uint64_t instance, int save);
   /** The application is quitting and the user keeps unsaved tabs for the
    *  next start (Restore text editor pages). Bring what save() hands over up
@@ -857,8 +885,8 @@ typedef int (*GFTranslatorDataReader)(const char* locale, char** data);
 /**
  * @brief One entry to write. Borrowed for the duration of the call.
  *
- * FROZEN: unlike the other structs here it carries no struct_size, so the
- * host steps an array of them by this exact layout. A new field means a new
+ * FROZEN: it carries no struct_size, so the host steps an array of them by
+ * this exact layout. A new field means a new
  * struct and a new entry point, never an appended member.
  */
 typedef struct GFArchiveEntry {

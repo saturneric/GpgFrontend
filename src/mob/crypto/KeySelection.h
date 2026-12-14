@@ -66,10 +66,11 @@ auto MissingKeysOutcome(GpgOperation op, int channel,
     -> GpgOperaOutcome;
 
 /**
- * @brief Name the recipients of a successful encryption to @p keys; @p data
- * starts with its GpgEncryptResult.
+ * @brief Name the recipients of a successful encryption to @p keys on
+ * @p channel; @p data starts with its GpgEncryptResult.
  */
-void AttachRecipients(GpgOperaOutcome& outcome, const DataObjectPtr& data,
+void AttachRecipients(int channel, GpgOperaOutcome& outcome,
+                      const DataObjectPtr& data,
                       const GpgAbstractKeyPtrList& keys);
 
 /// The keys an encryption takes: its recipients, and its signer if it signs.

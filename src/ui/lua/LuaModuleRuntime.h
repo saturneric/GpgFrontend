@@ -145,6 +145,7 @@ struct LuaRuntimeSnapshot {
   QList<SubscriptionInfo> subscriptions;
   QStringList native_widgets;
   int pending_calls = 0;
+  int held_blobs = 0;  ///< result Blobs the script has not passed on yet
   QString last_error;
   bool torn_down = false;
 };
@@ -304,6 +305,12 @@ class GF_UI_EXPORT LuaModuleRuntime : public QObject {
   /// Most entries one handle table of a runtime holds. Equal values share an
   /// entry, so this bounds the distinct things a script named, not its calls.
   static constexpr qsizetype kMaxHandlesPerKind = 4096;
+
+  /// Most result Blobs held for the script at once. A Blob handle frees
+  /// nothing when the script drops it, and what it holds -- a document,
+  /// decrypted text -- lies outside the script's memory limit; past this the
+  /// oldest is let go.
+  static constexpr qsizetype kMaxHeldBlobs = 64;
 
   /**
    * @brief The id already issued for a value equal to @p v, or a new one.

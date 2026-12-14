@@ -53,6 +53,12 @@ class SetOwnerTrustLevel : public QWidget {
   explicit SetOwnerTrustLevel(QWidget* parent);
 
   /**
+   * @brief The owner-trust levels a person picks from, in level order:
+   * Undefined (1) to Ultimate (5), so a row's index plus one is its level.
+   */
+  static auto LevelNames() -> QStringList;
+
+  /**
    * @brief Ask for an owner trust level for @p key and set it.
    *
    * @param channel the key database the key is in

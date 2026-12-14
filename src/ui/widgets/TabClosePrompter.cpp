@@ -101,4 +101,30 @@ void TabClosePrompter::SaveFailed(QWidget* parent, const QString& path,
   box.exec();
 }
 
+auto TabClosePrompter::AskCloseFailed(QWidget* parent, const UnsavedTab& tab)
+    -> bool {
+  // Plain text, as above.
+  QMessageBox box(
+      QMessageBox::Warning,
+      QCoreApplication::translate("GpgFrontend::UI::TextEdit",
+                                  "Document Cannot Close"),
+      QCoreApplication::translate(
+          "GpgFrontend::UI::TextEdit",
+          "The module failed and cannot close the document \"%1\" normally. "
+          "It may have unsaved changes. Close it anyway?")
+          .arg(tab.name),
+      QMessageBox::NoButton, parent);
+  box.setTextFormat(Qt::PlainText);
+  auto* keep = box.addButton(
+      QCoreApplication::translate("GpgFrontend::UI::TextEdit", "Keep"),
+      QMessageBox::RejectRole);
+  auto* close = box.addButton(
+      QCoreApplication::translate("GpgFrontend::UI::TextEdit", "Close Anyway"),
+      QMessageBox::DestructiveRole);
+  box.setDefaultButton(keep);
+  box.setEscapeButton(keep);
+  box.exec();
+  return box.clickedButton() == close;
+}
+
 }  // namespace GpgFrontend::UI

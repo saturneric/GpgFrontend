@@ -29,10 +29,12 @@
 #include "FileCryptoOpera.h"
 
 #include "core/GFCoreRust.h"
+#include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
 #include "core/function/rpgp/KeyStorage.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RpgpContext.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
@@ -40,6 +42,7 @@
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "core/utils/RustUtils.h"
 #include "utils/GpgUtils.h"
 
 namespace GpgFrontend {
@@ -49,22 +52,15 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
                          const QString& in_path, bool ascii,
                          const QString& out_path,
                          const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (FileCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  // 1. Vector to hold the actual memory of the UTF-8 strings
-  // Disabled keys and missing group members were left out of `recipients`
-  // without a word; refused, naming them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable)});
-    return RpgpError(GFErrorCode::kUNUSABLE_PUBLIC_KEY);
-  }
 
   auto key_blocks_utf8 =
       GetPublicKeysByKeyIdsForEncryption(*key_db, recipients);
@@ -78,16 +74,14 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
   std::vector<Rust::GfrBuffer> recipient_buffers;
   recipient_buffers.reserve(key_blocks_utf8.size());
   for (const auto& ba : key_blocks_utf8) {
-    recipient_buffers.push_back(
-        {reinterpret_cast<const uint8_t*>(ba.Data()), ba.Size()});
+    recipient_buffers.push_back(AsRustBuffer(ba));
   }
 
   auto in_file_path_utf8 = in_path.toUtf8();
   auto out_file_path_utf8 = out_path.toUtf8();
 
   Rust::GfrStatus status;
-  Rust::GfrEncryptResultC encrypt_result;
-  memset(&encrypt_result, 0, sizeof(encrypt_result));
+  RustEncryptResult encrypt_result;
 
   auto is_directory = QFileInfo(in_path).isDir();
   if (is_directory) {
@@ -96,17 +90,16 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
     status = Rust::gfr_crypto_encrypt_directory(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), recipient_buffers.data(),
-        recipient_buffers.size(), ascii, &encrypt_result);
+        recipient_buffers.size(), ascii, encrypt_result.Out());
   } else {
     // The paths cross as NUL-terminated UTF-8; the data is never a C string.
     status = Rust::gfr_crypto_encrypt_file(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), recipient_buffers.data(),
-        recipient_buffers.size(), ascii, &encrypt_result);
+        recipient_buffers.size(), ascii, encrypt_result.Out());
   }
 
-  auto [gf_err, result] = HandleEncryptResult({}, status, encrypt_result);
-  Rust::gfr_crypto_free_encrypt_result(&encrypt_result);
+  auto [gf_err, result] = HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result)});
   return gf_err;
@@ -116,13 +109,15 @@ auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
                         const QString& out_path, const GFOperationCallback& cb)
     -> GFError {
-  RunGpgOperaAsync(ctx_.GetChannel(),
-                   [ctx_ptr = &ctx_, keys, in_path, ascii,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return EncryptFileRpgpImpl(*ctx_ptr, keys, in_path, ascii,
-                                                out_path, data_object);
-                   },
-                   cb, "rpgp_op_encrypt", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx_.GetChannel(),
+      [ctx_ptr = &ctx_, keys, in_path, ascii,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return EncryptFileRpgpImpl(*ctx_ptr, keys, in_path, ascii, out_path,
+                                   data_object);
+      },
+      cb, OpSupportTraits<DirEncryptOpTag>::kOpName,
+      OpSupportTraits<DirEncryptOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -132,12 +127,16 @@ namespace {
 /// with large RSA keys and armor, without reading a multi-GB payload.
 constexpr qint64 kRecipientSniffWindow = 1024 * 1024;
 
-/// The leading bytes of an encrypted file, for SniffRecipients when the engine
-/// found no secret key; message decryption passes the whole input instead.
-/// Only read on that failure, so a normal decryption never pays for it.
+/// The leading bytes of an encrypted file, for SniffRecipients when the
+/// decryption failed; message decryption passes the whole input instead.
+/// Only read on a failure other than a cancel, so a normal decryption never
+/// pays for it.
 auto ReadRecipientSniffWindow(Rust::GfrStatus err, const QString& path)
     -> GFBuffer {
-  if (err != Rust::GfrStatus::ErrorNoKey) return {};
+  if (err == Rust::GfrStatus::Success ||
+      err == Rust::GfrStatus::ErrorCanceled) {
+    return {};
+  }
 
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) {
@@ -163,7 +162,7 @@ auto IsCleartextSignedFile(const QString& path) -> bool {
 auto DecryptFileGeneralRpgpImpl(OpenPGPContext& ctx_, bool is_archive,
                                 const QString& in_path, const QString& out_path,
                                 const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -172,25 +171,23 @@ auto DecryptFileGeneralRpgpImpl(OpenPGPContext& ctx_, bool is_archive,
   auto in_file_path_utf8 = in_path.toUtf8();
   auto out_file_path_utf8 = out_path.toUtf8();
 
-  Rust::GfrDecryptResultC decrypt_result;
-  memset(&decrypt_result, 0, sizeof(decrypt_result));
+  RustDecryptResult decrypt_result;
   Rust::GfrStatus err;
 
   if (is_archive) {
     err = Rust::gfr_crypto_decrypt_archive(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, key_db.data(), &decrypt_result);
+        FetchPasswordCallback, key_db.data(), decrypt_result.Out());
   } else {
     err = Rust::gfr_crypto_decrypt_file(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, key_db.data(), &decrypt_result);
+        FetchPasswordCallback, key_db.data(), decrypt_result.Out());
   }
 
   auto [gf_err, result] = HandleDecryptResult(
-      *key_db, ReadRecipientSniffWindow(err, in_path), err, decrypt_result);
-  Rust::gfr_crypto_free_decrypt_result(&decrypt_result);
+      *key_db, ReadRecipientSniffWindow(err, in_path), err, *decrypt_result);
 
   data_object->Swap({GpgDecryptResult(result)});
   return gf_err;
@@ -207,14 +204,15 @@ auto DecryptFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto DecryptArchiveRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                             const QString& out_path,
                             const GFOperationCallback& cb) -> GFError {
-  RunGpgOperaAsync(ctx_.GetChannel(),
-                   [ctx_ptr = &ctx_, in_path,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return DecryptFileGeneralRpgpImpl(*ctx_ptr, true, in_path,
-                                                       out_path, data_object);
-                   },
-                   cb, "rpgp_op_decrypt_archive",
-                   {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx_.GetChannel(),
+      [ctx_ptr = &ctx_, in_path,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return DecryptFileGeneralRpgpImpl(*ctx_ptr, true, in_path, out_path,
+                                          data_object);
+      },
+      cb, OpSupportTraits<ArchiveDecryptOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -222,15 +220,17 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                       const QString& in_path, bool ascii,
                       const QString& out_path, const DataObjectPtr& data_object)
     -> GFError {
-  auto key_db = ctx_.KeyDatabase();
-  if (!key_db) {
-    LOG_E() << "Failed to get key database from context";
-    return RpgpError(GFErrorCode::kGENERAL);
-  }
-
-  // For signing, we typically use the first key in the list
+  // No signer is the caller's mistake, said as the message and the
+  // encrypt-and-sign paths say it, with an empty result to read.
   if (keys.empty()) {
     LOG_E() << "No signing key provided.";
+    data_object->Swap({GpgSignResult(GFSignResult{})});
+    return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
+  }
+
+  auto key_db = RpgpKeyDatabase(ctx_);
+  if (!key_db) {
+    LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
@@ -243,23 +243,20 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
 
   std::vector<Rust::GfrBuffer> key_block_buffers;
   for (const auto& ba : key_block_utf8) {
-    key_block_buffers.push_back(
-        {reinterpret_cast<const uint8_t*>(ba.Data()), ba.Size()});
+    key_block_buffers.push_back(AsRustBuffer(ba));
   }
 
   auto in_file_path_utf8 = in_path.toUtf8();
   auto out_file_path_utf8 = out_path.toUtf8();
-  Rust::GfrSignResultC sign_result;
-  memset(&sign_result, 0, sizeof(sign_result));
+  RustSignResult sign_result;
 
   auto status = Rust::gfr_crypto_sign_file(
       ctx_.GetChannel(), in_file_path_utf8.constData(),
       out_file_path_utf8.constData(), key_block_buffers.data(),
       key_block_buffers.size(), FetchPasswordCallback,
-      Rust::GfrSignMode::Detached, ascii, &sign_result);
+      Rust::GfrSignMode::Detached, ascii, sign_result.Out());
 
-  auto [gf_err, result] = HandleSignResult({}, status, sign_result);
-  Rust::gfr_crypto_free_sign_result(&sign_result);
+  auto [gf_err, result] = HandleSignResult(status, *sign_result);
 
   data_object->Swap({GpgSignResult(result)});
   return gf_err;
@@ -268,7 +265,7 @@ auto SignFileRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
 auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
                         const QString& sign_path,
                         const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx_.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx_);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -277,18 +274,11 @@ auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
   auto data_file_path_utf8 = data_path.toUtf8();
   auto sign_file_path_utf8 = sign_path.toUtf8();
 
-  Rust::GfrVerifyResultC verify_result;
-  memset(&verify_result, 0, sizeof(verify_result));
+  RustVerifyResult verify_result;
 
   // Without a separate signature the file carries its own: either an inline
   // signed message or a cleartext signed one. Only the latter is ClearText,
   // told apart by its armor header, as message verification does.
-  if (sign_path.isEmpty() && HasTextOutsideSignedArmorInFile(data_path)) {
-    LOG_W() << "refusing to verify: the file has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{})});
-    return RpgpError(GFErrorCode::kBAD_DATA);
-  }
-
   Rust::GfrSignMode mode = Rust::GfrSignMode::Detached;
   if (sign_path.isEmpty()) {
     mode = IsCleartextSignedFile(data_path) ? Rust::GfrSignMode::ClearText
@@ -298,10 +288,9 @@ auto VerifyFileRpgpImpl(OpenPGPContext& ctx_, const QString& data_path,
   auto err = Rust::gfr_crypto_verify_file(
       ctx_.GetChannel(), data_file_path_utf8.constData(),
       sign_file_path_utf8.constData(), nullptr, FetchPublicKeyCallback,
-      key_db.data(), mode, &verify_result);
+      key_db.data(), mode, verify_result.Out());
 
-  auto [gf_err, result] = HandleVerifyResult(GFBuffer{}, err, verify_result);
-  Rust::gfr_crypto_free_verify_result(&verify_result);
+  auto [gf_err, result] = HandleVerifyResult(err, *verify_result);
 
   LOG_D() << "Verification result: "
           << (result.is_verified ? "VALID" : "INVALID")
@@ -317,7 +306,7 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
                              const QString& in_path, bool ascii,
                              const QString& out_path,
                              const DataObjectPtr& data_object) -> GFError {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -327,18 +316,6 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
     return RpgpError(GFErrorCode::kINVALID_ARGUMENT);
 
   auto recipients = Convert2GpgKeyList(ctx.GetChannel(), enc_keys);
-
-  // Disabled keys and missing group members were left out of `recipients`
-  // without a word; refused, naming them.
-  if (const auto unusable =
-          UnusableRecipientsResult(ctx.GetChannel(), enc_keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({
-        GpgEncryptResult(unusable),
-        GpgSignResult(GFSignResult{}),
-    });
-    return RpgpError(GFErrorCode::kUNUSABLE_PUBLIC_KEY);
-  }
 
   QList<GFBuffer> key_blocks_utf8 =
       GetPublicKeysByKeyIdsForEncryption(*key_db, recipients);
@@ -354,8 +331,7 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
   std::vector<Rust::GfrBuffer> recipient_buffers;
   recipient_buffers.reserve(key_blocks_utf8.size());
   for (const auto& ba : key_blocks_utf8) {
-    recipient_buffers.push_back(
-        {reinterpret_cast<const uint8_t*>(ba.Data()), ba.Size()});
+    recipient_buffers.push_back(AsRustBuffer(ba));
   }
 
   auto skey_utf8_list = GetSecretKeysByKeyIdForSigning(*key_db, sign_keys);
@@ -375,14 +351,12 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
   // Extract GfrBuffer structs
   c_skeys.reserve(skey_utf8_list.size());
   for (const auto& i : skey_utf8_list) {
-    c_skeys.push_back(
-        {reinterpret_cast<const uint8_t*>(i.Data()), i.Size()});
+    c_skeys.push_back(AsRustBuffer(i));
   }
 
   Rust::GfrStatus err;
   QString name;
-  Rust::GfrEncryptAndSignResultC encrypt_sign_result;
-  memset(&encrypt_sign_result, 0, sizeof(encrypt_sign_result));
+  RustEncryptAndSignResult encrypt_sign_result;
 
   bool is_directory = QFileInfo(in_path).isDir();
   if (is_directory) {
@@ -390,29 +364,28 @@ auto EncryptSignFileRpgpImpl(OpenPGPContext& ctx,
         ctx.GetChannel(), in_path.toUtf8().constData(),
         out_path.toUtf8().constData(), recipient_buffers.data(),
         recipient_buffers.size(), c_skeys.data(), c_skeys.size(),
-        FetchPasswordCallback, ascii, &encrypt_sign_result);
+        FetchPasswordCallback, ascii, encrypt_sign_result.Out());
   } else {
     err = Rust::gfr_crypto_encrypt_and_sign_file(
         ctx.GetChannel(), in_path.toUtf8().constData(),
         out_path.toUtf8().constData(), recipient_buffers.data(),
         recipient_buffers.size(), c_skeys.data(), c_skeys.size(),
-        FetchPasswordCallback, ascii, &encrypt_sign_result);
+        FetchPasswordCallback, ascii, encrypt_sign_result.Out());
   }
 
   auto [gf_err, encrypt_result] =
-      HandleEncryptResult({}, err,
+      HandleEncryptResult(err,
                           Rust::GfrEncryptResultC{
-                              .data = encrypt_sign_result.data,
-                              .data_len = encrypt_sign_result.data_len,
-                              .meta = encrypt_sign_result.encrypt_meta,
+                              .data = encrypt_sign_result->data,
+                              .data_len = encrypt_sign_result->data_len,
+                              .meta = encrypt_sign_result->encrypt_meta,
                           });
 
   auto [gf_err_2, sign_result] = HandleSignResult(
-      {}, err,
-      Rust::GfrSignResultC{.data = encrypt_sign_result.data,
-                           .data_len = encrypt_sign_result.data_len,
-                           .meta = encrypt_sign_result.sign_meta});
-  Rust::gfr_crypto_free_encrypt_and_sign_result(&encrypt_sign_result);
+      err,
+      Rust::GfrSignResultC{.data = encrypt_sign_result->data,
+                           .data_len = encrypt_sign_result->data_len,
+                           .meta = encrypt_sign_result->sign_meta});
 
   AttributeUnusableKey(err == Rust::GfrStatus::ErrorUnusableKey, encrypt_result,
                        gf_err, gf_err_2);
@@ -444,7 +417,8 @@ auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
         return EncryptSignFileRpgpImpl(*ctx_ptr, enc_keys, sign_keys, in_path,
                                        ascii, out_path, data_object);
       },
-      cb, "rpgp_op_encrypt_sign_dir", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+      cb, OpSupportTraits<DirEncryptSignOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSignOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -454,7 +428,7 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
                                       const QString& out_path,
                                       const DataObjectPtr& data_object)
     -> GFError {
-  auto key_db = ctx.KeyDatabase();
+  auto key_db = RpgpKeyDatabase(ctx);
   if (!key_db) {
     LOG_E() << "Failed to get key database from context";
     return RpgpError(GFErrorCode::kGENERAL);
@@ -464,36 +438,33 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
   auto out_file_path_utf8 = out_path.toUtf8();
 
   Rust::GfrStatus err;
-  Rust::GfrDecryptAndVerifyResultC decrypt_verify_result;
-  memset(&decrypt_verify_result, 0, sizeof(decrypt_verify_result));
+  RustDecryptAndVerifyResult decrypt_verify_result;
 
   if (is_archive) {
     err = Rust::gfr_crypto_decrypt_and_verify_archive(
         ctx.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
         FetchPasswordCallback, FetchPublicKeyCallback, key_db.data(),
-        &decrypt_verify_result);
+        decrypt_verify_result.Out());
   } else {
     err = Rust::gfr_crypto_decrypt_and_verify_file(
         ctx.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
         FetchPasswordCallback, FetchPublicKeyCallback, key_db.data(),
-        &decrypt_verify_result);
+        decrypt_verify_result.Out());
   }
 
   auto [gf_err, decrypt_result] =
       HandleDecryptResult(*key_db, ReadRecipientSniffWindow(err, in_path), err,
                           Rust::GfrDecryptResultC{
-                              .data = decrypt_verify_result.data,
-                              .data_len = decrypt_verify_result.data_len,
-                              .meta = decrypt_verify_result.decrypt_meta,
+                              .data = decrypt_verify_result->data,
+                              .data_len = decrypt_verify_result->data_len,
+                              .meta = decrypt_verify_result->decrypt_meta,
                           });
 
   auto [gf_err_2, verify_result] = HandleVerifyResult(
-      GFBuffer{}, err,
-      Rust::GfrVerifyResultC{.meta = decrypt_verify_result.verify_meta});
-
-  Rust::gfr_crypto_free_decrypt_and_verify_result(&decrypt_verify_result);
+      err,
+      Rust::GfrVerifyResultC{.meta = decrypt_verify_result->verify_meta});
 
   // Both halves share one engine status, and the first handler drained the
   // engine's error detail; hand the same reason to the second.
@@ -518,14 +489,15 @@ auto DecryptVerifyFileRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
 auto DecryptVerifyArchiveRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
                                   const QString& out_path,
                                   const GFOperationCallback& cb) -> GFError {
-  RunGpgOperaAsync(ctx.GetChannel(),
-                   [ctx_ptr = &ctx, in_path,
-                    out_path](const DataObjectPtr& data_object) -> GFError {
-                     return DecryptVerifyFileGeneralRpgpImpl(
-                         *ctx_ptr, true, in_path, out_path, data_object);
-                   },
-                   cb, "rpgp_op_decrypt_archive",
-                   {{OpenPGPEngine::kRPGP, "0.1.0"}});
+  RunGpgOperaAsync(
+      ctx.GetChannel(),
+      [ctx_ptr = &ctx, in_path,
+       out_path](const DataObjectPtr& data_object) -> GFError {
+        return DecryptVerifyFileGeneralRpgpImpl(*ctx_ptr, true, in_path,
+                                                out_path, data_object);
+      },
+      cb, OpSupportTraits<ArchiveDecryptVerifyOpTag>::kOpName,
+      OpSupportTraits<ArchiveDecryptVerifyOpTag>::Versions());
   return GFError{};  // The actual result will be delivered via callback
 }
 
@@ -537,8 +509,7 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
   auto out_file_path_utf8 = out_path.toUtf8();
 
   Rust::GfrStatus status;
-  Rust::GfrEncryptResultC encrypt_result;
-  memset(&encrypt_result, 0, sizeof(encrypt_result));
+  RustEncryptResult encrypt_result;
 
   // The engine asks for the password on this thread, inside the call below.
   std::optional<ScopedSymmetricPassphrase> given;
@@ -551,17 +522,16 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
     status = Rust::gfr_crypto_encrypt_directory_symmetric(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), ascii, FetchPasswordCallback,
-        &encrypt_result);
+        encrypt_result.Out());
   } else {
     // The paths cross as NUL-terminated UTF-8; the data is never a C string.
     status = Rust::gfr_crypto_encrypt_file_symmetric(
         ctx_.GetChannel(), in_file_path_utf8.constData(),
         out_file_path_utf8.constData(), ascii, FetchPasswordCallback,
-        &encrypt_result);
+        encrypt_result.Out());
   }
 
-  auto [gf_err, result] = HandleEncryptResult({}, status, encrypt_result);
-  Rust::gfr_crypto_free_encrypt_result(&encrypt_result);
+  auto [gf_err, result] = HandleEncryptResult(status, *encrypt_result);
 
   data_object->Swap({GpgEncryptResult(result)});
   return gf_err;
@@ -578,7 +548,8 @@ auto EncryptSymmetricDirRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
         return EncryptSymmetricFileRpgpImpl(*ctx_ptr, in_path, ascii, out_path,
                                             passphrase, data_object);
       },
-      cb, "rpgp_op_encrypt_symmetric_dir", {{OpenPGPEngine::kRPGP, "0.1.0"}});
+      cb, OpSupportTraits<DirEncryptSymmetricOpTag>::kOpName,
+      OpSupportTraits<DirEncryptSymmetricOpTag>::Versions());
 
   return GFError{};  // The actual result will be delivered via callback
 }

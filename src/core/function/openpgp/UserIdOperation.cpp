@@ -30,6 +30,7 @@
 
 #include <algorithm>
 
+#include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/UserIdOperaTraits.h"
 #include "core/utils/AsyncUtils.h"
@@ -39,27 +40,35 @@ namespace GpgFrontend {
 
 namespace {
 
-/// The name and comment a new User ID is assembled from: a name is required,
-/// and neither may hold what would break the "Name (comment) <email>" form.
+/**
+ * @brief @p err, once the key cache of @p channel is marked stale: a User ID
+ * edit changes the key the cache lists (see MarkingKeysStale()).
+ */
+auto KeysChanged(int channel, GFError err) -> GFError {
+  GpgKeyRepository::GetInstance(channel).MarkStale();
+  return err;
+}
+
+}  // namespace
+
 auto CheckUserIdComponents(const QString& name, const QString& comment)
     -> GFError {
   if (name.trimmed().isEmpty() || !IsValidUserIdComponent(name) ||
       !IsValidUserIdComponent(comment)) {
-    LOG_E() << "refusing to add UID with empty or malformed name, or malformed "
+    LOG_E() << "refusing a UID with empty or malformed name, or malformed "
                "comment component";
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
   return {};
 }
 
-}  // namespace
-
 UserIdOperation::UserIdOperation(int channel)
     : SingletonFunctionObject<UserIdOperation>(channel) {}
 
 auto UserIdOperation::AddUIDSync(const GpgKeyPtr& key, const QString& uid)
     -> GFError {
-  return RunRegisteredForward<AddUserIdOpTag>(ctx_, key, uid);
+  return KeysChanged(GetChannel(),
+                     RunRegisteredForward<AddUserIdOpTag>(ctx_, key, uid));
 }
 
 auto UserIdOperation::AddUIDSync(const GpgKeyPtr& key, const QString& name,
@@ -71,7 +80,8 @@ auto UserIdOperation::AddUIDSync(const GpgKeyPtr& key, const QString& name,
 
 auto UserIdOperation::SetPrimaryUIDSync(const GpgKeyPtr& key,
                                         const QString& uid) -> GFError {
-  return RunRegisteredForward<SetPrimaryUserIdOpTag>(ctx_, key, uid);
+  return KeysChanged(GetChannel(), RunRegisteredForward<SetPrimaryUserIdOpTag>(
+                                       ctx_, key, uid));
 }
 
 namespace {
@@ -106,7 +116,8 @@ auto CheckRemovableUID(const GpgKeyPtr& key, const QString& uid) -> GFError {
 auto UserIdOperation::DeleteUIDSync(const GpgKeyPtr& key, const QString& uid)
     -> GFError {
   if (auto err = CheckRemovableUID(key, uid); !err.Ok()) return err;
-  return RunRegisteredForward<DeleteUserIdOpTag>(ctx_, key, uid);
+  return KeysChanged(GetChannel(),
+                     RunRegisteredForward<DeleteUserIdOpTag>(ctx_, key, uid));
 }
 
 auto UserIdOperation::RevokeUIDSync(const GpgKeyPtr& key, const QString& uid,
@@ -119,8 +130,9 @@ auto UserIdOperation::RevokeUIDSync(const GpgKeyPtr& key, const QString& uid,
     LOG_W() << "illegal reason code for a user ID revocation:" << reason_code;
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
-  return RunRegisteredForward<RevokeUserIdOpTag>(ctx_, key, uid, reason_code,
-                                                 reason_text);
+  return KeysChanged(GetChannel(),
+                     RunRegisteredForward<RevokeUserIdOpTag>(
+                         ctx_, key, uid, reason_code, reason_text));
 }
 
 auto UserIdOperation::AddUID(const GpgKeyPtr& key, const QString& uid) -> bool {

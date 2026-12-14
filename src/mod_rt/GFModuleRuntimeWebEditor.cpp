@@ -70,49 +70,62 @@ auto Registrations() -> std::list<Registration>& {
 
 void OnEvent(void* /*user*/, uint64_t editor, int event, const char* text,
              size_t len) {
-  const auto it = EditorHandlers().constFind(editor);
-  if (it == EditorHandlers().constEnd()) return;
-  const auto handlers = *it;  // a handler may destroy the editor
-  switch (event) {
-    case GF_WEB_EDITOR_EVENT_READY:
-      if (handlers.ready) handlers.ready();
-      break;
-    case GF_WEB_EDITOR_EVENT_MESSAGE:
-      if (handlers.message && text != nullptr) {
-        handlers.message(QByteArray(text, static_cast<qsizetype>(len)));
-      }
-      break;
-    case GF_WEB_EDITOR_EVENT_LINK:
-      if (handlers.link && text != nullptr) {
-        handlers.link(QString::fromUtf8(text, static_cast<qsizetype>(len)));
-      }
-      break;
-    case GF_WEB_EDITOR_EVENT_LOST:
-      EditorHandlers().remove(editor);
-      if (handlers.lost) handlers.lost();
-      break;
-    default:
-      break;
-  }
+  // The Host calls this through a C pointer: a handler that throws is
+  // stopped here, and the event counts as delivered.
+  gf::runtime::Contain("web_editor.event", [&]() {
+    const auto it = EditorHandlers().constFind(editor);
+    if (it == EditorHandlers().constEnd()) return;
+    const auto handlers = *it;  // a handler may destroy the editor
+    switch (event) {
+      case GF_WEB_EDITOR_EVENT_READY:
+        if (handlers.ready) handlers.ready();
+        break;
+      case GF_WEB_EDITOR_EVENT_MESSAGE:
+        if (handlers.message && text != nullptr) {
+          handlers.message(QByteArray(text, static_cast<qsizetype>(len)));
+        }
+        break;
+      case GF_WEB_EDITOR_EVENT_LINK:
+        if (handlers.link && text != nullptr) {
+          handlers.link(QString::fromUtf8(text, static_cast<qsizetype>(len)));
+        }
+        break;
+      case GF_WEB_EDITOR_EVENT_LOST:
+        EditorHandlers().remove(editor);
+        if (handlers.lost) handlers.lost();
+        break;
+      default:
+        break;
+    }
+  });
 }
 
 auto EngineOf(void* user) -> WebEditorEngine* {
   return static_cast<Registration*>(user)->engine.get();
 }
 
+// Each op is the Host calling through the engine table. An engine that
+// throws is stopped here: no widget, a message not taken, nothing more.
+
 auto OpCreate(void* user, uint64_t editor, const char* session) -> void* {
-  return EngineOf(user)->Create(editor, QString::fromUtf8(session));
+  return gf::runtime::Contain(
+      "web_editor_engine.create", static_cast<void*>(nullptr), [&]() -> void* {
+        return EngineOf(user)->Create(editor, QString::fromUtf8(session));
+      });
 }
 
 auto OpPost(void* user, uint64_t editor, const char* json, size_t len) -> int {
-  return EngineOf(user)->Post(editor,
-                              QByteArray(json, static_cast<qsizetype>(len)))
-             ? 0
-             : -1;
+  return gf::runtime::Contain("web_editor_engine.post", -1, [&]() {
+    return EngineOf(user)->Post(editor,
+                                QByteArray(json, static_cast<qsizetype>(len)))
+               ? 0
+               : -1;
+  });
 }
 
 void OpDestroyed(void* user, uint64_t editor) {
-  EngineOf(user)->Destroyed(editor);
+  gf::runtime::Contain("web_editor_engine.destroyed",
+                       [&]() { EngineOf(user)->Destroyed(editor); });
 }
 
 }  // namespace

@@ -44,14 +44,6 @@ auto ForgetObserver() -> std::function<void(const GFBuffer &)> & {
 }
 #endif
 
-/// A copy with storage of its own. GFBuffer copies share their storage, and
-/// what is held here is erased through every share when it is replaced or
-/// released, so nothing may go in or come out still sharing it.
-auto PrivateCopy(const GFBuffer &buffer) -> GFBuffer {
-  if (buffer.Empty()) return {};
-  return GFBuffer(buffer.Data(), buffer.Size());
-}
-
 }  // namespace
 
 #ifdef GF_BUILD_TESTS
@@ -88,8 +80,9 @@ MemoryAreaProfileAccessor::MemoryAreaProfileAccessor(
 }
 
 MemoryAreaProfileAccessor::~MemoryAreaProfileAccessor() {
-  // Not merely dropped. At the default GFSecureLevel of 0 the allocator frees
-  // without wiping, so a key that is only released stays legible in freed heap.
+  // Not merely dropped. The allocator wipes a buffer when its last share goes,
+  // but a caller may still hold a share from an earlier Read(); Release()
+  // zeroizes through every share, so those copies are erased too.
   Release(ProfileStorageRelease::kFAST);
 }
 
@@ -128,7 +121,7 @@ auto MemoryAreaProfileAccessor::Read(ProfileArea area,
   // A private copy: a share of the stored bytes would be wiped under its
   // holder by the next Write(), Remove() or Release() of this name -- the live
   // root key among them, which is read from here once and kept.
-  return PrivateCopy(*it);
+  return it->Detached();
 }
 
 auto MemoryAreaProfileAccessor::Write(ProfileArea area, const QString &name,
@@ -163,7 +156,7 @@ auto MemoryAreaProfileAccessor::Write(ProfileArea area, const QString &name,
   // of its own buffer nor this erasure of the old one can reach it, even when
   // the caller wrote back what it had just read.
   auto replaced = objects.take(name);
-  objects.insert(name, PrivateCopy(value));
+  objects.insert(name, value.Detached());
   ForgetDetached(replaced);
   return true;
 }

@@ -42,6 +42,7 @@
 #include "model/KeyDatabasesController.h"
 #include "model/ProfileStatus.h"
 #include "model/SettingsModel.h"
+#include "shell/present/ProjectLinks.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -131,7 +132,7 @@ TEST(SettingsModelTest, AValueIsReadAndWrittenThroughTheCatalog) {
   });
 }
 
-// The operations besides the four are offered once turned on, as on the
+// Encrypting with a passphrase is offered once turned on, as on the
 // desktop's toolbar; every page's model hears of it.
 TEST(SettingsModelTest, ExtraOperationsAreOffOnlyUntilTurnedOn) {
   RunOnMainThread([]() {
@@ -142,34 +143,22 @@ TEST(SettingsModelTest, ExtraOperationsAreOffOnlyUntilTurnedOn) {
                      [&heard]() { ++heard; });
     EXPECT_TRUE(SettingsModel::ExtraOperations().isEmpty());
 
-    const auto keys = Keys(settings_page);
-    const auto row = [&keys](const SettingMeta& meta) {
-      return static_cast<int>(keys.indexOf(QString::fromLatin1(meta.key)));
-    };
-    for (const auto* meta :
-         {static_cast<const SettingMeta*>(&SettingItems::kShowEncryptSign),
-          static_cast<const SettingMeta*>(&SettingItems::kShowDecryptVerify),
-          static_cast<const SettingMeta*>(
-              &SettingItems::kShowSymmetricEncrypt)}) {
-      const auto at = row(*meta);
-      ASSERT_GE(at, 0) << meta->key;
-      const auto index = settings_page.index(at);
-      EXPECT_EQ(settings_page.data(index, SettingsModel::kTypeRole), "bool");
-      EXPECT_EQ(settings_page.data(index, SettingsModel::kSectionRole),
-                "operations");
-      EXPECT_EQ(settings_page.data(index, SettingsModel::kValueRole), false);
-    }
+    const auto at =
+        static_cast<int>(Keys(settings_page)
+                             .indexOf(QString::fromLatin1(
+                                 SettingItems::kShowSymmetricEncrypt.key)));
+    ASSERT_GE(at, 0);
+    const auto index = settings_page.index(at);
+    EXPECT_EQ(settings_page.data(index, SettingsModel::kTypeRole), "bool");
+    EXPECT_EQ(settings_page.data(index, SettingsModel::kSectionRole),
+              "operations");
+    EXPECT_EQ(settings_page.data(index, SettingsModel::kValueRole), false);
 
-    ASSERT_TRUE(
-        settings_page.setValue(row(SettingItems::kShowEncryptSign), true));
-    ASSERT_TRUE(
-        settings_page.setValue(row(SettingItems::kShowSymmetricEncrypt), true));
-    EXPECT_EQ(heard, 2);
-    EXPECT_EQ(text_page.ExtraOperations(),
-              (QStringList{"encrypt_sign", "symmetric"}));
+    ASSERT_TRUE(settings_page.setValue(at, true));
+    EXPECT_EQ(heard, 1);
+    EXPECT_EQ(text_page.ExtraOperations(), QStringList{"symmetric"});
 
-    settings_page.setValue(row(SettingItems::kShowEncryptSign), false);
-    settings_page.setValue(row(SettingItems::kShowSymmetricEncrypt), false);
+    settings_page.setValue(at, false);
     EXPECT_TRUE(SettingsModel::ExtraOperations().isEmpty());
   });
 }
@@ -262,53 +251,19 @@ TEST(SettingsModelTest, AFolderArchiveIsZipOrTar) {
   });
 }
 
-// What the Encrypt and Decrypt buttons do, as the desktop's toolbar
-// defaults: chosen among what is turned on, and never one turned off.
-TEST(SettingsModelTest, AButtonDoesWhatIsChosenAmongWhatIsOffered) {
+// The old operation buttons' settings were retired in the page alone: the
+// model still offered them, and the page hid them by their keys. A profile
+// may carry them still, but nothing offers or reads them.
+TEST(SettingsModelTest, TheRetiredButtonSettingsAreNotOffered) {
   RunOnMainThread([]() {
     SettingsModel model;
     const auto keys = Keys(model);
-    const auto row = [&keys](const SettingMeta& meta) {
-      return static_cast<int>(keys.indexOf(QString::fromLatin1(meta.key)));
-    };
-    const auto encrypt_row = row(SettingItems::kDefaultEncryptOperation);
-    const auto decrypt_row = row(SettingItems::kDefaultDecryptOperation);
-    ASSERT_GE(encrypt_row, 0);
-    ASSERT_GE(decrypt_row, 0);
-    const auto choices = [&model](int at) {
-      return model.data(model.index(at), SettingsModel::kChoicesRole)
-          .toStringList();
-    };
-
-    // Nothing else turned on: nothing to choose, the plain ones.
-    EXPECT_EQ(choices(encrypt_row), QStringList{"encrypt"});
-    EXPECT_EQ(SettingsModel::DefaultEncrypt(), "encrypt");
-    EXPECT_EQ(SettingsModel::DefaultDecrypt(), "decrypt");
-    EXPECT_FALSE(model.setValue(encrypt_row, "encrypt_sign"));
-
-    // Turned on, offered and chosen.
-    ASSERT_TRUE(model.setValue(row(SettingItems::kShowEncryptSign), true));
-    ASSERT_TRUE(model.setValue(row(SettingItems::kShowDecryptVerify), true));
-    EXPECT_EQ(choices(encrypt_row), (QStringList{"encrypt", "encrypt_sign"}));
-    EXPECT_EQ(choices(decrypt_row), (QStringList{"decrypt", "decrypt_verify"}));
-    ASSERT_TRUE(model.setValue(encrypt_row, "encrypt_sign"));
-    ASSERT_TRUE(model.setValue(decrypt_row, "decrypt_verify"));
-    EXPECT_EQ(SettingsModel::DefaultEncrypt(), "encrypt_sign");
-    EXPECT_EQ(SettingsModel::DefaultDecrypt(), "decrypt_verify");
-    EXPECT_EQ(model.data(model.index(encrypt_row), SettingsModel::kValueRole),
-              "encrypt_sign");
-    // Not one of them: refused.
-    EXPECT_FALSE(model.setValue(encrypt_row, "sign"));
-
-    // Turned off again: the button does the plain one.
-    model.setValue(row(SettingItems::kShowEncryptSign), false);
-    model.setValue(row(SettingItems::kShowDecryptVerify), false);
-    EXPECT_EQ(SettingsModel::DefaultEncrypt(), "encrypt");
-    EXPECT_EQ(SettingsModel::DefaultDecrypt(), "decrypt");
-    EXPECT_EQ(model.data(model.index(encrypt_row), SettingsModel::kValueRole),
-              "encrypt");
-    model.setValue(encrypt_row, "encrypt");
-    model.setValue(decrypt_row, "decrypt");
+    for (const auto* meta :
+         {&SettingItems::kShowEncryptSign, &SettingItems::kShowDecryptVerify,
+          &SettingItems::kDefaultEncryptOperation,
+          &SettingItems::kDefaultDecryptOperation}) {
+      EXPECT_FALSE(keys.contains(QString::fromLatin1(meta->key))) << meta->key;
+    }
   });
 }
 
@@ -326,9 +281,18 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
     EXPECT_FALSE(build.value("Qt").isEmpty());
     // The desktop's captions, without their colon.
     EXPECT_TRUE(build.contains("Git Commit"));
+    // Every row says which fact it is, whatever its caption reads.
+    for (const auto& rows :
+         {about.build(), about.engine(), about.engineDependencies(),
+          about.androidBuild()}) {
+      for (const auto& row : rows) {
+        EXPECT_FALSE(row.toMap().value("id").toString().isEmpty())
+            << row.toMap().value("label").toString().toStdString();
+      }
+    }
     // The commit shown short, as git abbreviates it, and kept whole.
     for (const auto& row : about.build()) {
-      if (row.toMap().value("label") != "Git Commit") continue;
+      if (row.toMap().value("id") != "git_commit") continue;
       EXPECT_EQ(row.toMap().value("full"), GetProjectBuildGitCommitHash());
       EXPECT_EQ(row.toMap().value("value").toString().size(),
                 std::min<qsizetype>(12, GetProjectBuildGitCommitHash().size()));
@@ -344,7 +308,7 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
               "2026-11-04 18:07:36 UTC");
     // The Rust compiler whole: version, commit and date.
     for (const auto& row : about.engine()) {
-      if (row.toMap().value("label") != "Rust compiler") continue;
+      if (row.toMap().value("id") != "rust_compiler") continue;
       EXPECT_TRUE(row.toMap().value("value").toString().contains("("));
     }
     // Nothing without a value: a phone links no GnuPG library.
@@ -360,6 +324,15 @@ TEST(SettingsModelTest, AboutTellsTheBuildTheEngineAndTheTranslators) {
     EXPECT_FALSE(about.engineDependencies().isEmpty());
 
     EXPECT_FALSE(about.translators().isEmpty());
+
+    // Where the project lives: the desktop's addresses, every one there.
+    const auto links = about.links();
+    EXPECT_EQ(links.size(), 10);
+    for (const auto& value : links) EXPECT_FALSE(value.toString().isEmpty());
+    EXPECT_EQ(links.value("issues").toString(),
+              GpgFrontend::Shell::kProjectIssuesUrl.toString());
+    EXPECT_TRUE(links.value("source").toString().endsWith(
+        links.value("sourceShown").toString()));
 
     // How the Android package was built, only there.
 #ifdef Q_OS_ANDROID
@@ -381,8 +354,12 @@ TEST(SettingsModelTest, StatusTellsTheProfileAsTheDesktopDoes) {
       titles << section.toMap().value("title").toString();
       for (const auto& row : section.toMap().value("rows").toList()) {
         rows.insert(row.toMap().value("label").toString(), row.toMap());
+        // Found by which fact it is, not by its caption.
+        EXPECT_FALSE(row.toMap().value("id").toString().isEmpty())
+            << row.toMap().value("label").toString().toStdString();
       }
     }
+    EXPECT_EQ(rows.value("Secure Level").value("id"), "secure_level");
 
     // Every section the desktop shows, with something in it.
     EXPECT_TRUE(titles.contains("At a Glance"));

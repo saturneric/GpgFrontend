@@ -89,6 +89,36 @@ TEST_F(GpgCoreTest, CoreKeyGroupMetadataUpdate) {
   ASSERT_EQ(repo.KeyGroup(id)->Email(), "new@example.com");
 }
 
+// A group handed out is read without the repository's lock, by operations
+// on other threads expanding their recipients. A change used to be written
+// into that very object meanwhile; it now replaces it, and a group already
+// handed out stays as it was.
+TEST_F(GpgCoreTest, CoreKeyGroupHandedOutIsNeverChangedInPlace) {
+  auto& repo = Repo();
+
+  auto id = MakeKeyGroup(repo, "Before Name");
+  auto child_id = MakeKeyGroup(repo, "Child Name");
+  const auto before = repo.KeyGroup(id);
+  ASSERT_NE(before, nullptr);
+
+  ASSERT_TRUE(repo.UpdateMetadata(id, "After Name", "after@example.com", {}));
+  ASSERT_TRUE(repo.Rename(id, "Renamed After"));
+  ASSERT_TRUE(NestKeyGroup(repo, id, child_id));
+
+  EXPECT_EQ(before->Name(), "Before Name");
+  EXPECT_TRUE(before->Email().isEmpty());
+  EXPECT_TRUE(before->KeyIds().isEmpty());
+
+  const auto after = repo.KeyGroup(id);
+  ASSERT_NE(after, nullptr);
+  EXPECT_EQ(after->Name(), "Renamed After");
+  EXPECT_EQ(after->Email(), "after@example.com");
+  EXPECT_EQ(after->KeyIds(), QStringList{child_id});
+
+  repo.Remove(id);
+  repo.Remove(child_id);
+}
+
 TEST_F(GpgCoreTest, CoreKeyGroupNestingRejectsCycles) {
   auto& repo = Repo();
 

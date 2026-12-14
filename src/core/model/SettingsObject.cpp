@@ -114,4 +114,27 @@ void SettingsObject::StoreOverridingUnreadable(const QJsonObject& json) {
   auto* parent = (static_cast<QJsonObject*>(this));
   *parent = json;
 }
+
+auto SettingsObject::Commit() -> bool {
+  if (settings_name_.isEmpty()) return false;
+
+  if (load_failed_ && !override_load_failure_) {
+    LOG_E() << "refusing to commit unreadable settings object:"
+            << settings_name_;
+    return false;
+  }
+
+  const auto& content = static_cast<const QJsonObject&>(*this);
+  if (content == original_) return true;
+
+  if (DataObjectOperator::GetInstance()
+          .StoreDataObj(settings_name_, QJsonDocument(content))
+          .isEmpty()) {
+    LOG_E() << "settings object could not be written:" << settings_name_;
+    return false;
+  }
+
+  original_ = content;
+  return true;
+}
 }  // namespace GpgFrontend

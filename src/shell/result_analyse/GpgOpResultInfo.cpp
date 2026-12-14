@@ -430,7 +430,8 @@ auto ConvertOpInfoToCards(const GpgOpResultInfo& info) -> QList<InfoBoardCard> {
       InfoBoardCard reci_card;
       reci_card.kind = InfoBoardCardKind::kRECIPIENT;
       reci_card.title = QObject::tr("Decryption Recipient");
-      reci_card.status = reci.keyFound ? kINFO_ERROR_OK : kINFO_ERROR_WARN;
+      reci_card.status =
+          reci.keyFound || reci.hidden ? kINFO_ERROR_OK : kINFO_ERROR_WARN;
       add_recipient_fields(reci_card, reci);
       cards.append(reci_card);
     }

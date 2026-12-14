@@ -29,6 +29,7 @@
 #include "GpgFrontendTest.h"
 #include "core/GFConstants.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/model/GFEngineSupportIf.h"
 #include "core/model/GpgKeyGenerateInfo.h"
@@ -71,11 +72,11 @@ TEST(GpgCorePlaceholderContextTest,
   ASSERT_TRUE(RegisterChannelHandle(retired, "id-retired", true, kGeneration));
   ASSERT_TRUE(RetireChannelHandle(retired));
   auto [found_retired, none] =
-      KeyGenerateInfo::SearchSubKeyAlgo("cv25519", retired);
+      KeyGenerationOperation::SearchSubKeyAlgo("cv25519", retired);
   EXPECT_FALSE(found_retired);
 
   // The channel in use offers what its engine can make.
-  auto [found, algo] = KeyGenerateInfo::SearchSubKeyAlgo(
+  auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
       "cv25519", UsableDefaultChannelHandle());
   EXPECT_TRUE(found);
   EXPECT_EQ(algo.Id(), "cv25519");

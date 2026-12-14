@@ -76,6 +76,62 @@ TEST(WindowGeometryTest, AnOffsetAvailableAreaIsHonoured) {
   EXPECT_TRUE(available.contains(out));
 }
 
+// Dialogs, wizards and main windows open in the same place.
+TEST(WindowGeometryTest, AWindowOpensNudgedOverItsParent) {
+  const QRect parent(100, 100, 600, 400);  // centre (399, 299)
+  const auto out = UI::CenteredWindowRect(QSize(200, 100), parent, kAvailable);
+  EXPECT_EQ(out.size(), QSize(200, 100));
+  EXPECT_EQ(out.center(), parent.center() + QPoint(24, 24));
+}
+
+TEST(WindowGeometryTest, WithoutAParentAWindowOpensMidScreen) {
+  const auto out = UI::CenteredWindowRect(QSize(200, 100), QRect(), kAvailable);
+  EXPECT_EQ(out.center(), kAvailable.center());
+  EXPECT_TRUE(UI::ParentWindowRect(nullptr).isNull());
+}
+
+TEST(WindowGeometryTest, ACentredWindowStaysOnScreen) {
+  // A parent at the screen's edge: the nudge must not push it off.
+  const QRect parent(800, 650, 200, 150);
+  const auto out = UI::CenteredWindowRect(QSize(400, 300), parent, kAvailable);
+  EXPECT_TRUE(kAvailable.contains(out));
+  // Not laid out yet: no size is taken as a small one, never as none.
+  EXPECT_EQ(UI::CenteredWindowRect(QSize(0, -1), {}, kAvailable).size(),
+            QSize(100, 100));
+}
+
+TEST(WindowGeometryTest, ASavedSizeIsNeverBelowWhatTheContentsNeed) {
+  // Saved by an older layout that needed less.
+  const auto out = UI::RestoredWindowRect(QRect(100, 100, 300, 200),
+                                          QSize(400, 150), kAvailable);
+  EXPECT_EQ(out.topLeft(), QPoint(100, 100));
+  EXPECT_EQ(out.size(), QSize(400, 200));
+  // And never off screen.
+  EXPECT_TRUE(kAvailable.contains(
+      UI::RestoredWindowRect(QRect(5000, 100, 300, 200), QSize(), kAvailable)));
+}
+
+// GeneralDialog and GeneralWizard keep their geometry the same way.
+TEST(WindowGeometryTest, ADialogsGeometryIsReadBackAsItWasKept) {
+  const auto name = u"gtest_geometry_round_trip"_s;
+  const QRect rect(130, 70, 610, 430);
+  std::optional<QRect> back;
+  std::optional<QRect> unnamed;
+  std::optional<QRect> cleared;
+  RunOnMainThread([&]() {
+    UI::SaveDialogGeometry(name, rect);
+    back = UI::LoadDialogGeometry(name);
+    UI::SaveDialogGeometry({}, rect);
+    unnamed = UI::LoadDialogGeometry({});
+    SettingsObject(name + "_dialog_state").Store(QJsonObject{});
+    cleared = UI::LoadDialogGeometry(name);
+  });
+  ASSERT_TRUE(back.has_value());
+  EXPECT_EQ(*back, rect);
+  EXPECT_FALSE(unnamed.has_value());
+  EXPECT_FALSE(cleared.has_value());
+}
+
 TEST(WindowGeometryTest, AMaximizedWindowIsRememberedAsMaximized) {
   UI::WindowStateSO state;
   EXPECT_FALSE(state.maximized);
@@ -134,6 +190,12 @@ TEST(WindowGeometryTest, ADialogDismissedWithEscapeRemembersItsRect) {
                                      [](QDialog* d) { d->reject(); });
   EXPECT_TRUE(state.window_save);
   EXPECT_EQ(QSize(state.width, state.height), rect.size());
+}
+
+TEST(WindowGeometryTest, ADialogWithoutANameSavesNothing) {
+  const auto state = SavedStateAfter(QString(), QRect(100, 80, 300, 200),
+                                     [](QDialog* d) { d->reject(); });
+  EXPECT_FALSE(state.window_save);
 }
 
 }  // namespace GpgFrontend::Test

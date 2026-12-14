@@ -31,6 +31,7 @@
 #include <optional>
 
 #include "core/profile/Profile.h"
+#include "core/profile/ProfileLock.h"
 #include "core/profile/ProfileMarker.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/IOUtils.h"
@@ -252,6 +253,20 @@ auto DeleteProfile(const QString& profiles_root, const QString& id) -> bool {
   }
 
   // Nothing else to undo: the directory was the registration.
+  return true;
+}
+
+auto DeleteProfile(const QString& profiles_root, const QString& id,
+                   std::unique_ptr<QLockFile> held) -> bool {
+  if (held == nullptr) return DeleteProfile(profiles_root, id);
+  if (!IsValidProfileId(id)) return false;
+
+  const auto root = profiles_root + "/" + id;
+  if (QFileInfo::exists(root) &&
+      !ProfileLock::RemoveHeldRoot(std::move(held), root).isEmpty()) {
+    LOG_W() << "cannot remove profile directory:" << root;
+    return false;
+  }
   return true;
 }
 

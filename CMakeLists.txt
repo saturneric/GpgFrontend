@@ -36,6 +36,11 @@ endif()
 # X.Y.Z that project() and every numeric consumer takes.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GitVersion.cmake)
 gf_git_version("${CMAKE_CURRENT_SOURCE_DIR}")
+# Configured again when git moves, so the version, commit and build id follow
+# the work tree rather than the first configure.
+gf_git_version_inputs("${CMAKE_CURRENT_SOURCE_DIR}" _gf_version_inputs)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${_gf_version_inputs})
 message(STATUS "GpgFrontend Version ${GF_VERSION} (from ${GF_VERSION_SOURCE}, build number ${GF_VERSION_BUILD_NUMBER})")
 
 # define project
@@ -315,7 +320,6 @@ elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
   endif()
 
   message(STATUS "Build System Using Compiler GCC, VERSION: ${CMAKE_CXX_COMPILER_VERSION}")
-  set(USING_COMPILER_GCC 1)
 
 elseif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
   # using Intel C++
@@ -349,12 +353,6 @@ endif()
 # build. Decided per configuration, so a multi-config generator (Xcode) gets
 # the right one for each, as GF_BUILD_DEBUG already does.
 add_compile_definitions($<IF:$<CONFIG:Debug>,DEBUG,RELEASE>)
-
-# use xcode archive build at macos release at default
-if(CMAKE_BUILD_TYPE STREQUAL "Release" AND APPLE)
-  set(GPGFRONTEND_GENERATE_LINUX_INSTALL_SOFTWARE 0)
-  set(LINUX_INSTALL_SOFTWARE 0)
-endif()
 
 # if enable ASAN
 if(GPGFRONTEND_ENABLE_ASAN)
@@ -429,21 +427,13 @@ endif()
 
 string(TOLOWER "${APP_NAME}" APP_NAME_LOWER)
 
-# Get Git Information. The commit is the one the version was derived from, so
-# a source archive (no .git) still names it through the VERSION file.
+# Get Git Information, both from cmake/GitVersion.cmake. The commit is the one
+# the version was derived from, so a source archive (no .git) still names it
+# through the VERSION file. The branch is the one the version rules read:
+# GPGFRONTEND_VERSION_REF, else the runner's GITHUB_REF (a CI checkout is
+# detached), else the work tree's branch.
 set(GIT_COMMIT_HASH "${GF_VERSION_COMMIT}")
-set(GIT_BRANCH_NAME "")
-find_package(Git QUIET)
-
-if(GIT_FOUND)
-  execute_process(
-    COMMAND ${GIT_EXECUTABLE} symbolic-ref --short -q HEAD
-    OUTPUT_VARIABLE GIT_BRANCH_NAME
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  )
-endif()
+set(GIT_BRANCH_NAME "${GF_VERSION_REF}")
 
 set(BUILD_VERSION ${PROJECT_VERSION}_${CMAKE_SYSTEM}_${CMAKE_SYSTEM_PROCESSOR}_${CMAKE_BUILD_TYPE})
 set(GIT_VERSION ${GIT_BRANCH_NAME}_${GIT_COMMIT_HASH})
@@ -465,21 +455,14 @@ if(MINGW)
   message(STATUS "GpgFrontend Configuration For OS Platform Microsoft Windows")
   message(STATUS "Build Environment MINGW")
 
-  set(OS_PLATFORM 0)
-
-  # for mingw, we will always use the system openssl, since it's easier to get
-  # it working on windows and the openssl project provides official pre-built
-  # binaries for windows. And in the msys2 environment, the openssl is also
-  # available as a package, and it's often the latest version.
-  set(USE_SYSTEM_OPENSSL 1)
-
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
     /mingw64/include
   )
+  # No directory of the source tree: whatever lies there would be linked,
+  # and searched at run time, before the libraries the build makes.
   link_directories(
-    ${CMAKE_SOURCE_DIR}/lib/mingw
     /mingw64/lib
   )
 
@@ -490,8 +473,6 @@ endif()
 # macOS
 if(APPLE)
   message(STATUS "GpgFrontend Configuration For OS Platform MacOS")
-
-  set(OS_PLATFORM 1)
 
   if(XCODE_BUILD)
     # For macOS sandbox, we need to define APPLE_SANDBOX for the source code to
@@ -526,8 +507,6 @@ endif()
 if(ANDROID)
   message(STATUS "GpgFrontend Configuration For OS Platform Android")
 
-  set(OS_PLATFORM 3)
-
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
@@ -548,37 +527,31 @@ endif()
 if(LINUX)
   message(STATUS "GpgFrontend Configuration For OS Platform Linux")
 
-  set(OS_PLATFORM 2)
-
-  # Get Env Info
-  find_program(UNAME_PROGRAM uname)
-
-  if(UNAME_PROGRAM)
-    execute_process(COMMAND ${UNAME_PROGRAM} OUTPUT_VARIABLE SYSTEM_NAME OUTPUT_STRIP_TRAILING_WHITESPACE)
-  endif()
-
   if(USING_COMPILER_CLANG)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-stdlib=libstdc++>)
-  endif()
-
-  if(SYSTEM_NAME STREQUAL "FreeBSD")
-    message(STATUS "FreeBSD BOX")
-    add_compile_definitions(FREEBSD)
-    set(FREEBSD TRUE)
   endif()
 
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
-    /usr/include
-    /usr/local/include
   )
-  link_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib/)
-  link_directories(
-    /lib/
-    /usr/lib/
-    /usr/local/lib/
-  )
+
+  # The target system, not the build host's uname: they differ when cross
+  # building.
+  if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    message(STATUS "FreeBSD BOX")
+    add_compile_definitions(FREEBSD)
+    set(FREEBSD TRUE)
+
+    # Packages install under /usr/local there, which the compiler and the
+    # linker do not search on their own. On Linux they do, and naming it here
+    # put /usr/local/lib into the run path of every binary of a build that
+    # keeps its link path (a nightly), ahead of the libraries it ships. No
+    # directory of the source tree either: a library dropped there was loaded
+    # instead of the build's own.
+    include_directories(/usr/local/include)
+    link_directories(/usr/local/lib)
+  endif()
 
   # Http Request User Agent
   set(HTTP_REQUEST_USER_AGENT "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:123.0) Gecko/20100101 Firefox/123.0")
@@ -676,13 +649,17 @@ endif()
 
 # The tests link into the application (gf_test, the -t mode, the test seams
 # behind GPGFRONTEND_BUILD_TESTS) and are installed and deployed with it, so a
-# build that is shipped must not have them.
+# build that is shipped must not have them. A nightly package ships too: only
+# a build from a checkout, or the android flavor's host tree that runs the
+# phone's tests, may have them.
 if(GPGFRONTEND_BUILD_TESTS AND (GPGFRONTEND_BUILD_STABLE_INT
    OR GPGFRONTEND_BUILD_APP_FOR_PACKAGE
-   OR GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox"))
+   OR GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox"
+   OR NOT GPGFRONTEND_INSTALL_KIND MATCHES "^(source|android)$"))
   message(FATAL_ERROR "GPGFRONTEND_BUILD_TESTS cannot be combined with "
-    "GPGFRONTEND_BUILD_MODE=release, GPGFRONTEND_BUILD_APP_FOR_PACKAGE or the "
-    "sandbox flavor: the test library and its seams would ship")
+    "GPGFRONTEND_BUILD_MODE=release, GPGFRONTEND_BUILD_APP_FOR_PACKAGE, the "
+    "sandbox flavor or GPGFRONTEND_INSTALL_KIND=${GPGFRONTEND_INSTALL_KIND}: "
+    "the test library and its seams would ship")
 endif()
 
 # Every target sees whether the tests are built, so a test seam in a library
@@ -733,17 +710,22 @@ set(GF_SDK_ABI_MIN_SUPPORTED 4)
 # record, not in a compiled byte.
 set(GPGFRONTEND_BUILD_REPOSITORY "saturneric/GpgFrontend"
   CACHE STRING "The repository this build claims to come from")
-set(GPGFRONTEND_BUILD_REF "${GIT_BRANCH_NAME}"
-  CACHE STRING "The ref this build was made from")
+# The ref is not a cache entry: one would keep the branch of the first
+# configure for the life of the tree. Pass GPGFRONTEND_VERSION_REF to name it.
+unset(GPGFRONTEND_BUILD_REF CACHE)
+set(GPGFRONTEND_BUILD_REF "${GIT_BRANCH_NAME}")
 message(STATUS "GpgFrontend Build Flavor: ${GPGFRONTEND_BUILD_FLAVOR}")
 message(STATUS "GpgFrontend Build Mode: ${GPGFRONTEND_BUILD_MODE}")
 
+# The target platform, not the host one: a cross build names what it built
+# for. The build id, build-info.json and every module package manifest
+# (cmake/ModuleRegistry.cmake) take it from here.
 if(WIN32)
-  set(_gf_build_os "windows")
+  set(GF_TARGET_OS "windows")
 elseif(APPLE)
-  set(_gf_build_os "macos")
+  set(GF_TARGET_OS "macos")
 else()
-  set(_gf_build_os "linux")
+  set(GF_TARGET_OS "linux")
 endif()
 
 set(_gf_build_qt "${Qt6_VERSION}")
@@ -754,7 +736,7 @@ string(JOIN "\n" _gf_build_identity
   "${GPGFRONTEND_BUILD_REPOSITORY}"
   "${GIT_COMMIT_HASH}"
   "${GPGFRONTEND_BUILD_REF}"
-  "${_gf_build_os}"
+  "${GF_TARGET_OS}"
   "${CMAKE_SYSTEM_PROCESSOR}"
   "${GPGFRONTEND_BUILD_FLAVOR}"
   "${GPGFRONTEND_BUILD_MODE}"
@@ -771,8 +753,8 @@ set(GF_MODULE_TRUST_ROOT_SOURCE
   "${CMAKE_BINARY_DIR}/generated/ModuleTrustRootGenerated.cpp")
 
 # Validate and resolve the integrated binding policy, once, here -- so that
-# every consumer (the generated constant, the packager command line, the CI
-# gates) is reading one already-checked answer rather than re-deciding.
+# every consumer (gf_core's compile definition, the packager command line, the
+# CI gates) is reading one already-checked answer rather than re-deciding.
 if(GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING STREQUAL "REQUIRED")
   set(GF_INTEGRATED_MODULE_BINDING_REQUIRED 1)
 elseif(GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING STREQUAL "OFF")
@@ -817,12 +799,6 @@ message(STATUS
   "Integrated module native binding: "
   "${GPGFRONTEND_INTEGRATED_MODULE_NATIVE_BINDING} "
   "(${GF_INTEGRATED_MODULE_BINDING_ALGORITHM})")
-
-set(GF_MODULE_HOST_POLICY_SOURCE
-  "${CMAKE_BINARY_DIR}/generated/ModuleHostPolicyGenerated.cpp")
-configure_file(
-  "${CMAKE_SOURCE_DIR}/cmake/ModuleHostPolicyGenerated.cpp.in"
-  "${GF_MODULE_HOST_POLICY_SOURCE}" @ONLY)
 
 # Set build information. Generated into this build tree, mirroring src/, and
 # never into the source tree: two build trees (a desktop and an android one,
@@ -984,21 +960,74 @@ endif()
 
 add_subdirectory(third_party)
 
+# The engine's C++ header (core/GFCoreRust.h), which rust/build.rs generates,
+# goes beside this tree's other generated headers rather than into src/: two
+# build trees would otherwise share one copy, and a read-only checkout could
+# not build. Everything that includes it already has GF_GENERATED_SOURCE_DIR
+# on its include path, ahead of src/.
+corrosion_set_env_vars(gf_rust GFR_HEADER_DIR=${GF_GENERATED_SOURCE_DIR}/core)
+
 # single source of truth for the UI locales shared by the app and all modules
 include(${CMAKE_SOURCE_DIR}/cmake/Translations.cmake)
 
-# ModuleRegistry.cmake resets these when modules are built; a tree
-# reconfigured without them must not keep the last run's list, or the install
-# rules and build-info.json would name modules that are no longer built.
+# gf_add_module() (cmake/ModuleRegistry.cmake) appends to these cache lists,
+# so every configure starts them empty: a renamed or deleted module, or a tree
+# reconfigured without modules, must not keep the last run's entries, or the
+# install rules and build-info.json would name modules that are no longer
+# built. Cleared here, once, before any module is added.
 set(GPGFRONTEND_MODULE_TARGETS "" CACHE INTERNAL "All modules" FORCE)
 set(GPGFRONTEND_MODULE_DIRECTORY_KEYS "" CACHE INTERNAL
   "module id=directory key, as CMake derives them" FORCE)
 
 if(BUILD_MODULES)
+  # Module-side code is configured without the host tree on its include path.
+  # The directory-wide include_directories() above put src/, the generated
+  # src/ and third_party/ there, and a subdirectory inherits them: a module
+  # could then include core/ or ui/ headers, and an inline host helper would
+  # compile and link with no check noticing. The SDK reaches modules through
+  # gf_sdk_headers, and anything else they need through their own targets.
+  # The platform's system directories stay.
+  get_property(_gf_host_include_dirs DIRECTORY PROPERTY INCLUDE_DIRECTORIES)
+  set(_gf_module_include_dirs ${_gf_host_include_dirs})
+  list(REMOVE_ITEM _gf_module_include_dirs
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/third_party"
+    "${GF_GENERATED_SOURCE_DIR}")
+  set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES
+    "${_gf_module_include_dirs}")
+
   # Before modules/, because every module links it.
   add_subdirectory(src/mod_rt)
   include(${CMAKE_SOURCE_DIR}/cmake/ModuleRegistry.cmake)
   add_subdirectory(modules)
+
+  # The host's own directories inherit the full path again.
+  set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES
+    "${_gf_host_include_dirs}")
+endif()
+
+# A namespace no module of this configure stages is left over from another
+# branch, a renamed module or an earlier configure with more modules. Module
+# discovery and the release gates walk every namespace under the root, so a
+# stray one is loaded, verified and counted as if it were built here. Only the
+# build tree's own root is pruned: one set from outside may be shared.
+if(GPGFRONTEND_MODULE_NAMESPACE_ROOT STREQUAL
+   "${CMAKE_BINARY_DIR}/artifacts/modules")
+  set(_gf_staged_keys "")
+  foreach(_gf_pair IN LISTS GPGFRONTEND_MODULE_DIRECTORY_KEYS)
+    string(REGEX REPLACE "^.*=" "" _gf_key "${_gf_pair}")
+    list(APPEND _gf_staged_keys "${_gf_key}")
+  endforeach()
+  file(GLOB _gf_namespaces LIST_DIRECTORIES true
+    "${GPGFRONTEND_MODULE_NAMESPACE_ROOT}/*")
+  foreach(_gf_namespace IN LISTS _gf_namespaces)
+    get_filename_component(_gf_key "${_gf_namespace}" NAME)
+    if(IS_DIRECTORY "${_gf_namespace}" AND
+       NOT _gf_key IN_LIST _gf_staged_keys)
+      message(STATUS "Removing stale module namespace: ${_gf_key}")
+      file(REMOVE_RECURSE "${_gf_namespace}")
+    endif()
+  endforeach()
 endif()
 
 # register_library() accumulates into this cache variable and nothing ever
@@ -1094,7 +1123,7 @@ file(GENERATE
   \"identity\": \"$<IF:${GPGFRONTEND_BUILD_STABLE_INT},stable,testing>\",
   \"install_kind\": \"${GPGFRONTEND_INSTALL_KIND}\",
   \"build_id\": \"${GPGFRONTEND_BUILD_ID}\",
-  \"host_os\": \"${_gf_build_os}\",
+  \"host_os\": \"${GF_TARGET_OS}\",
   \"host_tool_dir\": \"${GPGFRONTEND_HOST_TOOL_DIR}\",
   \"module_packager\": \"${GPGFRONTEND_HOST_TOOL_DIR}/gf_module_packager${CMAKE_EXECUTABLE_SUFFIX}\",
   \"module_externalize\": \"${GPGFRONTEND_HOST_TOOL_DIR}/gf_module_externalize${CMAKE_EXECUTABLE_SUFFIX}\",

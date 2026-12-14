@@ -63,10 +63,17 @@ auto LocalOrContent(const QUrl& url) -> QString {
   return url.isLocalFile() ? url.toLocalFile() : url.toString();
 }
 
+auto IsHiddenNameCharacter(QChar c) -> bool {
+  // C0, DEL and C1; the format characters hold the bidirectional controls.
+  return c.category() == QChar::Other_Control ||
+         c.category() == QChar::Other_Format;
+}
+
 auto SafeFileName(const QString& name) -> QString {
   auto safe = QFileInfo(name).fileName();
   safe.remove(QLatin1Char('/'));
   safe.remove(QLatin1Char('\\'));
+  safe.removeIf(IsHiddenNameCharacter);
   if (safe.isEmpty() || safe == QStringLiteral(".") ||
       safe == QStringLiteral("..")) {
     return QStringLiteral("file");

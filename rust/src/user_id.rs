@@ -36,24 +36,19 @@ use pgp::{
     composed::{Deserializable, SignedPublicKey, SignedSecretKey},
     crypto::hash::HashAlgorithm,
     packet::{Signature, SignatureConfig, SignatureType, Subpacket, SubpacketData},
-    types::{
-        KeyDetails, KeyVersion, PacketHeaderVersion, SecretParams, SignedUser, Tag, Timestamp,
-    },
+    types::{KeyDetails, KeyVersion, PacketHeaderVersion, SignedUser, Tag, Timestamp},
 };
 use zeroize::Zeroizing;
 
 use crate::{
-    cache::{PASSWORD_CACHE, PasswordCachePolicy},
     err::IntoGfrResult,
     key::{
-        is_user_id_revoked, names_primary_as_issuer, require_unlocking_passphrase,
-        uid_reissue_template,
+        is_user_id_revoked, names_primary_as_issuer, uid_reissue_template, unlock_primary_password,
     },
     types::{GfrPasswordFetchCb, GfrRevocationCode, GfrStatus},
     utils::{
-        PassphraseStateInternal, build_revocation_reason_subpacket, fetch_password_with_cache,
-        is_property_self_sig, key_armor_opts, password_from_zeroizing_bytes, push_issuer,
-        refresh_reissued_config,
+        armored_secret_key, build_revocation_reason_subpacket, is_property_self_sig,
+        key_armor_opts, push_issuer, refresh_reissued_config,
     },
 };
 
@@ -94,10 +89,7 @@ pub fn delete_user_id_internal(
             return Err(GfrStatus::ErrorInvalidInput);
         }
         refuse_v4_without_user_ids(skey.primary_key.version(), &skey.details.users)?;
-        return skey
-            .to_armored_string(key_armor_opts(skey.primary_key.version()))
-            .into_gfr()
-            .map(Zeroizing::new);
+        return armored_secret_key(&skey).into_gfr();
     }
 
     if let Ok((mut pkey, _)) = SignedPublicKey::from_string(key_block) {
@@ -154,28 +146,20 @@ fn add_user_id_at(
 ) -> Result<Zeroizing<String>, GfrStatus> {
     let (mut skey, _) = SignedSecretKey::from_string(secret_key_block).into_gfr()?;
     crate::key::refuse_forbidden_signer(skey.primary_key.public_params())?;
-    let fpr = skey.primary_key.fingerprint().to_string();
-
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Add User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    // A second packet with the same text would be a second User ID that set
+    // primary and revoke never reach, and that delete removes with the first.
+    // GnuPG refuses it too. This also covers renaming one User ID onto
+    // another's text, and a revoked one, which is never re-certified.
+    if skey
+        .details
+        .users
+        .iter()
+        .any(|u| u.id.id() == new_uid_str.as_bytes())
+    {
+        crate::err::set_last_error("the key already has this User ID");
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Add User ID", fetch_cb)?;
 
     let new_uid = pgp::packet::UserId::from_str(PacketHeaderVersion::New, new_uid_str)
         .map_err(|_| GfrStatus::ErrorInternal)?;
@@ -188,7 +172,7 @@ fn add_user_id_at(
     // `build_updated_self_sig_config` clones the template's subpackets and
     // refreshes the issuer/creation-time.
     let template_sig: Option<Signature> =
-        crate::key::uid_certification_in_force(&pk, &skey.details, None).cloned();
+        crate::key::uid_certification_in_force(pk, &skey.details, None).cloned();
 
     let cfg = build_updated_self_sig_config(
         template_sig.as_ref(),
@@ -207,9 +191,7 @@ fn add_user_id_at(
         _ => skey.details.users.push(user),
     }
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 /// Replace one user ID string with another and re-sign it.
@@ -248,7 +230,7 @@ pub fn update_user_id_internal(
         .position(|u| u.id.id() == old_uid.as_bytes())
         .ok_or(GfrStatus::ErrorInvalidInput)?;
     let was_primary =
-        crate::key::uid_certification_in_force(&pk, &skey.details, None).is_some_and(|sig| {
+        crate::key::uid_certification_in_force(pk, &skey.details, None).is_some_and(|sig| {
             sig.is_primary()
                 && skey.details.users[index]
                     .signatures
@@ -362,28 +344,7 @@ pub fn set_primary_user_id_internal(
         .position(|u| String::from_utf8_lossy(u.id.id()) == target_uid_str)
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Set Primary User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Set Primary User ID", fetch_cb)?;
 
     let pk = skey.primary_key.public_key();
     let primary_hash = pgp::types::SigningKey::hash_alg(&skey.primary_key);
@@ -391,15 +352,15 @@ pub fn set_primary_user_id_internal(
     // Templates come from verified self-certifications only (see
     // `uid_reissue_template`). The target keeps its own properties; it falls
     // back to the certification in force when it has none of its own.
-    let in_force = crate::key::uid_certification_in_force(&pk, &skey.details, None).cloned();
+    let in_force = crate::key::uid_certification_in_force(pk, &skey.details, None).cloned();
     let plan: Vec<(bool, Option<Signature>, bool)> = skey
         .details
         .users
         .iter()
         .map(|user| {
-            let template = uid_reissue_template(&pk, user).cloned();
+            let template = uid_reissue_template(pk, user).cloned();
             let marked_primary = template.as_ref().is_some_and(|sig| sig.is_primary());
-            (is_user_id_revoked(&pk, user), template, marked_primary)
+            (is_user_id_revoked(pk, user), template, marked_primary)
         })
         .collect();
 
@@ -436,7 +397,7 @@ pub fn set_primary_user_id_internal(
 
         // Replace the certifications only: a 0x30 revocation must survive.
         user.signatures
-            .retain(|sig| !(names_primary_as_issuer(sig, &pk) && is_property_self_sig(sig)));
+            .retain(|sig| !(names_primary_as_issuer(sig, pk) && is_property_self_sig(sig)));
 
         user.signatures.push(new_sig);
     }
@@ -446,9 +407,7 @@ pub fn set_primary_user_id_internal(
         skey.details.users.insert(0, primary_user);
     }
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 /// Revoke a user ID by appending a `CertRevocation` self-signature.
@@ -478,28 +437,7 @@ pub fn revoke_user_id_internal(
         .position(|u| String::from_utf8_lossy(u.id.id()) == target_uid_str)
         .ok_or(GfrStatus::ErrorInvalidInput)?;
 
-    let fpr = skey.primary_key.fingerprint().to_string();
-    let is_enc = matches!(skey.primary_key.secret_params(), SecretParams::Encrypted(_));
-
-    let pwd_bytes = if is_enc {
-        fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Default,
-            channel,
-            PassphraseStateInternal {
-                fpr: fpr.clone(),
-                info: "Revoke User ID".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_cb,
-        )?
-    } else {
-        Zeroizing::new(Vec::new())
-    };
-    let pwd = password_from_zeroizing_bytes(pwd_bytes);
-    require_unlocking_passphrase(&skey.primary_key, &pwd, &fpr)?;
+    let pwd = unlock_primary_password(channel, &skey.primary_key, "Revoke User ID", fetch_cb)?;
 
     let pk = skey.primary_key.public_key();
 
@@ -534,9 +472,7 @@ pub fn revoke_user_id_internal(
 
     user.signatures.push(revoke_sig);
 
-    skey.to_armored_string(key_armor_opts(skey.primary_key.version()))
-        .into_gfr()
-        .map(Zeroizing::new)
+    armored_secret_key(&skey).into_gfr()
 }
 
 #[cfg(test)]
@@ -818,6 +754,32 @@ mod user_id_tests {
     }
 
     #[test]
+    fn adding_a_user_id_the_key_already_has_is_refused() {
+        let block = two_uid_key();
+        let before = uids_of(&block);
+        for uid in [base_uid(), "Second <second@example.test>".to_string()] {
+            crate::err::clear_last_error();
+            assert_eq!(
+                add_user_id_internal(0, &block, &uid, None).err(),
+                Some(GfrStatus::ErrorInvalidInput),
+                "{uid}"
+            );
+            assert!(crate::err::last_error().contains("already has this User ID"));
+        }
+        assert_eq!(uids_of(&block), before);
+    }
+
+    #[test]
+    fn renaming_a_user_id_onto_another_one_is_refused() {
+        let block = two_uid_key();
+        assert_eq!(
+            update_user_id_internal(0, &block, &base_uid(), "Second <second@example.test>", None)
+                .err(),
+            Some(GfrStatus::ErrorInvalidInput)
+        );
+    }
+
+    #[test]
     fn setting_the_primary_user_id_keeps_another_user_ids_revocation() {
         // RFC 9580 §5.2.1.13: the 0x30 revocation retires the User ID.
         // Re-signing the former primary (which still carries IsPrimary) must
@@ -1029,7 +991,7 @@ mod user_id_tests {
             .find(|u| String::from_utf8_lossy(u.id.id()) == "Issuer <issuer@example.test>")
             .expect("the new uid");
         let sig = added.signatures.first().expect("a self-signature");
-        assert!(names_primary_as_issuer(sig, &key.primary_key.public_key()));
+        assert!(names_primary_as_issuer(sig, key.primary_key.public_key()));
     }
 
     #[test]
@@ -1164,9 +1126,9 @@ mod user_id_tests {
     }
 
     #[test]
-    fn updating_an_unknown_user_id_fails_after_adding_the_new_one() {
-        // The operation is add-then-delete, so a bad `old` surfaces from the
-        // delete step as invalid input.
+    fn updating_an_unknown_user_id_is_invalid_input() {
+        // The old User ID is looked up first, so the update fails before any
+        // User ID is added or a passphrase is asked for.
         let block = base_key();
         assert_eq!(
             update_user_id_internal(
@@ -1210,7 +1172,7 @@ mod user_id_tests {
         assert_eq!(key.details.users[0].id.id(), b"Renamed <r@example.test>");
         let pk = key.primary_key.public_key();
         let in_force =
-            crate::key::uid_certification_in_force(&pk, &key.details, None).expect("in force");
+            crate::key::uid_certification_in_force(pk, &key.details, None).expect("in force");
         assert!(in_force.is_primary());
         assert!(
             key.details.users[0]

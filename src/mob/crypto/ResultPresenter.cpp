@@ -29,6 +29,7 @@
 #include "crypto/ResultPresenter.h"
 
 #include "shell/present/InfoBoardReport.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/present/ReportSealPainter.h"
 #include "shell/result_analyse/InfoBoardCard.h"
 
@@ -62,20 +63,6 @@ auto ValidityName(GpgSigValidity validity) -> QString {
 }
 
 namespace {
-
-/// A card's colour, as QML names it.
-auto CardStatusName(InfoBoardStatus status) -> QString {
-  switch (status) {
-    case kINFO_ERROR_OK:
-      return QStringLiteral("ok");
-    case kINFO_ERROR_WARN:
-      return QStringLiteral("warn");
-    case kINFO_ERROR_CRITICAL:
-      return QStringLiteral("critical");
-    default:
-      return QStringLiteral("neutral");
-  }
-}
 
 auto VerdictName(GpgSigVerdict verdict) -> QString {
   switch (verdict) {
@@ -133,45 +120,6 @@ auto IdentityTrustFact(const GpgVerifySigInfo& sig) -> QString {
              : QStringLiteral("not_trusted");
 }
 
-/// Why an operation failed, as a kind the pages put in their own words
-/// (Wording.failureReason()); empty where no kind says more than the
-/// engine's own text. From the error's code, never its wording.
-auto ReasonName(const GFError& error) -> QString {
-  switch (error.code) {
-    case GFErrorCode::kNO_SECRET_KEY:
-    case GFErrorCode::kUNUSABLE_SECRET_KEY:
-      return QStringLiteral("no_secret_key");
-    case GFErrorCode::kNO_PUBLIC_KEY:
-    case GFErrorCode::kUNUSABLE_PUBLIC_KEY:
-      return QStringLiteral("no_public_key");
-    case GFErrorCode::kNO_KEY:
-      return QStringLiteral("no_key");
-    case GFErrorCode::kBAD_PASSPHRASE:
-    case GFErrorCode::kINVALID_PASSPHRASE:
-      return QStringLiteral("bad_passphrase");
-    case GFErrorCode::kNO_PASSPHRASE:
-      return QStringLiteral("no_passphrase");
-    case GFErrorCode::kNO_DATA:
-    case GFErrorCode::kBAD_ARMOR:
-    case GFErrorCode::kINVALID_DATA:
-      return QStringLiteral("not_openpgp");
-    case GFErrorCode::kBAD_DATA:
-      return QStringLiteral("damaged");
-    case GFErrorCode::kDECRYPT_FAILED:
-      return QStringLiteral("decrypt_failed");
-    case GFErrorCode::kBAD_SIGNATURE:
-      return QStringLiteral("bad_signature");
-    case GFErrorCode::kKEY_EXPIRED:
-      return QStringLiteral("key_expired");
-    case GFErrorCode::kKEY_REVOKED:
-      return QStringLiteral("key_revoked");
-    case GFErrorCode::kUNSUPPORTED_ALGORITHM:
-      return QStringLiteral("unsupported_algorithm");
-    default:
-      return {};
-  }
-}
-
 }  // namespace
 
 auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
@@ -212,7 +160,7 @@ auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
     if (error.error.Canceled()) cancelled = true;
     // The first failure that has a kind: what stopped the operation.
     if (reason.isEmpty() && error.error.Failed()) {
-      reason = ReasonName(error.error);
+      reason = Shell::FailureKindOf(error.error);
     }
     if (!error.codeText.isEmpty()) errors << error.codeText;
     for (const auto& detail : error.engineDetails) {
@@ -243,7 +191,7 @@ auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
     }
     cards.append(QVariantMap{
         {QStringLiteral("title"), card.title},
-        {QStringLiteral("status"), CardStatusName(card.status)},
+        {QStringLiteral("status"), SeverityId(card.status)},
         {QStringLiteral("fields"), fields},
     });
   }

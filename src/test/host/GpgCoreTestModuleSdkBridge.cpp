@@ -118,6 +118,30 @@ TEST(ModuleSdkBridgeTest, AReloadDoesNotReviveTheOldContext) {
   Module::ModuleSdkReleaseHostApi("com.example.bridge_reload");
 }
 
+// A thread left over from the old load still holds the old context. What it
+// hands over is not taken under the module's id, which the new load has too:
+// the call is refused and the new load's buffer stays its own.
+TEST(ModuleSdkBridgeTest, ARevokedContextTakesNoHandleOfTheReload) {
+  const auto* first = static_cast<const GFHostApi*>(
+      Module::ModuleSdkMintHostApi("com.example.bridge_stale", 0));
+  ASSERT_NE(first, nullptr);
+  Module::ModuleSdkReleaseHostApi("com.example.bridge_stale");
+
+  const auto* second = static_cast<const GFHostApi*>(
+      Module::ModuleSdkMintHostApi("com.example.bridge_stale", 0));
+  ASSERT_NE(second, nullptr);
+  auto* buf = second->buffer->new_from_bytes(second->context, "xyz", 3);
+  ASSERT_NE(buf, nullptr);
+
+  EXPECT_EQ(first->command->invoke(first->context, "com.example.nothing", 0,
+                                   buf, nullptr, 0, nullptr, nullptr, nullptr),
+            GF_CMD_E_DENIED);
+  EXPECT_EQ(second->buffer->size(second->context, buf), 3U);
+
+  second->buffer->release(second->context, buf);
+  Module::ModuleSdkReleaseHostApi("com.example.bridge_stale");
+}
+
 TEST(ModuleSdkBridgeTest, AnAttributionScopeNestsAndUnwinds) {
   // The brackets exist so a handle a module asks for is recorded against it.
   // Nesting has to restore the previous attribution rather than clear it: the

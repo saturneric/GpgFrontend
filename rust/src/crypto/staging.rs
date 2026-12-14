@@ -121,10 +121,10 @@ impl StagedFile {
     pub(crate) fn commit(self) -> io::Result<()> {
         let file = self.tmp.as_file();
         file.sync_all()?;
-        if let Ok(meta) = fs::metadata(&self.dest) {
-            if meta.is_file() {
-                file.set_permissions(meta.permissions())?;
-            }
+        if let Ok(meta) = fs::metadata(&self.dest)
+            && meta.is_file()
+        {
+            file.set_permissions(meta.permissions())?;
         }
         self.tmp.persist(&self.dest).map_err(|e| e.error)?;
         Ok(())
@@ -175,9 +175,11 @@ impl StagedDir {
     /// A missing `dest` is replaced by one atomic rename. An existing `dest`
     /// directory is merged into: staged entries replace same-named files and
     /// are merged into same-named directories, the way extracting the archive
-    /// in place would. Everything was extracted before the first move, so a
-    /// failure here can only come from the filesystem (a rename refused), never
-    /// from unauthenticated or partially extracted data.
+    /// in place would. A staged directory over an existing non-directory, or a
+    /// staged non-directory over an existing directory, is refused before
+    /// anything moves. Everything was extracted before the first move, so a
+    /// failure here can only come from the filesystem (a clash or a rename
+    /// refused), never from unauthenticated or partially extracted data.
     pub(crate) fn commit(self) -> io::Result<()> {
         let tree = self.tree();
         match fs::symlink_metadata(&self.dest) {
@@ -196,17 +198,57 @@ impl StagedDir {
 }
 
 /// Move every entry of `src` into `dst`, merging directories recursively.
-/// Symlinks in `dst` are never followed: a same-named non-directory is replaced.
+/// Symlinks in `dst` are never followed: a staged file replaces a same-named
+/// file or symlink. A directory and a non-directory of the same name cannot be
+/// merged, so such a clash is refused before anything is moved.
 ///
-/// Not atomic: on an error the entries moved so far stay in `dst` (replacing
-/// what was there) and the rest stay in `src`.
+/// Not atomic: on a later filesystem error the entries moved so far stay in
+/// `dst` (replacing what was there) and the rest stay in `src`.
 fn merge_into(src: &Path, dst: &Path) -> io::Result<()> {
+    check_merge(src, dst)?;
+    move_into(src, dst)
+}
+
+/// Refuse a merge that would put a directory over a non-directory, or the other
+/// way round, anywhere in the tree.
+fn check_merge(src: &Path, dst: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let target = dst.join(entry.file_name());
+        let target_meta = match fs::symlink_metadata(&target) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        match (entry.file_type()?.is_dir(), target_meta.is_dir()) {
+            (true, true) => check_merge(&entry.path(), &target)?,
+            (false, false) => {}
+            (staged_dir, _) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!(
+                        "output path {} exists and is {}",
+                        target.display(),
+                        if staged_dir {
+                            "not a directory"
+                        } else {
+                            "a directory"
+                        }
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn move_into(src: &Path, dst: &Path) -> io::Result<()> {
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let target = dst.join(entry.file_name());
         let target_is_dir = fs::symlink_metadata(&target).is_ok_and(|m| m.is_dir());
         if entry.file_type()?.is_dir() && target_is_dir {
-            merge_into(&entry.path(), &target)?;
+            move_into(&entry.path(), &target)?;
         } else {
             fs::rename(entry.path(), &target)?;
         }
@@ -348,6 +390,103 @@ mod staging_tests {
         assert_eq!(fs::read(dest.join("sub/new.txt")).unwrap(), b"new");
         assert_eq!(fs::read(dest.join("same.txt")).unwrap(), b"after");
         assert_eq!(entries(dir.path()), vec!["out"], "the stage is removed");
+    }
+
+    /// Stage `staged` (a file or a directory holding a file) next to an
+    /// existing `out` that already has `existing`, and commit it.
+    fn merge_with_clash(
+        make_existing: impl FnOnce(&Path),
+        make_staged: impl FnOnce(&Path),
+    ) -> (tempfile::TempDir, PathBuf, io::Result<()>) {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out");
+        fs::create_dir(&dest).unwrap();
+        make_existing(&dest);
+        let stage = StagedDir::new(&dest).unwrap();
+        fs::write(stage.tree().join("a_first.txt"), b"first").unwrap();
+        make_staged(&stage.tree());
+        let result = stage.commit();
+        (dir, dest, result)
+    }
+
+    #[test]
+    fn a_staged_dir_over_an_existing_file_is_refused_before_anything_moves() {
+        let (dir, dest, result) = merge_with_clash(
+            |d| fs::write(d.join("clash"), b"file").unwrap(),
+            |t| {
+                fs::create_dir(t.join("clash")).unwrap();
+                fs::write(t.join("clash/in.txt"), b"in").unwrap();
+            },
+        );
+        let err = result.unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(dest.join("clash")).unwrap(), b"file");
+        assert!(!dest.join("a_first.txt").exists(), "nothing was moved");
+        assert_eq!(entries(dir.path()), vec!["out"], "the stage is removed");
+    }
+
+    #[test]
+    fn a_staged_file_over_an_existing_dir_is_refused_before_anything_moves() {
+        let (dir, dest, result) = merge_with_clash(
+            |d| {
+                fs::create_dir_all(d.join("sub/clash")).unwrap();
+                fs::write(d.join("sub/clash/keep.txt"), b"keep").unwrap();
+            },
+            |t| {
+                fs::create_dir(t.join("sub")).unwrap();
+                fs::write(t.join("sub/clash"), b"file").unwrap();
+            },
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(dest.join("sub/clash/keep.txt")).unwrap(), b"keep");
+        assert!(!dest.join("a_first.txt").exists(), "nothing was moved");
+        assert_eq!(entries(dir.path()), vec!["out"], "the stage is removed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_staged_dir_over_an_existing_symlink_is_refused_and_the_link_kept() {
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().to_path_buf();
+        let (_dir, dest, result) = merge_with_clash(
+            |d| std::os::unix::fs::symlink(&target, d.join("clash")).unwrap(),
+            |t| {
+                fs::create_dir(t.join("clash")).unwrap();
+                fs::write(t.join("clash/in.txt"), b"in").unwrap();
+            },
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert!(
+            fs::symlink_metadata(dest.join("clash"))
+                .unwrap()
+                .is_symlink()
+        );
+        assert!(
+            entries(outside.path()).is_empty(),
+            "the link is not followed"
+        );
+        assert!(!dest.join("a_first.txt").exists(), "nothing was moved");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_staged_file_replaces_an_existing_symlink_without_following_it() {
+        let outside = tempfile::tempdir().unwrap();
+        let victim = outside.path().join("victim");
+        fs::write(&victim, b"victim").unwrap();
+        let (_dir, dest, result) = merge_with_clash(
+            |d| std::os::unix::fs::symlink(&victim, d.join("clash")).unwrap(),
+            |t| fs::write(t.join("clash"), b"staged").unwrap(),
+        );
+        result.unwrap();
+        assert!(
+            !fs::symlink_metadata(dest.join("clash"))
+                .unwrap()
+                .is_symlink()
+        );
+        assert_eq!(fs::read(dest.join("clash")).unwrap(), b"staged");
+        assert_eq!(fs::read(&victim).unwrap(), b"victim");
+        assert_eq!(fs::read(dest.join("a_first.txt")).unwrap(), b"first");
     }
 
     #[test]

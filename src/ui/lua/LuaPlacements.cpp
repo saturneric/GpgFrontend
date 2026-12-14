@@ -36,6 +36,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QShortcut>
 #include <algorithm>
 
 #include "core/utils/RustUtils.h"
@@ -207,15 +208,46 @@ auto ShortcutWindow(QMenu* menu) -> QWidget* {
 /// Whether @p seq already does something in @p window.
 auto ShortcutTaken(QWidget* window, const QKeySequence& seq) -> bool {
   const auto actions = window->findChildren<QAction*>();
-  return std::any_of(actions.begin(), actions.end(), [&seq](QAction* a) {
-    // A module entry in a menu only shows its sequence: not a claim on it.
-    if (a->shortcutContext() == Qt::WidgetShortcut &&
-        a->property("gf_lua_action").isValid()) {
-      return false;
-    }
-    return a->shortcuts().contains(seq);
+  const auto by_action =
+      std::any_of(actions.begin(), actions.end(), [&seq](QAction* a) {
+        // A module entry in a menu only shows its sequence: not a claim on
+        // it.
+        if (a->shortcutContext() == Qt::WidgetShortcut &&
+            a->property("gf_lua_action").isValid()) {
+          return false;
+        }
+        return a->shortcuts().contains(seq);
+      });
+  if (by_action) return true;
+
+  // The Host binds some keys without an action (the file browser's path bar
+  // takes Ctrl+L), and two bindings of one key in a window run neither.
+  const auto shortcuts = window->findChildren<QShortcut*>();
+  return std::any_of(shortcuts.begin(), shortcuts.end(), [&seq](QShortcut* s) {
+    return s->isEnabled() && s->keys().contains(seq);
   });
 }
+
+/// The window-wide action that carries a module entry's key. A binding the
+/// Host makes after the check above (a file browser opened later brings its
+/// own) shares the key, and Qt then runs neither: the module's gives way.
+class ModuleShortcutAction : public QAction {
+ public:
+  using QAction::QAction;
+
+ protected:
+  auto event(QEvent* e) -> bool override {
+    if (e->type() == QEvent::Shortcut &&
+        static_cast<QShortcutEvent*>(e)->isAmbiguous()) {
+      LOG_W() << "module action" << property("gf_lua_shortcut").toString()
+              << "gives up shortcut" << shortcut().toString()
+              << "which the window also uses";
+      setShortcut(QKeySequence());
+      return true;
+    }
+    return QAction::event(e);
+  }
+};
 
 /// Owns a menu's module actions for one anchor.
 class MenuBinder : public QObject {
@@ -273,7 +305,7 @@ class MenuBinder : public QObject {
     shown->setShortcut(seq);
     shown->setShortcutContext(Qt::WidgetShortcut);
 
-    auto* key = new QAction(window);
+    auto* key = new ModuleShortcutAction(window);
     key->setShortcut(seq);
     key->setShortcutContext(Qt::WindowShortcut);
     key->setProperty("gf_lua_shortcut", placed.info.id);

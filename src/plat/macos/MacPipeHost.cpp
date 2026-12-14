@@ -41,6 +41,8 @@
 #include <vector>
 
 #include "plat/common/PipeHost.h"
+#include "plat/common/PipeSession.h"
+#include "plat/macos/MacCFRef.h"
 
 namespace GpgFrontend {
 
@@ -49,24 +51,6 @@ namespace {
 using Rust::GfrPipeAsk;
 using Rust::GfrPipeStore;
 
-/// Owns a CoreFoundation reference and releases it on scope exit.
-template <typename T>
-class ScopedCF {
- public:
-  explicit ScopedCF(T ref) : ref_(ref) {}
-  ~ScopedCF() {
-    if (ref_ != nullptr) CFRelease(ref_);
-  }
-  ScopedCF(const ScopedCF&) = delete;
-  auto operator=(const ScopedCF&) -> ScopedCF& = delete;
-
-  [[nodiscard]] auto Get() const -> T { return ref_; }
-  explicit operator bool() const { return ref_ != nullptr; }
-
- private:
-  T ref_ = nullptr;
-};
-
 auto ToCF(const char* text) -> CFStringRef {
   return CFStringCreateWithCString(
       kCFAllocatorDefault, text != nullptr ? text : "", kCFStringEncodingUTF8);
@@ -74,7 +58,7 @@ auto ToCF(const char* text) -> CFStringRef {
 
 /// What the Security framework says about `status`.
 auto Reason(OSStatus status) -> std::string {
-  ScopedCF<CFStringRef> text(SecCopyErrorMessageString(status, nullptr));
+  ScopedCFRef<CFStringRef> text(SecCopyErrorMessageString(status, nullptr));
   std::array<char, 256> buffer{};
   if (text && CFStringGetCString(text.Get(), buffer.data(),
                                  static_cast<CFIndex>(buffer.size()),
@@ -105,8 +89,8 @@ auto Query(const char* account) -> CFMutableDictionaryRef {
                                           &kCFTypeDictionaryKeyCallBacks,
                                           &kCFTypeDictionaryValueCallBacks);
   if (query == nullptr) return nullptr;
-  ScopedCF<CFStringRef> service(ToCF(kPipeStoreService));
-  ScopedCF<CFStringRef> name(ToCF(account));
+  ScopedCFRef<CFStringRef> service(ToCF(kPipeStoreService));
+  ScopedCFRef<CFStringRef> name(ToCF(account));
   CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
   CFDictionarySetValue(query, kSecAttrService, service.Get());
   CFDictionarySetValue(query, kSecAttrAccount, name.Get());
@@ -116,7 +100,7 @@ auto Query(const char* account) -> CFMutableDictionaryRef {
 auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
                std::size_t cap, std::size_t* out_len, char* reason,
                std::size_t reason_cap) -> GfrPipeStore {
-  ScopedCF<CFMutableDictionaryRef> query(Query(account));
+  ScopedCFRef<CFMutableDictionaryRef> query(Query(account));
   if (!query) return GfrPipeStore::Unavailable;
   CFDictionarySetValue(query.Get(), kSecReturnData, kCFBooleanTrue);
   CFDictionarySetValue(query.Get(), kSecMatchLimit, kSecMatchLimitOne);
@@ -128,7 +112,7 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
     PipeCopyText(reason, reason_cap, Reason(status));
     return StoreStatus(status);
   }
-  ScopedCF<CFDataRef> data(static_cast<CFDataRef>(result));
+  ScopedSecretCFData data(static_cast<CFDataRef>(result));
   if (!PipeCopySecret(out, cap, out_len, CFDataGetBytePtr(data.Get()),
                       static_cast<std::size_t>(CFDataGetLength(data.Get())))) {
     PipeCopyText(reason, reason_cap, "the saved entry is too long");
@@ -140,13 +124,12 @@ auto StoreRead(void* /*user_data*/, const char* account, uint8_t* out,
 auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
                 const uint8_t* secret, std::size_t secret_len, char* reason,
                 std::size_t reason_cap) -> GfrPipeStore {
-  ScopedCF<CFMutableDictionaryRef> query(Query(account));
-  ScopedCF<CFDataRef> data(CFDataCreate(kCFAllocatorDefault, secret,
-                                        static_cast<CFIndex>(secret_len)));
-  ScopedCF<CFStringRef> label_ref(ToCF(label));
+  ScopedCFRef<CFMutableDictionaryRef> query(Query(account));
+  ScopedSecretCFData data(ScopedSecretCFData::Copy(secret, secret_len));
+  ScopedCFRef<CFStringRef> label_ref(ToCF(label));
   if (!query || !data || !label_ref) return GfrPipeStore::Unavailable;
 
-  ScopedCF<CFMutableDictionaryRef> item(
+  ScopedCFRef<CFMutableDictionaryRef> item(
       CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, query.Get()));
   if (!item) return GfrPipeStore::Unavailable;
   CFDictionarySetValue(item.Get(), kSecValueData, data.Get());
@@ -154,7 +137,7 @@ auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
 
   auto status = SecItemAdd(item.Get(), nullptr);
   if (status == errSecDuplicateItem) {
-    ScopedCF<CFMutableDictionaryRef> update(CFDictionaryCreateMutable(
+    ScopedCFRef<CFMutableDictionaryRef> update(CFDictionaryCreateMutable(
         kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
         &kCFTypeDictionaryValueCallBacks));
     if (!update) return GfrPipeStore::Unavailable;
@@ -169,7 +152,7 @@ auto StoreWrite(void* /*user_data*/, const char* account, const char* label,
 
 auto StoreRemove(void* /*user_data*/, const char* account, char* reason,
                  std::size_t reason_cap) -> GfrPipeStore {
-  ScopedCF<CFMutableDictionaryRef> query(Query(account));
+  ScopedCFRef<CFMutableDictionaryRef> query(Query(account));
   if (!query) return GfrPipeStore::Unavailable;
   const auto status = SecItemDelete(query.Get());
   if (status == errSecSuccess) return GfrPipeStore::Ok;
@@ -187,13 +170,13 @@ auto AskGui(void* /*user_data*/, const char* title, const char* description,
   if (error_text != nullptr)
     message = std::string(error_text) + "\n\n" + message;
 
-  ScopedCF<CFStringRef> header(ToCF(title));
-  ScopedCF<CFStringRef> text(ToCF(message.c_str()));
-  ScopedCF<CFStringRef> field(ToCF("Passphrase"));
-  ScopedCF<CFStringRef> ok(ToCF("Unlock"));
-  ScopedCF<CFStringRef> cancel(ToCF("Cancel"));
-  ScopedCF<CFStringRef> check(ToCF(save_label));
-  ScopedCF<CFMutableDictionaryRef> dict(CFDictionaryCreateMutable(
+  ScopedCFRef<CFStringRef> header(ToCF(title));
+  ScopedCFRef<CFStringRef> text(ToCF(message.c_str()));
+  ScopedCFRef<CFStringRef> field(ToCF("Passphrase"));
+  ScopedCFRef<CFStringRef> ok(ToCF("Unlock"));
+  ScopedCFRef<CFStringRef> cancel(ToCF("Cancel"));
+  ScopedCFRef<CFStringRef> check(ToCF(save_label));
+  ScopedCFRef<CFMutableDictionaryRef> dict(CFDictionaryCreateMutable(
       kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
       &kCFTypeDictionaryValueCallBacks));
   if (!dict || !header || !text || !field || !ok || !cancel || !check) {
@@ -217,7 +200,7 @@ auto AskGui(void* /*user_data*/, const char* title, const char* description,
   SInt32 error = 0;
   const CFOptionFlags flags =
       kCFUserNotificationPlainAlertLevel | CFUserNotificationSecureTextField(0);
-  ScopedCF<CFUserNotificationRef> alert(CFUserNotificationCreate(
+  ScopedCFRef<CFUserNotificationRef> alert(CFUserNotificationCreate(
       kCFAllocatorDefault, 0, flags, &error, dict.Get()));
   if (!alert || error != 0) return GfrPipeAsk::Unavailable;
 
@@ -261,7 +244,11 @@ auto MakePipeHost() -> Rust::GfrPipeHost {
   host.ask_gui = AskGui;
   host.ask_terminal = PipeAskTerminal;
   // Over SSH there is nobody at the screen to answer an alert.
-  host.gui_session = std::getenv("SSH_CONNECTION") == nullptr;
+  // As on Linux: not over SSH, and not in a tmux or screen session that may
+  // have been reattached from anywhere.
+  host.gui_session =
+      std::getenv("SSH_CONNECTION") == nullptr &&
+      !PipeInMultiplexer(std::getenv("TMUX"), std::getenv("STY"));
   return host;
 }
 

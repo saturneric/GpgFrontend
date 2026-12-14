@@ -40,8 +40,8 @@ use crate::{
     key::{apply_primary_key_expiration, apply_subkey_expiration},
     types::{GfrKeyAlgo, GfrKeyConfig, GfrOpenPGPKeyVersion, GfrPasswordFetchCb, GfrStatus},
     utils::{
-        PassphraseStateInternal, check_if_should_use_key_ver_v6, fetch_password_with_cache,
-        key_armor_opts, password_from_zeroizing_bytes, resolve_key_type,
+        PassphraseStateInternal, armored_secret_key, check_if_should_use_key_ver_v6,
+        fetch_password_with_cache, key_armor_opts, password_from_zeroizing_bytes, resolve_key_type,
     },
 };
 use log::error;
@@ -111,24 +111,29 @@ fn v6_remap_encryption_curve(algo: &GfrKeyAlgo, can_encrypt: bool) -> Option<Key
 /// Build a `SignedSecretKey` from a primary key config and a list of subkey configs.
 ///
 /// Honors the caller's requested key format (`key_config.ver`), but always
-/// forces OpenPGP v6 when any key uses a post-quantum hybrid algorithm, which is
-/// only defined for v6. For v6 keys, `CV25519`/`ED25519` encryption keys are
-/// mapped to native `X25519` and deprecated legacy OIDs are rejected (§9.2).
+/// forces OpenPGP v6 when any key uses a post-quantum hybrid algorithm. That is
+/// GpgFrontend policy, matched by the host's `RequiredKeyVersion`: RFC 9980
+/// §3.5 also allows ML-KEM-768+X25519 in a v4 encryption subkey, and
+/// [`add_subkey_internal`] accepts one on an existing v4 key. For v6 keys,
+/// `CV25519`/`ED25519` encryption keys are mapped to native `X25519` and
+/// deprecated legacy OIDs are rejected (§9.2).
 pub fn keygen_dynamic(
     uid: &str,
     key_config: &GfrKeyConfig,
     s_key_configs: &[GfrKeyConfig],
-) -> anyhow::Result<SignedSecretKey> {
+) -> Result<SignedSecretKey, GfrStatus> {
     for algo in std::iter::once(&key_config.algo).chain(s_key_configs.iter().map(|c| &c.algo)) {
         if let Some(reason) = generation_policy_rejection_reason(algo) {
-            anyhow::bail!(reason);
+            return Err(keygen_failed(reason));
         }
     }
-    let mut primary_type = resolve_key_type(&key_config.algo, false)?;
+    let mut primary_type =
+        resolve_key_type(&key_config.algo, false).map_err(|_| GfrStatus::ErrorKeygenFailed)?;
     let mut subkeys = Vec::new();
 
-    // Post-quantum hybrids mandate v6; otherwise respect the caller's explicit
-    // request, defaulting to v4 when unspecified (`Unknown`) for interoperability.
+    // A post-quantum hybrid makes a v6 key (policy, see above); otherwise
+    // respect the caller's explicit request, defaulting to v4 when unspecified
+    // (`Unknown`) for interoperability.
     let pqc_forces_v6 = check_if_should_use_key_ver_v6(key_config, s_key_configs);
     let use_v6 = pqc_forces_v6 || key_config.ver == GfrOpenPGPKeyVersion::V6;
     if pqc_forces_v6 {
@@ -144,7 +149,7 @@ pub fn keygen_dynamic(
     // encryption keys to native X25519 before building.
     if use_v6 {
         if let Some(reason) = v6_algo_rejection_reason(&key_config.algo) {
-            anyhow::bail!(reason);
+            return Err(keygen_failed(reason));
         }
         if let Some(remapped) = v6_remap_encryption_curve(&key_config.algo, false) {
             primary_type = remapped;
@@ -155,13 +160,14 @@ pub fn keygen_dynamic(
     // must self-certify). Reject encryption-only primary algorithms up front with
     // a clear error instead of letting the self-signature step fail opaquely.
     if !primary_type.can_sign() {
-        anyhow::bail!(
-            "primary key algorithm is encryption-only; RFC 9580 §10.1.5 requires a signing-capable primary"
-        );
+        return Err(keygen_failed(
+            "primary key algorithm is encryption-only; RFC 9580 §10.1.5 requires a signing-capable primary",
+        ));
     }
 
     for config in s_key_configs {
-        let mut k_type = resolve_key_type(&config.algo, config.can_encrypt)?;
+        let mut k_type = resolve_key_type(&config.algo, config.can_encrypt)
+            .map_err(|_| GfrStatus::ErrorKeygenFailed)?;
         let mut builder = SubkeyParamsBuilder::default();
 
         if use_v6 {
@@ -171,7 +177,7 @@ pub fn keygen_dynamic(
             // RFC 9580 §9.2: reject deprecated OIDs and remap ED25519/CV25519
             // encryption subkeys (which resolve to Curve25519Legacy) to X25519.
             if let Some(reason) = v6_algo_rejection_reason(&config.algo) {
-                anyhow::bail!(reason);
+                return Err(keygen_failed(reason));
             }
             if let Some(remapped) = v6_remap_encryption_curve(&config.algo, config.can_encrypt) {
                 k_type = remapped;
@@ -192,7 +198,7 @@ pub fn keygen_dynamic(
         subkeys.push(
             builder
                 .build()
-                .map_err(|e| anyhow::anyhow!("Subkey build failed: {}", e))?,
+                .map_err(|e| keygen_failed(format!("Subkey build failed: {e}")))?,
         );
     }
 
@@ -251,10 +257,21 @@ pub fn keygen_dynamic(
         .can_authenticate(key_config.can_auth)
         .primary_user_id(uid.into())
         .subkeys(subkeys)
-        .build()?
-        .generate(thread_rng())?;
+        .build()
+        .map_err(keygen_failed)?
+        .generate(thread_rng())
+        .map_err(keygen_failed)?;
 
     Ok(signed)
+}
+
+/// Why a key cannot be generated: recorded as the last error and reported as
+/// `ErrorKeygenFailed`.
+fn keygen_failed(reason: impl std::fmt::Display) -> GfrStatus {
+    let reason = reason.to_string();
+    error!("Key generation failed: {reason}");
+    set_last_error(&reason);
+    GfrStatus::ErrorKeygenFailed
 }
 
 /// Generate a new primary key with subkeys and optionally protect them with passphrases.
@@ -271,11 +288,7 @@ pub fn create_key_internal(
     s_key_configs: &[GfrKeyConfig],
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<GeneratedKeys, GfrStatus> {
-    let mut secret_key =
-        keygen_dynamic(user_id, &key_config, s_key_configs).map_err(|e: anyhow::Error| {
-            error!("Key generation failed: {}", e);
-            GfrStatus::ErrorKeygenFailed
-        })?;
+    let mut secret_key = keygen_dynamic(user_id, &key_config, s_key_configs)?;
 
     // Stamp the requested expirations while every component is still unlocked.
     // Re-issuing the self-signatures that carry the KeyExpirationTime subpacket
@@ -312,7 +325,8 @@ pub fn create_key_internal(
     let primary_pwd_bytes = if key_config.has_passphrase {
         fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            // A new passphrase, never cached.
+            PasswordCachePolicy::Bypass,
             // The prompt belongs to the context generating the key: a fixed
             // number asked through whichever context had that number.
             channel,
@@ -364,7 +378,7 @@ pub fn create_key_internal(
         }
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            PasswordCachePolicy::Bypass,
             channel,
             PassphraseStateInternal {
                 fpr: String::new(), // No fingerprint yet for a new key
@@ -387,9 +401,7 @@ pub fn create_key_internal(
 
     let fingerprint = secret_key.fingerprint().to_string();
 
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
+    let armored_s_key = armored_secret_key(&secret_key).map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -397,7 +409,7 @@ pub fn create_key_internal(
         .map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint,
     })
@@ -426,41 +438,14 @@ pub fn add_subkey_internal(
 
     let fingerprint_str = secret_key.fingerprint().to_string();
 
-    // 2. Fetch the primary key password if it is encrypted.
-    // We don't permanently remove the password; we just hold it to pass to the signing function,
-    // which will use the `unlock(pw, closure)` pattern internally.
-    let mut primary_pw = Password::empty();
-    if secret_key.primary_key.secret_params().is_encrypted() {
-        let pwd_bytes = fetch_password_with_cache(
-            Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
-            channel,
-            PassphraseStateInternal {
-                fpr: fingerprint_str.clone(),
-                info: "Unlock Primary Key to generate subkey".to_string(),
-                retry: false,
-                ask_for_new: false,
-                should_confirm: false,
-            },
-            fetch_pwd_cb,
-        )?;
-
-        if pwd_bytes.is_empty() {
-            log::error!("Password required to unlock primary key but none provided.");
-            return Err(GfrStatus::ErrorFetchPasswordFailed);
-        }
-        primary_pw = password_from_zeroizing_bytes(pwd_bytes);
-
-        // Dry-run unlock to verify the password is correct before we proceed
-        if secret_key
-            .primary_key
-            .unlock(&primary_pw, |_, _| Ok(()))
-            .is_err()
-        {
-            crate::err::set_last_error("the passphrase does not unlock the primary key");
-            return Err(GfrStatus::ErrorPasswordFailed);
-        }
-    }
+    // 2. The primary key's passphrase, checked before anything is generated.
+    // It is only held to sign the binding, never removed from the key.
+    let primary_pw = crate::key::unlock_primary_password(
+        channel,
+        &secret_key.primary_key,
+        "Unlock Primary Key to generate subkey",
+        fetch_pwd_cb,
+    )?;
 
     // RFC 9980 §3.5: "All PQ(/T) asymmetric algorithms are to be used only in
     // v6 (and newer) keys and certificates, with the single exception of
@@ -573,11 +558,19 @@ pub fn add_subkey_internal(
             GfrStatus::ErrorKeygenFailed
         })?;
 
-    // 7. Lock the new subkey if a passphrase is required by the user's config
-    if config.has_passphrase {
+    // 7. Lock the new subkey if its configuration asks for a passphrase. Under
+    // a protected primary it takes the primary's passphrase, verified above,
+    // as at key generation and as GnuPG's addkey does: one key, one
+    // passphrase. Only a subkey under an unprotected primary is asked for its
+    // own.
+    if config.has_passphrase && secret_key.primary_key.secret_params().is_encrypted() {
+        raw_subkey
+            .set_password(&mut rng, &primary_pw)
+            .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
+    } else if config.has_passphrase {
         let subkey_pwd_bytes = fetch_password_with_cache(
             Some(&PASSWORD_CACHE),
-            PasswordCachePolicy::Refresh,
+            PasswordCachePolicy::Bypass,
             channel,
             PassphraseStateInternal {
                 fpr: String::new(),
@@ -630,9 +623,7 @@ pub fn add_subkey_internal(
     }
 
     // 9. Armor the updated keys for export
-    let armored_s_key = secret_key
-        .to_armored_string(key_armor_opts(secret_key.primary_key.version()))
-        .map_err(|_| GfrStatus::ErrorArmorFailed)?;
+    let armored_s_key = armored_secret_key(&secret_key).map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     let public_key = SignedPublicKey::from(secret_key);
     let armored_p_key = public_key
@@ -640,7 +631,7 @@ pub fn add_subkey_internal(
         .map_err(|_| GfrStatus::ErrorArmorFailed)?;
 
     Ok(GeneratedKeys {
-        secret: Zeroizing::new(armored_s_key),
+        secret: armored_s_key,
         public: armored_p_key,
         fingerprint: fingerprint_str,
     })
@@ -739,19 +730,6 @@ mod rfc9580_tests {
             .is_ok(),
             "control: an encryption-only X25519 subkey"
         );
-    }
-
-    /// RFC 9580 §12.4/§12.5: RSA < 3072 and DSA MUST NOT be generated.
-    #[test]
-    fn resolve_key_type_rejects_weak_generation() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA3072, false).is_err());
-        // Still-permitted generation targets must continue to resolve.
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA3072, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519, false).is_ok());
     }
 
     /// RFC 9580 §9.2: a v6 key MUST NOT use the deprecated Curve25519Legacy OID.
@@ -879,7 +857,9 @@ mod rfc9580_tests {
     fn no_new_key_or_subkey_is_generated_on_secp256k1() {
         let v4 = cfg(GfrKeyAlgo::SECP256K1, true, false, GfrOpenPGPKeyVersion::V4);
         let err = keygen_dynamic("policy <p@example.com>", &v4, &[]).unwrap_err();
-        assert!(err.to_string().contains("secp256k1"), "{err}");
+        assert_eq!(err, GfrStatus::ErrorKeygenFailed);
+        let detail = crate::err::last_error();
+        assert!(detail.contains("secp256k1"), "{detail}");
 
         let primary = cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4);
         assert!(keygen_dynamic("policy <p@example.com>", &primary, &[v4]).is_err());
@@ -922,46 +902,6 @@ mod rfc9580_tests {
         // A non-Curve25519 algorithm -> no remap.
         assert!(v6_remap_encryption_curve(&GfrKeyAlgo::RSA3072, true).is_none());
         assert!(v6_remap_encryption_curve(&GfrKeyAlgo::NISTP256, true).is_none());
-    }
-
-    // --- resolve_key_type generation policy (RFC 9580 §12.4/§12.5) --------
-
-    #[test]
-    fn resolve_key_type_rejects_all_dsa_sizes() {
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA1024, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA2048, false).is_err());
-        assert!(resolve_key_type(&GfrKeyAlgo::DSA3072, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_rsa_below_2048() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA1024, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_rsa_below_3072() {
-        // RFC 9580 §12.4: "MUST NOT generate RSA keys of a size less than
-        // 3072 bits."
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA2048, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_accepts_rsa_3072_and_above() {
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA3072, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::RSA4096, false).is_ok());
-    }
-
-    #[test]
-    fn resolve_key_type_rejects_legacy_ed25519() {
-        // ED25519LEGACY uses the deprecated OID and must not be generatable for
-        // any key version at the FFI boundary.
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519LEGACY, false).is_err());
-    }
-
-    #[test]
-    fn resolve_key_type_accepts_modern_curves() {
-        assert!(resolve_key_type(&GfrKeyAlgo::ED25519, false).is_ok());
-        assert!(resolve_key_type(&GfrKeyAlgo::CV25519, true).is_ok());
     }
 
     // --- requested key version is honored ---------------------------------
@@ -1106,7 +1046,17 @@ mod keygen_more_tests {
             ],
         )
         .expect("keygen");
-        assert_eq!(key.secret_subkeys.len(), 3);
+        // Expiry and passphrase settings are applied to subkeys by index, so
+        // the order is load-bearing.
+        let roles: Vec<(bool, bool)> = key
+            .secret_subkeys
+            .iter()
+            .map(|sub| {
+                let flags = sub.signatures[0].key_flags();
+                (flags.sign(), flags.encrypt_comms())
+            })
+            .collect();
+        assert_eq!(roles, [(true, false), (false, true), (true, false)]);
     }
 
     #[test]
@@ -1298,8 +1248,9 @@ mod keygen_more_tests {
 
     #[test]
     fn a_new_keys_passphrase_is_asked_through_its_own_channel() {
-        // The primary's prompt went to channel 0 and each subkey's to its
-        // index plus one, whichever context those numbers belonged to.
+        // Every prompt, the primary's and each subkey's, goes to the channel
+        // the key is generated on (it once went to channel 0 and to each
+        // subkey's index plus one, whichever context those belonged to).
         use crate::testutil::{keys::cfg, leak_as_c_buffer};
         use crate::types::{
             GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrPassphraseState, GfrPasswordFetchStatus,
@@ -1619,8 +1570,9 @@ mod keygen_more_tests {
 
     #[test]
     fn a_backdated_expiry_at_generation_is_rejected() {
-        // §5.2.3.13 encodes a forward duration; a past absolute time is not
-        // representable.
+        // §5.2.3.13 encodes a duration from the key's creation, so an expiry
+        // before it is refused. A past expiry after the creation time is
+        // accepted when a key's expiration is changed later.
         let primary = cfg_expiring(
             GfrKeyAlgo::ED25519,
             true,
@@ -1659,6 +1611,74 @@ mod keygen_more_tests {
                 .verify_subkey_binding(primary, sub.key.public_key())
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_protected_subkey_added_to_a_protected_key_takes_its_passphrase() {
+        // One key, one passphrase, as at generation and with GnuPG's addkey:
+        // the primary's passphrase is asked for once, to sign the binding,
+        // and also locks the new subkey.
+        use crate::testutil::cb;
+        let mut primary = v4_primary();
+        primary.has_passphrase = true;
+        let base = create_key_internal(
+            0,
+            "Add locked <add-locked@example.test>",
+            primary,
+            &[],
+            Some(cb::pwd_correct),
+        )
+        .expect("create");
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let mut sub = enc_sub(GfrOpenPGPKeyVersion::V4);
+        sub.has_passphrase = true;
+
+        cb::reset_prompt_count();
+        let out = add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct));
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let out = out.expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the unlock prompt");
+
+        let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+        let subkey = &key.secret_subkeys[0].key;
+        assert!(subkey.secret_params().is_encrypted());
+        let pwd = Password::from(cb::CORRECT_PASSPHRASE);
+        assert!(
+            subkey.unlock(&pwd, |_, _| Ok(())).is_ok(),
+            "the subkey opens with the primary's passphrase"
+        );
+        assert!(
+            key.secret_subkeys[0].signatures[0]
+                .verify_subkey_binding(key.primary_key.public_key(), subkey.public_key())
+                .is_ok(),
+            "the locked primary signed the binding"
+        );
+    }
+
+    #[test]
+    fn a_protected_subkey_added_to_an_unprotected_key_asks_for_its_own() {
+        use crate::testutil::cb;
+        let base = create_key_internal(
+            0,
+            "Add open <add-open@example.test>",
+            v4_primary(),
+            &[],
+            None,
+        )
+        .expect("create");
+        let mut sub = enc_sub(GfrOpenPGPKeyVersion::V4);
+        sub.has_passphrase = true;
+
+        cb::reset_prompt_count();
+        let out =
+            add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct)).expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the new passphrase");
+
+        let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+        assert!(!key.primary_key.secret_params().is_encrypted());
+        let subkey = &key.secret_subkeys[0].key;
+        let pwd = Password::from(cb::CORRECT_PASSPHRASE);
+        assert!(subkey.unlock(&pwd, |_, _| Ok(())).is_ok());
     }
 
     #[test]
@@ -1726,6 +1746,123 @@ mod keygen_more_tests {
 
         let (key, _) = SignedSecretKey::from_string(&twice.secret).expect("parses");
         assert_eq!(key.secret_subkeys.len(), 2);
+    }
+
+    /// The subkey `added` holds that `base` does not.
+    fn the_added_subkey(base: &str, added: &str) -> SignedSecretSubKey {
+        let before = SignedSecretKey::from_string(base).unwrap().0;
+        let after = SignedSecretKey::from_string(added).unwrap().0;
+        assert_eq!(after.secret_subkeys.len(), before.secret_subkeys.len() + 1);
+        after.secret_subkeys.last().unwrap().clone()
+    }
+
+    #[test]
+    fn an_added_signing_subkey_carries_a_back_signature_and_signs() {
+        // RFC 9580 §5.2.1.8, §10.1.5: a signing subkey's binding embeds a
+        // Primary Key Binding signature (0x19) made by the subkey; without it
+        // conforming verifiers refuse the subkey's signatures. Expiry is
+        // stamped by re-issuing the binding, which must keep it.
+        use crate::testutil::cb;
+        let expiry = pgp::types::Timestamp::now().as_secs() as u64 + 30 * 86_400;
+        for ver in [GfrOpenPGPKeyVersion::V4, GfrOpenPGPKeyVersion::V6] {
+            for expiring in [0, expiry] {
+                let primary = cfg(GfrKeyAlgo::ED25519, true, false, ver);
+                let base = create_key_internal(0, "Sub <sub@example.test>", primary, &[], None)
+                    .expect("create");
+                let sub = cfg_expiring(GfrKeyAlgo::ED25519, true, false, ver, expiring);
+                let out = add_subkey_internal(0, &base.secret, &sub, None).expect("add");
+                let key = SignedSecretKey::from_string(&out.secret).unwrap().0;
+                let added = the_added_subkey(&base.secret, &out.secret);
+                let what = format!("{ver:?}, expiry {expiring}");
+
+                assert_eq!(added.signatures.len(), 1, "{what}");
+                let binding = &added.signatures[0];
+                assert!(binding.key_flags().sign(), "{what}");
+                let back = binding.embedded_signature().expect("a back-signature");
+                assert!(
+                    back.verify_primary_key_binding(
+                        &added.key.public_key(),
+                        key.primary_key.public_key()
+                    )
+                    .is_ok(),
+                    "{what}"
+                );
+
+                // The subkey signs, and the signature verifies under it.
+                let fpr = added.key.fingerprint().to_string().to_uppercase();
+                let pinned = format!("{fpr}!\n{}", out.secret.as_str());
+                let signed = crate::crypto::sign_internal(
+                    0,
+                    "",
+                    b"signed by the added subkey",
+                    &[&pinned],
+                    None,
+                    crate::types::GfrSignMode::Detached,
+                    false,
+                )
+                .expect("sign");
+                assert_eq!(signed.signatures[0].fpr.to_uppercase(), fpr, "{what}");
+                cb::set_pubkey_answer(&out.public);
+                let verified = crate::crypto::verify_internal(
+                    b"signed by the added subkey",
+                    &signed.data,
+                    crate::types::GfrSignMode::Detached,
+                    Some(cb::pubkey_fetch),
+                    std::ptr::null_mut(),
+                )
+                .expect("verify");
+                assert!(verified.is_verified, "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_added_subkey_takes_its_expiry() {
+        // The expiry is stamped on the new subkey alone, under a locked
+        // primary too: the binding is re-issued with the passphrase asked for
+        // once.
+        use crate::testutil::cb;
+        let expiry = pgp::types::Timestamp::now().as_secs() as u64 + 400 * 86_400;
+        let mut primary = v4_primary();
+        primary.has_passphrase = true;
+        let base = create_key_internal(
+            0,
+            "Expiring <expiring@example.test>",
+            primary,
+            &[enc_sub(GfrOpenPGPKeyVersion::V4)],
+            Some(cb::pwd_correct),
+        )
+        .expect("create");
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let sub = cfg_expiring(
+            GfrKeyAlgo::ED25519,
+            false,
+            true,
+            GfrOpenPGPKeyVersion::V4,
+            expiry,
+        );
+
+        cb::reset_prompt_count();
+        let out = add_subkey_internal(0, &base.secret, &sub, Some(cb::pwd_correct));
+        PASSWORD_CACHE.remove_by_fpr(&base.fingerprint);
+        let out = out.expect("add subkey");
+        assert_eq!(cb::prompt_count(), 1, "only the unlock prompt");
+
+        let added = the_added_subkey(&base.secret, &out.secret);
+        let added_fpr = added.key.fingerprint().to_string();
+        let metas = crate::key::extract_metadata_many_internal(&out.public).expect("meta");
+        assert_eq!(metas[0].expires_at, 0, "the primary keeps no expiry");
+        let expiries: Vec<(bool, u64)> = metas[0]
+            .subkeys
+            .iter()
+            .map(|s| {
+                (
+                    s.fpr.eq_ignore_ascii_case(&added_fpr),
+                    u64::from(s.expires_at),
+                )
+            })
+            .collect();
+        assert_eq!(expiries, [(false, 0), (true, expiry)]);
     }
 
     // -- slow algorithms ------------------------------------------------------

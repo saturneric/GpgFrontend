@@ -28,7 +28,7 @@
 
 #pragma once
 
-#include <QtNetwork>
+#include <QNetworkProxy>
 
 class Ui_NetworkSettings;
 

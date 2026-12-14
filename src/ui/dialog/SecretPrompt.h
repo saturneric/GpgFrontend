@@ -130,4 +130,15 @@ auto GF_UI_EXPORT DefaultSecretPromptTexts(SecretPromptSubject subject,
                                            SecretPromptMode mode)
     -> SecretPromptTexts;
 
+/**
+ * @brief The wording for asking the application PIN outside startup, before
+ * Settings changes how the key is protected.
+ *
+ * The kUNLOCK prompt's fields, but not its words: there, cancelling quits the
+ * application; here it only leaves the protection as it is.
+ *
+ * @return the strings to render, for a kUNLOCK prompt
+ */
+auto GF_UI_EXPORT AppKeyConfirmPinTexts() -> SecretPromptTexts;
+
 }  // namespace GpgFrontend::UI

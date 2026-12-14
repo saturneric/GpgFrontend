@@ -1,6 +1,6 @@
 # GpgFrontend Privacy Policy
 
-Effective date: 2026-12-08
+Effective date: 2026-12-09
 
 ## 1. About This Policy
 
@@ -178,7 +178,7 @@ automatically" lets GnuPG download a signer's public key while verifying a
 signature. GnuPG looks the key up by key ID or fingerprint on the key server
 set in your GnuPG configuration, and may also ask the web server of the
 signer's e-mail domain (Web Key Directory). This option is off by default and
-is not shown in the settings window.
+can be turned on in Settings > GnuPG.
 
 On the smart card page, the "Fetch" button lets GnuPG download the public key
 of the inserted card from the address stored on the card, or from a key

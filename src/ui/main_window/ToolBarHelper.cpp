@@ -161,4 +161,44 @@ void EvenToolBarButtonWidths(QToolBar* toolbar) {
   for (auto* widget : buttons) widget->setMinimumWidth(width);
 }
 
+namespace {
+
+constexpr const char* kBaseToolTip = "gf_base_tool_tip";
+constexpr const char* kContextToolTip = "gf_context_tool_tip";
+constexpr const char* kBlockReason = "gf_block_reason";
+
+/// The action's tooltip from its parts: what it does here (the context tip,
+/// else its usual tooltip) and why it is unavailable, if it is.
+void RefreshActionToolTip(QAction* act) {
+  if (!act->property(kBaseToolTip).isValid()) {
+    act->setProperty(kBaseToolTip, act->toolTip());
+  }
+  const auto context = act->property(kContextToolTip).toString();
+  const auto base =
+      context.isEmpty() ? act->property(kBaseToolTip).toString() : context;
+  act->setToolTip(
+      ComposeActionToolTip(base, act->property(kBlockReason).toString()));
+}
+
+}  // namespace
+
+auto ComposeActionToolTip(const QString& base, const QString& reason)
+    -> QString {
+  if (reason.isEmpty()) return base;
+  if (base.isEmpty()) return reason;
+  return QString("%1\n\n%2").arg(base, reason);
+}
+
+void SetActionBlockReason(QAction* act, const QString& reason) {
+  if (act == nullptr) return;
+  act->setProperty(kBlockReason, reason);
+  RefreshActionToolTip(act);
+}
+
+void SetActionContextTip(QAction* act, const QString& tip) {
+  if (act == nullptr) return;
+  act->setProperty(kContextToolTip, tip);
+  RefreshActionToolTip(act);
+}
+
 }  // namespace GpgFrontend::UI

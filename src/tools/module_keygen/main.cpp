@@ -35,6 +35,8 @@
 #include <QSaveFile>
 #include <QTextStream>
 
+#include "../common/ToolArgs.h"
+
 /**
  * @file main.cpp
  * @brief Generate the one module-build keypair a Host build signs with.
@@ -64,6 +66,9 @@
 namespace {
 
 constexpr auto kSeedFile = "module-build.seed";
+// The next two are written for a person inspecting the key directory. Nothing
+// in the build reads them: Decide() works from the seed and the generated
+// source alone.
 constexpr auto kPublicFile = "module-build.pub";
 constexpr auto kBuildIdFile = "build-id";
 
@@ -76,10 +81,16 @@ auto ReadAll(const QString& path) -> QByteArray {
 }
 
 /// Write via QSaveFile so a failure leaves the previous content, not a stub.
+/// The permissions are set on the temporary file before anything is written:
+/// a new file starts out readable by everyone (umask permitting).
 auto WriteAll(const QString& path, const QByteArray& bytes,
               QFile::Permissions permissions) -> bool {
   QSaveFile out(path);
   if (!out.open(QIODevice::WriteOnly)) return false;
+  if (!out.setPermissions(permissions)) {
+    out.cancelWriting();
+    return false;
+  }
   if (out.write(bytes) != bytes.size()) {
     out.cancelWriting();
     return false;
@@ -232,8 +243,9 @@ auto Decide(const QString& key_dir, const QString& source_out,
                                  static_cast<qsizetype>(derived.size())),
                       build_id);
 
-  // Same key, different build id: rewrite, which relinks the Host and
-  // re-signs every descriptor from the same key. Consistent either way.
+  // Same key, different build id: generate. main() then replaces the seed
+  // with a new one, so the Host is relinked against a new key and every
+  // descriptor is re-signed with it. Consistent either way.
   if (stored_source != derived_source) return Decision::kGenerate;
 
   return Decision::kReuse;
@@ -250,11 +262,13 @@ auto main(int argc, char** argv) -> int {
   QString build_id;
 
   const auto args = QCoreApplication::arguments();
+  auto missing_value = false;
   for (auto i = 1; i < args.size(); ++i) {
     const auto& flag = args.at(i);
+    if (missing_value) return 2;
     const auto value = [&]() -> QString {
-      if (i + 1 >= args.size()) return {};
-      return args.at(++i);
+      return GpgFrontend::Tools::TakeValue("gf_module_keygen", args, i,
+                                           missing_value, err);
     };
 
     if (flag == "--key-dir") {
@@ -268,6 +282,7 @@ auto main(int argc, char** argv) -> int {
       return 2;
     }
   }
+  if (missing_value) return 2;
 
   if (key_dir.isEmpty() || source_out.isEmpty() || build_id.isEmpty()) {
     err << "usage: gf_module_keygen --key-dir DIR --source-out FILE "
@@ -280,7 +295,10 @@ auto main(int argc, char** argv) -> int {
     return 1;
   }
 
+  // The key directory holds the seed: owner-only, like the seed itself.
   if (!QDir().mkpath(key_dir) ||
+      !QFile::setPermissions(
+          key_dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner) ||
       !QDir().mkpath(QFileInfo(source_out).absolutePath())) {
     err << "gf_module_keygen: the output directories could not be made\n";
     return 1;
@@ -289,8 +307,7 @@ auto main(int argc, char** argv) -> int {
   QString reason;
   switch (Decide(key_dir, source_out, build_id, reason)) {
     case Decision::kReuse:
-      // Nothing is rewritten, so nothing downstream rebuilds. Touch the
-      // outputs instead, so the build graph sees them as satisfied.
+      // Nothing is rewritten or touched, so nothing downstream rebuilds.
       return 0;
     case Decision::kRefuse:
       err << "gf_module_keygen: " << reason << "\n";

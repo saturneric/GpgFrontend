@@ -49,6 +49,93 @@ pub const ENGINE_VERSION: &str = match option_env!("GFR_ENGINE_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+/// Every type the generated header declares with a C layout, by its name in
+/// the header: the size and alignment the engine gives it.
+macro_rules! abi_layouts {
+    ($($name:ident),* $(,)?) => {
+        /// The (name, size, align) of every type in [`gfr_abi_type_layout`].
+        pub(crate) const ABI_LAYOUTS: &[(&str, usize, usize)] = &[
+            $((
+                stringify!($name),
+                std::mem::size_of::<crate::types::$name>(),
+                std::mem::align_of::<crate::types::$name>(),
+            ),)*
+        ];
+    };
+}
+
+abi_layouts!(
+    GfrStatus,
+    GfrBuffer,
+    GfrOpenPGPKeyVersion,
+    GfrKeyAlgo,
+    GfrSignMode,
+    GfrRevocationCode,
+    GfrKeyConfig,
+    GfrKeyGenerateResult,
+    GfrSubkeyMetadataC,
+    GfrUserIdC,
+    GfrKeyMetadataC,
+    GfrSignatureStatus,
+    GfrSignatureResultC,
+    GfrRecipientStatus,
+    GfrRecipientResultC,
+    GfrInvalidRecipientC,
+    GfrSignMetadataC,
+    GfrEncryptMetadataC,
+    GfrDecryptMetadataC,
+    GfrVerifyMetadataC,
+    GfrEncryptResultC,
+    GfrDecryptResultC,
+    GfrSignResultC,
+    GfrVerifyResultC,
+    GfrEncryptAndSignResultC,
+    GfrDecryptAndVerifyResultC,
+    GfrPassphraseState,
+    GfrPasswordFetchStatus,
+    GfrKeypackProtection,
+    GfrKeypackHeaderC,
+    GfrKeypackWriteResultC,
+    GfrKeypackKeyC,
+    GfrPipeStore,
+    GfrPipeAsk,
+    GfrPipeHost,
+);
+
+/// The size and alignment the engine gives the type the header calls `name`.
+///
+/// The header is generated at build time, and a build tree can link an engine
+/// built from other sources than the header it compiled against; the host
+/// compares these with its own `sizeof`/`alignof` to catch that.
+///
+/// Returns false, writing nothing, for a null argument or a name that is no
+/// such type.
+#[unsafe(no_mangle)]
+pub extern "C" fn gfr_abi_type_layout(
+    name: *const c_char,
+    out_size: *mut usize,
+    out_align: *mut usize,
+) -> bool {
+    if name.is_null() || out_size.is_null() || out_align.is_null() {
+        return false;
+    }
+    // SAFETY: a non-null name is a NUL-terminated string the caller owns for
+    // the duration of the call.
+    let name = unsafe { std::ffi::CStr::from_ptr(name) };
+    let Ok(name) = name.to_str() else {
+        return false;
+    };
+    let Some(&(_, size, align)) = ABI_LAYOUTS.iter().find(|(n, _, _)| *n == name) else {
+        return false;
+    };
+    // SAFETY: both out pointers are non-null and point to writable usize.
+    unsafe {
+        *out_size = size;
+        *out_align = align;
+    }
+    true
+}
+
 /// Log a greeting that includes the Rust engine version. Used to confirm the
 /// Rust library was loaded successfully at application startup.
 #[unsafe(no_mangle)]
@@ -95,21 +182,13 @@ pub extern "C" fn gfr_rust_engine_build_info() -> *mut c_char {
         ),
     ];
 
-    // Keep this list and order aligned with `TRACKED_DEPS` in `build.rs`.
-    let deps: &[(&str, Option<&str>)] = &[
-        ("pgp", option_env!("GFR_DEP_PGP")),
-        ("rsa", option_env!("GFR_DEP_RSA")),
-        ("rand", option_env!("GFR_DEP_RAND")),
-        ("zeroize", option_env!("GFR_DEP_ZEROIZE")),
-        ("anyhow", option_env!("GFR_DEP_ANYHOW")),
-        ("tar", option_env!("GFR_DEP_TAR")),
-        ("env_logger", option_env!("GFR_DEP_ENV_LOGGER")),
-        ("log", option_env!("GFR_DEP_LOG")),
-        ("once_cell", option_env!("GFR_DEP_ONCE_CELL")),
-        ("tempfile", option_env!("GFR_DEP_TEMPFILE")),
-    ];
-    for (name, version) in deps {
-        let version = version.unwrap_or_default();
+    // `name=version` records separated by `;` (see `emit_build_info` in
+    // `build.rs`).
+    for (name, version) in option_env!("GFR_DEPS")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|record| record.split_once('='))
+    {
         if !version.is_empty() {
             records.push((format!("dep:{name}"), version.to_string()));
         }
@@ -326,6 +405,61 @@ mod ffi_mod_tests {
     use std::ffi::CStr;
     use std::time::Duration;
 
+    #[test]
+    fn every_c_layout_type_in_types_rs_reports_its_layout() {
+        // A type added to types.rs with a C layout and left out of the table
+        // would never be checked against the header.
+        let source = include_str!("../types.rs");
+        let mut declared = Vec::new();
+        let mut after_repr = false;
+        for line in source.lines().map(str::trim) {
+            if line.starts_with("#[repr(") {
+                after_repr = true;
+            } else if after_repr {
+                for kind in ["pub struct ", "pub enum "] {
+                    if let Some(rest) = line.strip_prefix(kind) {
+                        let name: String = rest
+                            .chars()
+                            .take_while(|c| c.is_alphanumeric() || *c == '_')
+                            .collect();
+                        declared.push(name);
+                        after_repr = false;
+                    }
+                }
+            }
+        }
+        assert!(!declared.is_empty());
+        for name in &declared {
+            assert!(
+                ABI_LAYOUTS.iter().any(|(n, _, _)| n == name),
+                "{name} is not in the ABI layout table"
+            );
+        }
+        assert_eq!(declared.len(), ABI_LAYOUTS.len());
+    }
+
+    #[test]
+    fn a_type_layout_is_told_by_its_header_name() {
+        let (mut size, mut align) = (0usize, 0usize);
+        assert!(gfr_abi_type_layout(c"GfrBuffer".as_ptr(), &mut size, &mut align));
+        assert_eq!(size, std::mem::size_of::<crate::types::GfrBuffer>());
+        assert_eq!(align, std::mem::align_of::<crate::types::GfrBuffer>());
+
+        let (mut untouched_size, mut untouched_align) = (7usize, 7usize);
+        assert!(!gfr_abi_type_layout(
+            c"NoSuchType".as_ptr(),
+            &mut untouched_size,
+            &mut untouched_align
+        ));
+        assert_eq!((untouched_size, untouched_align), (7, 7));
+        assert!(!gfr_abi_type_layout(std::ptr::null(), &mut size, &mut align));
+        assert!(!gfr_abi_type_layout(
+            c"GfrBuffer".as_ptr(),
+            std::ptr::null_mut(),
+            &mut align
+        ));
+    }
+
     fn take_string(ptr: *mut c_char) -> String {
         assert!(!ptr.is_null(), "the entry point must return a string");
         let s = unsafe { CStr::from_ptr(ptr) }
@@ -396,6 +530,18 @@ mod ffi_mod_tests {
             info.lines().any(|l| l.starts_with("dep:pgp\t")),
             "build info should record the pgp crate version:\n{info}"
         );
+    }
+
+    #[test]
+    fn the_build_info_reports_the_key_package_crypto() {
+        let info = take_string(gfr_rust_engine_build_info());
+        for name in ["argon2", "chacha20poly1305", "blake2", "sha2", "ciborium"] {
+            assert!(
+                info.lines()
+                    .any(|l| l.starts_with(&format!("dep:{name}\t"))),
+                "build info should record {name}:\n{info}"
+            );
+        }
     }
 
     #[test]

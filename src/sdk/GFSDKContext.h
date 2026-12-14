@@ -67,8 +67,10 @@
  *
  * ## Who owns it
  *
- * `gf_module_runtime` builds exactly one of these per module instance, in
- * `activate()`, before any hook can run. `gf_sdk` only ever reads it. The
+ * `gf_module_runtime` builds one of these per minted host table, in
+ * `activate()`, before any hook can run: a reactivation with the same table
+ * keeps the context, one with a different grant gets a new one and abandons
+ * the old. `gf_sdk` only ever reads it. The
  * storage is never freed: it is abandoned at teardown rather than destroyed,
  * because a module may still be running code on a thread it failed to stop
  * and freeing this would turn a refusable call into a read of freed memory.

@@ -127,8 +127,8 @@ void TextEdit::SlotNewFileBrowserTabWithDirectory() {
 void TextEdit::SlotOpenFile(const QString& path) {
   // All open-time validation (regular/readable file, size limit, binary
   // detection) and its user-facing messages live in
-  // TextEditTabWidget::SlotOpenFile via can_open_as_text_file(), so delegate
-  // here instead of duplicating the checks and their translation strings.
+  // TextEditTabWidget::SlotOpenFile (check_text_file_size, read_text_file),
+  // so delegate here instead of duplicating the checks and their strings.
   tab_widget_->SlotOpenFile(path);
 }
 
@@ -196,6 +196,17 @@ auto TextEdit::save_page(PlainTextEditorPage* page, const QString& file_name)
         this, TextEditTabWidget::TabTitleOf(page),
         tr("The module that opened this document is not running. Enable it "
            "again to save the document; until then it is kept in this tab."));
+    return false;
+  }
+
+  // A file still being read, or one whose read failed, holds only the part
+  // read so far: written now, that part would replace the whole file.
+  if (!page->ReadDone()) {
+    prompter_->SaveFailed(
+        this, page->GetFilePath(),
+        tr("The file has not been read completely, so saving it now would "
+           "replace it with only the part read so far. Wait until it has "
+           "loaded, or open it again."));
     return false;
   }
 
@@ -272,7 +283,10 @@ auto TextEdit::SlotSaveAs() -> bool {
 
 auto TextEdit::save_page_as(PlainTextEditorPage* page) -> bool {
   if (page == nullptr) return false;
-  if (page->AwaitsModule()) return save_page(page, page->GetFilePath());
+  // Refused by save_page() before a path is asked for.
+  if (page->AwaitsModule() || !page->ReadDone()) {
+    return save_page(page, page->GetFilePath());
+  }
   QString path;
   if (!page->GetFilePath().isEmpty()) {
     path = page->GetFilePath();

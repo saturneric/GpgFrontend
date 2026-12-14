@@ -59,6 +59,39 @@ use std::{
     ptr::null_mut,
 };
 
+/// The KDF hash and key-wrap (KEK) symmetric algorithm of an ECDH key, which
+/// every ECDH variant carries (RFC 9580 §11.5); `None` for any other key.
+pub(crate) fn ecdh_kdf_params(
+    params: &PublicParams,
+) -> Option<(HashAlgorithm, pgp::crypto::sym::SymmetricKeyAlgorithm)> {
+    use pgp::types::EcdhPublicParams;
+    let PublicParams::ECDH(ecdh) = params else {
+        return None;
+    };
+    match ecdh {
+        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
+        | EcdhPublicParams::P256 { hash, alg_sym, .. }
+        | EcdhPublicParams::P384 { hash, alg_sym, .. }
+        | EcdhPublicParams::P521 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool256 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool384 { hash, alg_sym, .. }
+        | EcdhPublicParams::Brainpool512 { hash, alg_sym, .. }
+        | EcdhPublicParams::Unsupported { hash, alg_sym, .. } => Some((*hash, *alg_sym)),
+    }
+}
+
+/// The tag of the first OpenPGP packet in `data` (RFC 9580 §4.2).
+pub(crate) fn first_packet_tag(data: &[u8]) -> Option<u8> {
+    let b = *data.first()?;
+    if b & 0x80 == 0 {
+        None
+    } else if b & 0x40 != 0 {
+        Some(b & 0x3f)
+    } else {
+        Some((b >> 2) & 0x0f)
+    }
+}
+
 /// The length of the packet `packets` starts with, header included, when
 /// its header gives one: not for a partial or an indeterminate length.
 pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
@@ -103,7 +136,7 @@ pub(crate) fn packet_len(packets: &[u8]) -> Option<usize> {
 /// message is when its kind is told by its first packet.
 pub(crate) fn past_filler_packets(packets: &[u8]) -> &[u8] {
     let mut rest = packets;
-    while matches!(crate::keypack::first_packet_tag(rest), Some(10 | 21)) {
+    while matches!(first_packet_tag(rest), Some(10 | 21)) {
         match packet_len(rest).and_then(|n| rest.get(n..)) {
             Some(next) => rest = next,
             None => break,
@@ -147,6 +180,54 @@ pub fn is_v4_era(version: KeyVersion) -> bool {
 /// [`armor_opts_for`] a key block (or keyring) whose keys are of `version`.
 pub fn key_armor_opts(version: KeyVersion) -> ArmorOptions<'static> {
     armor_opts_for(is_v4_era(version))
+}
+
+/// Room for `packet_len` octets armored: base64 is 4/3 of its input, plus a
+/// line break every 64 characters, the armor lines and the checksum.
+pub fn armored_capacity(packet_len: usize) -> usize {
+    packet_len / 3 * 4 + packet_len / 32 + 1024
+}
+
+/// `sk` armored as [`key_armor_opts`] gives, in a buffer sized up front and
+/// wiped when it goes. rPGP's own `to_armored_string` writes into a Vec that
+/// grows, and each time it grows the old allocation, holding part of the
+/// secret key block, is freed without being wiped.
+pub fn armored_secret_key(
+    sk: &pgp::composed::SignedSecretKey,
+) -> pgp::errors::Result<Zeroizing<String>> {
+    use pgp::ser::Serialize;
+    use pgp::types::KeyDetails as _;
+    let mut out = Zeroizing::new(Vec::with_capacity(armored_capacity(sk.write_len())));
+    sk.to_armored_writer(&mut *out, key_armor_opts(sk.primary_key.version()))?;
+    zeroizing_utf8(out)
+}
+
+/// Append `bytes` to the secret in `buf`. Never by growing it in place: a
+/// grown Vec frees its old allocation, holding the secret so far, unwiped.
+/// When it is full a larger buffer is made and the old one wiped as it goes.
+pub fn extend_zeroizing(buf: &mut Zeroizing<Vec<u8>>, bytes: &[u8]) {
+    if buf.capacity() - buf.len() < bytes.len() {
+        let wanted = (buf.len() + bytes.len())
+            .max(buf.capacity().saturating_mul(2))
+            .max(64);
+        let mut bigger = Zeroizing::new(Vec::with_capacity(wanted));
+        bigger.extend_from_slice(buf);
+        *buf = bigger;
+    }
+    buf.extend_from_slice(bytes);
+}
+
+/// `bytes` as a string, moved rather than copied; on invalid UTF-8 the bytes
+/// are wiped as they go.
+pub fn zeroizing_utf8(mut bytes: Zeroizing<Vec<u8>>) -> pgp::errors::Result<Zeroizing<String>> {
+    match String::from_utf8(std::mem::take(&mut *bytes)) {
+        Ok(text) => Ok(Zeroizing::new(text)),
+        Err(e) => {
+            let err = e.utf8_error();
+            drop(Zeroizing::new(e.into_bytes()));
+            Err(err.into())
+        }
+    }
 }
 
 /// Describes the passphrase request context passed to the UI callback.
@@ -282,11 +363,11 @@ pub fn fetch_password_with_cache(
 
     match policy {
         PasswordCachePolicy::Default => {
-            if let Some(cache) = cache {
-                if let Some(pwd) = cache.get(&key) {
-                    log::debug!("Password cache hit");
-                    return Ok(pwd);
-                }
+            if let Some(cache) = cache
+                && let Some(pwd) = cache.get(&key)
+            {
+                log::debug!("Password cache hit");
+                return Ok(pwd);
             }
 
             let pwd = fetch_password_internal(channel, state, fetch_cb)?;
@@ -299,20 +380,6 @@ pub fn fetch_password_with_cache(
         }
 
         PasswordCachePolicy::Bypass => fetch_password_internal(channel, state, fetch_cb),
-
-        PasswordCachePolicy::Refresh => {
-            if let Some(cache) = cache {
-                cache.remove(&key);
-            }
-
-            let pwd = fetch_password_internal(channel, state, fetch_cb)?;
-
-            if let Some(cache) = cache {
-                cache.put(key, pwd.to_vec());
-            }
-
-            Ok(pwd)
-        }
     }
 }
 
@@ -533,17 +600,18 @@ pub fn check_if_quantum_hybrid_algo(algo: &GfrKeyAlgo) -> bool {
     )
 }
 
-/// Return true when any key in the request requires OpenPGP v6 format.
+/// Return true when any key in the request uses a post-quantum hybrid
+/// algorithm, for which generation always makes an OpenPGP v6 key. RFC 9980
+/// §3.5 would allow ML-KEM-768+X25519 in a v4 encryption subkey; generation
+/// makes v6 for it too, as the host does.
 pub fn check_if_should_use_key_ver_v6(
     primary_algo: &GfrKeyConfig,
     sub_algos: &[GfrKeyConfig],
 ) -> bool {
-    // If the primary key is a post-quantum hybrid, we must use V6 keys to ensure correct version byte
     if check_if_quantum_hybrid_algo(&primary_algo.algo) {
         return true;
     }
 
-    // If any subkey is a post-quantum hybrid, we must also use V6 keys
     for sub in sub_algos {
         if check_if_quantum_hybrid_algo(&sub.algo) {
             return true;
@@ -660,6 +728,8 @@ pub fn strip_armor_whitespace(text: &str) -> std::borrow::Cow<'_, str> {
         lines.push_line(line, &mut out);
     }
     if out == text {
+        // A copy of what may be an armored secret key: wiped, not just freed.
+        zeroize::Zeroize::zeroize(&mut out);
         std::borrow::Cow::Borrowed(text)
     } else {
         std::borrow::Cow::Owned(out)
@@ -1066,6 +1136,38 @@ mod utils_tests {
     // -- armor_opts --------------------------------------------------------
 
     #[test]
+    fn a_secret_key_is_armored_without_its_buffer_growing() {
+        // Every reallocation would free part of the secret key block unwiped.
+        for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
+            let sk = &key.secret;
+            let capacity = armored_capacity(pgp::ser::Serialize::write_len(sk));
+            let armored = armored_secret_key(sk).unwrap();
+            assert!(
+                armored.len() <= capacity,
+                "{} > {}",
+                armored.len(),
+                capacity
+            );
+            assert_eq!(armored.capacity(), capacity, "the buffer never grew");
+            // Byte for byte what rPGP writes.
+            assert_eq!(
+                *armored,
+                sk.to_armored_string(key_armor_opts(sk.primary_key.version()))
+                    .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_utf8_is_refused_not_kept() {
+        assert!(zeroizing_utf8(Zeroizing::new(vec![0xff, 0xfe])).is_err());
+        assert_eq!(
+            *zeroizing_utf8(Zeroizing::new(b"text".to_vec())).unwrap(),
+            "text"
+        );
+    }
+
+    #[test]
     fn armor_opts_emits_no_headers() {
         // RFC 9580 §6.2.2.1: implementations SHOULD NOT emit a Version header,
         // because it is gratuitous metadata about the sender's software.
@@ -1219,11 +1321,15 @@ mod utils_tests {
     // -- resolve_key_type: the RFC 9580 policy rejections -------------------
 
     #[test]
-    fn resolve_rejects_rsa_1024_per_rfc9580_12_4() {
-        assert_eq!(
-            resolve_key_type(&GfrKeyAlgo::RSA1024, false),
-            Err(GfrStatus::ErrorUnsupportedAlgorithm)
-        );
+    fn resolve_rejects_rsa_below_3072_per_rfc9580_12_4() {
+        // "MUST NOT generate RSA keys of a size less than 3072 bits."
+        for algo in [GfrKeyAlgo::RSA1024, GfrKeyAlgo::RSA2048] {
+            assert_eq!(
+                resolve_key_type(&algo, false),
+                Err(GfrStatus::ErrorUnsupportedAlgorithm),
+                "{algo:?}"
+            );
+        }
     }
 
     #[test]
@@ -1494,6 +1600,7 @@ mod utils_tests {
 
     #[test]
     fn a_post_quantum_subkey_forces_v6() {
+        // Policy: RFC 9980 §3.5 would allow this subkey on a v4 key.
         let primary = keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4);
         let sub = keys::cfg(
             GfrKeyAlgo::KYBER768X25519,
@@ -1544,7 +1651,7 @@ mod utils_tests {
             .expect("a user id self-signature");
         assert!(crate::key::names_primary_as_issuer(
             sig,
-            &key.primary_key.public_key()
+            key.primary_key.public_key()
         ));
     }
 
@@ -1558,7 +1665,7 @@ mod utils_tests {
             .expect("a user id self-signature");
         assert!(!crate::key::names_primary_as_issuer(
             sig,
-            &other.primary_key.public_key()
+            other.primary_key.public_key()
         ));
     }
 
@@ -1621,11 +1728,7 @@ mod utils_tests {
         let sigs: Vec<&Signature> = key.details.users[0].signatures.iter().collect();
         let a = choose_template_self_sig(&sigs).expect("a");
         let b = choose_template_self_sig(&sigs).expect("b");
-        assert_eq!(
-            std::ptr::eq(a, b),
-            true,
-            "same input must pick the same sig"
-        );
+        assert!(std::ptr::eq(a, b), "same input must pick the same sig");
     }
 
     // -- revocation reason subpackets (RFC 9580 §5.2.3.31) ------------------
@@ -1792,35 +1895,6 @@ mod utils_tests {
             cache.get(&key).as_deref().map(Vec::as_slice),
             Some(&b"cached"[..]),
             "and must not overwrite it either"
-        );
-    }
-
-    #[test]
-    fn the_refresh_policy_evicts_the_stale_entry_first() {
-        // This is the retry path: the cached passphrase was wrong, so it must
-        // be dropped rather than handed back again.
-        let cache = fresh_cache();
-        let key = crate::cache::PasswordCacheKey {
-            scope: crate::cache::channel_scope(0),
-            fpr: "REFRESHME".to_string(),
-            info: "DECRYPTION".to_string(),
-        };
-        cache.put(key.clone(), b"stale".to_vec());
-
-        let got = fetch_password_with_cache(
-            Some(&cache),
-            PasswordCachePolicy::Refresh,
-            0,
-            state_for("REFRESHME"),
-            Some(cb_counting),
-        )
-        .expect("fetch");
-
-        assert_eq!(got.as_slice(), b"hunter2");
-        assert_eq!(
-            cache.get(&key).as_deref().map(Vec::as_slice),
-            Some(&b"hunter2"[..]),
-            "the fresh value replaces the stale one"
         );
     }
 

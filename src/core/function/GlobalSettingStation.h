@@ -99,20 +99,6 @@ class GF_CORE_EXPORT GlobalSettingStation
   [[nodiscard]] auto GetAppLogPath() const -> QString;
 
   /**
-   * @brief Return the path to the application's configuration file.
-   *
-   * @return absolute path to config.ini
-   */
-  [[nodiscard]] auto GetConfigPath() const -> QString;
-
-  /**
-   * @brief Return the path to the application's configuration directory.
-   *
-   * @return absolute path to the configuration directory
-   */
-  [[nodiscard]] auto GetConfigDirPath() const -> QString;
-
-  /**
    * @brief Return the path to the modules directory.
    *
    * @return absolute path to the modules directory
@@ -127,24 +113,12 @@ class GF_CORE_EXPORT GlobalSettingStation
   [[nodiscard]] auto GetDataObjectsDir() const -> QString;
 
   /**
-   * @brief Return the total size of all log files as a human-friendly string.
-   *
-   * @return formatted size string (e.g. "4.2 MB")
-   */
-  [[nodiscard]] auto GetLogFilesSize() const -> QString;
-
-  /**
    * @brief Return the total size of all data object files as a human-friendly
    * string.
    *
    * @return formatted size string (e.g. "1.1 MB")
    */
   [[nodiscard]] auto GetDataObjectsFilesSize() const -> QString;
-
-  /**
-   * @brief Delete all log files from the log directory.
-   */
-  void ClearAllLogFiles() const;
 
   /**
    * @brief Delete all files from the data objects directory.
@@ -170,7 +144,7 @@ class GF_CORE_EXPORT GlobalSettingStation
    *
    * @return true if portable mode is active, false otherwise
    */
-  [[nodiscard]] auto IsProtableMode() const -> bool;
+  [[nodiscard]] auto IsPortableMode() const -> bool;
 
   /**
    * @brief Whether this profile keeps its keys to itself.

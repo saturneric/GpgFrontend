@@ -75,7 +75,7 @@ target_sources(${LIBRARY_TARGET} PRIVATE ${GF_PLATFORM_UI_SOURCES})
 if(APPLE)
   find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
   find_library(WEBKIT_FRAMEWORK WebKit REQUIRED)
-  target_link_libraries(${LIBRARY_TARGET} ${APPKIT_FRAMEWORK}
+  target_link_libraries(${LIBRARY_TARGET} PRIVATE ${APPKIT_FRAMEWORK}
     ${WEBKIT_FRAMEWORK})
 endif()
 
@@ -90,7 +90,7 @@ if(MINGW OR WIN32)
     target_include_directories(${LIBRARY_TARGET} PRIVATE
       ${WEBVIEW2_INCLUDE_DIR})
     # SHCreateMemStream, which serves part bytes as an IStream.
-    target_link_libraries(${LIBRARY_TARGET} shlwapi)
+    target_link_libraries(${LIBRARY_TARGET} PRIVATE shlwapi)
     # The loader is resolved with LoadLibrary beside the binaries, so it is
     # placed there, and installed where the application goes.
     add_custom_command(TARGET ${LIBRARY_TARGET} POST_BUILD
@@ -105,18 +105,21 @@ if(MINGW OR WIN32)
   endif()
 endif()
 
+# Every call on this target takes a keyword: CMake refuses to mix the two
+# signatures, and the plain one would make gf_lua part of the link interface.
+
 # link qt
-target_link_libraries(${LIBRARY_TARGET}
+target_link_libraries(${LIBRARY_TARGET} PUBLIC
   Qt::Core Qt::Widgets Qt::Network Qt::PrintSupport)
 
 # link gpgfrontend_core
-target_link_libraries(${LIBRARY_TARGET} gf_core)
+target_link_libraries(${LIBRARY_TARGET} PUBLIC gf_core)
 
-target_link_libraries(${LIBRARY_TARGET} gf_shell)
+target_link_libraries(${LIBRARY_TARGET} PUBLIC gf_shell)
 
 # The Lua interpreter behind module UI scripts. Private: nothing outside
 # gf_ui sees a lua_State, and no module links Lua at all.
-target_link_libraries(${LIBRARY_TARGET} gf_lua)
+target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_lua)
 
 # set up pch
 target_precompile_headers(${LIBRARY_TARGET} PUBLIC GpgFrontendUI.h)

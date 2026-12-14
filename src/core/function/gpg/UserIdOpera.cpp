@@ -47,22 +47,10 @@ namespace {
  * key with a photo the position picked the wrong user ID or the photo itself.
  * The hash names exactly one user ID whatever comes before it.
  *
- * The first user ID is refused, as it always was here.
+ * Which user IDs may be selected at all is UserIdOperation's to decide, the
+ * same for every engine.
  */
 auto EditMenuUidSelector(const GpgKeyPtr& key, const QString& uid) -> QString {
-  const auto uids = key->UIDs();
-  qsizetype position = -1;
-  for (qsizetype i = 0; i < uids.size(); ++i) {
-    if (uids[i].GetUID() == uid) {
-      position = i;
-      break;
-    }
-  }
-  if (position < 1) {
-    LOG_W() << "refusing to select user id at position:" << position;
-    return {};
-  }
-
   auto* g_key = GpgmeKeyOf(*key);
   for (auto* u = g_key != nullptr ? g_key->uids : nullptr; u != nullptr;
        u = u->next) {
@@ -100,77 +88,8 @@ auto DeleteUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
-  AutomatonNextStateHandler next_state_handler = [](AutomatonState state,
-                                                    const QString& status,
-                                                    const QString& args) {
-    auto tokens = args.split(' ');
-
-    switch (state) {
-      case GpgAutomatonHandler::kAS_START:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_SELECT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_SELECT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_COMMAND;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_COMMAND:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_BOOL" && args == "keyedit.remove.uid.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_QUIT:
-        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
-          return GpgAutomatonHandler::kAS_SAVE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_ERROR:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      default:
-        return GpgAutomatonHandler::kAS_ERROR;
-    };
-  };
-
-  AutomatonActionHandler action_handler =
-      [uid_selector](AutomatonHandelStruct& handler, AutomatonState state) {
-        switch (state) {
-          case GpgAutomatonHandler::kAS_SELECT:
-            return QString("uid %1").arg(uid_selector);
-          case GpgAutomatonHandler::kAS_COMMAND:
-            return QString("deluid");
-          case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-            handler.SetSuccess(true);
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_QUIT:
-            return QString("quit");
-          case GpgAutomatonHandler::kAS_SAVE:
-            handler.SetSuccess(true);
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_START:
-          case GpgAutomatonHandler::kAS_ERROR:
-          default:
-            return QString("");
-        }
-        return QString("");
-      };
-
-  auto [err, succ] =
-      auto_hdlr.DoInteract(key, next_state_handler, action_handler);
-  if (err != GPG_ERR_NO_ERROR) return FromGpgError(err);
-  // The interaction ended without saying why: no code of its own.
-  return succ ? GFError{} : FromGpgError(gpg_error(GPG_ERR_GENERAL));
+  return auto_hdlr.DoRemoveItem(key, QString("uid %1").arg(uid_selector),
+                                "deluid", "keyedit.remove.uid.okay");
 }
 
 auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
@@ -183,114 +102,9 @@ auto RevokeUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     return GFError::Application(GFErrorCode::kINVALID_VALUE);
   }
 
-  if (reason_code != 0 && reason_code != 4) {
-    LOG_W() << "illegal reason code: " << reason_code;
-    return GFError::Application(GFErrorCode::kINVALID_VALUE);
-  }
-
-  // dealing with reason text
-  auto reason_text_lines = GpgFrontend::SecureCreateSharedObject<QStringList>(
-      reason_text.split('\n', Qt::SkipEmptyParts));
-
-  AutomatonNextStateHandler next_state_handler = [](AutomatonState state,
-                                                    const QString& status,
-                                                    const QString& args) {
-    auto tokens = args.split(' ');
-
-    switch (state) {
-      case GpgAutomatonHandler::kAS_START:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_SELECT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_SELECT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_COMMAND;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_COMMAND:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_BOOL" && args == "keyedit.revoke.uid.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REASON_CODE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.text") {
-          return GpgAutomatonHandler::kAS_REASON_TEXT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REASON_TEXT:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.text") {
-          return GpgAutomatonHandler::kAS_REASON_TEXT;
-        } else if (status == "GET_BOOL" &&
-                   args == "ask_revocation_reason.okay") {
-          return GpgAutomatonHandler::kAS_REALLY_ULTIMATE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        } else if (status == "GET_LINE" &&
-                   args == "ask_revocation_reason.code") {
-          return GpgAutomatonHandler::kAS_REASON_CODE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_QUIT:
-        if (status == "GET_BOOL" && args == "keyedit.save.okay") {
-          return GpgAutomatonHandler::kAS_SAVE;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      case GpgAutomatonHandler::kAS_ERROR:
-        if (status == "GET_LINE" && args == "keyedit.prompt") {
-          return GpgAutomatonHandler::kAS_QUIT;
-        }
-        return GpgAutomatonHandler::kAS_ERROR;
-      default:
-        return GpgAutomatonHandler::kAS_ERROR;
-    };
-  };
-
-  AutomatonActionHandler action_handler =
-      [uid_selector, reason_code, reason_text_lines](
-          AutomatonHandelStruct& handler, AutomatonState state) {
-        switch (state) {
-          case GpgAutomatonHandler::kAS_SELECT:
-            return QString("uid %1").arg(uid_selector);
-          case GpgAutomatonHandler::kAS_COMMAND:
-            return QString("revuid");
-          case GpgAutomatonHandler::kAS_REASON_CODE:
-            return QString::number(reason_code);
-          case GpgAutomatonHandler::kAS_REASON_TEXT:
-            return reason_text_lines->isEmpty()
-                       ? QString("")
-                       : QString(reason_text_lines->takeFirst().toUtf8());
-          case GpgAutomatonHandler::kAS_REALLY_ULTIMATE:
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_QUIT:
-            return QString("quit");
-          case GpgAutomatonHandler::kAS_SAVE:
-            handler.SetSuccess(true);
-            return QString("Y");
-          case GpgAutomatonHandler::kAS_START:
-          case GpgAutomatonHandler::kAS_ERROR:
-          default:
-            return QString("");
-        }
-        return QString("");
-      };
-
-  auto [err, succ] =
-      auto_hdlr.DoInteract(key, next_state_handler, action_handler);
-  if (err != GPG_ERR_NO_ERROR) return FromGpgError(err);
-  // The interaction ended without saying why: no code of its own.
-  return succ ? GFError{} : FromGpgError(gpg_error(GPG_ERR_GENERAL));
+  return auto_hdlr.DoRevokeItem(key, QString("uid %1").arg(uid_selector),
+                                "revuid", "keyedit.revoke.uid.okay",
+                                reason_code, reason_text);
 }
 
 auto SetPrimaryUIDGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,

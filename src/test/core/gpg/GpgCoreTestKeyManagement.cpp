@@ -26,20 +26,32 @@
  *
  */
 
+#include <array>
+#include <atomic>
 #include <chrono>
+#include <optional>
 #include <thread>
 
 #include "GpgCoreTest.h"
 #include "core/GFConstants.h"
+#include "core/GpgCoreEngineTest.h"
+#include "core/function/gpg/GpgAdvancedOperator.h"
 #include "core/function/gpg/GpgAutomatonHandler.h"
 #include "core/function/gpg/GpgCommandExecutor.h"
+#include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgSmartCardManager.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/function/openpgp/UserIdOperation.h"
 #include "core/model/GpgImportInformation.h"
 #include "core/model/GpgSubKey.h"
+#include "core/module/ModuleManager.h"
+#include "core/thread/Task.h"
+#include "core/thread/TaskRunner.h"
 #include "core/utils/GpgUtils.h"
+#include "core/utils/IOUtils.h"
 
 static const char* test_private_key_data = R"(
 -----BEGIN PGP PRIVATE KEY BLOCK-----
@@ -112,6 +124,41 @@ cBEIUb80jrN959lF8eobqrVouY5GyvZXVZFGoXS4OTkFAwlEZxWBxJw=
 -----END PGP PRIVATE KEY BLOCK-----
 )";
 
+// Protected with the suite's passphrase ("abcdefg"): an Ed25519 certify-only
+// primary, a Curve25519 encryption subkey, an Ed25519 signing subkey, and two
+// user IDs. Every change to it needs the primary's passphrase.
+static const char* test_protected_private_key_data = R"(
+-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lIYEaxmnwRYJKwYBBAHaRw8BAQdAWKWqz6I/5DwTr8nCyQFeiJSqHpgPRcQt4rFj
+XX76TCj+BwMCTZooYUKqPBz/KQorGsBmxxMGPV3ISngv+qb/ohR3+tN2h5zgC4Jp
+OORp/gWQ4TQzUBTzes4Sr2JYq4jlPZLwOrGEkDGD6b2E7vD3aWhperQrRWRpdCBQ
+cm90ZWN0ZWQgPGVkaXQtcHJvdGVjdGVkQGV4YW1wbGUub3JnPoiQBBMWCgA4FiEE
+xwTvupQIV6hmExa/ZUp53mHSqDwFAmsZp8ECGwEFCwkIBwIGFQoJCAsCBBYCAwEC
+HgECF4AACgkQZUp53mHSqDyswgEA+zrwNQKzArwMhi/QrC+TOQJpcsCxzvGrk5OB
+EGAKPPgA/jGGlV3ma8kderHGXXVHVTzgdXjZlmnEixYEA+Do37cCtC9FZGl0IFBy
+b3RlY3RlZCBTZWNvbmQgPGVkaXQtc2Vjb25kQGV4YW1wbGUub3JnPoiQBBMWCgA4
+FiEExwTvupQIV6hmExa/ZUp53mHSqDwFAmsZp8gCGwEFCwkIBwIGFQoJCAsCBBYC
+AwECHgECF4AACgkQZUp53mHSqDwl4AEA5+KFhDmgrJYdutQLrbUQKHtUTCO71toQ
+U11359ugOZcBAOfugAfzUIqV5KbixMJCF03iszoP+TgRdMuBOK5xp+gBnIsEaxmn
+wxIKKwYBBAGXVQEFAQEHQJCKvTSMYUYC5KGmzsJRbVbwrkNmK4DKO1AuOl/ib8Ag
+AwEIB/4HAwLUFDcil+/aLv80l5DYKVchwXt1NUFHsmHoj47P7gSiltygEUl611mt
+yA7/I1CnmHN+wmvtiPmgfxivAFMWxnwG4MyaPYgk0lL7kWjVZ71HiHgEGBYKACAW
+IQTHBO+6lAhXqGYTFr9lSnneYdKoPAUCaxmnwwIbDAAKCRBlSnneYdKoPDHfAQD5
+S2VIuyCar6EKcpconaCZeWCM6F+mepCGx6lnIrU5MgD9FXIi7LvQ86WIZv9JewHy
+Ilh+HcQZypGI471sHZCM1wichgRrGafFFgkrBgEEAdpHDwEBB0AkfA5KtsjkcCHi
+I5dICpDc8L+IMjxE18ZOVUq952mlCv4HAwJv2See+NnIAf/NYcOmtqi7r8Y78FP5
+zu/aPwtPOYrcFMkHTTAQT+o7TEZWJ0J09PMVyNgCwxD3hWEpBw0cnRjdV2HTu2FB
+VTyCbCno4u5YiO8EGBYKACAWIQTHBO+6lAhXqGYTFr9lSnneYdKoPAUCaxmnxQIb
+AgCBCRBlSnneYdKoPHYgBBkWCgAdFiEE0pT4bhbj/lgDMNflZPckQPedrLoFAmsZ
+p8UACgkQZPckQPedrLqMfgEA2lW2Jd6YXY73oIMt+Gi7LWj4HvW09hHaOP/uZHHa
+PnwBAKjxBQtjFJyTDlndsZXFZwWvHOTGKNZ9mrkkYmC+wsIMoEAA/3HtTNkzBVYZ
+retpgyDvdTX9sleVuBRtYC+VSI0e9/8eAQDWEDM1FPpEwV2IzovD2JlHonksAtWS
+VSpCP+M82CaLAg==
+=3Kj0
+-----END PGP PRIVATE KEY BLOCK-----
+)";
+
 namespace GpgFrontend::Test {
 
 TEST_F(GpgCoreTest, CoreDeleteSubkeyTestA) {
@@ -146,6 +193,44 @@ TEST_F(GpgCoreTest, CoreDeleteSubkeyTestA) {
   ASSERT_EQ(s_key[2].ID(), "CE038203C4D03C3D");
 
   KeyManagementOperation::GetInstance(kGpgChannelForUnitTest).DeleteKey(key);
+}
+
+// A subkey's ID names that subkey whether the cache has listed its key yet or
+// not. On a miss it used to name the key pair, so the same ID was another kind
+// of recipient before the next refresh than after it.
+TEST_F(GpgCoreTest, CoreSubkeyIdIsTheSubkeyOnACacheMissTest) {
+  constexpr auto kSubkeyId = "2D1F9FC59B568A8C";
+  auto& keys = GpgKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  auto& repo = AbstractKeyRepository::GetInstance(kGpgChannelForUnitTest);
+  keys.FlushKeyCache();
+  ASSERT_EQ(keys.GetKeyPtr("822D7E13F5B85D7D", false), nullptr);
+
+  // Imported behind the cache's back, as another program would.
+  const auto key_file = CreateTempFileAndWriteData(
+      GFBuffer(QString::fromLatin1(test_private_key_data)));
+  const auto [exit_code, out, err] =
+      GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+          .GpgExecuteSync({{}, {"--batch", "--import", key_file}});
+  ASSERT_EQ(exit_code, 0) << err.toStdString();
+
+  const auto cold = repo.GetKey(kSubkeyId);
+  ASSERT_TRUE(cold != nullptr);
+  EXPECT_EQ(cold->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+  EXPECT_EQ(cold->ID(), kSubkeyId);
+
+  repo.FlushCache();
+  const auto warm = repo.GetKey(kSubkeyId);
+  ASSERT_TRUE(warm != nullptr);
+  EXPECT_EQ(warm->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+  EXPECT_EQ(warm->ID(), kSubkeyId);
+
+  // The key pair's own ID still names the key pair.
+  const auto pair = repo.GetKey("822D7E13F5B85D7D");
+  ASSERT_TRUE(pair != nullptr);
+  EXPECT_EQ(pair->KeyType(), GpgAbstractKeyType::kGPG_KEY);
+
+  KeyManagementOperation::GetInstance(kGpgChannelForUnitTest).DeleteKey(pair);
+  keys.FlushKeyCache();
 }
 
 TEST_F(GpgCoreTest, CoreSetOwnerTrustA) {
@@ -509,6 +594,131 @@ TEST_F(GpgCoreTest, CoreCommandExecutorSyncCallsCallbackTest) {
   EXPECT_TRUE(out.contains("gpg"));
 }
 
+// A command waited for on a task runner must not start that runner's next
+// task inside the wait. It used to wait in an event loop there, which ran the
+// queued task nested in the waiting one, so it ended first.
+namespace {
+
+// A task's end runs on the application's thread, which then posts the task's
+// deletion back to the runner's thread. A test that drops its own runner
+// first stops that thread while the post is under way, which corrupts the
+// dying thread's posted-event list (under ASan, a negative-size memmove in
+// QCoreApplication::postEvent). Such a test waits for its tasks to be gone
+// before it lets the runner go.
+void ReleaseWhenDestroyed(Thread::Task* task, QSemaphore& destroyed) {
+  QObject::connect(task, &QObject::destroyed, task,
+                   [&destroyed]() { destroyed.release(); },
+                   Qt::DirectConnection);
+}
+
+}  // namespace
+
+TEST_F(GpgCoreTest, CoreCommandExecutorSyncDoesNotNestQueuedTasksTest) {
+  auto runner = QSharedPointer<Thread::TaskRunner>::create();
+  runner->Start();
+
+  std::atomic<bool> waiting{false};
+  std::atomic<bool> ran_inside_the_wait{false};
+  std::atomic<int> exit_code{-100};
+  QSemaphore ended;
+  QSemaphore destroyed;
+
+  auto* waiting_task = new Thread::Task(
+      [&](const DataObjectPtr&) -> int {
+        auto* queued_task = new Thread::Task(
+            [&](const DataObjectPtr&) -> int {
+              ran_inside_the_wait = waiting.load();
+              ended.release();
+              return 0;
+            },
+            "queued_behind_the_command");
+        ReleaseWhenDestroyed(queued_task, destroyed);
+        runner->PostTask(queued_task);
+
+        waiting = true;
+        exit_code =
+            std::get<0>(GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+                            .GpgExecuteSync({{}, {"--version"}}));
+        waiting = false;
+        ended.release();
+        return 0;
+      },
+      "waits_for_a_command");
+  ReleaseWhenDestroyed(waiting_task, destroyed);
+  runner->PostTask(waiting_task);
+
+  ASSERT_TRUE(ended.tryAcquire(2, 60000));
+  EXPECT_EQ(exit_code.load(), 0);
+  EXPECT_FALSE(ran_inside_the_wait.load());
+  ASSERT_TRUE(destroyed.tryAcquire(2, 60000));
+}
+
+// Waited for on the thread that runs the commands, a command still runs: it
+// cannot be posted there and waited for.
+TEST_F(GpgCoreTest, CoreCommandExecutorSyncOnItsOwnRunnerTest) {
+  auto runner = QSharedPointer<Thread::TaskRunner>::create();
+  runner->Start();
+
+  std::atomic<int> exit_code{-100};
+  std::atomic<int> callbacks{0};
+  QSemaphore ended;
+  QSemaphore destroyed;
+
+  auto* task = new Thread::Task(
+      [&](const DataObjectPtr&) -> int {
+        {
+          // Scoped: the context holds the runner, and must let it go before
+          // the test can, or the runner's last reference goes on its own
+          // thread.
+          auto context = GpgCommandExecutor::ExecuteContext{
+              {},
+              {"--version"},
+              [&](int, const QByteArray&, const QByteArray&) { ++callbacks; },
+              runner};
+          exit_code = std::get<0>(
+              GpgCommandExecutor::GetInstance(kGpgChannelForUnitTest)
+                  .GpgExecuteSync(context));
+        }
+        ended.release();
+        return 0;
+      },
+      "waits_on_its_own_runner");
+  ReleaseWhenDestroyed(task, destroyed);
+  runner->PostTask(task);
+
+  ASSERT_TRUE(ended.tryAcquire(1, 60000));
+  EXPECT_EQ(exit_code.load(), 0);
+  EXPECT_EQ(callbacks.load(), 1);
+  ASSERT_TRUE(destroyed.tryAcquire(1, 60000));
+}
+
+// Several commands waited for together off the application's thread: every
+// callback is called, on the waiting thread, before the wait returns.
+TEST_F(GpgCoreTest, CoreCommandExecutorConcurrentSyncCallsEveryCallbackTest) {
+  const auto gpg = Module::RetrieveRTValueTypedOrDefault<>(
+      "core", "gpgme.ctx.app_path", QString{});
+  ASSERT_FALSE(gpg.isEmpty());
+
+  QList<QThread*> called_on;
+  QList<int> codes;
+  GpgCommandExecutor::ExecuteContexts contexts;
+  for (int i = 0; i < 3; ++i) {
+    contexts.append({gpg,
+                     {"--version"},
+                     [&](int code, const QByteArray&, const QByteArray&) {
+                       called_on.append(QThread::currentThread());
+                       codes.append(code);
+                     }});
+  }
+  GpgCommandExecutor::ExecuteConcurrentlySync(contexts);
+
+  ASSERT_EQ(codes.size(), 3);
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(codes[i], 0);
+    EXPECT_EQ(called_on[i], QThread::currentThread());
+  }
+}
+
 TEST(GpgSmartCardVersionTest, ScdaemonTwoThreeZeroItselfIsSupported) {
   EXPECT_TRUE(GpgSmartCardManager::IsSCDVersionSupported(u"2.3.0"_s));
   EXPECT_TRUE(GpgSmartCardManager::IsSCDVersionSupported(u"2.4.7"_s));
@@ -533,48 +743,6 @@ TEST_F(GpgCoreTest, CoreBuildKeyToCardCommand) {
   EXPECT_EQ(GpgSmartCardManager::BuildKeyToCardCommand("ABCDEF", "", 3,
                                                        "20230115T091530", ""),
             "KEYTOCARD --force ABCDEF - OPENPGP.3 20230115T091530");
-}
-
-// FirstKeyPacketVersion reads the version byte out of a Public-Key packet's
-// framing. It is the guard that rejects GnuPG v5 ECDH keys (which rPGP cannot
-// parse) before they reach the rPGP KDF derivation. Crafted headers exercise
-// both packet-header formats and the reject cases without needing a real key.
-TEST_F(GpgCoreTest, CoreFirstKeyPacketVersion) {
-  auto buf = [](std::initializer_list<unsigned char> bytes) {
-    QByteArray a;
-    for (auto b : bytes) a.append(static_cast<char>(b));
-    return GFBuffer(a);
-  };
-
-  // old-format Public-Key packet (tag 6, 2-octet length: 0x99), version byte
-  EXPECT_EQ(
-      GpgSmartCardManager::FirstKeyPacketVersion(buf({0x99, 0x00, 0x0A, 4})),
-      4);
-  EXPECT_EQ(
-      GpgSmartCardManager::FirstKeyPacketVersion(buf({0x99, 0x00, 0x0A, 5})),
-      5);
-  EXPECT_EQ(
-      GpgSmartCardManager::FirstKeyPacketVersion(buf({0x99, 0x00, 0x0A, 6})),
-      6);
-
-  // old-format with 1-octet length (0x98)
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(buf({0x98, 0x0A, 5})),
-            5);
-
-  // new-format Public-Key packet (0xC6) with a short (<192) one-octet length
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(buf({0xC6, 0x0A, 6})),
-            6);
-
-  // not a key packet (0x88 = old-format signature, tag 2) -> unknown
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(buf({0x88, 0x0A, 4})),
-            0);
-
-  // first byte without the packet-header bit set -> unknown
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(buf({0x04, 0x00})), 0);
-
-  // truncated / empty input -> unknown
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(buf({0x99})), 0);
-  EXPECT_EQ(GpgSmartCardManager::FirstKeyPacketVersion(GFBuffer()), 0);
 }
 
 // MoveKeyToCard validates its arguments before ever touching the agent, so the
@@ -623,7 +791,7 @@ TEST_F(GpgCoreTest, CoreMoveKeyToCardValidationA) {
   for (int i = 0; i < static_cast<int>(subkeys.size()) && !checked_mismatch;
        i++) {
     const auto& sk = subkeys[i];
-    if (!sk.IsSecretKey()) continue;
+    if (!sk.IsPrivateKey()) continue;
     const auto candidates = GpgSmartCardManager::CandidateSlots(sk);
     for (int slot : {1, 2, 3}) {
       if (candidates.contains(slot)) continue;
@@ -642,6 +810,238 @@ TEST_F(GpgCoreTest, CoreMoveKeyToCardValidationA) {
 
   KeyManagementOperation::GetInstance(kGpgFrontendDefaultChannel)
       .DeleteKey(key);
+}
+
+namespace {
+
+constexpr auto kProtectedKeyId = "654A79DE61D2A83C";
+
+std::atomic<int> g_protected_prompts{0};
+
+auto WriteKeyPassphrase(int fd, const QByteArray& passphrase) -> gpgme_error_t {
+  const auto line = passphrase + "\n";
+  return gpgme_io_writen(fd, line.constData(), line.size()) == 0
+             ? GPG_ERR_NO_ERROR
+             : GPG_ERR_CANCELED;
+}
+
+auto CountingPassphraseCb(void*, const char*, const char*, int, int fd)
+    -> gpgme_error_t {
+  g_protected_prompts++;
+  return WriteKeyPassphrase(fd, "abcdefg");
+}
+
+auto WrongPassphraseCb(void*, const char*, const char*, int, int fd)
+    -> gpgme_error_t {
+  g_protected_prompts++;
+  return WriteKeyPassphrase(fd, "not-the-passphrase");
+}
+
+void SetKeyEditPassphraseCb(gpgme_passphrase_cb_t cb) {
+  auto& ctx = GpgCtx(OpenPGPContext::GetInstance(kGpgChannelForUnitTest));
+  ctx.SetPassphraseCb(ctx.DefaultContext(), cb);
+  ctx.SetPassphraseCb(ctx.BinaryContext(), cb);
+}
+
+/// Puts the suite's own callback back however the test ends.
+struct RestoreKeyEditPassphraseCb {
+  RestoreKeyEditPassphraseCb() = default;
+  RestoreKeyEditPassphraseCb(const RestoreKeyEditPassphraseCb&) = delete;
+  auto operator=(const RestoreKeyEditPassphraseCb&)
+      -> RestoreKeyEditPassphraseCb& = delete;
+  ~RestoreKeyEditPassphraseCb() { SetKeyEditPassphraseCb(TestPassphraseCb); }
+};
+
+auto ImportProtectedKey() -> GpgKeyPtr {
+  auto info = KeyImportExportOperation::GetInstance().ImportKey(
+      GFBuffer(QString::fromLatin1(test_protected_private_key_data)));
+  if (info == nullptr || info->imported != 1) return nullptr;
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  return GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+      .GetKeyPtr(kProtectedKeyId);
+}
+
+auto ReloadProtectedKey() -> GpgKeyPtr {
+  GpgKeyRepository::GetInstance().FlushKeyCache();
+  return GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+      .GetKeyPtr(kProtectedKeyId);
+}
+
+/// The user ID listed after the first, which the core lets be revoked.
+auto NotTheFirstUid(const GpgKeyPtr& key) -> std::optional<GpgUID> {
+  const auto uids = key->UIDs();
+  if (uids.size() < 2) return std::nullopt;
+  return uids.at(1);
+}
+
+auto UidWithEmail(const GpgKeyPtr& key, const QString& email)
+    -> std::optional<GpgUID> {
+  for (const auto& uid : key->UIDs()) {
+    if (uid.GetEmail() == email) return uid;
+  }
+  return std::nullopt;
+}
+
+/// Makes gpg-agent forget the passphrase, so the next change asks for it.
+void ForgetCachedPassphrases() {
+  ASSERT_TRUE(GpgAdvancedOperator::GetInstance(kGpgChannelForUnitTest)
+                  .ClearGpgPasswordCache());
+}
+
+}  // namespace
+
+// While gpg asks for the key's passphrase it reports so in status lines
+// (USERID_HINT, NEED_PASSPHRASE, INQUIRE_MAXLEN, or PINENTRY_LAUNCHED), in
+// whatever state the dialogue is in. The revocation tables took them for an
+// unexpected answer and aborted, so on a protected key nothing was revoked.
+TEST_F(GpgCoreTest, CoreRevokeOnAProtectedKeyAnswersThePassphraseTest) {
+  RestoreKeyEditPassphraseCb restore;
+  SetKeyEditPassphraseCb(CountingPassphraseCb);
+
+  auto key = ImportProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_EQ(key->SubKeys().size(), 3);
+  const auto second = NotTheFirstUid(key);
+  ASSERT_TRUE(second.has_value());
+
+  ForgetCachedPassphrases();
+  g_protected_prompts = 0;
+  auto err = KeyManagementOperation::GetInstance().RevokeSubkeySync(
+      key, 1, 1, "superseded");
+  EXPECT_TRUE(err.Ok()) << "native " << err.native;
+  EXPECT_GE(g_protected_prompts.load(), 1) << "the passphrase was not asked";
+
+  ForgetCachedPassphrases();
+  g_protected_prompts = 0;
+  err = UserIdOperation::GetInstance().RevokeUIDSync(key, second->GetUID(), 4,
+                                                     "no longer used");
+  EXPECT_TRUE(err.Ok()) << "native " << err.native;
+  EXPECT_GE(g_protected_prompts.load(), 1) << "the passphrase was not asked";
+
+  key = ReloadProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_FALSE(key->IsRevoked());
+  EXPECT_TRUE(key->SubKeys().at(1).IsRevoked());
+  EXPECT_FALSE(key->SubKeys().at(2).IsRevoked());
+  const auto revoked = UidWithEmail(key, second->GetEmail());
+  ASSERT_TRUE(revoked.has_value());
+  EXPECT_TRUE(revoked->GetRevoked());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+}
+
+// A wrong passphrase ends the dialogue with gpg's own reason, not an abort
+// with none, and nothing is revoked.
+TEST_F(GpgCoreTest, CoreRevokeWithAWrongPassphraseSaysSoTest) {
+  RestoreKeyEditPassphraseCb restore;
+  SetKeyEditPassphraseCb(WrongPassphraseCb);
+
+  auto key = ImportProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+
+  ForgetCachedPassphrases();
+  g_protected_prompts = 0;
+  const auto err = KeyManagementOperation::GetInstance().RevokeSubkeySync(
+      key, 1, 1, "superseded");
+  EXPECT_FALSE(err.Ok());
+  EXPECT_EQ(err.code, GFErrorCode::kBAD_PASSPHRASE) << "native " << err.native;
+  EXPECT_GE(g_protected_prompts.load(), 1);
+
+  key = ReloadProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_FALSE(key->SubKeys().at(1).IsRevoked());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+}
+
+// gpg ends a dialogue it changed nothing in without an error of its own: a
+// command it refused, or a part already revoked. That used to read as done.
+// Index 0 is the primary: "key 0" selects nothing, and gpg answers revkey
+// with nothing selected by revoking the whole key.
+TEST_F(GpgCoreTest, CoreKeyEditsGpgDidNotSaveFailTest) {
+  RestoreKeyEditPassphraseCb restore;
+  SetKeyEditPassphraseCb(CountingPassphraseCb);
+
+  auto key = ImportProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  const auto second = NotTheFirstUid(key);
+  ASSERT_TRUE(second.has_value());
+  auto& op = KeyManagementOperation::GetInstance();
+
+  auto err = op.DeleteSubkeySync(key, 0);
+  EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE);
+  err = op.RevokeSubkeySync(key, 0, 1, "test");
+  EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE);
+  key = ReloadProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_FALSE(key->IsRevoked());
+  EXPECT_EQ(key->SubKeys().size(), 3);
+
+  ASSERT_TRUE(op.RevokeSubkeySync(key, 2, 1, "test").Ok());
+  EXPECT_FALSE(op.RevokeSubkeySync(key, 2, 1, "test").Ok())
+      << "revoking a revoked subkey changed nothing";
+
+  auto& uid_op = UserIdOperation::GetInstance();
+  ASSERT_TRUE(uid_op.RevokeUIDSync(key, second->GetUID(), 4, "test").Ok());
+  EXPECT_FALSE(uid_op.RevokeUIDSync(key, second->GetUID(), 4, "test").Ok())
+      << "revoking a revoked user ID changed nothing";
+
+  key = ReloadProtectedKey();
+  ASSERT_TRUE(key != nullptr);
+  EXPECT_FALSE(key->IsRevoked());
+  EXPECT_TRUE(key->SubKeys().at(2).IsRevoked());
+
+  KeyManagementOperation::GetInstance().DeleteKey(key);
+}
+
+// Status lines that only report progress (a passphrase or PIN asked for, a
+// card at work, the keys a card's "fetch" imported) never reach a state
+// table, whatever state it is in; gpg's ERROR ends the dialogue with gpg's
+// reason. A line nothing knows still goes to the table.
+TEST(GpgAutomatonStatusTest, ProgressLinesDoNotReachTheTables) {
+  int table_calls = 0;
+  AutomatonHandelStruct handle(true, QString());
+  handle.SetHandler(
+      [&table_calls](AutomatonState, const QString&, const QString&) {
+        table_calls++;
+        return GpgAutomatonHandler::kAS_ERROR;
+      },
+      [](AutomatonHandelStruct&, AutomatonState) { return QString(); });
+  handle.SetStatus(GpgAutomatonHandler::kAS_COMMAND);
+  handle.SetSuccess(true);
+
+  const std::array<std::pair<const char*, const char*>, 12> progress = {{
+      {"USERID_HINT", "654A79DE61D2A83C Edit Protected"},
+      {"NEED_PASSPHRASE", "654A79DE61D2A83C 654A79DE61D2A83C 22 0"},
+      {"INQUIRE_MAXLEN", "100"},
+      {"PINENTRY_LAUNCHED", "4242 gnome3 1.3.1 - - - 0"},
+      {"NEED_PASSPHRASE_PIN", "OPENPGP 3 D2760001240100000006"},
+      {"NEED_PASSPHRASE_SYM", "9 3 2"},
+      {"GOOD_PASSPHRASE", ""},
+      {"PROGRESS", "card_busy w 0 0"},
+      {"IMPORTED", "654A79DE61D2A83C Edit Protected"},
+      {"IMPORT_OK", "1 C704EFBA940857A8661316BF654A79DE61D2A83C"},
+      {"IMPORT_RES", "1 0 1 0 0 0 0 0 0 0 0 0 0 0 0"},
+      {"SC_OP_SUCCESS", ""},
+  }};
+  for (const auto& [status, args] : progress) {
+    EXPECT_EQ(InteratorCbFunc(&handle, status, args, -1), GPG_ERR_NO_ERROR)
+        << status;
+  }
+  EXPECT_EQ(table_calls, 0);
+  EXPECT_EQ(handle.CurrentStatus(), GpgAutomatonHandler::kAS_COMMAND);
+  EXPECT_TRUE(handle.Success());
+
+  const auto bad = InteratorCbFunc(&handle, "ERROR", "keysig 67108875", -1);
+  EXPECT_EQ(gpg_err_code(bad), GPG_ERR_BAD_PASSPHRASE);
+  EXPECT_FALSE(handle.Success());
+  EXPECT_EQ(table_calls, 0);
+
+  handle.SetSuccess(true);
+  EXPECT_NE(InteratorCbFunc(&handle, "SOMETHING_NEW", "", -1),
+            GPG_ERR_NO_ERROR);
+  EXPECT_EQ(table_calls, 1);
+  EXPECT_FALSE(handle.Success());
 }
 
 }  // namespace GpgFrontend::Test

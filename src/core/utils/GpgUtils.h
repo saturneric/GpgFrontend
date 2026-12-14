@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <mutex>
 #include <optional>
 
 #include "core/GFCoreRust.h"
@@ -37,6 +38,7 @@
 #include "core/struct/settings_object/KeyDatabaseItemSO.h"
 #include "core/typedef/CoreTypedef.h"
 #include "core/typedef/GpgTypedef.h"
+#include "core/utils/FilesystemUtils.h"
 
 namespace GpgFrontend {
 
@@ -360,8 +362,8 @@ auto GF_CORE_EXPORT ScanManagedKeyDatabaseDir(const QString& app_data_path)
  * @brief The scanned folders no configuration refers to: the Recycle Bin.
  *
  * A folder is left out when any of @p referenced_paths is the same location,
- * however either is spelled, and when its name is reserved for the built-in
- * database.
+ * however either is spelled, or lies inside it or holds it, and when its name
+ * is reserved for the built-in database.
  *
  * @param discovered what ScanManagedKeyDatabaseDir() found
  * @param referenced_paths every folder the settings, the Runtime or a pending
@@ -662,13 +664,28 @@ void GF_CORE_EXPORT
 PersistKeyDatabaseList(const QList<KeyDatabaseItemSO>& key_dbs);
 
 /**
+ * @brief Held by every write of the stored key database list.
+ *
+ * A reconciled list is written back from whichever thread read the list, and
+ * checked against the store under this lock first. A writer that does not
+ * hold it can land between that check and the write and be undone. Hold it
+ * only around the write itself (SettingsObject::Store() and Commit()): the
+ * list must not be read through GetKeyDatabasesBySettings() while it is held.
+ *
+ * @return the held lock
+ */
+[[nodiscard]] auto GF_CORE_EXPORT LockKeyDatabaseListWrites()
+    -> std::unique_lock<std::mutex>;
+
+/**
  * @brief Write a reconciled list back, unless that would undo someone else.
  *
  * Nothing is written when reconciling changed nothing, and nothing when the
  * stored list is no longer @p loaded: another thread -- the settings dialog,
  * while a key database apply reads the list on a worker -- wrote it since,
  * and its change is kept; the next read reconciles it. The check and the
- * write are one step against other calls of this.
+ * write are one step against every writer that holds
+ * LockKeyDatabaseListWrites().
  *
  * @param loaded the list as read before reconciling
  * @param reconciled what reconciling made of it
@@ -790,19 +807,6 @@ auto GF_CORE_EXPORT DecideKeyDatabasePathAction(bool exists_as_dir,
     -> KeyDatabasePathAction;
 
 /**
- * @brief Whether @p path is @p dir or lies under it, judged on the cleaned
- * absolute paths, a whole segment at a time.
- *
- * "<dir>/../elsewhere" is not inside, and "<dir>-other" is not under "<dir>".
- * Links are not resolved.
- *
- * @param path the path to judge
- * @param dir the directory
- */
-auto GF_CORE_EXPORT IsPathInsideDirectory(const QString& path,
-                                          const QString& dir) -> bool;
-
-/**
  * @brief Keep only the databases that resolved to a real directory, re-seeding
  * the DEFAULT database when that leaves nothing behind.
  *
@@ -864,6 +868,17 @@ auto GF_CORE_EXPORT ResolveKeyDatabaseResourceId(const QString& backend_type,
  */
 auto GF_CORE_EXPORT IsSameKeyDatabaseLocation(const QString& a,
                                               const QString& b) -> bool;
+
+/**
+ * @brief Whether removing one of two key database paths touches the other.
+ *
+ * The same directory, or one inside the other: a database kept in a folder
+ * of a managed database's folder, or one whose folder holds it, goes with it.
+ *
+ * @return true when the two physical directories overlap
+ */
+auto GF_CORE_EXPORT KeyDatabaseLocationsOverlap(const QString& a,
+                                                const QString& b) -> bool;
 
 /**
  * @brief Keep only the first of several databases at one location.
@@ -980,16 +995,6 @@ auto GF_CORE_EXPORT ConvertKey2GpgKeyList(int channel,
 auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
                                        const GpgAbstractKeyPtrList& keys)
     -> QList<GpgKey>;
-
-/**
- * @brief Return a string describing the usage flags of an abstract key (e.g.
- * "ESCA").
- *
- * @param key abstract key to inspect
- * @return usage string composed of capability letters
- */
-auto GF_CORE_EXPORT GetUsagesByAbstractKey(const GpgAbstractKey* key)
-    -> QString;
 
 /**
  * @brief Return whether the given key ID refers to a key group rather than a

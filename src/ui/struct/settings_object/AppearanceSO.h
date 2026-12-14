@@ -33,6 +33,18 @@
 namespace GpgFrontend::UI {
 
 struct AppearanceSO {
+  /// The SettingsObject it is kept in.
+  static constexpr auto kName = "general_settings_state";
+
+  /// What the Appearance page offers. A stored value outside these is read as
+  /// the default, so nothing that uses one has to check it again.
+  static constexpr int kMinFontSize = 9;
+  static constexpr int kMaxFontSize = 18;
+  static constexpr int kMinTabSize = 1;
+  static constexpr int kMaxTabSize = 16;
+  static constexpr int kMinIconSize = 12;
+  static constexpr int kMaxIconSize = 64;
+
   QString text_editor_font_family;
   int text_editor_tab_size = 4;
   QString info_board_font_family;
@@ -48,42 +60,39 @@ struct AppearanceSO {
   int tool_bar_crypto_default_operas =
       GpgOperation::kENCRYPT | GpgOperation::kDECRYPT;
 
-  bool save_window_state = true;
-
   explicit AppearanceSO(const QJsonObject& j) {
     if (const auto v = j["text_editor_font_family"]; v.isString()) {
       text_editor_font_family = v.toString();
     }
-    if (const auto v = j["text_editor_font_size"]; v.isDouble()) {
-      text_editor_font_size = v.toInt();
-    }
-    if (const auto v = j["text_editor_tab_size"]; v.isDouble()) {
-      text_editor_tab_size = v.toInt();
-    }
+    // A number from the profile, kept only when it is in [low, high].
+    const auto read = [&j](const char* key, int& field, int low, int high) {
+      if (const auto v = j[key]; v.isDouble()) {
+        const auto n = v.toInt(low - 1);
+        if (n >= low && n <= high) field = n;
+      }
+    };
+    read("text_editor_font_size", text_editor_font_size, kMinFontSize,
+         kMaxFontSize);
+    read("text_editor_tab_size", text_editor_tab_size, kMinTabSize,
+         kMaxTabSize);
     if (const auto v = j["info_board_font_family"]; v.isString()) {
       info_board_font_family = v.toString();
     }
-    if (const auto v = j["info_board_font_size"]; v.isDouble()) {
-      info_board_font_size = v.toInt();
-    }
-    if (const auto v = j["tool_bar_icon_width"]; v.isDouble()) {
-      tool_bar_icon_width = v.toInt();
-    }
-    if (const auto v = j["tool_bar_icon_height"]; v.isDouble()) {
-      tool_bar_icon_height = v.toInt();
-    }
-    if (const auto v = j["tool_bar_button_style"]; v.isDouble()) {
-      tool_bar_button_style = static_cast<Qt::ToolButtonStyle>(v.toInt());
-    }
+    read("info_board_font_size", info_board_font_size, kMinFontSize,
+         kMaxFontSize);
+    read("tool_bar_icon_width", tool_bar_icon_width, kMinIconSize,
+         kMaxIconSize);
+    read("tool_bar_icon_height", tool_bar_icon_height, kMinIconSize,
+         kMaxIconSize);
+    auto style = static_cast<int>(tool_bar_button_style);
+    read("tool_bar_button_style", style, Qt::ToolButtonIconOnly,
+         Qt::ToolButtonFollowStyle);
+    tool_bar_button_style = static_cast<Qt::ToolButtonStyle>(style);
     if (const auto v = j["tool_bar_crypto_operas_type"]; v.isDouble()) {
       tool_bar_crypto_operas_type = static_cast<int>(v.toInt());
     }
     if (const auto v = j["tool_bar_crypto_default_operas"]; v.isDouble()) {
       tool_bar_crypto_default_operas = static_cast<int>(v.toInt());
-    }
-
-    if (const auto v = j["save_window_state"]; v.isBool()) {
-      save_window_state = v.toBool();
     }
   }
 
@@ -99,8 +108,6 @@ struct AppearanceSO {
     j["tool_bar_button_style"] = tool_bar_button_style;
     j["tool_bar_crypto_operas_type"] = tool_bar_crypto_operas_type;
     j["tool_bar_crypto_default_operas"] = tool_bar_crypto_default_operas;
-
-    j["save_window_state"] = save_window_state;
     return j;
   }
 };

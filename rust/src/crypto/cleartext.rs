@@ -40,8 +40,9 @@ use std::io::BufRead;
 use super::*;
 
 /// The longest line of signed text that is read. A longer one is refused
-/// rather than held.
-const MAX_LINE: usize = 16 << 20;
+/// rather than held. The signer takes no longer line either, so it never
+/// makes a message this reader refuses.
+pub(super) const MAX_LINE: usize = 16 << 20;
 
 /// The most the header lines, or the signature block, may take up.
 const MAX_FRAME: usize = 16 << 20;
@@ -57,7 +58,11 @@ fn invalid(what: &str) -> GfrStatus {
 /// Read the next line of `input`, with its `\n`, into `line`, replacing what
 /// it held. False at the end of the input. A line longer than `limit` is
 /// refused.
-fn next_line<B: BufRead>(input: &mut B, line: &mut Vec<u8>, limit: usize) -> std::io::Result<bool> {
+pub(super) fn next_line<B: BufRead>(
+    input: &mut B,
+    line: &mut Vec<u8>,
+    limit: usize,
+) -> std::io::Result<bool> {
     line.clear();
     loop {
         let available = input.fill_buf()?;
@@ -83,7 +88,7 @@ fn next_line<B: BufRead>(input: &mut B, line: &mut Vec<u8>, limit: usize) -> std
 /// A line of signed text as it is signed (RFC 9580 §7.1): without its line
 /// ending, its dash escape or trailing spaces and tabs, as rPGP's
 /// `dash_unescape_and_trim` makes it.
-fn signed_form(line: &str) -> &str {
+pub(super) fn signed_form(line: &str) -> &str {
     let content = line
         .strip_suffix("\r\n")
         .or_else(|| line.strip_suffix('\n'))
@@ -246,9 +251,22 @@ where
     // Per-index attribution over the spooled text, rewound for every attempt
     // as the detached stream verifier does it.
     let io_failed = std::cell::Cell::new(false);
-    attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-        signature_verdict_stream(cert, &sig_packets[i], &mut spool, channel, t, &io_failed)
-    });
+    attribute_entries(
+        &mut signatures,
+        &certs,
+        &mut is_verified,
+        |i, cert, t, now| {
+            signature_verdict_stream(
+                cert,
+                &sig_packets[i],
+                &mut spool,
+                channel,
+                t,
+                now,
+                &io_failed,
+            )
+        },
+    );
     mark_uncheckable(
         &mut signatures,
         sig_packets.iter().map(signature_is_checkable),
@@ -349,6 +367,8 @@ mod cleartext_stream_tests {
             b"\n\n\n",
             b"a lone\rcarriage return\n",
             b"two carriage returns\r\r\n",
+            b"whitespace after\t\r \na carriage return\n",
+            b"whitespace around \r\t\na carriage return\n",
         ] {
             for key in [&*keys::V4_SIGN, &*keys::V6_SIGN] {
                 let (res, _) = verify(&sign(text, key), key);

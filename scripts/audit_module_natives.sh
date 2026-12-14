@@ -233,6 +233,9 @@ audit_elf() {
       fail "$ns/$(basename "$file"): its RUNPATH names \"$rpath_entry\", which
         is a build-tree path and will not exist on a user's machine"
     fi
+    # '${ORIGIN}' is the literal spelling the dynamic linker expands, not a
+    # shell expansion.
+    # shellcheck disable=SC2016
     [[ "$rpath_entry" == \$ORIGIN* || "$rpath_entry" == '${ORIGIN}'* ]] \
       && origin_seen=1
   done
@@ -252,6 +255,8 @@ audit_elf() {
   if [[ -n "$QT_RELATIVE" && $entry -eq 1 ]]; then
     local reachable=0
     for rpath_entry in "${entries[@]}"; do
+      # The literal '${ORIGIN}' again.
+      # shellcheck disable=SC2016
       [[ "$rpath_entry" == \$ORIGIN* || "$rpath_entry" == '${ORIGIN}'* ]] \
         || continue
       local resolved="${rpath_entry/\$\{ORIGIN\}/$native_dir}"
@@ -285,8 +290,20 @@ audit_elf() {
            sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
 }
 
+# The libraries a Mach-O file loads. `otool -L` prints the path header, then a
+# dylib's OWN install name (LC_ID_DYLIB), then its dependencies. The own name
+# is dropped by value, as verify_macos_bundle_modules.sh does: left in, every
+# dylib named itself, so no helper could ever be reported as an orphan.
+macho_deps() {
+  local own_id
+  own_id="$(otool -D "$1" 2>/dev/null | sed -n '2s/^[[:space:]]*//p')"
+  otool -L "$1" 2>/dev/null | tail -n +2 |
+    sed 's/^[[:space:]]*//;s/ (compatibility.*//' |
+    grep -vxF -e "$own_id"
+}
+
 audit_macho() {
-  local file="$1" ns="$2"
+  local file="$1" ns="$2" native_dir="$3"
   local install_name
 
   install_name="$(otool -D "$file" 2>/dev/null | sed -n '2p')"
@@ -298,15 +315,24 @@ audit_macho() {
   while read -r dep; do
     [[ -z "$dep" ]] && continue
     case "$dep" in
-      @loader_path/*|@rpath/*|@executable_path/*) ;;
+      @loader_path/*|@rpath/*|@executable_path/*)
+        # As for ELF and PE: a module-owned library must be in native/.
+        case "${dep##*/}" in
+          libgf_mod_*|libgf_mail_*)
+            if [[ ! -e "$native_dir/${dep##*/}" ]]; then
+              fail "$ns/$(basename "$file"): it loads \"$dep\", which is
+        module-owned and is not in this namespace"
+            fi
+            ;;
+        esac
+        ;;
       /usr/lib/*|/System/*) ;;
       *)
         fail "$ns/$(basename "$file"): it loads \"$dep\", which is neither
         relocatable nor a system library"
         ;;
     esac
-  done < <(otool -L "$file" 2>/dev/null | tail -n +2 |
-           sed 's/^[[:space:]]*//;s/ (compatibility.*//')
+  done < <(macho_deps "$file")
 }
 
 audit_pe() {
@@ -350,10 +376,8 @@ for ns_dir in "$NAMESPACE_ROOT"/*/; do
     case "$file" in
       *.dylib)
         if have otool; then
-          audit_macho "$file" "$ns"
-          referenced+=$'\n'"$(otool -L "$file" 2>/dev/null | tail -n +2 |
-            sed 's/^[[:space:]]*//;s/ (compatibility.*//' |
-            sed 's|.*/||')"
+          audit_macho "$file" "$ns" "$native_dir"
+          referenced+=$'\n'"$(macho_deps "$file" | sed 's|.*/||')"
         else
           warn "$ns: otool is not available, so Mach-O dependencies were not
         audited"

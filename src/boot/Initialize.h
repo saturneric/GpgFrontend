@@ -47,6 +47,38 @@ using RelaunchFunction =
 void SetApplicationIdentity();
 
 /**
+ * @brief Whether @p arguments ask for the version or the help, which are
+ * printed and need no window.
+ *
+ * @param arguments the command line, the program left out
+ */
+auto AsksForVersionOrHelp(const QStringList &arguments) -> bool;
+
+/**
+ * @brief The arguments a deep restart starts the next instance with.
+ *
+ * This process's own, and the package the platform handed over outside them
+ * when it is not among them already, in the place SelectProfile() gave it:
+ * so the successor selects the same profile.
+ *
+ * @param arguments this process's arguments, the program left out
+ * @param handed_package BootContext::handed_profile_package
+ */
+auto DeepRestartArguments(QStringList arguments, const QString &handed_package)
+    -> QStringList;
+
+/**
+ * @brief Whether a program that ended with @p rtn starts its next instance.
+ *
+ * Only a deep restart does. Nothing reaching shutdown is a crash, so the crash
+ * code is not one: a caller that forgot to set BootContext::rtn would
+ * otherwise relaunch itself for ever.
+ *
+ * @param rtn BootContext::rtn
+ */
+auto IsRelaunchRequested(int rtn) -> bool;
+
+/**
  * @brief Leave at once when teardown cannot finish: the profile is given back,
  * a pending deep restart is still honoured, and no destructor runs.
  *
@@ -90,9 +122,21 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
                  const QSharedPointer<Profile> &profile,
                  ProfileLoaderDelegate &delegate) -> bool;
 
+/// Set while PATH starts with the custom GnuPG directory this program put
+/// there; holds that directory.
+inline constexpr auto kEnvPathPrepended = "GF_PATH_PREPENDED";
+
+/// Set while GPGME_DEBUG is the one the GpgME debug log setting asked for.
+inline constexpr auto kEnvGpgmeDebugFromSetting = "GF_GPGME_DEBUG_FROM_SETTING";
+
 /**
- * @brief init global PATH env
+ * @brief Put the GnuPG settings into the environment: the custom GnuPG
+ * directory in front of PATH, and GPGME_DEBUG for the GpgME debug log.
  *
+ * What an earlier run of this, here or in the instance that started this one
+ * by a deep restart, put there is taken out first: each is marked
+ * (kEnvPathPrepended, kEnvGpgmeDebugFromSetting), and a value the user set
+ * without the mark is left alone.
  */
 void InitGlobalPathEnv();
 

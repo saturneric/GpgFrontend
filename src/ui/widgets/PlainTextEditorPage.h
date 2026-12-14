@@ -35,11 +35,13 @@ class Ui_PlainTextEditor;
 class QActionGroup;
 
 class QLabel;
+class QSyntaxHighlighter;
 class QToolButton;
 
 namespace GpgFrontend::UI {
 
 struct NativeWidgetEntry;
+enum class NativeCloseAnswer;
 
 /**
  * @brief Plain-text editor page used as one editor tab.
@@ -49,9 +51,9 @@ struct NativeWidgetEntry;
  * small status area showing cursor position, character count, line-ending style
  * and encoding.
  *
- * If a file path is provided, the page can load the file asynchronously through
- * FileReadTask. File contents are inserted in chunks to keep the UI responsive.
- * During loading, the editor is disabled and the loading label shows progress.
+ * If a file path is provided, the page waits in a loading state, with the
+ * editor disabled, until LoadFileBytes() hands it the file's bytes, read
+ * elsewhere.
  *
  * The page also applies editor appearance settings, uses a preferred monospace
  * font for each platform, and lightly formats OpenPGP cleartext signature
@@ -66,8 +68,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    *
    * The page initializes the editor UI, status labels and appearance settings.
    * If @p file_path is empty, the page is immediately marked as ready. If a
-   * file path is provided, the page starts in loading state until ReadFile()
-   * finishes.
+   * file path is provided, the page starts in loading state until
+   * LoadFileBytes() fills it.
    *
    * @param file_path File path associated with this editor page. May be empty
    *                  for a new unsaved page.
@@ -240,8 +242,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   auto ModuleOpenPath(const QString& path) -> bool;
   /// The view saves. false: it did not take the request.
   auto ModuleSaveRequested(bool save_as) -> bool;
-  /// true: the tab may close now (the view may have asked the user).
-  auto ModuleCloseRequested() -> bool;
+  /// Whether the tab may close now (the view may have asked the user).
+  auto ModuleCloseRequested() -> NativeCloseAnswer;
   void ModuleFindRequested();
   /// Encrypt, handed to the view. false: it has no such op, or declined.
   auto ModuleEncryptRequested() -> bool;
@@ -253,9 +255,9 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   /// false while the view says Save and Save As mean nothing yet.
   [[nodiscard]] auto ModuleSaveAllowed() const -> bool;
   /// The user chose save (@p save) or discard in the Host's own dialog; the
-  /// view carries it out without asking. true: it may close; false: keep it;
-  /// nullopt: the view does not take a decision, ModuleCloseRequested() asks.
-  auto ModuleCloseDecided(bool save) -> std::optional<bool>;
+  /// view carries it out without asking. nullopt: the view does not take a
+  /// decision, ModuleCloseRequested() asks.
+  auto ModuleCloseDecided(bool save) -> std::optional<NativeCloseAnswer>;
   /// Whether ModuleCloseDecided() would be taken at all.
   [[nodiscard]] auto ModuleTakesCloseDecision() const -> bool;
   /// Quitting, with unsaved tabs kept for the next start: the view brings
@@ -329,17 +331,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    * @param className Dynamic property name used to identify widgets to close.
    */
   void CloseNoteByClass(const char* className);
-
-  /**
-   * @brief Starts asynchronous loading of the associated file.
-   *
-   * The editor is cleared, disabled, and filled incrementally by FileReadTask.
-   * Undo/redo and document signals are temporarily blocked during loading. When
-   * reading finishes, the editor is re-enabled, marked as unmodified, the
-   * status bar is refreshed, and OpenPGP cleartext signature headers are
-   * formatted.
-   */
-  void ReadFile();
 
   /**
    * @brief Returns whether file loading has completed.
@@ -448,6 +439,16 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SetContentFromBytes(const QByteArray& bytes);
 
   /**
+   * @brief Fills a page opened on a file with that file's bytes, read
+   * elsewhere, and ends its loading state.
+   *
+   * The document comes out clean, with no undo history, and the page becomes
+   * editable. Bytes that arrive after the page was filled some other way
+   * (SetContentFromBytes(), SetOperationResultBytes()) are dropped.
+   */
+  void LoadFileBytes(const QByteArray& bytes);
+
+  /**
    * @brief Fills the document with the bytes an in-app operation produced.
    *
    * The other half of SetContentFromBytes(): same byte-exact handling of line
@@ -462,15 +463,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SetOperationResultBytes(const QByteArray& bytes);
 
  signals:
-  /**
-   * @brief Emitted after a chunk of file bytes has been displayed in the
-   * editor.
-   *
-   * FileReadTask uses this signal as a back-pressure mechanism. After the UI
-   * has inserted one chunk, this signal requests the next chunk.
-   */
-  void SignalUIBytesDisplayed();
-
   /**
    * @brief Emitted when the direction mode chosen for this page changes.
    *
@@ -492,7 +484,8 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void SignalCryptoOperationRequested(const QString& operation);
 
   /// Emitted when the mounted view's answer about applicable operations
-  /// changed, so whoever drives a menu from it can ask again.
+  /// changed, or a file read started, ended or failed (see ReadDone()), so
+  /// whoever drives a menu from it can ask again.
   void SignalCryptoOperationsChanged();
 
   /// A module-persisted document was saved by its view.
@@ -521,6 +514,13 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    */
   void closeEvent(QCloseEvent* event) override;
 
+  /**
+   * @brief Repaints the dimmed armor in the new theme's grey.
+   *
+   * @param event Change event.
+   */
+  void changeEvent(QEvent* event) override;
+
  private slots:
   /**
    * @brief Marks the document modified because the primary view was edited.
@@ -532,11 +532,13 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void slot_primary_view_modified();
 
   /**
-   * @brief Applies a subdued text style to OpenPGP cleartext signature
-   * metadata.
+   * @brief Dims the armor of a clear-signed file: the signed message header
+   * and the signature block show in a smaller, muted font.
    *
-   * The OpenPGP signed message header and signature block are formatted with a
-   * smaller gray font. The method runs only once per loaded content.
+   * Done by a highlighter, not by formatting the document: it is no edit, so
+   * the file opens unmodified with nothing to undo, and its grey is read when
+   * painted, so it follows a theme change. Set up once, for a file read with
+   * all three armor lines in it.
    */
   void slot_format_gpg_header();
 
@@ -546,17 +548,6 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    * the tooltip.
    */
   void slot_update_sha256();
-
-  /**
-   * @brief Inserts one chunk of file bytes into the editor.
-   *
-   * The byte chunk is decoded as UTF-8, inserted into the editor, and counted
-   * as loaded progress. CRLF line endings are detected across chunk boundaries.
-   * After insertion, the next read chunk is requested shortly afterwards.
-   *
-   * @param bytes_data File bytes read by FileReadTask.
-   */
-  void slot_insert_text(QByteArray bytes_data);
 
  private:
   friend class NativeDocumentPort;
@@ -614,17 +605,13 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   void set_status_row_visible(bool visible);
 
   QString full_file_path_;  ///< File path associated with this editor page.
-  bool sign_marked_{};  ///< Whether OpenPGP signature metadata was formatted.
+  /// Dims a clear-signed file's armor; see slot_format_gpg_header().
+  QSyntaxHighlighter* armor_highlighter_{};
   bool read_done_ = false;  ///< Whether asynchronous file loading has finished.
   size_t read_bytes_ = 0;   ///< Number of file bytes inserted into the editor.
   /// Whether the document is written with CRLF line endings: true when the
   /// bytes it came from had more CRLF than bare LF line breaks.
   bool is_crlf_ = false;
-  qsizetype crlf_breaks_ = 0;  ///< CRLF line breaks read so far (ReadFile).
-  qsizetype lf_breaks_ = 0;    ///< Bare LF line breaks read so far (ReadFile).
-  bool last_insert_has_partial_cr_ =
-      false;                        ///< Whether previous chunk ended with '\r'.
-  QByteArray partial_utf8_;  ///< A UTF-8 sequence cut off by the last chunk.
   QTimer* sha256_timer_ = nullptr;  ///< Debounce timer for SHA-256 updates.
   TextDirectionMode text_direction_mode_ =
       kTEXT_DIRECTION_AUTO;               ///< Configured direction mode.
@@ -699,6 +686,12 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
    * @param message Optional loading message.
    */
   void set_loading_state(bool loading, const QString& message = {});
+
+  /**
+   * @brief End a file read the page no longer waits for: it was filled some
+   * other way meanwhile. Nothing when the read is done already.
+   */
+  void supersede_file_read();
 
   /**
    * @brief Updates the editor modified-state hint shown to the user.

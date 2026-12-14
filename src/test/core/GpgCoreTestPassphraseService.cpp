@@ -634,26 +634,9 @@ TEST_F(GFCoreTest, ATaskCallbackRunsWhereItWasAskedFor) {
   // Not asked for: the application's thread, waited for without a loop.
   called_on->store(nullptr);
   io->PostTask(make());
-  for (int waited = 0; called_on->load() == nullptr && waited < 10000;
-       ++waited) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  PollUntil([&] { return called_on->load() != nullptr; }, 10000);
   EXPECT_EQ(called_on->load(), QCoreApplication::instance()->thread());
 }
-
-namespace {
-
-/// Wait on this (non-GUI) thread for @p flag, up to @p ms.
-auto WaitForFlag(const std::atomic<bool>& flag, int ms) -> bool {
-  QElapsedTimer clock;
-  clock.start();
-  while (!flag && clock.elapsed() < ms) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  return flag;
-}
-
-}  // namespace
 
 /**
  * A request waited for on the GUI thread runs a nested event loop. Closing the
@@ -695,16 +678,16 @@ TEST_F(GFCoreTest, ClosingPromptsReleasesAWaiterOnTheGuiThread) {
       },
       Qt::QueuedConnection);
 
-  ASSERT_TRUE(WaitForFlag(*asked, 5000));
+  ASSERT_TRUE(PollUntil([&] { return asked->load(); }, 5000));
   PassphraseService::ClosePrompts();
-  const auto released = WaitForFlag(*done, 3000);
+  const auto released = PollUntil([&] { return done->load(); }, 3000);
 
   if (!released) {
     // Let the old code go, so the failure is reported instead of hanging.
     emit CoreSignalStation::GetInstance() -> SignalUserInputPassphraseReady(
         QSharedPointer<GpgPassphraseContext>::create(kPassphraseTestChannel,
                                                      nullptr));
-    WaitForFlag(*done, 5000);
+    PollUntil([&] { return done->load(); }, 5000);
   }
   QObject::disconnect(connection);
 
@@ -723,6 +706,29 @@ TEST_F(GFCoreTest, AnUnlockRequestWithoutAFingerprintIsRefused) {
   EXPECT_TRUE(pwd.Empty());
   EXPECT_EQ(status, PassphraseRequestStatus::kFailed);
   EXPECT_EQ(prompt.PromptCount(), 0);
+}
+
+TEST_F(GFCoreTest, ForgettingCachedPassphrasesTellsEveryHolder) {
+  int first = 0;
+  int second = 0;
+  SetPassphraseHolder(QStringLiteral("test-first"), [&first]() { ++first; });
+  // A holder may let go of itself while it is told: no deadlock.
+  SetPassphraseHolder(QStringLiteral("test-second"), [&second]() {
+    ++second;
+    SetPassphraseHolder(QStringLiteral("test-second"), {});
+  });
+
+  // Whether a gpg-agent could be told depends on the test's key databases,
+  // not on the holders.
+  (void)ForgetCachedPassphrases();
+  EXPECT_EQ(first, 1);
+  EXPECT_EQ(second, 1);
+
+  // An empty function removes a holder; one taken away is not told again.
+  SetPassphraseHolder(QStringLiteral("test-first"), {});
+  (void)ForgetCachedPassphrases();
+  EXPECT_EQ(first, 1);
+  EXPECT_EQ(second, 1);
 }
 
 }  // namespace GpgFrontend::Test

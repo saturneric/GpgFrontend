@@ -44,6 +44,8 @@
 
 namespace GpgFrontend::Test {
 
+#if GF_ENGINE_GNUPG
+
 TEST(GpgCoreTestKeyListingFailure, RefusedGpgConfFailsTheListingCleanly) {
   const auto gpgconf = Module::RetrieveRTValueTypedOrDefault<>(
       "core", "gpgme.ctx.gpgconf_path", QString{});
@@ -61,19 +63,28 @@ TEST(GpgCoreTestKeyListingFailure, RefusedGpgConfFailsTheListingCleanly) {
   }
 
   const auto channel = AllocateChannelHandle() + 0x300000;
-  BuildOpenPGPContext(channel,
-                      OpenPGPContextInitArgs{.engine = OpenPGPEngine::kGNUPG,
-                                             .db_name = "refused-conf",
-                                             .db_path = home,
-                                             .offline_mode = true,
-                                             .auto_import_missing_key = false});
+  // Whatever happens below: the agent stopped, the channel out of use, the
+  // homedir gone.
+  const auto cleanup = qScopeGuard([&] {
+    QProcess::execute(gpgconf, {"--homedir", home, "--kill", "all"});
+    RetireChannelHandle(channel);
+    QDir(home).removeRecursively();
+  });
+
+  // gpg itself starts with such a gpg.conf; only what reads keys refuses it.
+  const auto built = BuildOpenPGPContext(
+      channel, OpenPGPContextInitArgs{.engine = OpenPGPEngine::kGNUPG,
+                                      .db_name = "refused-conf",
+                                      .db_path = home,
+                                      .offline_mode = true,
+                                      .auto_import_missing_key = false});
+  ASSERT_TRUE(built) << "the context, not the listing, failed";
 
   auto& repo = AbstractKeyRepository::GetInstance(channel);
-  repo.FlushCache();
+  EXPECT_FALSE(repo.FlushCache()) << "a refused listing is reported";
   EXPECT_EQ(repo.GetKey("0000000000000000"), nullptr);
-
-  QProcess::execute(gpgconf, {"--homedir", home, "--kill", "all"});
-  QDir(home).removeRecursively();
 }
+
+#endif
 
 }  // namespace GpgFrontend::Test

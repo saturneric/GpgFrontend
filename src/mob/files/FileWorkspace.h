@@ -207,8 +207,9 @@ class FileWorkspace : public QAbstractListModel {
    * The permission to read a shared document ends with the share, so each
    * is copied into the staging area at once, and is the application's own
    * from then on: removed, it is deleted. Listed while it is copied, not
-   * available until it is; one that cannot be copied is taken off again
-   * and reported by SignalReceiveFailed. The new ids, in order.
+   * available until it is; one that cannot be copied (or is too large to
+   * work on here) is taken off again and reported by SignalReceiveFailed.
+   * The new ids, in order.
    */
   Q_INVOKABLE QVariantList receiveFiles(const QList<QUrl>& urls);
 
@@ -409,6 +410,12 @@ class FileWorkspace : public QAbstractListModel {
   /// of one name are listed. More than one: which is meant is not known.
   [[nodiscard]] Q_INVOKABLE QVariantList idsNamed(const QString& name) const;
 
+  /// The names of the key files a key package called @p name is exported
+  /// with, as the shell's import looks for them beside it: the sealed key
+  /// file, then the plain one.
+  [[nodiscard]] Q_INVOKABLE QStringList
+  keyPackageCompanions(const QString& name) const;
+
   /// The output made here by signing the file @p id; -1 when none is listed.
   [[nodiscard]] Q_INVOKABLE int signatureOf(int id) const;
 
@@ -442,8 +449,9 @@ class FileWorkspace : public QAbstractListModel {
   void SignalOpened(int id, const QString& outcome);
   /// saveAll() is done: how many were saved, skipped, could not be saved.
   void SignalSavedAll(int saved, int skipped, int failed);
-  /// A shared document named @p name could not be copied in.
-  void SignalReceiveFailed(const QString& name);
+  /// A shared document named @p name could not be copied in; @p too_large
+  /// when only its size stopped it (over kMaxStagedInputSize).
+  void SignalReceiveFailed(const QString& name, bool too_large);
   /// hash() of @p id is known: @p sha256 in lowercase hex, or @p error
   /// ("missing", "unreadable") and an empty hash. A plain name, so a QML
   /// Connections can take it.

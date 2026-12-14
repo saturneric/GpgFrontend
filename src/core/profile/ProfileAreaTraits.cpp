@@ -161,7 +161,37 @@ auto IsRefusedInsidePackagedArea(const QString &relative_path) -> bool {
   }
   if (name.endsWith('~')) return true;
 
+  // GnuPG's own option files. They choose a key server to ask, turn on
+  // automatic key fetching, name a pinentry program to run: decisions about
+  // this computer that a key database carried to another one must not make
+  // for whoever opens it there.
+  if (IsManagedKeyDatabasePath(relative_path) &&
+      (name == "gpg.conf" || name == "gpg-agent.conf" ||
+       name == "dirmngr.conf" || name == "scdaemon.conf" ||
+       name == "common.conf")) {
+    return true;
+  }
+
   return false;
+}
+
+auto IsAcceptedFromPackage(const QString &relative_path) -> bool {
+  if (relative_path.isEmpty()) return false;
+
+  const auto components = relative_path.split('/', Qt::SkipEmptyParts);
+  if (components.isEmpty() || components.contains("..")) return false;
+
+  const auto &top = components.first();
+  if (components.size() == 1 && top == "profile.json") return true;
+
+  // Only what the table names, and never an area that stays on the machine
+  // it belongs to: `mods` is dlopen'd, and `logs` and `.scratch` are this
+  // computer's history.
+  const auto *traits = TraitsForTopLevel(top);
+  if (traits == nullptr) return false;
+  if (traits->packaging == AreaPackaging::kNever) return false;
+
+  return components.size() == 1 || !IsRefusedInsidePackagedArea(relative_path);
 }
 
 auto IsIncludedInPackage(const QString &relative_path, bool include_workspace)
@@ -223,6 +253,11 @@ auto ManagedKeyDatabaseDirs() -> QStringList {
     return dirs;
   }();
   return kDirs;
+}
+
+auto IsDataObjectName(const QString &name) -> bool {
+  static const QRegularExpression kObjectName("^[0-9a-f]{64}$");
+  return kObjectName.match(name).hasMatch();
 }
 
 auto IsManagedKeyDatabasePath(const QString &relative_path) -> bool {

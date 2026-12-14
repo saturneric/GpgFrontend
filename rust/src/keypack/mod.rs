@@ -216,6 +216,13 @@ const PIN_M_KIB: u32 = 64 * 1024;
 const PIN_T: u32 = 3;
 const PIN_P: u32 = 1;
 
+/// The most a key file may ask of Argon2id: a few times what this writer
+/// uses. The file is read before anything in it is authenticated, and a
+/// gigabyte that cannot be allocated ends the process rather than the unlock.
+const PIN_MAX_M_KIB: u32 = 4 * PIN_M_KIB;
+const PIN_MAX_T: u32 = 8;
+const PIN_MAX_P: u32 = 4;
+
 // ---------------------------------------------------------------- the format
 
 /// The plaintext header.
@@ -342,8 +349,9 @@ pub struct KeyEntry {
     pub key_id: Vec<u8>,
     pub user_ids: Vec<String>,
     pub subkeys: Vec<SubkeyEntry>,
-    /// SHA-256 of the binary public certificate: tells a reader whether the
-    /// source key changed since the package was written.
+    /// SHA-256 of the binary public certificate. Written for every key but
+    /// read by nothing: the part's AEAD tag already guards the certificate,
+    /// and nothing compares the identifiers above with it either.
     #[serde(with = "serde_bytes")]
     pub digest: Vec<u8>,
     pub has_secret: bool,
@@ -370,7 +378,7 @@ impl KeyEntry {
         self.has_secret
     }
 
-    /// The first user ID, or an empty string.
+    /// The primary user ID (listed first), or an empty string.
     pub fn primary_user_id(&self) -> &str {
         self.user_ids.first().map(String::as_str).unwrap_or("")
     }
@@ -722,6 +730,9 @@ pub struct KeyFilePackage {
     pub written: WrittenPackage,
     /// Secret keys of the file that went in as their public part only.
     pub secrets_left_out: usize,
+    /// Keys of the file the engine cannot read (a v5 key, a curve rPGP
+    /// lacks), left out of the package.
+    pub unreadable_left_out: usize,
 }
 
 /// A public-only package of the keys in an OpenPGP key file: armored or
@@ -732,7 +743,7 @@ pub fn public_package_from_key_file(
     file: &[u8],
     generated_at: u64,
 ) -> Result<KeyFilePackage, GfrStatus> {
-    let (keys, secrets_left_out) = public_keys_of_key_file(file)?;
+    let (keys, secrets_left_out, unparsed) = public_keys_of_key_file(file)?;
     let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
     let written = write_package_with(
         &keys,
@@ -742,41 +753,73 @@ pub fn public_package_from_key_file(
         PAGE_NODES,
         Some(Sha256::digest(file).to_vec()),
     )?;
+    // The writer leaves out a key it cannot read too.
+    let unwritten = keys.len().saturating_sub(written.header.key_count as usize);
     Ok(KeyFilePackage {
         written,
         secrets_left_out,
+        unreadable_left_out: unparsed + unwritten,
     })
 }
 
-/// Each key of an OpenPGP key file as one binary public key, and how many of
-/// them were secret keys. Trust packets (from a GnuPG keyring) are dropped,
-/// as rPGP would stop reading a key at one.
-fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize), GfrStatus> {
+/// Each key of an OpenPGP key file as one binary public key, how many of
+/// them were secret keys, and how many keys were left out because their
+/// primary key packet does not parse. Trust packets (from a GnuPG keyring)
+/// are dropped, as rPGP would stop reading a key at one.
+fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize, usize), GfrStatus> {
     use pgp::packet::{Packet, PacketParser};
+    use pgp::types::Tag;
 
     let not_keys = || {
         set_last_error("the file is neither a key package nor an OpenPGP key file");
         GfrStatus::ErrorInvalidData
     };
-    let binary = Zeroizing::new(crate::crypto::dearmor_all(file).into_owned());
+    // As they are: a packet rPGP cannot read must still be seen.
+    let blocks =
+        crate::crypto::dearmor_blocks(file).unwrap_or_else(|| vec![Zeroizing::new(file.to_vec())]);
     // One run per key, a primary key packet starting each; whether it had a
     // secret packet.
     let mut runs: Vec<(bool, Vec<Packet>)> = Vec::new();
-    for packet in PacketParser::new(std::io::Cursor::new(&binary[..])).flatten() {
-        let (packet, secret) = match packet {
-            Packet::SecretKey(k) => (Packet::PublicKey(k.public_key().clone()), true),
-            Packet::SecretSubkey(k) => (Packet::PublicSubkey(k.public_key().clone()), true),
-            Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_) => continue,
-            other => (other, false),
-        };
-        if matches!(packet, Packet::PublicKey(_)) {
-            runs.push((secret, vec![packet]));
-        } else if let Some((had_secret, run)) = runs.last_mut() {
-            *had_secret |= secret;
-            run.push(packet);
+    // A primary key packet that does not parse still starts a key: its
+    // packets are skipped up to the next primary key, never added to the key
+    // before it.
+    let mut unparsed = 0;
+    let mut skipping = false;
+    for binary in &blocks {
+        let mut parser = PacketParser::new(std::io::Cursor::new(&binary[..]));
+        // A packet whose framing is broken ends the block: what follows it
+        // cannot be told apart from noise.
+        while let Some(Ok(mut body)) = parser.next_ref() {
+            let header = body.packet_header();
+            let Ok(packet) = Packet::from_reader(header, &mut body) else {
+                if matches!(header.tag(), Tag::PublicKey | Tag::SecretKey) {
+                    unparsed += 1;
+                    skipping = true;
+                }
+                continue;
+            };
+            let (packet, secret) = match packet {
+                Packet::SecretKey(k) => (Packet::PublicKey(k.public_key().clone()), true),
+                Packet::SecretSubkey(k) => (Packet::PublicSubkey(k.public_key().clone()), true),
+                Packet::Trust(_) | Packet::Marker(_) | Packet::Padding(_) => continue,
+                other => (other, false),
+            };
+            if matches!(packet, Packet::PublicKey(_)) {
+                skipping = false;
+                runs.push((secret, vec![packet]));
+            } else if skipping {
+                continue;
+            } else if let Some((had_secret, run)) = runs.last_mut() {
+                *had_secret |= secret;
+                run.push(packet);
+            }
         }
     }
     if runs.is_empty() {
+        if unparsed > 0 {
+            set_last_error("the engine cannot read any key of the file");
+            return Err(GfrStatus::ErrorInvalidData);
+        }
         return Err(not_keys());
     }
     let secrets = runs.iter().filter(|(secret, _)| *secret).count();
@@ -790,7 +833,7 @@ fn public_keys_of_key_file(file: &[u8]) -> Result<(Vec<Vec<u8>>, usize), GfrStat
         }
         keys.push(bytes);
     }
-    Ok((keys, secrets))
+    Ok((keys, secrets, unparsed))
 }
 
 /// [`write_package`] with nodes of `node_len` bytes, as a newer writer that
@@ -1049,7 +1092,18 @@ fn push_part(
 
 /// The wrap secret as the user sees it: `gfkp3:` and 64 hex digits.
 pub fn plain_key_text(secret: &[u8]) -> Zeroizing<String> {
-    Zeroizing::new(format!("{PLAIN_KEY_PREFIX}{}", hex::encode(secret)))
+    // Written into its final buffer: a hex::encode or format! temporary would
+    // be the secret again, freed unwiped.
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut text = Zeroizing::new(String::with_capacity(
+        PLAIN_KEY_PREFIX.len() + 2 * secret.len(),
+    ));
+    text.push_str(PLAIN_KEY_PREFIX);
+    for byte in secret {
+        text.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        text.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    text
 }
 
 /// Parse [`plain_key_text`]; surrounding whitespace is ignored.
@@ -1068,18 +1122,6 @@ fn bad_plain_key() -> GfrStatus {
     GfrStatus::ErrorInvalidInput
 }
 
-/// The tag of the first OpenPGP packet in `data` (RFC 9580 §4.2).
-pub(crate) fn first_packet_tag(data: &[u8]) -> Option<u8> {
-    let b = *data.first()?;
-    if b & 0x80 == 0 {
-        None
-    } else if b & 0x40 != 0 {
-        Some(b & 0x3f)
-    } else {
-        Some((b >> 2) & 0x0f)
-    }
-}
-
 /// Whether the secret key carries any component without a passphrase.
 pub fn has_unprotected_secret(key: &SignedSecretKey) -> bool {
     !key.primary_key.secret_params().is_encrypted()
@@ -1092,14 +1134,14 @@ pub fn has_unprotected_secret(key: &SignedSecretKey) -> bool {
 /// Whether `input` starts with a public or secret key packet.
 fn is_key_block(input: &[u8]) -> bool {
     matches!(
-        first_packet_tag(input),
+        crate::utils::first_packet_tag(input),
         Some(TAG_SECRET_KEY | TAG_PUBLIC_KEY)
     )
 }
 
 fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
     // Per component, primary first: whether its secret has a passphrase.
-    let (public, secret, unprotected, protected) = match first_packet_tag(input) {
+    let (public, secret, unprotected, protected) = match crate::utils::first_packet_tag(input) {
         Some(TAG_SECRET_KEY) => {
             let secret = SignedSecretKey::from_bytes(input).map_err(|e| {
                 set_last_error(&format!("cannot read a secret key: {e}"));
@@ -1207,11 +1249,13 @@ fn prepare(input: &[u8]) -> Result<Prepared, GfrStatus> {
     let entry = KeyEntry {
         fingerprint: public.primary_key.fingerprint().as_bytes().to_vec(),
         key_id: public.primary_key.legacy_key_id().as_ref().to_vec(),
-        user_ids: public
-            .details
-            .users
+        // As gpg names a key: by a User ID its holder bound and has not
+        // revoked, the primary one first. Anyone can append an unbound one.
+        user_ids: meta
+            .user_ids
             .iter()
-            .map(|u| String::from_utf8_lossy(u.id.id()).into_owned())
+            .filter(|u| !u.is_revoked)
+            .map(|u| u.user_id.clone())
             .collect(),
         subkeys: public
             .public_subkeys
@@ -1403,6 +1447,8 @@ impl SealedPackage {
             pages: RefCell::new(Vec::new()),
             #[cfg(test)]
             page_reads: std::cell::Cell::new(0),
+            #[cfg(test)]
+            part_reads: std::cell::Cell::new(0),
             parts_at: index_at + index_len as u64,
         };
         // The first page proves the key opens this index, and every lookup
@@ -1432,6 +1478,9 @@ pub struct OpenPackage {
     /// Index pages decrypted so far.
     #[cfg(test)]
     page_reads: std::cell::Cell<usize>,
+    /// Key parts decrypted so far.
+    #[cfg(test)]
+    part_reads: std::cell::Cell<usize>,
     /// Where the first part starts.
     parts_at: u64,
 }
@@ -1544,7 +1593,8 @@ fn unwrap_data_key(
                 );
             }
             // Bound the cost a hostile key file can ask for.
-            if file.m_kib > 1024 * 1024 || file.t > 16 || file.p == 0 || file.p > 16 {
+            if file.m_kib > PIN_MAX_M_KIB || file.t > PIN_MAX_T || file.p == 0 || file.p > PIN_MAX_P
+            {
                 return fail(GfrStatus::ErrorDataCorrupted, "the key file is damaged");
             }
             let wrap_key = pin_wrap_key(pin, &file.wrap.salt, file.m_kib, file.t, file.p)?;
@@ -1703,6 +1753,8 @@ impl OpenPackage {
         let sealed = self.source.read_at(self.parts_at + u64::from(at), len)?;
         let (nonce, sealed) = sealed.split_at(NONCE_LEN);
         let aad = part_aad(&self.header.package_id, key, kind);
+        #[cfg(test)]
+        self.part_reads.set(self.part_reads.get() + 1);
         open(&self.data_key, nonce, sealed, &aad).map_err(|_| changed())
     }
 
@@ -1855,15 +1907,15 @@ impl OpenPackage {
             }));
         }
 
-        if let Some(email) = email_of(q) {
-            if let Some(node) = self.find_node(KIND_EMAIL, &email_id(&email))? {
-                let component = Component::decode(&node);
-                return Ok(Some(Found {
-                    entry: self.entry(&component)?,
-                    component,
-                    exact: None,
-                }));
-            }
+        if let Some(email) = email_of(q)
+            && let Some(node) = self.find_node(KIND_EMAIL, &email_id(&email))?
+        {
+            let component = Component::decode(&node);
+            return Ok(Some(Found {
+                entry: self.entry(&component)?,
+                component,
+                exact: None,
+            }));
         }
 
         let needle = q.to_lowercase();
@@ -1914,25 +1966,28 @@ impl OpenPackage {
         }
         if is_hex && digits.len() == 8 {
             let short = hex::decode(&digits).unwrap_or_default();
-            let mut found = Vec::new();
-            for component in self.components()? {
-                let entry = self.entry(&component)?;
-                let id = if component.subkey() {
-                    match entry.subkeys.get(usize::from(component.index) - 1) {
-                        Some(sub) => sub.key_id.clone(),
-                        None => continue,
-                    }
-                } else {
-                    entry.key_id.clone()
-                };
-                if id.ends_with(&short) {
-                    let exact = bang.then(|| entry.component_fpr_hex(&id));
-                    found.push(Found {
-                        entry,
-                        component,
-                        exact,
-                    });
+            // The index holds every component's key ID: only the keys one of
+            // them matches are decrypted, each once.
+            let mut matching = Vec::new();
+            self.for_each_node(|n| {
+                let (kind, id) = node_key(n);
+                if kind == KIND_KEY_ID && id.ends_with(&short) {
+                    matching.push((Component::decode(n), id.to_vec()));
                 }
+            })?;
+            matching.sort_by_key(|(c, _)| (c.parts.meta_at, c.index));
+            let mut found: Vec<Found> = Vec::new();
+            for (component, id) in matching {
+                let entry = match found.last() {
+                    Some(f) if f.component.same_key(&component) => f.entry.clone(),
+                    _ => self.entry(&component)?,
+                };
+                let exact = bang.then(|| entry.component_fpr_hex(&id));
+                found.push(Found {
+                    entry,
+                    component,
+                    exact,
+                });
             }
             return Ok(found);
         }

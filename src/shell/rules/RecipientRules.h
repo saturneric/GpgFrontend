@@ -68,13 +68,15 @@ MixesPostQuantumAndClassical(const QList<QList<bool>>& recipients) -> bool;
  * @brief MixesPostQuantumAndClassical() for recipient keys, judged by each
  * encryption subkey's KeyAlgo (KeyAlgo::IsPostQuantum()). A pinned (marked)
  * subkey stands alone; otherwise every usable encryption subkey counts. Key
- * groups are not expanded and are left out.
+ * groups are expanded to their members on @p channel, as the engine expands
+ * them, and each key counts once.
  *
- * @param keys the recipients
+ * @param channel the key database the recipients come from
+ * @param keys the recipients, key groups included
  * @return bool
  */
-auto GF_SHELL_EXPORT
-RecipientsMixPostQuantumAndClassical(const GpgAbstractKeyPtrList& keys) -> bool;
+auto GF_SHELL_EXPORT RecipientsMixPostQuantumAndClassical(
+    int channel, const GpgAbstractKeyPtrList& keys) -> bool;
 
 /**
  * @brief The subkeys of @p key (the primary key included) that could sign
@@ -88,6 +90,13 @@ auto GF_SHELL_EXPORT UsableSigningSubkeys(const GpgAbstractKeyPtr& key)
 /// UsableSigningSubkeys() for encryption, which needs no secret.
 auto GF_SHELL_EXPORT UsableEncryptionSubkeys(const GpgAbstractKeyPtr& key)
     -> QList<GpgSubKey>;
+
+/// The rule UsableSigningSubkeys() applies, for one subkey: what a picker may
+/// let the user pin for signing.
+auto GF_SHELL_EXPORT IsUsableSigningSubkey(const GpgSubKey& s_key) -> bool;
+
+/// The rule UsableEncryptionSubkeys() applies, for one subkey.
+auto GF_SHELL_EXPORT IsUsableEncryptionSubkey(const GpgSubKey& s_key) -> bool;
 
 /**
  * @brief Whether any of these keys has more than one usable signing subkey

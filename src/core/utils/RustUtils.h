@@ -38,8 +38,7 @@ namespace GpgFrontend {
  * them immediately to the running engine.
  *
  * Declared unconditionally so it is callable from targets (e.g. the UI) that
- * are not compiled with HAS_RUST_SUPPORT; it is a no-op when the Rust engine is
- * not built in.
+ * are not compiled with HAS_RUST_SUPPORT.
  *
  * @param ttl_secs sliding idle window, renewed on each cache hit; a value of 0
  * leaves the engine's current timeouts untouched
@@ -48,6 +47,18 @@ namespace GpgFrontend {
  */
 void GF_CORE_EXPORT SetRpgpPasswordCacheTtl(uint64_t ttl_secs,
                                             uint64_t max_ttl_secs);
+
+/**
+ * @brief Put the stored rPGP passphrase cache times into effect.
+ *
+ * The longest a passphrase stays is never shorter than how long it stays
+ * unused: a stored maximum below the idle time is raised to it, in @p settings
+ * too, so what is stored is what the engine does. Used at start and by both
+ * settings pages.
+ *
+ * @param settings the profile's settings, read and possibly written
+ */
+void GF_CORE_EXPORT ApplyRpgpPasswordCacheSettings(QSettings& settings);
 
 /**
  * @brief Argon2id String-to-Key parameters for passphrase (symmetric)
@@ -82,8 +93,7 @@ auto GF_CORE_EXPORT RpgpArgon2ParamsOfProfile(const QString& profile)
  * encrypting with a passphrase, and apply them immediately.
  *
  * Only affects messages created from now on; a message already made carries the
- * parameters it was made with. Declared unconditionally, and a no-op when the
- * Rust engine is not built in.
+ * parameters it was made with. Declared unconditionally.
  *
  * @param params parameters to install; a triple the engine would reject leaves
  * the current ones in place
@@ -108,10 +118,22 @@ struct RpgpEngineInfo {
  * @brief Return build-time details of the embedded Rust engine.
  *
  * Declared unconditionally so it is callable from targets (e.g. the UI) that
- * are not compiled with HAS_RUST_SUPPORT; it returns a default-constructed
- * (empty) value when the Rust engine is not built in.
+ * are not compiled with HAS_RUST_SUPPORT.
  */
 auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo;
+
+/**
+ * @brief The types of the generated engine header (core/GFCoreRust.h) whose
+ * size or alignment is not what the linked engine gives them.
+ *
+ * The header is generated at build time, so a build tree can link an engine
+ * built from other sources than the header it compiled against; every result
+ * struct handed across would then be read at the wrong offsets. A type the
+ * engine does not know at all is listed as well. Declared unconditionally.
+ *
+ * @return the header names of the types that disagree; empty when all agree
+ */
+auto GF_CORE_EXPORT RustAbiLayoutMismatches() -> QStringList;
 
 /**
  * @brief Report the OpenPGP packet version of the primary key in an armored
@@ -122,8 +144,7 @@ auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo;
  * parser.
  *
  * Declared unconditionally so it is callable from targets that are not
- * compiled with HAS_RUST_SUPPORT; it returns 0 when the Rust engine is not
- * built in.
+ * compiled with HAS_RUST_SUPPORT.
  *
  * @param key_block armored key block; only the first armor block is inspected.
  * Must be armored ASCII, not a binary export — the Rust side requires valid
@@ -139,7 +160,7 @@ auto GF_CORE_EXPORT DetectKeyVersionByRpgp(const GFBuffer& key_block) -> int;
  *
  * @p wanted holds full fingerprints or 16-hex-digit key IDs; shorter IDs never
  * match. Used on what a key server sends back, which may be any keys at all.
- * Declared unconditionally; without the Rust engine nothing is kept.
+ * Declared unconditionally.
  *
  * @param key_block armored key material
  * @param wanted identifiers the caller asked for
@@ -157,8 +178,7 @@ auto GF_CORE_EXPORT FilterRequestedPublicKeys(const GFBuffer& key_block,
  * key ID when the certificate names only that; upper-cased, empty when
  * @p rev_cert is not a key revocation certificate.
  *
- * Read with rPGP whichever engine imports it. Declared unconditionally;
- * empty without the Rust engine.
+ * Read with rPGP whichever engine imports it. Declared unconditionally.
  */
 auto GF_CORE_EXPORT RevocationCertificateTarget(const GFBuffer& rev_cert)
     -> QString;
@@ -177,8 +197,7 @@ auto GF_CORE_EXPORT RevocationCertificateTarget(const GFBuffer& rev_cert)
  * not the same as absent.
  *
  * Declared unconditionally so it is callable from targets that are not
- * compiled with HAS_RUST_SUPPORT; it returns an empty list when the Rust
- * engine is not built in.
+ * compiled with HAS_RUST_SUPPORT.
  *
  * @param in_buffer encrypted data buffer to analyse
  * @return one identifier per PKESK packet, in the order they appear
@@ -230,11 +249,70 @@ auto GF_CORE_EXPORT InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray;
 
 #ifdef HAS_RUST_SUPPORT
 
+#include <cstring>
+
 #include "core/GFCoreRust.h"
 #include "core/function/GFKeyDatabase.h"
 #include "core/typedef/GFTypedef.h"
 
 namespace GpgFrontend {
+
+/**
+ * @brief View @p buffer as a Rust::GfrBuffer for an FFI call.
+ *
+ * The view borrows: @p buffer must outlive every use of it.
+ */
+inline auto AsRustBuffer(const GFBuffer& buffer) -> Rust::GfrBuffer {
+  return {reinterpret_cast<const uint8_t*>(buffer.Data()),
+          static_cast<uintptr_t>(buffer.Size())};
+}
+
+/**
+ * @brief An engine result struct, zeroed for the engine to fill and handed to
+ * @p Free when it goes out of scope, so every path frees (and wipes) it.
+ *
+ * @tparam T the result struct, e.g. Rust::GfrEncryptResultC
+ * @tparam Free its free function, e.g. Rust::gfr_crypto_free_encrypt_result,
+ * which must accept a struct the engine never filled
+ */
+template <typename T, void (*Free)(T*)>
+class RustResult {
+ public:
+  RustResult() { std::memset(&value_, 0, sizeof(value_)); }
+  ~RustResult() { Free(&value_); }
+
+  RustResult(const RustResult&) = delete;
+  auto operator=(const RustResult&) -> RustResult& = delete;
+  RustResult(RustResult&&) = delete;
+  auto operator=(RustResult&&) -> RustResult& = delete;
+
+  /// Where the engine writes its result.
+  auto Out() -> T* { return &value_; }
+
+  auto operator*() -> T& { return value_; }
+  auto operator->() -> T* { return &value_; }
+
+ private:
+  T value_;
+};
+
+using RustEncryptResult =
+    RustResult<Rust::GfrEncryptResultC, Rust::gfr_crypto_free_encrypt_result>;
+using RustDecryptResult =
+    RustResult<Rust::GfrDecryptResultC, Rust::gfr_crypto_free_decrypt_result>;
+using RustSignResult =
+    RustResult<Rust::GfrSignResultC, Rust::gfr_crypto_free_sign_result>;
+using RustVerifyResult =
+    RustResult<Rust::GfrVerifyResultC, Rust::gfr_crypto_free_verify_result>;
+using RustEncryptAndSignResult =
+    RustResult<Rust::GfrEncryptAndSignResultC,
+               Rust::gfr_crypto_free_encrypt_and_sign_result>;
+using RustDecryptAndVerifyResult =
+    RustResult<Rust::GfrDecryptAndVerifyResultC,
+               Rust::gfr_crypto_free_decrypt_and_verify_result>;
+using RustKeyGenerateResult =
+    RustResult<Rust::GfrKeyGenerateResult,
+               Rust::gfr_crypto_free_key_generate_result>;
 
 /**
  * @brief Return the version string of the embedded Rust crypto engine.

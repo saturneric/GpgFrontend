@@ -51,7 +51,17 @@ else()
   set(_gf_api "${CMAKE_SYSTEM_VERSION}")
 endif()
 
-set(_gf_bin "${_gf_ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin")
+# The NDK's prebuilt tools are named after the build host. macOS has one
+# universal build under the x86_64 name.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  set(_gf_ndk_host "linux-x86_64")
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  set(_gf_ndk_host "darwin-x86_64")
+else()
+  message(FATAL_ERROR "The Android autotools builds run on a Linux or macOS "
+    "host, not ${CMAKE_HOST_SYSTEM_NAME}")
+endif()
+set(_gf_bin "${_gf_ndk}/toolchains/llvm/prebuilt/${_gf_ndk_host}/bin")
 if(NOT EXISTS "${_gf_bin}/${GF_ANDROID_TRIPLE}${_gf_api}-clang")
   message(FATAL_ERROR "No NDK compiler for ${GF_ANDROID_TRIPLE} API "
     "${_gf_api} in ${_gf_bin}")

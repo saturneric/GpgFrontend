@@ -43,12 +43,15 @@
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
+#include "plat/common/PlatformHardening.h"
+#include "plat/common/PlatformModule.h"
 #include "plat/common/PlatformProcess.h"
 #include "plat/common/PlatformRelaunch.h"
 #include "res/GpgFrontendResource.h"
 #include "sdk/host/GFHostImpl.h"
 #include "shell/present/TranslationUtils.h"
 #include "ui/GpgFrontendUIInit.h"
+#include "ui/function/ApplicationRestart.h"
 #include "ui/function/GuiProfileLoaderDelegate.h"
 
 #ifdef GF_SCREENSHOT_MODE
@@ -56,6 +59,14 @@
 #endif
 
 auto main(int argc, char* argv[]) -> int {
+  // Before any key or passphrase is in memory: no other process of this user
+  // attaches to it or reads it, and no crash writes it to a core file.
+  GpgFrontend::HardenProcess();
+
+  // Before anything can load a library by plain name: on Windows the working
+  // directory is otherwise searched for it.
+  GpgFrontend::Platform::HardenLibrarySearchPath();
+
   // The host half of the module SDK, before anything else can load a module.
   //
   // It is an OBJECT library inside this binary, so nothing drags it in and
@@ -75,6 +86,21 @@ auto main(int argc, char* argv[]) -> int {
   }
 #endif
 
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+  // The version and the help need no window, but the QApplication below needs
+  // a display to start at all: over SSH without one, Qt ended the process
+  // before either was printed.
+  if (!qEnvironmentVariableIsSet("DISPLAY") &&
+      !qEnvironmentVariableIsSet("WAYLAND_DISPLAY") &&
+      !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+    QStringList arguments;
+    for (int i = 1; i < argc; ++i) arguments << QString::fromLocal8Bit(argv[i]);
+    if (GpgFrontend::AsksForVersionOrHelp(arguments)) {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+  }
+#endif
+
   auto const ctx =
       QSharedPointer<GpgFrontend::GpgFrontendContext>::create(argc, argv);
 
@@ -85,30 +111,9 @@ auto main(int argc, char* argv[]) -> int {
 
   QCommandLineParser parser;
   parser.addHelpOption();
-  parser.addOptions({
-      {{"v", "version"}, "show version information"},
-      {{"e", "environment"}, "show environment information"},
-      // A testing aid: start, let the module system settle, write what it did
-      // as JSON, and exit. The smoke tests used to grep a log line for this,
-      // which coupled them to a sentence, to a hardcoded module count, and to
-      // knowing where a given flavor puts its log.
-      {{{}, "module-status"},
-       "load modules, write a JSON status report to FILE, and exit",
-       "file"},
-      {{"l", "log-level"},
-       "set the log level (trace, debug, info, warn, error)",
-       "level"},
-      // Declaration only: this was already resolved during InitApplication(),
-      // long before this parser existed, because where the settings live is
-      // exactly what it decides. Registering it here just stops
-      // parser.process() rejecting it as unknown.
-      {{{}, "profile"}, "open the named local profile", "id"},
-      {{{}, "temp-profile"},
-       "open an empty profile that is destroyed when its window closes"},
-      {{{}, "temp-profile-settings"},
-       "settings the temporary profile starts with (written by the launcher)",
-       "token"},
-  });
+  // The list the profile scans read too, so both agree on which options take
+  // a value.
+  parser.addOptions(GpgFrontend::ApplicationCommandLineOptions());
   parser.addPositionalArgument("file", "a .gfp package to open", "[file]");
 
 #ifdef GF_BUILD_TESTS
@@ -157,6 +162,37 @@ auto main(int argc, char* argv[]) -> int {
     }
   }
 
+  // Asked to end (logout, `kill`, a terminal closing) from here to the end of
+  // teardown, not only while the window is up: a request while the profile
+  // was mounting or asking for its PIN ended the process with the profile
+  // still mounted. While the interface runs, out through its event loop, so
+  // the core and the profile are shut down in order. Before, nothing is open
+  // to save: the profile is given back and the process leaves. Teardown runs
+  // no event loop to take a request, so it finishes first, bounded by its
+  // watchdog. Not under the test runner, whose tests install this handler.
+  bool interface_running = false;
+  bool termination_handler = false;
+#ifdef GF_BUILD_TESTS
+  const bool running_tests = parser.isSet("t");
+#else
+  const bool running_tests = false;
+#endif
+  if (!running_tests) {
+    termination_handler = GpgFrontend::UI::InstallTerminationRequestHandler(
+        ctx->GetApp(), [&interface_running]() {
+          if (interface_running) {
+            GpgFrontend::UI::LeaveApplication(GpgFrontend::kNonRestartCode);
+          } else {
+            GpgFrontend::AbandonProcess(1);
+          }
+        });
+  }
+  const auto remove_termination_handler = qScopeGuard([termination_handler]() {
+    if (termination_handler) {
+      GpgFrontend::UI::RemoveTerminationRequestHandler();
+    }
+  });
+
   // Everything from here to the main window may need a dialog: the profile
   // errors below, and the unlock and PIN questions while the profile opens.
   // The profile's own language setting cannot be read before it is open, so
@@ -175,6 +211,11 @@ auto main(int argc, char* argv[]) -> int {
 
   GpgFrontend::UI::GuiProfileLoaderDelegate delegate;
 #ifdef GF_SCREENSHOT_MODE
+  // Never against a real profile, and refused before it is mounted.
+  if (const auto refused = GpgFrontend::Screenshot::RefuseRealProfile(
+          ctx->profile_selection, parser)) {
+    return *refused;
+  }
   const auto profile = GpgFrontend::Screenshot::MakeScreenshotProfile(
       ctx->profile_selection, parser);
 #else
@@ -262,9 +303,6 @@ auto main(int argc, char* argv[]) -> int {
       }
     }
 
-    // Left at its default, this reads as a crash, and a crash is relaunched:
-    // every report would start another instance, for ever.
-    ctx->rtn = GpgFrontend::kNonRestartCode;
     ShutdownGlobalBasicEnv(ctx, &GpgFrontend::UI::RelaunchApplication);
     return rtn;
   }
@@ -286,6 +324,7 @@ auto main(int argc, char* argv[]) -> int {
 
   InitGlobalBasicEnv(ctx, &GpgFrontend::UI::PreInitGpgFrontendUI);
 
+  interface_running = true;
   rtn = StartApplication(ctx);
   ShutdownGlobalBasicEnv(ctx, &GpgFrontend::UI::RelaunchApplication);
   return rtn;

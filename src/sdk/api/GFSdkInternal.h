@@ -84,7 +84,29 @@ inline void ClearOut(T** out) {
   if (out != nullptr) *out = nullptr;
 }
 
+/**
+ * @brief Zero in a scalar out-parameter (an id, a count, a set of bits),
+ *        before anything can refuse.
+ *
+ * The host zeroes these first too, so a caller sees the same value whichever
+ * side refused.
+ */
+template <typename T>
+inline void ZeroOut(T* out) {
+  static_assert(std::is_arithmetic_v<T>, "use ClearOut for a pointer");
+  if (out != nullptr) *out = T{};
+}
+
 }  // namespace gf_sdk_api
+
+/**
+ * @brief Whether @p ctx carries capability group @p member, asked without a
+ * word: for a function whose answer to a missing group is an ordinary "no".
+ * The same check GF_SDK_REQUIRE makes.
+ */
+#define GF_SDK_HAS(ctx, member)                  \
+  ((ctx) != nullptr && (ctx)->host != nullptr && \
+   GF_SDK_GROUP_HAS((ctx)->host, member))
 
 /**
  * @brief Open a public SDK function that needs capability group @p member.

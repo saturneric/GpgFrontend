@@ -26,6 +26,18 @@ BottomSheet {
     property string originalHow: ""
     // The field a picked file goes into.
     property string picking: ""
+    // Moved on whenever a file changes or goes: what is read of the files
+    // (entry() says nothing of changes) is read again.
+    property int revision: 0
+
+    Connections {
+        target: sheet.workspace
+
+        function onDataChanged() { ++sheet.revision }
+        function onRowsInserted() { ++sheet.revision }
+        function onRowsRemoved() { ++sheet.revision }
+        function onModelReset() { ++sheet.revision }
+    }
 
     // Which file is the signature and which the original, starting from the
     // file @p id (FileWorkspace.pairFor: the rule, in C++, beside the
@@ -37,7 +49,7 @@ BottomSheet {
     // There to be read now: a file (not a folder), not gone, not waiting
     // or being worked on.
     function usable(id) {
-        const e = workspace.entry(id)
+        const e = sheet.revision >= 0 ? workspace.entry(id) : ({})
         return e.available === true && e.isFolder !== true
                && e.phase !== "queued" && e.phase !== "running"
                && !(e.progress >= 0)
@@ -115,7 +127,7 @@ BottomSheet {
                 model: sheet.workspace
                 textRole: "name"
                 valueRole: "fileId"
-                displayText: field.fileId >= 0
+                displayText: field.fileId >= 0 && sheet.revision >= 0
                              ? (sheet.workspace.entry(field.fileId).name || "")
                              : qsTr("Choose a file")
                 currentIndex: indexOfValue(field.fileId)
@@ -175,9 +187,10 @@ BottomSheet {
             Layout.alignment: Qt.AlignRight
             Layout.maximumWidth: parent.width
             flat: true
-            topInset: 0
-            bottomInset: 0
-            implicitHeight: Theme.touch - 8
+            // A whole touch target, drawn as tall as it was.
+            topInset: 4
+            bottomInset: 4
+            implicitHeight: Theme.touch
             font.pixelSize: Theme.labelSize
             text: qsTr("Swap files")
             enabled: sheet.signatureId >= 0 || sheet.originalId >= 0

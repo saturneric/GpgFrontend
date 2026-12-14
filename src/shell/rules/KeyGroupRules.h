@@ -29,6 +29,7 @@
 #pragma once
 
 #include "GFShellExport.h"
+#include "core/typedef/GpgTypedef.h"
 
 namespace GpgFrontend {
 class GpgAbstractKey;
@@ -64,5 +65,47 @@ auto GF_SHELL_EXPORT DeleteKeyGroup(int channel, const QString& group_id)
 /// when it is deleted (a group gone from the list by its id).
 auto GF_SHELL_EXPORT KeyGroupParentNames(int channel, const QString& group_id)
     -> QStringList;
+
+/**
+ * @brief Take the key groups among @p keys that are gone from the key
+ * database out of every category they were put in, as DeleteKeyGroup() does.
+ *
+ * For groups deleted with other keys, through the key management facade,
+ * which may run off the GUI thread. Call it where the categories are read.
+ */
+void GF_SHELL_EXPORT ForgetDeletedKeyGroups(int channel,
+                                            const GpgAbstractKeyPtrList& keys);
+
+/// The names of the key groups that lose a member when @p keys are deleted:
+/// those holding a key group among @p keys, other than the ones deleted
+/// with it. Each name once.
+auto GF_SHELL_EXPORT KeyGroupParentNames(int channel,
+                                         const GpgAbstractKeyPtrList& keys)
+    -> QStringList;
+
+/**
+ * @brief The confirmation text for deleting a key group.
+ *
+ * Naming the groups that will lose this one matters: quietly shrinking an
+ * unrelated group's recipient list is the kind of thing that is discovered
+ * after sending the wrong email.
+ *
+ * @param name display name of the group being deleted
+ * @param parent_names display names of the groups holding it as a member
+ * @return a translated confirmation message, meant to be shown as plain text
+ */
+auto GF_SHELL_EXPORT DescribeKeyGroupDeletion(const QString& name,
+                                              const QStringList& parent_names)
+    -> QString;
+
+/**
+ * @brief The part of DescribeKeyGroupDeletion() that names the groups losing
+ * the deleted one, for an interface that asks the question in its own words.
+ *
+ * @param parent_names KeyGroupParentNames()
+ * @return a translated sentence; empty when no group holds it
+ */
+auto GF_SHELL_EXPORT
+DescribeKeyGroupDeletionParents(const QStringList& parent_names) -> QString;
 
 }  // namespace GpgFrontend::Shell

@@ -55,6 +55,19 @@ TEST(ProfileLaunchArgsTest, UnrelatedArgumentsAreLeftAlone) {
   EXPECT_EQ(StripProfileArgs(args), args);
 }
 
+// Only the value of a profile option went with it; any other option's value
+// that looked like a package was stripped as one.
+TEST(ProfileLaunchArgsTest, AnotherOptionsValueIsKeptWhateverItLooksLike) {
+  const QStringList args = {"gpgfrontend", "--module-status", "status.gfp"};
+  EXPECT_EQ(StripProfileArgs(args), args);
+}
+
+TEST(ProfileLaunchArgsTest, AfterTheEndOfOptionsOnlyAPackageIsStripped) {
+  const QStringList args = {"gpgfrontend", "--", "--profile", "work.gfp"};
+  EXPECT_EQ(StripProfileArgs(args),
+            QStringList({"gpgfrontend", "--", "--profile"}));
+}
+
 // The three file dialogs and the argv scan have to offer and accept the same
 // thing; this is the only place in code where both spellings meet.
 TEST(ProfileLaunchArgsTest, TheDialogFilterNamesTheScannedExtension) {

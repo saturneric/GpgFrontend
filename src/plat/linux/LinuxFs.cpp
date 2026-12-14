@@ -30,7 +30,14 @@
 
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
 
+// FreeBSD declares statfs() in <sys/mount.h> and has no <sys/statfs.h>.
+#ifdef Q_OS_FREEBSD
+#include <sys/param.h>
+//
+#include <sys/mount.h>
+#else
 #include <sys/statfs.h>
+#endif
 
 #include "core/profile/ProfileStoragePlan.h"
 

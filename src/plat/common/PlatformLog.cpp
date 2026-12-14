@@ -26,15 +26,29 @@
  *
  */
 
-#pragma once
+#include "plat/common/PlatformLog.h"
 
-#include "shell/rules/KeyGenProfile.h"
+#include <cstdio>
 
-namespace GpgFrontend::UI {
+// Android writes to logcat instead (android/AndroidLog.cpp).
+#ifndef Q_OS_ANDROID
 
-// The key generation settings are the shell's (shell/rules/KeyGenProfile.h),
-// which the phone application shares.
-using GpgFrontend::KeyGenSO;
-using GpgFrontend::kLegacyKeyGenProfileCache;
+namespace GpgFrontend::Platform {
 
-}  // namespace GpgFrontend::UI
+void WriteLogLine(QtMsgType type, const char *category, const QString &line) {
+  Q_UNUSED(type)
+  Q_UNUSED(category)
+
+  const QByteArray local = line.toLocal8Bit();
+#ifdef Q_OS_WINDOWS
+  fprintf(stdout, "%s\n", local.constData());
+  fflush(stdout);
+#else
+  fprintf(stderr, "%s\n", local.constData());
+  fflush(stderr);
+#endif
+}
+
+}  // namespace GpgFrontend::Platform
+
+#endif  // Q_OS_ANDROID

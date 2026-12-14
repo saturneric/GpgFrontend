@@ -31,8 +31,7 @@
 #include <algorithm>
 
 #include "core/function/openpgp/ChannelHandle.h"
-#include "core/model/CacheObject.h"
-#include "core/model/SettingsObject.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
 
@@ -41,20 +40,10 @@ namespace GpgFrontend {
 namespace {
 
 /// A type left out by an old profile is looked up from the id alone.
-auto TypeOrLookup(const QString& id, const QString& type) -> QString {
+auto TypeOrLookup(const QString& id, const QString& type, bool primary,
+                  const KeyAlgoTypeOf& type_of) -> QString {
   if (!type.isEmpty()) return type;
-  // As the engine in use offers it: channel 0 may be a retired database's.
-  auto [found, algo] =
-      KeyGenerateInfo::SearchSubKeyAlgo(id, UsableDefaultChannelHandle());
-  return found ? algo.Type() : QString{};
-}
-
-/// TypeOrLookup() for a primary key's algorithm, which a subkey lookup may
-/// not know (a hybrid signing algorithm).
-auto PrimaryTypeOrLookup(const QString& id, const QString& type) -> QString {
-  if (!type.isEmpty()) return type;
-  auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(id);
-  return found ? algo.Type() : TypeOrLookup(id, type);
+  return type_of ? type_of(id, primary) : QString{};
 }
 
 auto MakeProfile(const char* name, const char* description, const QString& algo,
@@ -115,6 +104,21 @@ auto FreeKeyGenProfileName(const QString& base,
 
 }  // namespace
 
+auto EngineKeyAlgoTypeOf() -> KeyAlgoTypeOf {
+  return [](const QString& id, bool primary) -> QString {
+    // A primary key's algorithm may be one no subkey uses (a hybrid signing
+    // algorithm), so its own table is asked first.
+    if (primary) {
+      auto [found, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(id);
+      if (found) return algo.Type();
+    }
+    // As the engine in use offers it: channel 0 may be a retired database's.
+    auto [found, algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+        id, UsableDefaultChannelHandle());
+    return found ? algo.Type() : QString{};
+  };
+}
+
 auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
   return std::tie(name, description, key_algo, key_algo_type, key_validity,
                   key_sub_algo, key_sub_algo_type, has_s_key, s_key_algo,
@@ -127,7 +131,7 @@ auto KeyGenProfile::operator==(const KeyGenProfile& o) const -> bool {
                   o.key_version, o.hidden);
 }
 
-auto KeyGenProfileFromJson(const QJsonObject& obj)
+auto KeyGenProfileFromJson(const QJsonObject& obj, const KeyAlgoTypeOf& type_of)
     -> std::optional<KeyGenProfile> {
   if (obj.isEmpty() || !obj.contains("name") || !obj.contains("primary")) {
     return std::nullopt;
@@ -145,8 +149,8 @@ auto KeyGenProfileFromJson(const QJsonObject& obj)
   // A stored profile may leave the type out; without it the profile reads as
   // another than the built-in it is, and restoring the built-ins added it a
   // second time as "Name (2)".
-  p.key_algo_type = PrimaryTypeOrLookup(
-      p.key_algo, primary.value("type").toString().trimmed());
+  p.key_algo_type = TypeOrLookup(
+      p.key_algo, primary.value("type").toString().trimmed(), true, type_of);
   p.key_validity = primary.value("validity").toString(u"2y"_s);
   p.hidden = obj.value("hidden").toBool(false);
   // Only the versions a key can be made in; anything else is the default.
@@ -158,20 +162,23 @@ auto KeyGenProfileFromJson(const QJsonObject& obj)
   p.key_sub_algo = primary.value("sub_algo").toString().trimmed().toLower();
   if (!p.key_sub_algo.isEmpty()) {
     p.key_sub_algo_type = TypeOrLookup(
-        p.key_sub_algo, primary.value("sub_algo_type").toString().trimmed());
+        p.key_sub_algo, primary.value("sub_algo_type").toString().trimmed(),
+        false, type_of);
   }
 
   p.s_key_algo = subkey.value("algo").toString().trimmed().toLower();
   p.has_s_key = !p.s_key_algo.isEmpty();
   if (p.has_s_key) {
     p.s_key_algo_type =
-        TypeOrLookup(p.s_key_algo, subkey.value("type").toString().trimmed());
+        TypeOrLookup(p.s_key_algo, subkey.value("type").toString().trimmed(),
+                     false, type_of);
     p.s_key_validity = subkey.value("validity").toString(p.key_validity);
 
     p.s_key_sub_algo = subkey.value("sub_algo").toString().trimmed().toLower();
     if (!p.s_key_sub_algo.isEmpty()) {
       p.s_key_sub_algo_type = TypeOrLookup(
-          p.s_key_sub_algo, subkey.value("sub_algo_type").toString().trimmed());
+          p.s_key_sub_algo, subkey.value("sub_algo_type").toString().trimmed(),
+          false, type_of);
     }
   } else {
     p.s_key_validity = p.key_validity;
@@ -215,10 +222,12 @@ auto KeyGenProfileToJson(const KeyGenProfile& p) -> QJsonObject {
   return obj;
 }
 
-auto KeyGenProfilesFromJson(const QJsonArray& array) -> QList<KeyGenProfile> {
+auto KeyGenProfilesFromJson(const QJsonArray& array,
+                            const KeyAlgoTypeOf& type_of)
+    -> QList<KeyGenProfile> {
   QList<KeyGenProfile> profiles;
   for (const auto& item : array) {
-    if (auto p = KeyGenProfileFromJson(item.toObject())) {
+    if (auto p = KeyGenProfileFromJson(item.toObject(), type_of)) {
       profiles.append(*p);
     } else {
       LOG_W() << "skipping an unreadable key generation profile:"
@@ -471,80 +480,6 @@ auto DescribeKeyGenProfileNameProblem(KeyGenProfileNameProblem problem)
   return {};
 }
 
-auto KeyGenValidityPresets() -> QStringList {
-  return {u"3m"_s, u"6m"_s, u"1y"_s, u"2y"_s, u"5y"_s, u"10y"_s, u"forever"_s};
-}
-
-auto IsNeverExpiringValidity(const QString& validity) -> bool {
-  return validity == u"forever"_s || validity == u"none"_s;
-}
-
-auto ParseKeyGenValidity(const QString& validity, const QDateTime& now)
-    -> QDateTime {
-  if (IsNeverExpiringValidity(validity)) return now.addYears(100);
-  if (validity.size() >= 2) {
-    bool ok = false;
-    const auto n = validity.left(validity.size() - 1).toLongLong(&ok);
-    if (ok && n > 0) {
-      switch (validity.back().unicode()) {
-        case 'y':
-          return now.addYears(static_cast<int>(n));
-        case 'm':
-          return now.addMonths(static_cast<int>(n));
-        case 'd':
-          return now.addDays(n);
-        case 't':
-          return now.addSecs(n);
-        default:
-          break;
-      }
-    }
-  }
-  return now.addYears(2);
-}
-
-auto KeyGenValidityFor(bool non_expired, const QDateTime& expire,
-                       const QDateTime& now) -> QString {
-  if (non_expired) return u"forever"_s;
-
-  constexpr qint64 kDay = 24LL * 3600;
-  for (const auto& preset : KeyGenValidityPresets()) {
-    if (IsNeverExpiringValidity(preset)) continue;
-    if (std::abs(ParseKeyGenValidity(preset, now).secsTo(expire)) < kDay) {
-      return preset;
-    }
-  }
-
-  const auto days = std::max<qint64>(1, (now.secsTo(expire) + kDay / 2) / kDay);
-  return u"%1d"_s.arg(days);
-}
-
-auto KeyGenValidityDisplayName(const QString& validity) -> QString {
-  if (IsNeverExpiringValidity(validity)) return QObject::tr("Never");
-
-  // Spelled out rather than "%n year(s)": a plural form only reads right
-  // through a translation, and the source language has none loaded.
-  bool ok = false;
-  const auto n = validity.left(validity.size() - 1).toInt(&ok);
-  if (!ok || n <= 0) return validity;
-
-  switch (validity.back().unicode()) {
-    case 'y':
-      return n == 1 ? QObject::tr("1 year") : QObject::tr("%1 years").arg(n);
-    case 'm':
-      return n == 1 ? QObject::tr("1 month") : QObject::tr("%1 months").arg(n);
-    case 'd':
-      return n == 1 ? QObject::tr("1 day") : QObject::tr("%1 days").arg(n);
-    case 't': {
-      const int days = n < 24 * 3600 ? 1 : n / (24 * 3600);
-      return days == 1 ? QObject::tr("1 day")
-                       : QObject::tr("%1 days").arg(days);
-    }
-    default:
-      return validity;
-  }
-}
-
 auto ResolveKeyGenProfile(const KeyGenProfile& profile,
                           const QList<KeyAlgo>& primary_algos,
                           const QList<KeyAlgo>& subkey_algos,
@@ -719,6 +654,18 @@ auto KeyGenProfileFromInfo(const KeyGenerateInfo& key,
   return p;
 }
 
+auto KeyGenProfileFromEdit(const KeyGenProfile& base,
+                           const KeyGenerateInfo& key,
+                           const QSharedPointer<KeyGenerateInfo>& subkey,
+                           const QDateTime& now) -> KeyGenProfile {
+  auto p = KeyGenProfileFromInfo(key, subkey, now);
+  // The editor shows no format: the one the profile chose stays written
+  // down, and one only its old algorithms needed is not carried over.
+  p.key_version =
+      base.key_version > RequiredKeyVersion(key, subkey) ? base.key_version : 0;
+  return p;
+}
+
 auto RequiredKeyVersion(const KeyGenerateInfo& key,
                         const QSharedPointer<KeyGenerateInfo>& subkey) -> int {
   bool pqc = key.GetAlgo().IsPostQuantum() || key.SubAlgo().IsPostQuantum();
@@ -743,6 +690,14 @@ auto GetAlgoByIdType(const QString& id, const QString& type,
 
   if (same_id.size() == 1) return {true, same_id.front()};
   return {};
+}
+
+auto ResolveKeyGenProfileOn(int channel, const KeyGenProfile& profile)
+    -> std::optional<ResolvedKeyGenProfile> {
+  return ResolveKeyGenProfile(
+      profile, KeyGenerateInfo::GetSupportedKeyAlgo(channel),
+      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel),
+      [channel](const KeyAlgo& algo) { return algo.SubAlgos(channel); });
 }
 
 auto OfferedKeyGenProfiles(int channel, const QList<KeyGenProfile>& profiles)
@@ -773,36 +728,6 @@ auto CheckKeyGenIdentity(const QString& name, const QString& email,
 
   if (!IsValidUserIdComponent(comment.trimmed())) check.comment = delimiters;
   return check;
-}
-
-namespace {
-
-/// The old cache's profiles, read only while the settings have none.
-auto LegacyKeyGenProfiles(const QJsonObject& stored) -> QJsonArray {
-  if (stored.contains("profiles")) return {};
-  const CacheObject cache(QString::fromLatin1(kLegacyKeyGenProfileCache));
-  return cache.isArray() ? cache.array() : QJsonArray{};
-}
-
-}  // namespace
-
-auto LoadStoredKeyGenProfiles() -> StoredKeyGenProfiles {
-  const SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-  const auto settings = KeyGenSettingsFromStored(so, LegacyKeyGenProfiles(so));
-  return {settings.profiles, settings.default_profile};
-}
-
-auto NormalizeKeyAlgoId(const QString& engine_name) -> QString {
-  auto id = engine_name.toLower();
-  id.remove(u' ').remove(u'-').remove(u'_');
-
-  // A hybrid is named after both halves; the generation id is the first.
-  for (const auto& hybrid : {u"mldsa65"_s, u"mldsa87"_s}) {
-    if (id.startsWith(hybrid)) return hybrid;
-  }
-  // GnuPG says "brainpoolp256r1", rPGP "Brainpool P-256".
-  if (id.startsWith(u"brainpoolp"_s) && !id.endsWith(u"r1"_s)) id += u"r1"_s;
-  return id;
 }
 
 auto SuggestSubkeyAlgo(SubkeyPurpose purpose, const QString& primary,
@@ -859,6 +784,32 @@ auto ParseSubkeyPurpose(const QString& name) -> std::optional<SubkeyPurpose> {
   return std::nullopt;
 }
 
+auto SubkeyPurposeName(SubkeyPurpose purpose) -> QString {
+  switch (purpose) {
+    case SubkeyPurpose::kEncrypt:
+      return u"encrypt"_s;
+    case SubkeyPurpose::kSign:
+      return u"sign"_s;
+    case SubkeyPurpose::kAuthenticate:
+      return u"authenticate"_s;
+  }
+  return {};
+}
+
+auto AvailableSubkeyPurposes(const QString& primary,
+                             const QList<KeyAlgo>& supported)
+    -> QList<SubkeyPurpose> {
+  QList<SubkeyPurpose> available;
+  for (const auto purpose : {SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                             SubkeyPurpose::kAuthenticate}) {
+    if (SuggestSubkeyAlgo(purpose, primary, supported) !=
+        KeyGenerateInfo::kNoneAlgo) {
+      available.append(purpose);
+    }
+  }
+  return available;
+}
+
 void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
                         const KeyAlgo& algo) {
   info.SetAlgo(algo);
@@ -878,45 +829,14 @@ void ApplySubkeyPurpose(KeyGenerateInfo& info, SubkeyPurpose purpose,
 
 void ApplyDefaultKeyVersion(KeyGenerateInfo& key,
                             const QSharedPointer<KeyGenerateInfo>& subkey) {
-  const auto version = RequiredKeyVersion(key, subkey);
-  key.SetKeyVersion(version != 0 ? version : 4);
-}
-
-auto DescribeKeyAlgo(const KeyAlgo& algo, const KeyAlgo& sub) -> QString {
-  const auto none = [](const KeyAlgo& a) {
-    return a == KeyGenerateInfo::kNoneAlgo || a.Id().isEmpty() ||
-           a.Id() == u"none"_s;
-  };
-  if (none(algo)) return QObject::tr("None");
-
-  // The names the algorithms go by, rather than the engine's ids and family
-  // labels ("CV25519 (ECDH)"), which say the same thing twice.
-  const auto one = [](const KeyAlgo& a) -> QString {
-    const auto id = a.Id();
-    static const QHash<QString, QString> kNamed{
-        {u"ed25519"_s, u"Ed25519"_s},     {u"ed448"_s, u"Ed448"_s},
-        {u"cv25519"_s, u"X25519"_s},      {u"x448"_s, u"X448"_s},
-        {u"ky768"_s, u"ML-KEM-768"_s},    {u"kyber1024"_s, u"ML-KEM-1024"_s},
-        {u"mldsa65"_s, u"ML-DSA-65"_s},   {u"mldsa87"_s, u"ML-DSA-87"_s},
-        {u"secp256k1"_s, u"secp256k1"_s},
-    };
-    if (const auto it = kNamed.constFind(id); it != kNamed.cend()) return *it;
-
-    const auto bits = [&id](const QString& prefix) {
-      return id.mid(prefix.size()).remove(u"r1"_s);
-    };
-    if (id.startsWith(u"rsa"_s)) return u"RSA-"_s + bits(u"rsa"_s);
-    if (id.startsWith(u"dsa"_s)) return u"DSA-"_s + bits(u"dsa"_s);
-    if (id.startsWith(u"elg"_s)) return u"ElGamal-"_s + bits(u"elg"_s);
-    if (id.startsWith(u"nistp"_s)) return u"NIST P-"_s + bits(u"nistp"_s);
-    if (id.startsWith(u"brainpoolp"_s)) {
-      return u"Brainpool P-"_s + bits(u"brainpoolp"_s);
-    }
-    return a.Name();
-  };
-
-  if (none(sub)) return one(algo);
-  return u"%1 + %2"_s.arg(one(algo), one(sub));
+  // A format chosen already (a profile's, say) stays unless the algorithms
+  // need another; only no choice at all becomes v4.
+  const auto required = RequiredKeyVersion(key, subkey);
+  if (required != 0) {
+    key.SetKeyVersion(std::max(required, key.GetKeyVersion()));
+  } else if (key.GetKeyVersion() == 0) {
+    key.SetKeyVersion(4);
+  }
 }
 
 auto DescribeKeyGenProfileAlgos(const ResolvedKeyGenProfile& r) -> QString {
@@ -951,216 +871,6 @@ auto KeyGenProfileCurveWarning(const ResolvedKeyGenProfile& r) -> QString {
   const bool weak = KeyAlgoNeedsCurveWarning(r.primary) ||
                     (r.profile.has_s_key && KeyAlgoNeedsCurveWarning(r.subkey));
   return weak ? Curve256Warning() : QString();
-}
-
-// ---- User id patterns (moved from ui/function/UidPattern.cpp, which the
-// phone does not build). The strings keep their QObject context.
-
-namespace {
-
-constexpr int kTokenDefaultLen = 8;
-constexpr int kTokenMinLen = 4;
-constexpr int kTokenMaxLen = 32;
-constexpr int kDomainLen = 8;
-
-/// RFC 2606 / RFC 6761 reserved: a label under these is nobody's domain.
-const std::array<const char*, 3> kReservedTlds = {"test", "example", "invalid"};
-
-/// The values one expansion shares, drawn once.
-struct Draw {
-  QString token;  ///< kTokenMaxLen long; shorter tokens are its prefix
-  QString domain;
-  QString tld;
-  QDateTime now;  ///< local time, for {date}, {time} and {timestamp}
-};
-
-auto Base36(const UidPatternRandom& random, int len) -> QString {
-  static const QString kDigits = u"0123456789abcdefghijklmnopqrstuvwxyz"_s;
-  QString out;
-  out.reserve(len);
-  for (int i = 0; i < len; ++i) {
-    out.append(kDigits.at(static_cast<qsizetype>(random() % 36)));
-  }
-  return out;
-}
-
-/// The value of one placeholder, or nothing when it is not one.
-auto Placeholder(const QString& name, const Draw& draw)
-    -> std::optional<QString> {
-  if (name == u"token"_s) return draw.token.left(kTokenDefaultLen);
-  if (name.startsWith(u"token:"_s)) {
-    bool ok = false;
-    const auto len = name.mid(6).toInt(&ok);
-    if (!ok || len < kTokenMinLen || len > kTokenMaxLen) return std::nullopt;
-    return draw.token.left(len);
-  }
-  if (name == u"domain"_s) return draw.domain;
-  if (name == u"tld"_s) return draw.tld;
-  if (name == u"date"_s) return draw.now.toString(u"yyyyMMdd"_s);
-  if (name.startsWith(u"date:"_s)) {
-    // Any Qt date and time format, in the C locale so a name of a month or a
-    // day reads the same whatever the language; nothing to format is no
-    // placeholder.
-    const auto format = name.mid(5);
-    if (format.trimmed().isEmpty()) return std::nullopt;
-    return QLocale::c().toString(draw.now, format);
-  }
-  if (name == u"time"_s) return draw.now.toString(u"HHmmss"_s);
-  if (name == u"timestamp"_s) {
-    return QString::number(draw.now.toSecsSinceEpoch());
-  }
-  if (name == u"timestamp:ms"_s) {
-    return QString::number(draw.now.toMSecsSinceEpoch());
-  }
-  return std::nullopt;
-}
-
-/**
- * @brief Fill one part in.
- *
- * @param problem set to what is wrong with its syntax, if it is not null
- */
-auto Expand(const QString& text, const Draw& draw,
-            UidPatternProblem* problem = nullptr) -> QString {
-  QString out;
-  for (qsizetype i = 0; i < text.size(); ++i) {
-    const auto c = text.at(i);
-    const auto next = i + 1 < text.size() ? text.at(i + 1) : QChar();
-
-    if ((c == u'{' && next == u'{') || (c == u'}' && next == u'}')) {
-      out.append(c);
-      ++i;
-      continue;
-    }
-
-    if (c == u'}') {
-      if (problem != nullptr) *problem = UidPatternProblem::kUnbalancedBrace;
-      out.append(c);
-      continue;
-    }
-
-    if (c != u'{') {
-      out.append(c);
-      continue;
-    }
-
-    const auto close = text.indexOf(u'}', i + 1);
-    if (close < 0) {
-      if (problem != nullptr) *problem = UidPatternProblem::kUnbalancedBrace;
-      out.append(text.mid(i));
-      break;
-    }
-
-    const auto name = text.mid(i + 1, close - i - 1).trimmed();
-    if (auto value = Placeholder(name, draw)) {
-      out.append(*value);
-    } else {
-      if (problem != nullptr && *problem == UidPatternProblem::kNone) {
-        *problem = UidPatternProblem::kUnknownPlaceholder;
-      }
-      out.append(text.mid(i, close - i + 1));
-    }
-    i = close;
-  }
-  return out;
-}
-
-auto MakeDraw(const UidPatternRandom& random, const QDateTime& now) -> Draw {
-  Draw draw;
-  draw.token = Base36(random, kTokenMaxLen);
-  draw.domain = Base36(random, kDomainLen);
-  draw.tld = QString::fromLatin1(kReservedTlds.at(
-      static_cast<std::size_t>(random() % kReservedTlds.size())));
-  draw.now = now.toLocalTime();
-  return draw;
-}
-
-}  // namespace
-
-auto SystemUidPatternRandom() -> UidPatternRandom {
-  return []() { return QRandomGenerator::global()->generate64(); };
-}
-
-auto ExpandUidPattern(const UidPattern& pattern, const UidPatternRandom& random,
-                      const QDateTime& now) -> ExpandedUid {
-  const auto draw = MakeDraw(random, now);
-  return {Expand(pattern.name, draw).trimmed(),
-          Expand(pattern.email, draw).trimmed(),
-          Expand(pattern.comment, draw).trimmed()};
-}
-
-auto CheckUidPattern(const UidPattern& pattern) -> UidPatternCheck {
-  // Any draw shows a syntax problem; the result is judged on a fixed one, and
-  // the placeholders only ever give letters, digits and reserved names.
-  quint64 counter = 0;
-  const auto draw =
-      MakeDraw([&counter]() { return ++counter; },
-               QDateTime(QDate(2000, 1, 1), QTime(12, 0), QTimeZone::UTC));
-
-  UidPatternCheck check;
-
-  const auto name = Expand(pattern.name, draw, &check.name).trimmed();
-  if (check.name == UidPatternProblem::kNone) {
-    if (name.isEmpty()) {
-      check.name = UidPatternProblem::kNameEmpty;
-    } else if (!IsValidUserIdComponent(name)) {
-      check.name = UidPatternProblem::kInvalidText;
-    }
-  }
-
-  const auto email = Expand(pattern.email, draw, &check.email).trimmed();
-  if (check.email == UidPatternProblem::kNone && !email.isEmpty() &&
-      !IsEmailAddress(email)) {
-    check.email = UidPatternProblem::kInvalidEmail;
-  }
-
-  const auto comment = Expand(pattern.comment, draw, &check.comment).trimmed();
-  if (check.comment == UidPatternProblem::kNone &&
-      !IsValidUserIdComponent(comment)) {
-    check.comment = UidPatternProblem::kInvalidText;
-  }
-
-  return check;
-}
-
-auto DescribeUidPatternProblem(UidPatternProblem problem) -> QString {
-  switch (problem) {
-    case UidPatternProblem::kNone:
-      return {};
-    case UidPatternProblem::kUnknownPlaceholder:
-      return QObject::tr(
-          "Unknown placeholder. Use {token}, {token:N}, {domain}, {tld}, "
-          "{date}, {date:FORMAT}, {time}, {timestamp} or {timestamp:ms}.");
-    case UidPatternProblem::kUnbalancedBrace:
-      return QObject::tr(
-          "A brace is not closed. Write {{ or }} for a literal brace.");
-    case UidPatternProblem::kNameEmpty:
-      return QObject::tr("The name must not be empty.");
-    case UidPatternProblem::kInvalidText:
-      return QObject::tr(
-          "Must not contain '(', ')', '<', '>' or control characters.");
-    case UidPatternProblem::kInvalidEmail:
-      return QObject::tr("This does not make a valid email address.");
-  }
-  return {};
-}
-
-auto UidPatternFromJson(const QJsonObject& obj) -> UidPattern {
-  UidPattern pattern;
-  if (const auto v = obj["name"]; v.isString()) pattern.name = v.toString();
-  if (const auto v = obj["email"]; v.isString()) pattern.email = v.toString();
-  if (const auto v = obj["comment"]; v.isString()) {
-    pattern.comment = v.toString();
-  }
-  return pattern;
-}
-
-auto UidPatternToJson(const UidPattern& pattern) -> QJsonObject {
-  return {
-      {"name", pattern.name},
-      {"email", pattern.email},
-      {"comment", pattern.comment},
-  };
 }
 
 // ---- Bringing stored profiles up to the built-ins of this build.
@@ -1433,55 +1143,6 @@ auto KeyGenSettingsFromStored(const QJsonObject& stored,
   }
   settings.profiles_migrated = MigrateKeyGenSettings(settings);
   return settings;
-}
-
-namespace {
-
-/// Store @p json, keeping the keys a newer build added rather than dropping
-/// them.
-void StoreKeepingUnknownKeys(SettingsObject& so, QJsonObject json) {
-  for (auto it = so.constBegin(); it != so.constEnd(); ++it) {
-    if (!json.contains(it.key())) json[it.key()] = it.value();
-  }
-  so.Store(json);
-}
-
-}  // namespace
-
-auto LoadKeyGenSettings() -> KeyGenSO {
-  SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-
-  auto settings = KeyGenSettingsFromStored(so, LegacyKeyGenProfiles(so));
-  if (so.LoadFailed()) return settings;
-
-  if (!settings.profiles_stored) {
-    // Written once, so the old cache is read only the first time. The cache is
-    // left alone: a downgraded build still finds its profiles there.
-    settings.profiles_stored = true;
-    StoreKeepingUnknownKeys(so, settings.ToJson());
-  } else if (settings.profiles_migrated) {
-    if (settings.unreadable_profiles > 0) {
-      // Writing would drop them: the upgrade stays in memory until the user
-      // saves the settings.
-      LOG_W() << "not storing the upgraded key generation profiles:"
-              << settings.unreadable_profiles << "stored ones are unreadable";
-    } else {
-      StoreKeepingUnknownKeys(so, settings.ToJson());
-    }
-  }
-  return settings;
-}
-
-void StoreKeyGenSettings(const KeyGenSO& settings) {
-  SettingsObject so(QString::fromLatin1(kKeyGenSettingsObject));
-  StoreKeepingUnknownKeys(so, settings.ToJson());
-}
-
-void StoreKeyGenExpertMode(bool on) {
-  auto settings = LoadKeyGenSettings();
-  if (settings.expert_mode == on) return;
-  settings.expert_mode = on;
-  StoreKeyGenSettings(settings);
 }
 
 }  // namespace GpgFrontend

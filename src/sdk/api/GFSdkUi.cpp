@@ -57,6 +57,13 @@ auto GFUIDefaultUserFilePath(GFSDKContext* ctx) -> GFBufferRef {
   return g->user_file_path(hctx);
 }
 
+auto GFUICopySensitiveText(GFSDKContext* ctx, GFBufferView text,
+                           int64_t expiry_seconds) -> int {
+  GF_SDK_REQUIRE(ctx, ui, "GFUICopySensitiveText", -1);
+  if (!GF_SDK_GROUP_HAS(g, copy_sensitive_text)) return -1;
+  return g->copy_sensitive_text(hctx, text, expiry_seconds);
+}
+
 /**
  * @brief PURE. No context, no host.
  *

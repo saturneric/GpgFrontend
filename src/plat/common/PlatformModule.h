@@ -46,6 +46,30 @@ auto GF_CORE_EXPORT PeImageDigestSha256(const QString &path, QString &reason)
     -> QString;
 
 /**
+ * @brief Whether these leading bytes look like a shared library this platform
+ * could map: PE on Windows, Mach-O (thin or universal) on macOS, ELF
+ * elsewhere.
+ *
+ * A cheap sanity filter that keeps text files, scripts and truncated
+ * downloads away from the loader; it says nothing about who produced the
+ * file.
+ */
+auto GF_CORE_EXPORT HasNativeImageHeader(const QByteArray &header) -> bool;
+
+/**
+ * @brief Take the current working directory out of the native library search
+ * order, for the whole process.
+ *
+ * Windows only; a no-op elsewhere. Until this runs, a library loaded by plain
+ * name (an optional Qt or TLS backend probe, a delay-loaded import) is also
+ * looked for in the directory the process was started in, which a file
+ * association makes a download folder. Everything else in the default order
+ * stays, %PATH% included, which an uninstalled build needs. Call it first
+ * thing in main().
+ */
+void GF_CORE_EXPORT HardenLibrarySearchPath();
+
+/**
  * @brief Add a directory to the native library search path for the lifetime
  * of the guard.
  *

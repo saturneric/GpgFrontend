@@ -33,21 +33,9 @@
 #include "core/model/DataObject.h"
 #include "core/model/GFBuffer.h"
 #include "core/model/GFDataExchanger.h"
+#include "plat/common/PlatformFs.h"
 
 namespace GpgFrontend {
-
-/**
- * @brief Whether extraction refuses names Windows cannot store as they are.
- *
- * Only Windows refuses them, so only there is it the default; the rule itself
- * is a policy field and can be asserted anywhere.
- */
-constexpr bool kArchiveRejectsWindowsUnsafeNames =
-#ifdef Q_OS_WINDOWS
-    true;
-#else
-    false;
-#endif
 
 /**
  * @brief Compression filter applied when building an archive.
@@ -101,9 +89,10 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
    * Nothing is ever written through a link, so a link out of the tree cannot
    * be used by the extraction itself. It is still a door left in the
    * destination for whoever opens it later. Off, a link is kept only when its
-   * target is relative and, decided on the names alone, stays inside.
+   * target is relative and, decided on the names alone, stays inside. Off by
+   * default, so a caller has to ask for such a door.
    */
-  bool allow_escaping_symlinks = true;
+  bool allow_escaping_symlinks = false;
 
   /// Hard links are extracted rather than refused. Even then a link may only
   /// name a regular file extracted earlier from the same archive.
@@ -125,8 +114,10 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   int max_depth = 64;
 
   /// Refuse device names (CON, NUL.txt, ...), names ending in a period or a
-  /// space, and characters Windows refuses or reads as a stream name.
-  bool reject_windows_unsafe_names = kArchiveRejectsWindowsUnsafeNames;
+  /// space, and characters Windows refuses or reads as a stream name. Only
+  /// Windows refuses them, so only there is it the default; the rule itself is
+  /// a policy field and can be asserted anywhere.
+  bool reject_windows_unsafe_names = Platform::RefusesWindowsUnsafeNames();
 
   /**
    * @brief Refuse to extract unless the destination is a new empty directory.
@@ -184,11 +175,43 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   qint64 max_compression_ratio = -1;
 
   /**
+   * @brief Read an uncompressed tar only: no decompression filter, no other
+   * format. Each filter and format is a decompressor or parser that untrusted
+   * bytes would reach, and a filter turns a few bytes into gigabytes.
+   */
+  bool plain_tar_only = false;
+
+  /**
+   * @brief Asked as file data is written to the destination, with the bytes
+   * written so far; returning false stops the walk, which then fails as a
+   * refusal does (the reason says it was stopped).
+   *
+   * For a caller that lets a person stop a long extraction: without it, a
+   * stop is seen only once the whole archive is out. Empty: never asked.
+   */
+  std::function<bool(qint64 written)> keep_going;
+
+  /**
    * @brief The historical behaviour, for archives the user built themselves.
    *
-   * @return a policy with no limits and links allowed
+   * @return a policy with no limits and links allowed, as long as a symbolic
+   * link stays inside the destination
    */
   [[nodiscard]] static auto Permissive() -> ArchiveExtractPolicy;
+
+  /**
+   * @brief The policy for a folder decrypted from a message, which whoever
+   * encrypted it chose.
+   *
+   * Folders are encrypted as an uncompressed tar, so nothing else is read.
+   * OpenPGP's own compression is undone by the engine before the tar is seen,
+   * so the files may hold at most 4096 times @p ciphertext_bytes, and never
+   * less than 4 GiB: the bound the rPGP engine puts on what it decompresses.
+   *
+   * @param ciphertext_bytes size of the encrypted file
+   */
+  [[nodiscard]] static auto DecryptedFolder(qint64 ciphertext_bytes)
+      -> ArchiveExtractPolicy;
 
   /**
    * @brief The policy for profile packages.
@@ -219,6 +242,25 @@ enum class ArchiveEntryVerdict {
   kREJECT_PATH_TOO_LONG,  ///< the entry name exceeds max_path_length
   kREJECT_TOO_DEEP,       ///< the entry has more components than max_depth
   kREJECT_UNSAFE_NAME,    ///< a component Windows cannot store as it is
+};
+
+/**
+ * @brief What stopped an extraction, as a kind a caller can put in its own
+ * words for people. The reason text says the same, entry and all, for the
+ * log: it is written for diagnosis and never translated.
+ */
+enum class ArchiveRefusal : std::uint8_t {
+  kNONE,         ///< nothing that was told apart
+  kUNREADABLE,   ///< the archive, or an entry in it, could not be read
+  kTOO_LARGE,    ///< it unpacks to more than the policy allows
+  kTOO_MANY,     ///< it holds more entries than the policy allows
+  kBAD_NAME,     ///< an entry's name cannot be used where it would go
+  kNAME_TWICE,   ///< two entries share a name, or differ only by case
+  kLINK,         ///< it holds a link the policy refuses
+  kUNSUPPORTED,  ///< it holds an entry of a kind never extracted (a device)
+  kNOT_WRITTEN,  ///< an entry could not be written where it was to go
+  kSTOPPED,      ///< the policy's keep_going stopped it
+  kNOT_CLAIMED,  ///< an entry had nowhere to go
 };
 
 /**
@@ -331,13 +373,6 @@ using ArchiveChunkSink = std::function<bool(const char *data, qint64 size)>;
 class GF_CORE_EXPORT ArchiveFileOperator {
  public:
   /**
-   * @brief Log the contents of an archive on disk.
-   *
-   * @param archive_path path of the archive
-   */
-  static void ListArchive(const QString &archive_path);
-
-  /**
    * @brief Pack a directory tree into a stream.
    *
    * Directories are emitted as entries in their own right. They used to be
@@ -386,9 +421,9 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @brief Unpack a stream into a directory.
    *
    * Every entry is validated against @p policy before anything is written, and
-   * the limits are enforced as the data streams rather than after it lands, so
-   * an archive that claims to be small and is not dies before it fills the
-   * disk.
+   * the limits it sets (Permissive() sets none) are enforced as the data
+   * streams rather than after it lands, so an archive that claims to be small
+   * and is not dies before it fills the disk.
    *
    * The writer of the stream is never left waiting: when extraction fails the
    * stream is closed, so the writer's next write fails instead of blocking on
@@ -421,9 +456,8 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * store. Diversion happens only when both @p divert and @p sink are set.
    * @param sink where diverted bytes go, in secure storage; it receives the
    * buffer rather than a copy of it, so a sink that keeps the bytes keeps that
-   * very buffer
-   * @param raw_sink the same, in ordinary storage, for entries that are not
-   * secrets. At most one of @p sink and @p raw_sink may be set.
+   * very buffer. Bytes that are not secrets and are wanted in ordinary storage
+   * come from ReadArchiveMembersSync() instead.
    * @param reason set, when given, to why the walk stopped -- the entry and the
    * verdict. Without it the only thing a caller can tell a user is that
    * something did not unpack, which is not something anyone can act on; the
@@ -434,8 +468,7 @@ class GF_CORE_EXPORT ArchiveFileOperator {
       const QSharedPointer<GFDataExchanger> &fd, const QString &target_path,
       const ArchiveExtractPolicy &policy = ArchiveExtractPolicy::Permissive(),
       const ArchiveEntryFilter &divert = {}, const ArchiveEntrySink &sink = {},
-      const ArchiveEntryRawSink &raw_sink = {}, QString *reason = nullptr)
-      -> GFOperaStatus;
+      QString *reason = nullptr) -> GFOperaStatus;
 
   /**
    * @brief Unpack an archive that is already a file on disk.
@@ -448,16 +481,16 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @param policy limits and permissions to enforce
    * @param divert entries this claims go to a sink instead of the filesystem
    * @param sink where diverted bytes go, in secure storage
-   * @param raw_sink the same, in ordinary storage, for entries that are not
-   * secrets. At most one of @p sink and @p raw_sink may be set.
    * @param reason set, when given, to why the walk stopped
+   * @param refusal set, when given, to the kind of what stopped it, for a
+   * caller that tells people (the reason is for the log)
    * @return 0 on success, non-zero on failure
    */
   static auto ExtractArchiveFromFileSync(
       const QString &archive_path, const QString &target_path,
       const ArchiveExtractPolicy &policy = ArchiveExtractPolicy::Permissive(),
       const ArchiveEntryFilter &divert = {}, const ArchiveEntrySink &sink = {},
-      const ArchiveEntryRawSink &raw_sink = {}, QString *reason = nullptr)
+      QString *reason = nullptr, ArchiveRefusal *refusal = nullptr)
       -> GFOperaStatus;
 
   /**

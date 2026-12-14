@@ -28,6 +28,10 @@
 
 // gpgme's operation results, as the GnuPG backend turns them into models.
 
+#include <algorithm>
+#include <array>
+#include <cstring>
+
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
@@ -67,6 +71,39 @@ TEST(GpgModelConvertTest, GpgmeDecryptResultIsCarriedOver) {
   ASSERT_EQ(recipients.size(), 1);
   EXPECT_EQ(recipients.front().keyid, "0123456789ABCDEF");
   EXPECT_EQ(recipients.front().status.code, GFErrorCode::kNO_SECRET_KEY);
+}
+
+// RFC 9580 9.3: a message in IDEA, TripleDES or CAST5 decrypts with a
+// warning, worded as the rPGP engine words it. gpgme names the cipher and its
+// mode, e.g. "CAST5.CFB" or "3DES.CFB".
+TEST(GpgModelConvertTest, ADeprecatedCipherCarriesAWarning) {
+  const std::array<std::pair<const char*, const char*>, 3> deprecated = {{
+      {"CAST5.CFB", "CAST5"},
+      {"3DES.CFB", "TripleDES"},
+      {"IDEA.CFB", "IDEA"},
+  }};
+  for (const auto& [algo, name] : deprecated) {
+    std::array<char, 16> symkey_algo{};
+    std::copy_n(algo, std::strlen(algo), symkey_algo.begin());
+    _gpgme_op_decrypt_result raw{};
+    raw.symkey_algo = symkey_algo.data();
+
+    const auto warning = DecryptResultOf(&raw).CipherWarning();
+    const auto expected =
+        (QString("the message is encrypted with %1, a deprecated cipher whose "
+                 "confidentiality is suspect (RFC 9580 ") +
+         QChar(0x00A7) + "9.3)")
+            .arg(name);
+    EXPECT_EQ(warning, expected) << algo;
+  }
+
+  for (const auto* algo : {"AES256.OCB", "AES128.CFB", "TWOFISH.CFB", ""}) {
+    std::array<char, 16> symkey_algo{};
+    std::copy_n(algo, std::strlen(algo), symkey_algo.begin());
+    _gpgme_op_decrypt_result raw{};
+    raw.symkey_algo = symkey_algo.data();
+    EXPECT_TRUE(DecryptResultOf(&raw).CipherWarning().isEmpty()) << algo;
+  }
 }
 
 TEST(GpgModelConvertTest, GpgmeInvalidRecipientsAreCarriedOver) {
@@ -192,6 +229,21 @@ TEST(GpgModelConvertTest, AStubbedPrimaryHoldsNoSecretOfItsOwn) {
     EXPECT_TRUE(meta.primary_has_secret);
   }
   EXPECT_EQ(key._refs, 1U);
+}
+
+// The card's "Key is valid for?" answer: whole days, never 0 for a date
+// still ahead (0 means "never"), and nothing for a date that has passed.
+TEST(GpgModelConvertTest, ACardExpiryIsWholeDaysAhead) {
+  // In UTC, so a daylight saving change within the days does not move them.
+  const auto now = QDateTime::currentDateTimeUtc();
+  EXPECT_FALSE(GnuPGDaysFromNow(now.addSecs(-60)).has_value());
+  EXPECT_FALSE(GnuPGDaysFromNow(now.addDays(-3)).has_value());
+  EXPECT_EQ(GnuPGDaysFromNow(now.addSecs(3600)), std::optional<qint64>(1));
+  // A date picked a moment ago as "two years" is still two years of days.
+  EXPECT_EQ(GnuPGDaysFromNow(now.addDays(730).addSecs(-5)),
+            std::optional<qint64>(730));
+  EXPECT_EQ(GnuPGDaysFromNow(now.addDays(10).addSecs(60)),
+            std::optional<qint64>(11));
 }
 
 }  // namespace GpgFrontend::Test

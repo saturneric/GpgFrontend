@@ -31,7 +31,10 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
+#include <algorithm>
 
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "core/profile/ProfileMarker.h"
 #include "core/profile/ProfileMigration.h"
 #include "core/utils/BuildInfoUtils.h"
@@ -139,6 +142,44 @@ TEST(ProfileMarkerRecoveryTest, ADamagedMarkerFallsBackToItsLastGoodCopy) {
             1);
 }
 
+// Every start reads every profile's marker for the profile list, and only an
+// open repairs one: the same damage is kept once, not once per read.
+TEST(ProfileMarkerRecoveryTest, TheSameDamageIsKeptOnce) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.path() + "/profile.json";
+  const QByteArray damage(R"({"schema_version": 3, "profile_uuid": "01)");
+  {
+    QFile damaged(path);
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly));
+    damaged.write(damage);
+  }
+  // An earlier start's copy.
+  {
+    QFile kept(path + ".corrupt-20260101T000000Z");
+    ASSERT_TRUE(kept.open(QIODevice::WriteOnly));
+    kept.write(damage);
+  }
+
+  EXPECT_FALSE(ReadProfileMarker(path).has_value());
+  EXPECT_EQ(QDir(dir.path())
+                .entryList({"profile.json.corrupt-*"}, QDir::Files)
+                .size(),
+            1);
+
+  // Damaged differently: that is kept too.
+  {
+    QFile damaged(path);
+    ASSERT_TRUE(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    damaged.write("{ not json");
+  }
+  EXPECT_FALSE(ReadProfileMarker(path).has_value());
+  EXPECT_EQ(QDir(dir.path())
+                .entryList({"profile.json.corrupt-*"}, QDir::Files)
+                .size(),
+            2);
+}
+
 TEST(ProfileMarkerRecoveryTest, TheUuidIsSalvagedFromATruncatedMarker) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -157,6 +198,80 @@ TEST(ProfileMarkerRecoveryTest, TheUuidIsSalvagedFromATruncatedMarker) {
 TEST(ProfileMigrationPlanTest, MissingMarkerIsAFirstRunNotAFailure) {
   const auto plan = PlanProfileMigration(ProfileMarker{}, false, 2, {});
   EXPECT_EQ(plan.verdict, ProfileMigrationVerdict::kNONE);
+}
+
+namespace {
+
+/// The file panel keys as they are now, put back when the test ends.
+class FilePanelKeysGuard {
+ public:
+  FilePanelKeysGuard() {
+    auto settings = GetSettings();
+    for (const auto* key : {kNewKey, kOldKey}) {
+      if (settings.contains(key)) saved_.insert(key, settings.value(key));
+    }
+    settings.remove(kNewKey);
+    settings.remove(kOldKey);
+    settings.sync();
+  }
+  ~FilePanelKeysGuard() {
+    auto settings = GetSettings();
+    settings.remove(kNewKey);
+    settings.remove(kOldKey);
+    for (auto it = saved_.cbegin(); it != saved_.cend(); ++it) {
+      settings.setValue(it.key(), it.value());
+    }
+    settings.sync();
+  }
+  FilePanelKeysGuard(const FilePanelKeysGuard&) = delete;
+  auto operator=(const FilePanelKeysGuard&) -> FilePanelKeysGuard& = delete;
+
+  static constexpr auto kNewKey = SettingItems::kFilePanelDefaultPathMode.key;
+  static constexpr auto kOldKey =
+      SettingItems::kFilePanelDefaultPathMode.legacy_key;
+
+ private:
+  QMap<QString, QVariant> saved_;
+};
+
+}  // namespace
+
+// A profile from before markers (v2.1.10 to v2.2.1) has no version to climb
+// from, yet its file panel choice is still under the old key.
+TEST(ProfileMigrationUnmarkedTest, AnOldFilePanelChoiceIsKept) {
+  const FilePanelKeysGuard guard;
+  {
+    auto settings = GetSettings();
+    settings.setValue(FilePanelKeysGuard::kOldKey, false);
+    settings.sync();
+  }
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_EQ(GetSettings().value(FilePanelKeysGuard::kNewKey).toString(),
+            QString("cwd"));
+}
+
+// A new profile holds no old key, and gets no value written for it.
+TEST(ProfileMigrationUnmarkedTest, ANewProfileIsLeftAlone) {
+  const FilePanelKeysGuard guard;
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_FALSE(GetSettings().contains(FilePanelKeysGuard::kNewKey));
+}
+
+// A choice already made under the new key is not touched.
+TEST(ProfileMigrationUnmarkedTest, ANewKeyWins) {
+  const FilePanelKeysGuard guard;
+  {
+    auto settings = GetSettings();
+    settings.setValue(FilePanelKeysGuard::kOldKey, false);
+    settings.setValue(FilePanelKeysGuard::kNewKey, QString("home"));
+    settings.sync();
+  }
+
+  EXPECT_TRUE(MigrateUnmarkedProfileSettings().ok);
+  EXPECT_EQ(GetSettings().value(FilePanelKeysGuard::kNewKey).toString(),
+            QString("home"));
 }
 
 TEST(ProfileMigrationPlanTest, EqualVersionsNeedNothing) {
@@ -290,9 +405,49 @@ TEST(ProfileMigrationLadderTest, StagesAreSeparate) {
   EXPECT_EQ(ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPRE_KEY, ladder)
                 .size(),
             1);
-  EXPECT_EQ(ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder)
+  // The loader plans the second stage from the version the first committed.
+  EXPECT_EQ(ProfileMigrationsFor(3, 4, ProfileMigrationStage::kPOST_KEY, ladder)
                 .size(),
             1);
+  EXPECT_TRUE(
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder)
+          .isEmpty())
+      << "the kPOST_KEY rung waits for the kPRE_KEY rung below it";
+}
+
+// A rung of one stage above an unrun rung of the other must not be applied
+// first: it would run on a profile that has not had the rung below it, and
+// its version bump would skip that rung for good.
+TEST(ProfileMigrationLadderTest, ARungAboveTheOtherStagesRungWaits) {
+  const QList<ProfileMigration> ladder = {
+      NoopRung(2, 3, ProfileMigrationStage::kPOST_KEY),
+      NoopRung(3, 4, ProfileMigrationStage::kPRE_KEY),
+  };
+
+  EXPECT_TRUE(
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPRE_KEY, ladder)
+          .isEmpty());
+  const auto post =
+      ProfileMigrationsFor(2, 4, ProfileMigrationStage::kPOST_KEY, ladder);
+  ASSERT_EQ(post.size(), 1);
+  EXPECT_EQ(post.front().from, 2);
+}
+
+// The loader runs the kPRE_KEY stage, then the kPOST_KEY stage, then stamps
+// the current version: a kPRE_KEY rung above a kPOST_KEY one would never run.
+TEST(ProfileMigrationPlanTest, TheShippedLadderRunsItsPreKeyRungsFirst) {
+  auto ladder = AllProfileMigrations();
+  std::sort(ladder.begin(), ladder.end(),
+            [](const ProfileMigration& a, const ProfileMigration& b) {
+              return a.from < b.from;
+            });
+
+  bool post_seen = false;
+  for (const auto& rung : ladder) {
+    if (rung.stage == ProfileMigrationStage::kPOST_KEY) post_seen = true;
+    EXPECT_FALSE(post_seen && rung.stage == ProfileMigrationStage::kPRE_KEY)
+        << "kPRE_KEY rung above a kPOST_KEY one: " << rung.name.toStdString();
+  }
 }
 
 TEST(ProfileMigrationLadderTest, EqualOrInvertedRangeYieldsNothing) {

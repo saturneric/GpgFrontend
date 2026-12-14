@@ -36,6 +36,7 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #include "shell/present/InfoBoardCardConverter.h"
 #include "shell/present/InfoBoardReport.h"
+#include "shell/present/KeyPresentation.h"
 #include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::Test {
@@ -238,6 +239,24 @@ TEST(InfoBoardReportTest, ApplicationErrorsDoNotMakeACancel) {
             InfoBoardOutcome::kFAILED);
 }
 
+// An operation the active engine lacks is refused by GpgFrontend's own
+// dispatcher, with an application-origin kNOT_SUPPORTED. It was reported as a
+// failure: "The engine returned no usable result."
+TEST(InfoBoardReportTest, AnOperationTheEngineLacksIsNotSupported) {
+  GpgOpStageError refused;
+  refused.error = GFError::Application(GFErrorCode::kNOT_SUPPORTED);
+  EXPECT_EQ(GpgFrontend::NormalizeEngineOutcome(-1, {refused}).outcome,
+            InfoBoardOutcome::kNOT_SUPPORTED);
+
+  const auto info =
+      MakeAbortedOpInfo(GpgOperation::kSIGN,
+                        GFError::Application(GFErrorCode::kNOT_SUPPORTED), {});
+  const auto report = BuildReportFromResults({DocResult(info)});
+  ASSERT_EQ(report.objects.size(), 1);
+  EXPECT_EQ(report.objects.first().task_outcome,
+            InfoBoardOutcome::kNOT_SUPPORTED);
+}
+
 TEST(InfoBoardReportTest, TaskOutcomeAccountsForTheOutput) {
   using GpgFrontend::ResolveTaskOutcome;
   for (const auto engine :
@@ -327,7 +346,9 @@ TEST(InfoBoardReportTest, CompletedCountsSucceededAndWarnings) {
   counts.cancelled = 2;
   EXPECT_EQ(counts.Completed(), 3);
   EXPECT_TRUE(GpgFrontend::CountSummaryText(counts).startsWith(
-      Key("%1 completed (%2 with warnings)").arg(3).arg(1)));
+      QCoreApplication::translate("GpgFrontend::UI::InfoBoardReport",
+                                  "%n completed (%1 with warnings)", nullptr, 3)
+          .arg(1)));
 }
 
 TEST(InfoBoardReportTest, ACancelledBatchCountsWhatFinishedBeforeIt) {
@@ -460,6 +481,39 @@ TEST(InfoBoardReportTest, AMissingSignerKeyIsExplainedWithAWayOut) {
                                 "checked.")));
   EXPECT_EQ(Field(card, Key("Suggestion")),
             Key("Import the signer's public key and verify again."));
+}
+
+// An engine failure that has a kind is told as the phone's report tells it,
+// after the outcome; a missing secret key only where something is decrypted.
+TEST(InfoBoardReportTest, AnEngineFailureWithAKindIsExplained) {
+  const auto reason_of = [](GpgOperation op, unsigned int code) -> QString {
+    const auto report = BuildReportFromResults(
+        {DocResult(Result(-1, op, {EngineError(op, code, u"E"_s)}))});
+    return report.objects.first().reason;
+  };
+
+  const auto no_secret = reason_of(GpgOperation::kDECRYPT, GPG_ERR_NO_SECKEY);
+  EXPECT_TRUE(no_secret.startsWith(Key("The engine reported an error.")));
+  EXPECT_TRUE(
+      no_secret.contains(Shell::FailureExplanation(u"no_secret_key"_s)));
+  EXPECT_FALSE(
+      BuildReportFromResults(
+          {DocResult(Result(-1, GpgOperation::kDECRYPT,
+                            {EngineError(GpgOperation::kDECRYPT,
+                                         GPG_ERR_NO_SECKEY, u"E"_s)}))})
+          .objects.first()
+          .reason_restates_outcome);
+
+  EXPECT_TRUE(reason_of(GpgOperation::kDECRYPT_VERIFY, GPG_ERR_BAD_PASSPHRASE)
+                  .contains(Shell::FailureExplanation(u"bad_passphrase"_s)));
+
+  // Signing has no decrypting to speak of.
+  EXPECT_FALSE(reason_of(GpgOperation::kSIGN, GPG_ERR_NO_SECKEY)
+                   .contains(Shell::FailureExplanation(u"no_secret_key"_s)));
+
+  // No kind: the outcome alone, as before.
+  EXPECT_EQ(reason_of(GpgOperation::kENCRYPT, GPG_ERR_GENERAL),
+            Key("The engine reported an error."));
 }
 
 // ---------------------------------------------------------------------------
@@ -1027,6 +1081,32 @@ TEST(InfoBoardReportTest, OpInfoCardsCarryTheOutcomeForModules) {
                                            cards, u"x"_s, {}, {}, {});
   EXPECT_EQ(report.objects.first().task_outcome, InfoBoardOutcome::kFAILED);
   EXPECT_EQ(report.severity, GpgFrontend::kINFO_ERROR_CRITICAL);
+}
+
+// A module's failed operation is told, with the module's reason: it was only
+// logged, and the person saw the waiting dialog close on nothing.
+TEST(InfoBoardReportTest, AModuleFailureIsToldWithItsReason) {
+  using GpgFrontend::CheckModuleOperationAnswer;
+  EXPECT_FALSE(CheckModuleOperationAnswer(u"0"_s, {}).failed);
+
+  const auto failed =
+      CheckModuleOperationAnswer(u"-1"_s, u"Parse Signed Message Failed"_s);
+  EXPECT_TRUE(failed.failed);
+  EXPECT_TRUE(failed.text.contains(u"Parse Signed Message Failed"_s));
+
+  // An error is a failure whatever "ret" says, and no "ret" is no success.
+  EXPECT_TRUE(CheckModuleOperationAnswer(u"0"_s, u"broken"_s).failed);
+  EXPECT_TRUE(CheckModuleOperationAnswer({}, {}).failed);
+
+  // Without a reason it still says something.
+  const auto bare = CheckModuleOperationAnswer(u"-1"_s, {});
+  EXPECT_TRUE(bare.failed);
+  EXPECT_FALSE(bare.text.isEmpty());
+
+  // The module has told the person already: nothing more to say.
+  const auto told = CheckModuleOperationAnswer(u"-2"_s, u"broken"_s);
+  EXPECT_TRUE(told.failed);
+  EXPECT_TRUE(told.text.isEmpty());
 }
 
 }  // namespace GpgFrontend::Test

@@ -55,16 +55,4 @@ TEST(ShellSecurityDisplayNamesTest, AnUnrecognisedLevelIsReportedAsUnknown) {
   EXPECT_EQ(SecureLevelDisplayName(99), unknown);
 }
 
-TEST(ShellSecurityDisplayNamesTest, EveryKeyProtectionModeHasItsOwnName) {
-  const auto keychain =
-      AppKeyProtectionDisplayName(AppKeyProtection::kKEYCHAIN);
-  const auto pin = AppKeyProtectionDisplayName(AppKeyProtection::kPIN);
-  const auto none = AppKeyProtectionDisplayName(AppKeyProtection::kNONE);
-
-  EXPECT_FALSE(keychain.isEmpty());
-  EXPECT_NE(keychain, pin);
-  EXPECT_NE(pin, none);
-  EXPECT_NE(keychain, none);
-}
-
 }  // namespace GpgFrontend::Test

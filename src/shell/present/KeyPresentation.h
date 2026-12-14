@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "GFShellExport.h"
 #include "core/model/GpgAbstractKey.h"
 #include "core/typedef/GFError.h"
@@ -101,6 +103,35 @@ auto GF_SHELL_EXPORT CapabilityWords(const KeyCapabilities& caps)
     -> QStringList;
 
 /**
+ * @brief How much of a key's secret is here, and what of it is on a smart
+ * card: read once, for the desktop's lists and the phone's alike.
+ */
+struct GF_SHELL_EXPORT KeySecretState {
+  /// Some secret part of the key is here.
+  bool secret = false;
+  /// The primary key's own secret is here (on this device or on a card); a
+  /// key with secret subkeys only has it offline.
+  bool primary_secret = false;
+  /// The primary key's secret is on a smart card.
+  bool primary_on_card = false;
+  /// Some secret part, the primary's or a subkey's, is on a smart card.
+  bool any_on_card = false;
+};
+
+/**
+ * @brief The secret state of @p key; all false for a subkey, a key group or
+ * nullptr.
+ */
+auto GF_SHELL_EXPORT KeySecretStateOf(const GpgAbstractKey* key)
+    -> KeySecretState;
+
+/**
+ * @brief The desktop lists' type mark: "pub", or "pub/sec" with "#" when the
+ * primary's secret is not here and "^" when any secret part is on a card.
+ */
+auto GF_SHELL_EXPORT KeyTypeMark(const KeySecretState& state) -> QString;
+
+/**
  * @brief A fingerprint in the groups GnuPG prints it in: fours for a v4 key
  * (40 hex digits), fives for a longer one (v5 and v6, 64). Whitespace in
  * @p fingerprint is ignored; anything else of another length is grouped in
@@ -156,6 +187,57 @@ auto GF_SHELL_EXPORT CheckOwnKeyChange(const GpgAbstractKey* key)
 auto GF_SHELL_EXPORT DescribeOwnKeyChange(OwnKeyChange change) -> QString;
 
 /**
+ * @brief The changes a key offers: each needs CheckOwnKeyChange() to allow
+ * changing the key, and the engine to support the change.
+ */
+struct GF_SHELL_EXPORT KeyEditCapabilities {
+  bool add_subkey = false;
+  bool set_expiration = false;
+  bool revoke_subkey = false;
+  bool delete_subkey = false;
+  bool change_passphrase = false;
+  bool revoke_key = false;       ///< made and applied at once: both ops
+  bool save_revocation = false;  ///< a revocation certificate to keep
+  bool add_uid = false;
+  bool set_primary_uid = false;
+  bool revoke_uid = false;
+  bool delete_uid = false;
+};
+
+/**
+ * @brief What may be changed on @p key with the engine on @p channel; nothing
+ * when the key may not be changed at all.
+ */
+auto GF_SHELL_EXPORT KeyEditCapabilitiesOf(const GpgAbstractKey* key,
+                                           int channel) -> KeyEditCapabilities;
+
+/**
+ * @brief Whether @p uid is one of @p key's user IDs and not its primary one:
+ * the user IDs that are deleted, revoked or made primary on their own.
+ *
+ * Asked again once a confirmation has been answered, of the key as it is
+ * then: the list the user picked from may have been read again meanwhile.
+ */
+auto GF_SHELL_EXPORT IsSecondaryUserId(const GpgKey& key, const QString& uid)
+    -> bool;
+
+/**
+ * @brief Where each of @p fingerprints is among @p key's parts, numbered as
+ * the engines number them when they delete or revoke one: the primary is 0.
+ *
+ * A subkey is named by its fingerprint until the change is made, and its
+ * position is looked up in the key as it is then: a position taken from an
+ * older reading of the key names a different subkey once one before it has
+ * gone.
+ *
+ * @return the positions, in the order of @p fingerprints; nullopt when one of
+ * them is not on @p key
+ */
+auto GF_SHELL_EXPORT SubkeyPositions(const GpgKey& key,
+                                     const QStringList& fingerprints)
+    -> std::optional<QList<int>>;
+
+/**
  * @brief What deleting one entry means.
  */
 struct GF_SHELL_EXPORT KeyDeletionFacts {
@@ -194,10 +276,41 @@ auto GF_SHELL_EXPORT DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
     -> KeyDeletionText;
 
 /**
+ * @brief What kind of failure @p err is, for an interface to put in its own
+ * words; from the error's code, never its wording. One of "no_secret_key",
+ * "no_public_key", "no_key", "bad_passphrase" (the passphrase was wrong: ask
+ * again), "no_passphrase" (none was given), "not_openpgp", "damaged",
+ * "decrypt_failed", "bad_signature", "key_expired", "key_revoked",
+ * "unsupported_algorithm"; empty where no kind says more than the engine's
+ * own text.
+ *
+ * A passphrase that could not be accepted (kINVALID_PASSPHRASE: the two
+ * entries differ, or the engine refuses it) is not a wrong one: asked again
+ * for the same, nothing would change.
+ *
+ * @param err the error
+ * @return the kind, or empty
+ */
+auto GF_SHELL_EXPORT FailureKindOf(const GFError& err) -> QString;
+
+/**
+ * @brief A failure kind (FailureKindOf()) as a sentence that says what it
+ * means, for a report that names the outcome already.
+ *
+ * The words are the phone's (Wording.failureExplanation), in its context, so
+ * both interfaces say one thing and share its translations.
+ *
+ * @param kind a kind from FailureKindOf()
+ * @return the sentence, or empty for an empty or unknown kind
+ */
+auto GF_SHELL_EXPORT FailureExplanation(const QString& kind) -> QString;
+
+/**
  * @brief An error told to people: a kind the caller can act on, and words.
  *
  * reason is one of "cancelled" (nothing to say), "bad_passphrase" and
- * "no_passphrase" (ask again), "invalid" (what was entered cannot be used),
+ * "no_passphrase" (ask again, as FailureKindOf() names them), "invalid" (what
+ * was entered cannot be used),
  * "failed" (anything else, in the engine's own words).
  */
 struct GF_SHELL_EXPORT FriendlyErrorText {

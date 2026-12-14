@@ -57,9 +57,9 @@ class KeyGenProfilesController : public QObject {
   QML_ELEMENT
 
   /**
-   * [{index, name, storedName, description, algorithms, available, hidden,
-   * isDefault, primary {id, type}, primarySub, validity, hasSubkey, subkey,
-   * subkeySub, subkeyValidity}], in stored order.
+   * [{index, name, storedName, description, algorithms, available, missing,
+   * hidden, isDefault, primary {id, type}, primarySub, validity, hasSubkey,
+   * subkey, subkeySub, subkeyValidity}], in stored order.
    */
   Q_PROPERTY(QVariantList profiles READ Profiles NOTIFY SignalProfilesChanged)
   /// What can be made as a primary key here: [{id, type, name,
@@ -88,6 +88,12 @@ class KeyGenProfilesController : public QObject {
   /// What a subkey of the key @p fingerprint can be made of.
   [[nodiscard]] Q_INVOKABLE QVariantList
   subkeyAlgosFor(const QString& fingerprint) const;
+
+  /// What a new subkey of the key @p fingerprint can be for ("encrypt",
+  /// "sign", "authenticate"), as the desktop's subkey dialog offers them;
+  /// empty for a key not found.
+  [[nodiscard]] Q_INVOKABLE QStringList
+  subkeyPurposesFor(const QString& fingerprint) const;
 
   /// What the hybrid @p algo ({id, type}) pairs with; empty for one that is
   /// not a hybrid.

@@ -36,8 +36,10 @@ namespace GpgFrontend {
 /**
  * @brief Singleton manager providing two-tier caching: runtime and durable.
  *
- * Runtime cache: volatile in-memory LRU store with optional TTL, holding
+ * Runtime cache: volatile in-memory store with optional TTL, holding
  * strings (SaveCache/LoadCache) or raw binary (SaveSecCache/LoadSecCache).
+ * An entry stays until it expires or is reset; expired ones are pruned on
+ * every save, and there is no count limit.
  *
  * Durable cache: encrypted on-disk store backed by DataObjectOperator,
  * holding JSON (SaveDurableCache/LoadDurableCache) or raw binary
@@ -83,6 +85,8 @@ class GF_CORE_EXPORT CacheManager
   /**
    * @brief Store a JSON document in the durable encrypted on-disk cache.
    *
+   * An empty (null) document removes the key, as ResetDurableCache() does.
+   *
    * @param key cache key
    * @param value JSON document to store
    * @param flush if true, write dirty entries to disk immediately
@@ -92,6 +96,8 @@ class GF_CORE_EXPORT CacheManager
 
   /**
    * @brief Store a raw binary value in the durable encrypted on-disk cache.
+   *
+   * An empty value removes the key, as ResetDurableCache() does.
    *
    * @param key cache key
    * @param value binary value to store

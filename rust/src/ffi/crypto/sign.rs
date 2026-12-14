@@ -31,9 +31,7 @@ use crate::types::{
     GfrBuffer, GfrPasswordFetchCb, GfrPublicKeyFetchCb, GfrSignMode, GfrSignResultC,
     GfrSignatureResultC, GfrStatus, GfrVerifyResultC,
 };
-use std::fs::File;
 use std::path::Path;
-use std::slice;
 use std::{
     ffi::{CStr, CString, c_char},
     panic::catch_unwind,
@@ -46,8 +44,8 @@ use std::{
 /// Free with `gfr_crypto_free_sign_result`.
 ///
 /// # Safety
-/// `name`, `in_data`, `secret_keys`, and `out_result` must be non-null;
-/// `in_data` must point to at least `in_len` bytes.
+/// `name`, `secret_keys`, and `out_result` must be non-null; `in_data` must
+/// point to at least `in_len` bytes, and may be null only when `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_sign_data(
     channel: i32,
@@ -64,7 +62,7 @@ pub extern "C" fn gfr_crypto_sign_data(
     clear_last_error();
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        if name.is_null() || in_data.is_null() || secret_keys.is_null() || out_result.is_null() {
+        if name.is_null() || secret_keys.is_null() || out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
@@ -73,7 +71,7 @@ pub extern "C" fn gfr_crypto_sign_data(
         let name_str = unsafe { CStr::from_ptr(name) }
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
-        let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         let skey_blocks = unsafe { super::key_blocks_arg(secret_keys, signers_count) }?;
 
@@ -172,7 +170,8 @@ pub extern "C" fn gfr_crypto_sign_file(
             .to_str()
             .map_err(|_| GfrStatus::ErrorInvalidInput)?;
 
-        // 3. Extract the filename from the input path to use as a PGP hint
+        // 3. The input's file name, for the log only (rPGP writes an empty
+        //    literal file name)
         let filename_hint = Path::new(in_path_str)
             .file_name()
             .unwrap_or_default()
@@ -185,8 +184,9 @@ pub extern "C" fn gfr_crypto_sign_file(
         let in_file = crate::crypto::open_input_file(in_path_str)?;
         let mut stage = crate::crypto::stage_output_file(out_path_str)?;
 
-        // 6. Perform the streaming signature
-        let stream_result = crate::crypto::sign_stream_internal(
+        // 6. Perform the streaming signature, into the stage, which is
+        //    deleted unless the signature is complete.
+        let stream_result = crate::crypto::sign_stream_text_internal(
             channel,
             &filename_hint,
             in_file,
@@ -195,6 +195,8 @@ pub extern "C" fn gfr_crypto_sign_file(
             Some(fetch_pwd_cb),
             mode,
             ascii,
+            false,
+            crate::crypto::ClearTextStage::Output,
         )?;
         crate::crypto::commit_output(stage)?;
 
@@ -243,8 +245,8 @@ pub extern "C" fn gfr_crypto_sign_file(
 /// Free with `gfr_crypto_free_verify_result`.
 ///
 /// # Safety
-/// `in_data` and `out_result` must be non-null. `sig_data` may be null for
-/// inline/clear-text modes.
+/// `out_result` must be non-null. `in_data` may be null only when `in_len` is
+/// 0. `sig_data` may be null for inline/clear-text modes.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_verify_data(
     in_data: *const u8,
@@ -260,12 +262,12 @@ pub extern "C" fn gfr_crypto_verify_data(
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
         // Check for null pointers
-        if in_data.is_null() || out_result.is_null() {
+        if out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
         // Convert raw pointers to Rust slices safely
-        let data_slice = unsafe { std::slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
         let sig_slice = if !sig_data.is_null() && sig_len > 0 {
             unsafe { std::slice::from_raw_parts(sig_data, sig_len) }
         } else {
@@ -390,13 +392,8 @@ pub extern "C" fn gfr_crypto_verify_file(
                     return Err(GfrStatus::ErrorInvalidInput);
                 }
 
-                let in_file = File::open(in_path_str).map_err(|e| {
-                    log::error!("Failed to open input file: {}", e);
-                    GfrStatus::ErrorInvalidInput
-                })?;
-
-                let sig_data =
-                    std::fs::read(sig_path_str).map_err(|_| GfrStatus::ErrorInvalidInput)?;
+                let in_file = crate::crypto::open_input_file(in_path_str)?;
+                let sig_data = crate::crypto::read_input_file(sig_path_str)?;
 
                 crate::crypto::verify_detached_stream_internal(
                     channel,
@@ -563,7 +560,7 @@ mod ffi_sign_tests {
                 0,
                 name.as_ptr(),
                 std::ptr::null(),
-                0,
+                1,
                 keys_arr.as_ptr(),
                 1,
                 cb::pwd_correct,
@@ -699,7 +696,7 @@ mod ffi_sign_tests {
         assert_eq!(
             gfr_crypto_verify_data(
                 std::ptr::null(),
-                0,
+                1,
                 corpus::SIG_GOOD_DETACHED.as_ptr(),
                 corpus::SIG_GOOD_DETACHED.len(),
                 cb::pubkey_none,
@@ -722,6 +719,55 @@ mod ffi_sign_tests {
             ),
             GfrStatus::ErrorInvalidInput
         );
+    }
+
+    #[test]
+    fn a_null_pointer_with_length_0_signs_and_verifies_an_empty_text() {
+        // An empty `GFBuffer` hands out null: its zero bytes are signed and
+        // verified, as GnuPG signs them.
+        let name = CString::new("").expect("no NUL");
+        let key = &keys::V4_SIGN;
+        let keys_arr = [kbuf(&key.secret_armored)];
+        let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_sign_data(
+                0,
+                name.as_ptr(),
+                std::ptr::null(),
+                0,
+                keys_arr.as_ptr(),
+                keys_arr.len(),
+                cb::pwd_correct,
+                GfrSignMode::Detached,
+                true,
+                out.as_mut_ptr(),
+            ),
+            GfrStatus::Success
+        );
+        let mut signed = unsafe { out.assume_init() };
+        let sig = unsafe { std::slice::from_raw_parts(signed.data, signed.data_len) }.to_vec();
+        crate::ffi::mem::gfr_crypto_free_sign_result(&mut signed);
+
+        cb::set_pubkey_answer(&key.public_armored);
+        let mut out = MaybeUninit::<GfrVerifyResultC>::zeroed();
+        assert_eq!(
+            gfr_crypto_verify_data(
+                std::ptr::null(),
+                0,
+                sig.as_ptr(),
+                sig.len(),
+                cb::pubkey_fetch,
+                std::ptr::null_mut(),
+                GfrSignMode::Detached,
+                out.as_mut_ptr(),
+            ),
+            GfrStatus::Success
+        );
+        let mut result = unsafe { out.assume_init() };
+        assert_eq!(result.meta.signature_count, 1);
+        let status = unsafe { &*result.meta.signatures }.status;
+        crate::ffi::mem::gfr_crypto_free_verify_result(&mut result);
+        assert_eq!(status, crate::types::GfrSignatureStatus::Valid);
     }
 
     #[test]
@@ -900,6 +946,51 @@ mod ffi_sign_tests {
     }
 
     #[test]
+    fn a_clear_signed_file_text_that_is_not_utf8_leaves_no_output() {
+        // The text goes straight into the output's stage, which is deleted
+        // when the text is refused; it was copied to the OS temporary
+        // directory first.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let in_path = dir.path().join("text.txt");
+        let out_path = dir.path().join("text.txt.asc");
+        std::fs::write(&in_path, b"first line\n\xff\xfe second\n").unwrap();
+        std::fs::write(&out_path, b"keep me").unwrap();
+        let in_c = CString::new(in_path.to_string_lossy().as_ref()).expect("no NUL");
+        let out_c = CString::new(out_path.to_string_lossy().as_ref()).expect("no NUL");
+        let keys_arr = [kbuf(&keys::V4_SIGN.secret_armored)];
+        let sign = |out: &mut MaybeUninit<GfrSignResultC>| {
+            gfr_crypto_sign_file(
+                0,
+                in_c.as_ptr(),
+                out_c.as_ptr(),
+                keys_arr.as_ptr(),
+                1,
+                cb::pwd_correct,
+                GfrSignMode::ClearText,
+                true,
+                out.as_mut_ptr(),
+            )
+        };
+        let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
+        assert_eq!(sign(&mut out), GfrStatus::ErrorInvalidInput);
+        assert_eq!(std::fs::read(&out_path).unwrap(), b"keep me");
+        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(names.len(), 2, "no stage left behind");
+        let mut result = unsafe { out.assume_init() };
+        crate::ffi::mem::gfr_crypto_free_sign_result(&mut result);
+
+        std::fs::write(&in_path, "first line\nzweite Zeile: \u{fc}\n").unwrap();
+        let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
+        assert_eq!(sign(&mut out), GfrStatus::Success);
+        let text = std::fs::read_to_string(&out_path).unwrap();
+        assert!(text.starts_with("-----BEGIN PGP SIGNED MESSAGE-----\n"));
+        assert!(text.contains("zweite Zeile: \u{fc}\n"));
+        assert!(text.trim_end().ends_with("-----END PGP SIGNATURE-----"));
+        let mut result = unsafe { out.assume_init() };
+        crate::ffi::mem::gfr_crypto_free_sign_result(&mut result);
+    }
+
+    #[test]
     fn sign_file_writes_a_signature_next_to_the_input() {
         let dir = tempfile::tempdir().expect("tempdir");
         let in_path = dir.path().join("payload.bin");
@@ -936,7 +1027,7 @@ mod ffi_sign_tests {
         let out_c = CString::new("/tmp/should-not-be-written.sig").expect("no NUL");
         let keys_arr = [kbuf(&keys::V4_SIGN.secret_armored)];
         let mut out = MaybeUninit::<GfrSignResultC>::zeroed();
-        assert_ne!(
+        assert_eq!(
             gfr_crypto_sign_file(
                 0,
                 in_c.as_ptr(),
@@ -948,8 +1039,38 @@ mod ffi_sign_tests {
                 true,
                 out.as_mut_ptr(),
             ),
-            GfrStatus::Success
+            GfrStatus::ErrorIo
         );
+    }
+
+    #[test]
+    fn verifying_a_missing_file_or_signature_is_an_io_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let present = dir.path().join("payload.bin");
+        std::fs::write(&present, b"payload").expect("write");
+        let missing = dir.path().join("absent");
+        let verify = |data: &std::path::Path, sig: &std::path::Path| {
+            let data_c = CString::new(data.to_string_lossy().as_ref()).expect("no NUL");
+            let sig_c = CString::new(sig.to_string_lossy().as_ref()).expect("no NUL");
+            let mut out = MaybeUninit::<GfrVerifyResultC>::zeroed();
+            let status = gfr_crypto_verify_file(
+                0,
+                data_c.as_ptr(),
+                sig_c.as_ptr(),
+                std::ptr::null(),
+                cb::pubkey_none,
+                std::ptr::null_mut(),
+                GfrSignMode::Detached,
+                out.as_mut_ptr(),
+            );
+            (status, crate::err::last_error())
+        };
+        let (status, detail) = verify(&missing, &present);
+        assert_eq!(status, GfrStatus::ErrorIo);
+        assert!(detail.contains("cannot open the input file"), "{detail}");
+        let (status, detail) = verify(&present, &missing);
+        assert_eq!(status, GfrStatus::ErrorIo);
+        assert!(detail.contains("cannot open the input file"), "{detail}");
     }
 
     #[test]

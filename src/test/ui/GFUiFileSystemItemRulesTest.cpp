@@ -35,7 +35,10 @@
 #include <QTemporaryDir>
 
 #include "GpgFrontendTest.h"
+#include "plat/common/PlatformFs.h"
+#include "ui/dialog/FileSystemItemNameDialog.h"
 #include "ui/function/FileSystemItemRules.h"
+#include "ui/function/UIStyle.h"
 
 namespace GpgFrontend::Test {
 
@@ -160,6 +163,44 @@ TEST(FileSystemItemRulesTest, DropTargetsAreComparedAfterCleaning) {
   EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/a/", "/x/a", true));
 }
 
+// On a volume that ignores case, "/x/A" and "/x/a/b" are one folder and its
+// child: the move was let through and copied the folder into itself.
+TEST(FileSystemItemRulesTest, CaseIsIgnoredWhereTheVolumeIgnoresIt) {
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true,
+                                          Qt::CaseInsensitive));
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/X/DOCS", true,
+                                          Qt::CaseInsensitive));
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true,
+                                           Qt::CaseSensitive));
+  // A name that only starts the same way is still another folder.
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docsold", true,
+                                           Qt::CaseInsensitive));
+
+  // The short form compares as the platform's filesystems do.
+  EXPECT_EQ(UI::IsMoveIntoItselfOrChild("/x/Docs", "/x/docs/old", true),
+            Platform::FileNameCaseSensitivity() == Qt::CaseInsensitive);
+}
+
+#ifndef _WIN32
+// A folder dropped on a link that points inside it is a drop into itself: the
+// copy found its own new folder in the tree and copied it again, 128 deep.
+TEST(FileSystemItemRulesTest, AFolderCannotBeDroppedOnALinkIntoItself) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto folder = dir.path() + "/A";
+  ASSERT_TRUE(QDir().mkpath(folder + "/sub"));
+  ASSERT_TRUE(QFile::link(folder + "/sub", dir.path() + "/L"));
+  ASSERT_TRUE(QFile::link(folder, dir.path() + "/same"));
+
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/L", true));
+  EXPECT_TRUE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/same", true));
+  // A link elsewhere is a folder like any other.
+  ASSERT_TRUE(QDir().mkpath(dir.path() + "/B"));
+  ASSERT_TRUE(QFile::link(dir.path() + "/B", dir.path() + "/toB"));
+  EXPECT_FALSE(UI::IsMoveIntoItselfOrChild(folder, dir.path() + "/toB", true));
+}
+#endif
+
 TEST(FileSystemItemRulesTest, ADropIsANoOpOnlyWhenEverySourceIsAlreadyThere) {
   EXPECT_TRUE(UI::IsSameDirectoryOperation({"/x/a", "/x/b"}, "/x"));
   EXPECT_TRUE(UI::IsSameDirectoryOperation({"/x/./a"}, "/x"));
@@ -200,6 +241,23 @@ TEST(FileSystemItemRulesTest, CopyIntoDirectorySkipsLinksAndKeepsGoing) {
   EXPECT_EQ(errors.size(), 1);
 }
 #endif
+
+// A copy the person stopped copies nothing more, and reports no error per
+// item it left.
+TEST(FileSystemItemRulesTest, AStoppedCopyCopiesNothingMore) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto source = dir.path() + "/src";
+  const auto target = dir.path() + "/dst";
+  ASSERT_TRUE(QDir().mkpath(source + "/sub"));
+  ASSERT_TRUE(QDir().mkpath(target));
+
+  const std::atomic_bool stop{true};
+  QStringList errors;
+  EXPECT_FALSE(UI::CopyIntoDirectory(source, target, errors, 0, &stop));
+  EXPECT_FALSE(QFileInfo::exists(target + "/src"));
+  EXPECT_TRUE(errors.isEmpty()) << errors.join("; ").toStdString();
+}
 
 // --- Files a drag carries by content (GF_UI_MIME_NAMED_FILES) -------------
 
@@ -258,6 +316,50 @@ TEST(FileSystemItemRulesTest, ADroppedFileNeverReplacesOne) {
   QFile kept(QDir(dir.path()).filePath(QStringLiteral("Hello.eml")));
   ASSERT_TRUE(kept.open(QIODevice::ReadOnly));
   EXPECT_EQ(kept.readAll(), QByteArray("kept"));
+}
+
+// The dialog says what is wrong with a name in the same row where it says
+// what will happen with a good one. The two must not look alike: the error
+// is drawn as one, the confirmation and the prompt for a name are muted.
+TEST(FileSystemItemRulesTest, TheNameDialogDrawsAnErrorAsOne) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  {
+    QFile taken(QDir(dir.path()).filePath(QStringLiteral("taken.txt")));
+    ASSERT_TRUE(taken.open(QIODevice::WriteOnly));
+  }
+
+  RunOnMainThread([&] {
+    UI::FileSystemItemNameDialog dialog(
+        UI::FileSystemItemNameDialog::ItemType::kFILE, dir.path());
+    auto* edit = dialog.findChild<QLineEdit*>();
+    ASSERT_NE(edit, nullptr);
+
+    // The row that carries the hint is the one whose text changes with it.
+    const auto hint_colour = [&dialog](const QString& text) -> QColor {
+      for (auto* label : dialog.findChildren<QLabel*>()) {
+        if (label->text() == text) {
+          return label->palette().color(QPalette::WindowText);
+        }
+      }
+      return {};
+    };
+
+    const auto danger = UI::DangerColor(dialog.palette());
+    const auto muted = UI::MutedTextColor(dialog.palette());
+
+    EXPECT_EQ(hint_colour(QStringLiteral("Enter a file name.")), muted);
+
+    edit->setText(QStringLiteral("taken.txt"));
+    EXPECT_EQ(hint_colour(QStringLiteral(
+                  "A file or folder with this name already exists.")),
+              danger);
+
+    edit->setText(QStringLiteral("fresh.txt"));
+    EXPECT_EQ(hint_colour(QStringLiteral(
+                  "An empty file will be created in the selected location.")),
+              muted);
+  });
 }
 
 }  // namespace GpgFrontend::Test

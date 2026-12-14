@@ -31,6 +31,7 @@
 // Deliberately not OpenPGPContext.h: asking the user for a passphrase says
 // nothing about which engine will use it, and holding a reference to the
 // channel's context here forced one into existence just to open a prompt.
+#include <functional>
 #include <optional>
 
 #include "core/function/basic/GpgFunctionObject.h"
@@ -156,5 +157,26 @@ class GF_CORE_EXPORT PassphraseService
 void GF_CORE_EXPORT
 AnswerPassphraseRequest(const QSharedPointer<GpgPassphraseContext>& context,
                         const std::optional<GFBuffer>& passphrase);
+
+/**
+ * @brief Forget every passphrase kept for unlocking keys, whichever engine
+ * keeps it: the rPGP engine's cache, gpg-agent's on every open GnuPG key
+ * database, and what each holder given to SetPassphraseHolder() keeps. The
+ * next operation that needs one asks for it again.
+ *
+ * Blocks while gpg-agent is told; call it where a short wait is acceptable.
+ *
+ * @return false when a gpg-agent could not be told to forget; the rest is
+ * forgotten all the same
+ */
+auto GF_CORE_EXPORT ForgetCachedPassphrases() -> bool;
+
+/**
+ * @brief Have ForgetCachedPassphrases() also call @p forget, under @p name,
+ * for passphrases kept outside the engines (an interface's own short-lived
+ * holds). An empty @p forget removes the holder.
+ */
+void GF_CORE_EXPORT SetPassphraseHolder(const QString& name,
+                                        std::function<void()> forget);
 
 }  // namespace GpgFrontend

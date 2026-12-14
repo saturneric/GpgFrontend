@@ -53,48 +53,34 @@ class GF_CORE_EXPORT GpgAdvancedOperator
   explicit GpgAdvancedOperator(int channel);
 
   /**
-   * @brief
+   * @brief Make gpg-agent forget the passphrases it caches, by having it
+   * reload (RELOADAGENT).
    *
-   * @return true
-   * @return false
+   * @return whether gpg-agent took the command
    */
   auto ClearGpgPasswordCache() -> bool;
 
   /**
-   * @brief
+   * @brief Have gpg-agent reload its configuration (RELOADAGENT). The same
+   * command as ClearGpgPasswordCache(); the other components are not touched.
    *
-   * @return true
-   * @return false
+   * @return whether gpg-agent took the command
    */
   auto ReloadAllGpgComponents() -> bool;
 
   /**
-   * @brief
+   * @brief Stop every GnuPG component of this home and start a fresh
+   * gpg-agent; see GpgContext::RestartGpgAgent().
    *
-   * @return true
-   * @return false
+   * @return whether the new agent could be started
    */
   auto RestartGpgComponents() -> bool;
 
   /**
-   * @brief
+   * @brief Stop every GnuPG component of this home; see
+   * GpgContext::KillGpgAgent().
    *
-   * @return true
-   * @return false
-   */
-  auto ResetConfigures() -> bool;
-
-  /**
-   * @brief
-   *
-   * @return true
-   * @return false
-   */
-  auto LaunchAllGpgComponents() -> bool;
-
-  /**
-   * @brief
-   *
+   * @return whether gpgconf reported success
    */
   auto KillAllGpgComponents() -> bool;
 

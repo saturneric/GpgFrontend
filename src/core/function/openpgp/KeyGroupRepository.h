@@ -79,7 +79,9 @@ struct GF_CORE_EXPORT GpgKeyGroupTreeNode {
   QList<GpgKeyGroupTreeNode*> parents;
   // Child nodes in the key group hierarchy.
   QList<GpgKeyGroupTreeNode*> children;
-  // The key group this node represents.
+  // The key group this node represents. Handed out by Fetch() and KeyGroup()
+  // and read without the lock, so it is never changed in place: a change
+  // replaces it with a new object.
   QSharedPointer<GpgKeyGroup> key_group;
 
   // Individual key IDs that belong to this group but are not key groups.

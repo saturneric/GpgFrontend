@@ -67,12 +67,13 @@ GF_DEF_OP_IMPL_TRAITS(
 // An operation only the GnuPG engine implements, named by signature in
 // GpgFrontend's own types: an rPGP-only build has no implementation to take it
 // from, and a GnuPG build checks the implementation against it.
-using ExportKeyAsOpenSSHFormatFn = std::tuple<GFError, GFBuffer> (*)(
-    OpenPGPContext&, const GpgAbstractKeyPtrList&, bool, bool, bool, bool);
+using ExportKeyAsOpenSSHFormatFn = GFError (*)(OpenPGPContext&,
+                                               const GpgAbstractKeyPtr&,
+                                               const DataObjectPtr&);
 
 GF_DEF_OP_IMPL_TRAITS(
     ExportKeyAsOpenSSHFormatOpTag, ExportKeyAsOpenSSHFormatFn{},
-    GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportKeysGnuPGImpl>::Call));
+    GF_GNUPG_IMPL(&FromGnuPGImpl<&ExportKeyAsOpenSSHGnuPGImpl>::Call));
 
 GF_DEF_OP_IMPL_TRAITS(
     ExportKeysAsyncOpTag, &ExportKeysAsyncRpgpImpl,

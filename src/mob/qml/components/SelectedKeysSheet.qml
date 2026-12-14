@@ -63,9 +63,8 @@ BottomSheet {
                 idBelow: true
                 name: row.modelData.name || ""
                 email: row.modelData.email || ""
-                // A key no longer here has only the fingerprint it was
-                // chosen by: its end stands for it.
-                keyId: row.modelData.keyId || (row.modelData.fingerprint || "").slice(-16)
+                // A key no longer here has the ID its fingerprint carries.
+                keyId: row.modelData.keyId || ""
                 isKey: row.modelData.isKey !== false
                 usable: row.issue.length === 0
                 members: row.modelData.members || []

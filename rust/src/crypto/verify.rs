@@ -45,6 +45,7 @@ where
     R: Read + Seek + Send + Sync,
 {
     if sig_data.is_empty() {
+        set_last_error("no signature given");
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
@@ -80,16 +81,22 @@ where
     //    a spurious "not verified" result.
     let mut is_verified = false;
     let io_failed = std::cell::Cell::new(false);
-    attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-        signature_verdict_stream(
-            cert,
-            &sig_packets[i],
-            &mut data_stream,
-            channel,
-            t,
-            &io_failed,
-        )
-    });
+    attribute_entries(
+        &mut signatures,
+        &certs,
+        &mut is_verified,
+        |i, cert, t, now| {
+            signature_verdict_stream(
+                cert,
+                &sig_packets[i],
+                &mut data_stream,
+                channel,
+                t,
+                now,
+                &io_failed,
+            )
+        },
+    );
     mark_uncheckable(
         &mut signatures,
         sig_packets.iter().map(signature_is_checkable),
@@ -114,8 +121,8 @@ where
 /// The message is read once, in bounded memory: rPGP hashes the content as it
 /// passes, and the signatures that trail it are checked at its end. `output`
 /// therefore sees the content before the verdict, and the caller discards it
-/// unless this returns `Ok` (a staged file, or
-/// [`verify_inline_stream_staged_internal`]). `input_len` sizes the guard
+/// unless this returns `Ok` (a staged file, or as much of it as
+/// [`super::decrypt::through_held_stage`] holds back). `input_len` sizes the guard
 /// against compression bombs, as it does for a staged decryption. Armored and
 /// binary input are told apart by the first byte that is not whitespace.
 ///
@@ -147,7 +154,7 @@ where
         if crate::cancel::is_cancelled(channel) {
             return GfrStatus::ErrorCanceled;
         }
-        Err::<(), _>(e).into_gfr().unwrap_err()
+        status_of_err(e)
     })?;
     if matches!(message, Message::Encrypted { .. }) {
         set_last_error("an encrypted message is not a signed message; decrypt it instead");
@@ -169,10 +176,10 @@ where
             not_literal: "the message carries no literal data (an encrypted message is not \
                           signed content)",
         },
-        |e| Err::<(), _>(e).into_gfr().unwrap_err(),
+        status_of_err,
         |err| {
             if err.raw_os_error().is_some() {
-                return Err::<(), _>(err).into_gfr().unwrap_err();
+                return status_of_err(err);
             }
             set_last_error(&format!(
                 "the signed message is truncated or malformed: {err}"
@@ -204,9 +211,13 @@ fn unsigned_is_no_verified_content(
 }
 
 /// [`verify_inline_stream_internal`] into a writer that cannot take anything
-/// back, such as a pipe: the content is staged in an anonymous temporary file
-/// and reaches `output` only once the whole message has been read and its
-/// signatures checked, so a damaged message puts nothing into it.
+/// back, such as a pipe: content up to
+/// [`super::decrypt::STAGE_MEMORY_LIMIT`] is held in memory and reaches
+/// `output` only once the whole message has been read and its signatures
+/// checked, so a damaged message of that size puts nothing into it. A larger
+/// one streams. What gfpipe does, with its own limit on the output; kept for
+/// the tests of it.
+#[cfg(test)]
 pub fn verify_inline_stream_staged_internal<R, W>(
     channel: i32,
     input: R,
@@ -219,9 +230,10 @@ where
     R: Read + Send + Sync,
     W: Write,
 {
-    super::decrypt::through_anonymous_stage(output, "verified", |stage| {
+    super::decrypt::through_held_stage(output, "verified", |stage| {
         verify_inline_stream_internal(channel, input, input_len, stage, fetch_pubkey_cb, user_data)
     })
+    .result
 }
 
 /// Whether `input` starts, after any whitespace, with ASCII armor rather than
@@ -286,8 +298,7 @@ pub fn verify_internal(
                 set_last_error("an encrypted message is not a signed message; decrypt it instead");
                 return Err(GfrStatus::ErrorUnsupportedFeature);
             }
-            let (peeled, was_compressed) =
-                peel_compression(msg, |e| Err::<(), _>(e).into_gfr().unwrap_err())?;
+            let (peeled, was_compressed) = peel_compression(msg, status_of_err)?;
             msg = peeled;
             // The signed content must reach a Literal Data packet: a signed
             // (or bare) encrypted message would otherwise be read out as its
@@ -316,9 +327,12 @@ pub fn verify_internal(
 
             // verify() only checks signature at index 0; attribute each index to
             // the exact issuer that made it (per-index attribution).
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                message_index_verdict(&msg, i, cert, t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| message_index_verdict(&msg, i, cert, t, now),
+            );
             settle_message_entries(&mut signatures, &msg);
             unsigned_is_no_verified_content(&signatures)?;
 
@@ -359,9 +373,14 @@ pub fn verify_internal(
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| {
+                    signature_verdict(cert, &sig_packets[i], signed_text.as_bytes(), t, now)
+                },
+            );
             mark_uncheckable(
                 &mut signatures,
                 sig_packets.iter().map(signature_is_checkable),
@@ -382,6 +401,7 @@ pub fn verify_internal(
         // ---------------------------------------------------------
         GfrSignMode::Detached => {
             if sig_data.is_empty() {
+                set_last_error("no signature given");
                 return Err(GfrStatus::ErrorInvalidInput);
             }
 
@@ -398,9 +418,12 @@ pub fn verify_internal(
             let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
             let mut is_verified = false;
 
-            attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-                signature_verdict(cert, &sig_packets[i], data, t)
-            });
+            attribute_entries(
+                &mut signatures,
+                &certs,
+                &mut is_verified,
+                |i, cert, t, now| signature_verdict(cert, &sig_packets[i], data, t, now),
+            );
             mark_uncheckable(
                 &mut signatures,
                 sig_packets.iter().map(signature_is_checkable),
@@ -957,7 +980,7 @@ mod verify_tests {
             let (msg, _) =
                 pgp::composed::CleartextSignedMessage::from_string(rfc9580::A6_CLEARTEXT)
                     .expect("parse A.6");
-            msg.signatures().iter().cloned().collect()
+            msg.signatures().to_vec()
         } else {
             sigs
         };
@@ -1958,6 +1981,134 @@ mod verify_tests {
         }
     }
 
+    #[test]
+    fn an_ecdsa_signature_over_a_hash_shorter_than_its_curve_is_never_valid() {
+        // RFC 9580 §5.2.3.2: an ECDSA signature's hash is at least as large
+        // as the curve's field. rPGP's own check compares octets with bits
+        // and never refuses, so GF's gate (`ecdsa_hash_too_short`) is what
+        // refuses a P-384 signature over SHA2-256. Assembled here the way
+        // `SignatureHasher::sign` would.
+        use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::types::{KeyDetails, SigningKey};
+
+        let key = keys::generate(
+            "P384 Signer <p384-sign@example.test>",
+            &keys::cfg(GfrKeyAlgo::NISTP384, true, false, GfrOpenPGPKeyVersion::V4),
+            &[],
+        );
+        let cert = SignedPublicKey::from(key.clone())
+            .to_armored_string(crate::utils::armor_opts())
+            .unwrap();
+        let primary = &key.primary_key;
+        for (hash, valid) in [
+            (HashAlgorithm::Sha256, false),
+            (HashAlgorithm::Sha384, true),
+            (HashAlgorithm::Sha512, true),
+        ] {
+            let mut cfg = SignatureConfig::v4(SignatureType::Binary, primary.algorithm(), hash);
+            cfg.hashed_subpackets = vec![
+                Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
+                Subpacket::regular(SubpacketData::IssuerFingerprint(primary.fingerprint()))
+                    .unwrap(),
+            ];
+            let mut hasher = hash.new_hasher().unwrap();
+            hasher.update(AUTHZ_DATA);
+            let len = cfg.hash_signature_data(&mut hasher).unwrap();
+            hasher.update(&cfg.trailer(len).unwrap());
+            let digest = hasher.finalize();
+            // rPGP refuses to sign a digest shorter than the curve. ECDSA
+            // reads a short digest as the number it spells (zeros in front),
+            // so the same digest padded to SHA2-384's size is signed instead.
+            let mut padded = vec![0u8; 48usize.saturating_sub(digest.len())];
+            padded.extend_from_slice(&digest);
+            let bytes = SigningKey::sign(
+                primary,
+                &Password::empty(),
+                if hash == HashAlgorithm::Sha256 {
+                    HashAlgorithm::Sha384
+                } else {
+                    hash
+                },
+                &padded,
+            )
+            .unwrap();
+            let sig = Signature::from_config(cfg, [digest[0], digest[1]], bytes).unwrap();
+            assert!(
+                sig.verify(primary.public_key(), AUTHZ_DATA).is_ok(),
+                "{hash:?}: rPGP itself accepts it"
+            );
+
+            let packet = pgp::ser::Serialize::to_bytes(&pgp::packet::Packet::from(sig)).unwrap();
+            let res = verify_detached(AUTHZ_DATA, &packet, Some(&cert));
+            assert_eq!(res.is_verified, valid, "{hash:?}");
+            if !valid {
+                ta::only_status(&res.signatures, GfrSignatureStatus::BadSignature);
+            }
+
+            // The streaming path for large files applies the same gate.
+            cb::set_pubkey_answer(&cert);
+            let streamed = crate::crypto::verify_detached_stream_internal(
+                0,
+                std::io::Cursor::new(AUTHZ_DATA.to_vec()),
+                &packet,
+                Some(cb::pubkey_fetch),
+                std::ptr::null_mut(),
+            )
+            .expect("stream verify returns a result");
+            assert_eq!(streamed.is_verified, valid, "{hash:?} (stream)");
+        }
+    }
+
+    #[test]
+    fn a_signature_enclosing_a_signed_message_is_neither_good_nor_bad() {
+        // RFC 9580 §5.4: a one-pass signature whose nested octet is 1, with
+        // another one-pass signature after it, encloses a signed message (as
+        // Sequoia notarizes one). RFC 9580 does not say what it is computed
+        // over, so GF checks it neither as good nor as bad
+        // (`encloses_signed_message`); the signature it encloses still counts.
+        let fixture = &keys::V4_SIGN;
+        let signers = [fixture.secret_armored.as_str(); 2];
+        let signed = crate::crypto::sign_internal(
+            0,
+            "",
+            AUTHZ_DATA,
+            &signers,
+            None,
+            GfrSignMode::Inline,
+            false,
+        )
+        .expect("sign")
+        .data;
+        let statuses = |message: &[u8]| {
+            let res = verify_mode(
+                &[],
+                message,
+                GfrSignMode::Inline,
+                Some(&fixture.public_armored),
+            )
+            .expect("verify");
+            assert_eq!(res.data, AUTHZ_DATA);
+            res.signatures.iter().map(|s| s.status).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            statuses(&signed),
+            [GfrSignatureStatus::Valid, GfrSignatureStatus::Valid],
+            "precondition: two one-pass signatures over the same data"
+        );
+
+        // The first packet is the first one-pass signature: a new-format
+        // header (tag 4) and a 13-octet v3 body ending in the nested octet.
+        assert_eq!(&signed[..2], &[0xc4, 13]);
+        assert_eq!(signed[14], 0, "another one-pass signature follows");
+        let mut notarizing = signed.clone();
+        notarizing[14] = 1;
+        assert_eq!(
+            statuses(&notarizing),
+            [GfrSignatureStatus::UnknownError, GfrSignatureStatus::Valid]
+        );
+    }
+
     /// The creation time of `fixture`'s primary key.
     fn created_of(fixture: &keys::Fixture) -> u32 {
         fixture.secret.primary_key.created_at().as_secs()
@@ -2443,6 +2594,56 @@ mod verify_tests {
         )
         .expect("verifies");
         assert!(res.is_verified);
+    }
+
+    /// Counts the bytes read through it.
+    struct CountingReader {
+        data: std::io::Cursor<Vec<u8>>,
+        read: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl std::io::Read for CountingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.read(buf)?;
+            self.read.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+            Ok(n)
+        }
+    }
+
+    impl std::io::Seek for CountingReader {
+        fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.data.seek(pos)
+        }
+    }
+
+    #[test]
+    fn a_good_signature_over_a_stream_hashes_it_once() {
+        // Whether the key is still good now was asked by verifying the
+        // signature again: every valid signature over a file read it twice.
+        let fixture = &keys::V4_SIGN;
+        let (by_subkey, _) = sign_with_subkey(fixture);
+        for sig in [primary_detached_at(fixture, now_secs()), by_subkey] {
+            cb::set_pubkey_answer(&fixture.public_armored);
+            let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let res = crate::crypto::verify_detached_stream_internal(
+                0,
+                CountingReader {
+                    data: std::io::Cursor::new(AUTHZ_DATA.to_vec()),
+                    read: read.clone(),
+                },
+                &sig,
+                Some(cb::pubkey_fetch),
+                std::ptr::null_mut(),
+            )
+            .expect("verifies");
+            assert!(res.is_verified);
+            assert_eq!(res.signatures[0].status, GfrSignatureStatus::Valid);
+            assert_eq!(
+                read.load(std::sync::atomic::Ordering::Relaxed),
+                AUTHZ_DATA.len(),
+                "read once"
+            );
+        }
     }
 }
 

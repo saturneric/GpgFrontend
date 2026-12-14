@@ -97,9 +97,10 @@ auto GpgKeyTableProxyModel::filterAcceptsRow(
   QStringList infos;
   infos.reserve(column_count + 4);
 
-  // From column 1: column 0 holds the row number, and matching that makes a
-  // keyword like "3" hit an arbitrary row.
-  for (int column = 1; column < column_count; ++column) {
+  // After the select column: it holds the row number, and matching that makes
+  // a keyword like "3" hit an arbitrary row.
+  for (int column = GpgKeyTableModel::kSELECT_COLUMN + 1; column < column_count;
+       ++column) {
     auto index = sourceModel()->index(sourceRow, column, sourceParent);
     infos << sourceModel()->data(index).toString();
   }
@@ -113,61 +114,11 @@ auto GpgKeyTableProxyModel::filterAcceptsRow(
 
 auto GpgKeyTableProxyModel::filterAcceptsColumn(
     int sourceColumn, const QModelIndex & /*sourceParent*/) const -> bool {
-  switch (sourceColumn) {
-    case 0: {
-      return true;
-    }
-    case 1: {
-      return (filter_columns_ & GpgKeyTableColumn::kTYPE) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 2: {
-      return (filter_columns_ & GpgKeyTableColumn::kNAME) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 3: {
-      return (filter_columns_ & GpgKeyTableColumn::kEMAIL_ADDRESS) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 4: {
-      return (filter_columns_ & GpgKeyTableColumn::kUSAGE) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 5: {
-      return (filter_columns_ & GpgKeyTableColumn::kOWNER_TRUST) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 6: {
-      return (filter_columns_ & GpgKeyTableColumn::kKEY_ID) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 7: {
-      return (filter_columns_ & GpgKeyTableColumn::kCREATE_DATE) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 8: {
-      return (filter_columns_ & GpgKeyTableColumn::kEXPIRE_DATE) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 9: {
-      return (filter_columns_ & GpgKeyTableColumn::kALGO) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 10: {
-      return (filter_columns_ & GpgKeyTableColumn::kSUBKEYS_NUMBER) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 11: {
-      return (filter_columns_ & GpgKeyTableColumn::kCOMMENT) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    case 12: {
-      return (filter_columns_ & GpgKeyTableColumn::kSTATUS) !=
-             GpgKeyTableColumn::kNONE;
-    }
-    default:
-      return false;
-  }
+  if (sourceColumn == GpgKeyTableModel::kSELECT_COLUMN) return true;
+
+  const auto flag = GpgKeyTableModel::ColumnFlag(sourceColumn);
+  return flag != GpgKeyTableColumn::kNONE &&
+         (filter_columns_ & flag) != GpgKeyTableColumn::kNONE;
 }
 
 auto GpgKeyTableProxyModel::lessThan(const QModelIndex &source_left,
@@ -187,7 +138,7 @@ auto GpgKeyTableProxyModel::lessThan(const QModelIndex &source_left,
 
   // Ties broken on the name, so a refresh cannot silently reshuffle rows that
   // compare equal in the sorted column.
-  constexpr int kNameColumn = 2;
+  constexpr int kNameColumn = GpgKeyTableModel::kNAME_COLUMN;
   return QString::localeAwareCompare(
              sourceModel()
                  ->index(source_left.row(), kNameColumn, source_left.parent())

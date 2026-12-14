@@ -30,6 +30,7 @@
 
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/typedef/GFError.h"
 #include "core/typedef/GpgErrorTypedef.h"
 #include "core/typedef/GpgTypedef.h"
 
@@ -109,7 +110,10 @@ class GF_CORE_EXPORT GpgAutomatonHandler
     AutomatonState current_state_ = kAS_START;
     AutomatonNextStateHandler next_state_handler_;
     AutomatonActionHandler action_handler_;
-    bool success_ = true;
+    /// Set by a table once gpg took the change (it saved, or a card answered
+    /// the command): gpg ends a dialogue whose command it refused, or that
+    /// changed nothing, without an error of its own.
+    bool success_ = false;
     bool card_edit_;
     bool key_consider_id_matched_ = false;
     QString id_;
@@ -169,6 +173,40 @@ class GF_CORE_EXPORT GpgAutomatonHandler
                       AutomatonActionHandler action_handler)
       -> std::tuple<GpgError, bool>;
 
+  /**
+   * @brief Remove one part of a key through gpg's edit menu, and save.
+   *
+   * The dialogue is: @p select, @p command, "Y" to the @p okay question,
+   * then quit and save. Deleting a subkey and deleting a user ID differ only
+   * in these three words.
+   *
+   * @param key the key being edited
+   * @param select the menu line choosing the part, e.g. "key 1" or "uid 2"
+   * @param command the edit command, e.g. "delkey" or "deluid"
+   * @param okay the GET_BOOL question gpg confirms the command with
+   */
+  auto DoRemoveItem(const GpgKeyPtr& key, const QString& select,
+                    const QString& command, const QString& okay) -> GFError;
+
+  /**
+   * @brief Revoke one part of a key through gpg's edit menu, and save.
+   *
+   * The dialogue is: @p select, @p command, "Y" to the @p okay question,
+   * then the revocation reason (its code, the lines of its text, "Y"), quit
+   * and save. Revoking a subkey and revoking a user ID differ only in the
+   * first three words.
+   *
+   * @param key the key being edited
+   * @param select the menu line choosing the part, e.g. "key 1" or "uid 2"
+   * @param command the edit command, e.g. "revkey" or "revuid"
+   * @param okay the GET_BOOL question gpg confirms the command with
+   * @param reason_code the revocation reason code gpg asks for
+   * @param reason_text the reason's text, one answer per non-empty line
+   */
+  auto DoRevokeItem(const GpgKeyPtr& key, const QString& select,
+                    const QString& command, const QString& okay,
+                    int reason_code, const QString& reason_text) -> GFError;
+
  private:
   OpenPGPContext& ctx_ =
       OpenPGPContext::GetInstance(SingletonFunctionObject::GetChannel());  ///<
@@ -179,5 +217,15 @@ using AutomatonNextStateHandler =
 using AutomatonState = GpgAutomatonHandler::AutomatonState;
 using AutomatonActionHandler = GpgAutomatonHandler::AutomatonActionHandler;
 using AutomatonHandelStruct = GpgAutomatonHandler::AutomatonHandelStruct;
+
+/**
+ * @brief gpgme's interact callback for the edit dialogues: one status line
+ * from gpg, answered through @p fd when it is a prompt. Exported for the
+ * tests, which feed it recorded lines.
+ *
+ * @param handle the dialogue's AutomatonHandelStruct
+ */
+auto GF_CORE_EXPORT InteratorCbFunc(void* handle, const char* status,
+                                    const char* args, int fd) -> gpgme_error_t;
 
 }  // namespace GpgFrontend

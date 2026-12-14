@@ -23,9 +23,6 @@ Page {
     readonly property alias notice: done
     readonly property alias sheet: profileSheet
 
-    // The export's passphrase, from the sheet until the picker answers.
-    property string exportSecret: ""
-
     header: AppBar {
         title: qsTr("Profiles")
         canGoBack: true
@@ -47,6 +44,9 @@ Page {
         })
         profileStore.SignalPassphraseNeeded.connect(function(error) {
             profileSheet.begin("import", error)
+        })
+        profileStore.SignalNameNeeded.connect(function(name, error) {
+            profileSheet.askName(name, error)
         })
         profileStore.SignalImported.connect(function(ok, error, id, name, note) {
             if (!ok) {
@@ -146,10 +146,14 @@ Page {
                 visible: profileStore.busy
                 spacing: Theme.gap
 
-                BusyIndicator {
-                    running: profileStore.busy
+                // Made only while seen: switched off out of sight (the
+                // page left while the file was worked on), it kept the
+                // window drawing frame after frame.
+                Loader {
+                    active: profileStore.busy && page.visible
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
+                    sourceComponent: BusyIndicator {}
                 }
                 Label {
                     Layout.fillWidth: true
@@ -173,24 +177,25 @@ Page {
                 confirmOpen.title = qsTr("“%1” is ready").arg(value.trim())
                 confirmOpen.open()
             } else if (mode === "export") {
-                page.exportSecret = value
+                // Held by the controller, in secure memory, until the
+                // picker answers: not in a property of the page.
+                profileStore.holdExportPassphrase(value)
                 exportDialog.currentFile = profileStore.exportFileName()
                 exportDialog.open()
+            } else if (mode === "name") {
+                profileStore.importAs(value)
             } else {
                 profileStore.importWith(value)
             }
         }
-        onDismissed: if (mode === "import") profileStore.cancelImport()
+        onDismissed: if (mode === "import" || mode === "name") profileStore.cancelImport()
     }
 
     FileDialog {
         id: exportDialog
         fileMode: FileDialog.SaveFile
-        onAccepted: {
-            profileStore.exportTo(selectedFile, page.exportSecret)
-            page.exportSecret = ""
-        }
-        onRejected: page.exportSecret = ""
+        onAccepted: profileStore.exportHeldTo(selectedFile)
+        onRejected: profileStore.dropExportPassphrase()
     }
 
     OpenDialog {

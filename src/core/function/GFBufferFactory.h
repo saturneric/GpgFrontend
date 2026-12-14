@@ -226,17 +226,6 @@ class GF_CORE_EXPORT GFBufferFactory
       -> GFBufferOrNone;
 
   /**
-   * @brief Generate @p len random bytes using SecureRandomGenerator.
-   *
-   * Despite the "OpenSSL" name, this uses libsodium via SecureRandomGenerator.
-   * Length is clamped to [16, 512].
-   *
-   * @param len desired number of bytes (clamped to [16, 512])
-   * @return random byte buffer, or empty on failure
-   */
-  static auto RandomOpenSSLPassphase(int len) -> GFBufferOrNone;
-
-  /**
    * @brief Generate @p len random bytes using
    * PassphraseGenerator::GenerateBytes.
    *
@@ -250,17 +239,12 @@ class GF_CORE_EXPORT GFBufferFactory
   /**
    * @brief Generate a z-base-32 encoded random identifier.
    *
-   * The @p len parameter is ignored; the output length is fixed at 31
-   * characters as produced by SecureRandomGenerator::GenerateZBase32().
+   * The output length is fixed at 31 characters, as produced by
+   * SecureRandomGenerator::GenerateZBase32().
    *
-   * @param len ignored
    * @return z-base-32 random buffer (31 characters), or empty on failure
    */
-  auto RandomGpgZBasePassphase(int len) -> GFBufferOrNone;
-
- private:
-  PassphraseGenerator& ph_gen_ = PassphraseGenerator::GetInstance(
-      GetChannel());  ///< Passphrase generator for this channel
+  auto RandomGpgZBasePassphase() -> GFBufferOrNone;
 };
 
 }  // namespace GpgFrontend

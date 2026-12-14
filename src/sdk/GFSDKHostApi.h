@@ -131,6 +131,25 @@ typedef struct GFHostContextImpl* GFHostContextRef;
 /** Providing the engine behind it. Requires GF_HOST_CAP_UI_CUSTOM. */
 #define GF_HOST_CAP_WEB_EDITOR_PROVIDER (1u << 10)
 
+/**
+ * @brief Every capability a group needs before the host puts it in the table.
+ *
+ * One rule for both sides: the host fills its table by it, and the module's
+ * SDK reads it to tell a capability the manifest did not declare from a group
+ * the host did not provide. The single-capability groups need just their own
+ * bit.
+ */
+#define GF_HOST_GROUP_NEEDS_SCRIPT (GF_HOST_CAP_UI)
+#define GF_HOST_GROUP_NEEDS_NATIVE (GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM)
+#define GF_HOST_GROUP_NEEDS_HTML_VIEW \
+  (GF_HOST_GROUP_NEEDS_NATIVE | GF_HOST_CAP_HTML_VIEW)
+#define GF_HOST_GROUP_NEEDS_HTML_PROVIDER \
+  (GF_HOST_GROUP_NEEDS_NATIVE | GF_HOST_CAP_HTML_PROVIDER)
+#define GF_HOST_GROUP_NEEDS_WEB_EDITOR \
+  (GF_HOST_GROUP_NEEDS_NATIVE | GF_HOST_CAP_WEB_EDITOR)
+#define GF_HOST_GROUP_NEEDS_WEB_EDITOR_PROVIDER \
+  (GF_HOST_GROUP_NEEDS_NATIVE | GF_HOST_CAP_WEB_EDITOR_PROVIDER)
+
 /* --- always-granted groups ----------------------------------------------- */
 
 /**
@@ -421,6 +440,11 @@ typedef struct GFHostUiApi {
 
   /** A role colour from the application palette; no widget involved. */
   uint32_t (*theme_color_role)(GFHostContextRef ctx, int role);
+
+  /** Sensitive text onto the clipboard, cleared again after the expiry;
+   *  0 or -1. @p text is borrowed. */
+  int (*copy_sensitive_text)(GFHostContextRef ctx, GFBufferView text,
+                             int64_t expiry_seconds);
 } GFHostUiApi;
 
 /**

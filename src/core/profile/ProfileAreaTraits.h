@@ -120,6 +120,15 @@ inline constexpr auto kProfileRootKeyName = "app.key";
 /// Where a profile tree sits inside a package, relative to the archive root.
 inline constexpr auto kProfileTreePrefix = "profile";
 
+/// The stored bytes of a data object begin with the id of the key that sealed
+/// them, and nothing else is bound to that prefix.
+inline constexpr qsizetype kDataObjectKeyIdLen = 32;
+
+/// Whether @p name is one DataObjectOperator writes in the data objects area:
+/// a 32-byte reference, lower-case hex. Its GC state file and anything a user
+/// dropped in there are not.
+auto GF_CORE_EXPORT IsDataObjectName(const QString &name) -> bool;
+
 /// @note The rows are copies. TraitsForArea() and TraitsForTopLevel() return
 /// pointers into the underlying constexpr array instead, so a pointer from one
 /// never equals the address of a row from the other; compare by `dir` or
@@ -183,6 +192,21 @@ auto GF_CORE_EXPORT IsIncludedInPackage(const QString &relative_path,
  */
 auto GF_CORE_EXPORT IsRefusedInsidePackagedArea(const QString &relative_path)
     -> bool;
+
+/**
+ * @brief Whether an entry read from a package may enter a profile.
+ *
+ * The import-side twin of IsIncludedInPackage(). A package is somebody else's
+ * file, so the reader cannot rely on the writer having applied the export
+ * rules: a `mods/` directory it carries would be loaded as native code, and a
+ * name the table does not know is nothing an export ever writes. Unlike the
+ * export rule, the `secure` area and the user's own files are accepted, since
+ * a package legitimately carries both.
+ *
+ * @param relative_path path relative to the profile root, forward slashes
+ * @return true when the entry may be adopted
+ */
+auto GF_CORE_EXPORT IsAcceptedFromPackage(const QString &relative_path) -> bool;
 
 /**
  * @brief The key-database directories a package carries.

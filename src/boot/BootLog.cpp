@@ -29,34 +29,35 @@
 #include "boot/BootLog.h"
 
 #include "core/GFCoreLog.h"
-
-#ifdef Q_OS_ANDROID
-#include <android/log.h>
-#endif
+#include "plat/common/PlatformLog.h"
 
 namespace {
 
 std::atomic<int> g_log_level{static_cast<int>(GpgFrontend::GFLogLevel::kINFO)};
 
-auto ShouldLogMessage(QtMsgType type, GpgFrontend::GFLogLevel level) -> bool {
-  switch (level) {
+}  // namespace
+
+namespace GpgFrontend {
+
+auto ShouldLogMessage(QtMsgType type, int level) -> bool {
+  switch (static_cast<GFLogLevel>(level)) {
     // Trace rides on QtDebugMsg and is separated from debug by its own Qt
     // category, not by this gate -- so the gate must let it through here, or
     // the most verbose level would be the one that silences it.
-    case GpgFrontend::GFLogLevel::kTRACE:
-    case GpgFrontend::GFLogLevel::kDEBUG:
+    case GFLogLevel::kTRACE:
+    case GFLogLevel::kDEBUG:
       return true;
 
-    case GpgFrontend::GFLogLevel::kINFO:
+    case GFLogLevel::kINFO:
       return type != QtDebugMsg;
 
-    case GpgFrontend::GFLogLevel::kWARNING:
+    case GFLogLevel::kWARNING:
       return type != QtDebugMsg && type != QtInfoMsg;
 
-    case GpgFrontend::GFLogLevel::kCRITICAL:
+    case GFLogLevel::kCRITICAL:
       return type == QtCriticalMsg || type == QtFatalMsg;
 
-    case GpgFrontend::GFLogLevel::kFATAL:
+    case GFLogLevel::kFATAL:
       return type == QtFatalMsg;
 
     default:
@@ -64,38 +65,13 @@ auto ShouldLogMessage(QtMsgType type, GpgFrontend::GFLogLevel level) -> bool {
   }
 }
 
-#ifdef Q_OS_ANDROID
-auto AndroidLogPriority(QtMsgType type) -> int {
-  switch (type) {
-    case QtDebugMsg:
-      return ANDROID_LOG_DEBUG;
-    case QtInfoMsg:
-      return ANDROID_LOG_INFO;
-    case QtWarningMsg:
-      return ANDROID_LOG_WARN;
-    case QtCriticalMsg:
-      return ANDROID_LOG_ERROR;
-    case QtFatalMsg:
-      return ANDROID_LOG_FATAL;
-  }
-  return ANDROID_LOG_INFO;
-}
-#endif
-
-}  // namespace
-
-namespace GpgFrontend {
-
 void SetGFLogLevel(int level) {
   g_log_level.store(level, std::memory_order_relaxed);
 }
 
 void GFMessageHandler(QtMsgType type, const QMessageLogContext& context,
                       const QString& msg) {
-  const auto level =
-      static_cast<GFLogLevel>(g_log_level.load(std::memory_order_relaxed));
-
-  if (!ShouldLogMessage(type, level)) {
+  if (!ShouldLogMessage(type, g_log_level.load(std::memory_order_relaxed))) {
     return;
   }
 
@@ -115,25 +91,7 @@ void GFMessageHandler(QtMsgType type, const QMessageLogContext& context,
 
   GFLogManager::Instance().Push(entry);
 
-#if defined(Q_OS_ANDROID)
-  // An application's stdout and stderr go nowhere on Android: logcat is where
-  // its messages are read, tagged with their category as Qt's own handler
-  // does.
-  const QByteArray tag =
-      (context.category != nullptr && context.category[0] != '\0')
-          ? QByteArray(context.category)
-          : QByteArrayLiteral("GpgFrontend");
-  __android_log_write(AndroidLogPriority(type), tag.constData(),
-                      formatted.toUtf8().constData());
-#elif defined(Q_OS_WINDOWS)
-  QByteArray local = formatted.toLocal8Bit();
-  fprintf(stdout, "%s\n", local.constData());
-  fflush(stdout);
-#else
-  QByteArray local = formatted.toLocal8Bit();
-  fprintf(stderr, "%s\n", local.constData());
-  fflush(stderr);
-#endif
+  Platform::WriteLogLine(type, context.category, formatted);
 
   if (type == QtFatalMsg) {
     abort();

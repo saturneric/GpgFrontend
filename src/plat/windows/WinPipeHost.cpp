@@ -73,17 +73,24 @@ auto CopyWideSecret(const wchar_t* text, int len, uint8_t* out, std::size_t cap,
   return fits;
 }
 
-/// What Windows says about `code`.
+/// What Windows says about `code`, as UTF-8: gfpipe reads it as such, and
+/// the ANSI code page would garble it in most languages.
 auto Reason(DWORD code) -> std::string {
-  std::array<char, 256> buffer{};
-  const auto n = FormatMessageA(
+  std::array<wchar_t, 512> buffer{};
+  auto n = FormatMessageW(
       FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, code,
       0, buffer.data(), static_cast<DWORD>(buffer.size()), nullptr);
-  std::string text(buffer.data(), n);
-  while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
-    text.pop_back();
-  }
-  return text.empty() ? "error " + std::to_string(code) : text;
+  while (n > 0 && (buffer[n - 1] == L'\n' || buffer[n - 1] == L'\r')) --n;
+  const auto len = static_cast<int>(n);
+  const int size = len == 0
+                       ? 0
+                       : WideCharToMultiByte(CP_UTF8, 0, buffer.data(), len,
+                                             nullptr, 0, nullptr, nullptr);
+  if (size <= 0) return "error " + std::to_string(code);
+  std::string text(static_cast<std::size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, buffer.data(), len, text.data(), size,
+                      nullptr, nullptr);
+  return text;
 }
 
 /// Credential Manager keys an entry by one target name.
@@ -238,9 +245,16 @@ auto AskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
     SetConsoleMode(in, (mode & ~static_cast<DWORD>(ENABLE_ECHO_INPUT)) |
                            ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
   }
-  std::wstring line;
-  bool ended = false;
+  // Reserved up front: grown as it is typed, every larger buffer would leave
+  // the start of the passphrase behind in the one it replaced. The answer is
+  // at most cap UTF-8 bytes, so as many UTF-16 units, plus the line end and
+  // one more chunk. A longer line is read to its end but not kept.
   std::array<wchar_t, 64> chunk{};
+  const std::size_t room = cap + 2 + chunk.size();
+  std::wstring line;
+  line.reserve(room);
+  bool ended = false;
+  bool too_long = false;
   for (;;) {
     DWORD n = 0;
     if (ReadConsoleW(in, chunk.data(), static_cast<DWORD>(chunk.size()), &n,
@@ -248,8 +262,13 @@ auto AskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
         n == 0) {
       break;
     }
-    line.append(chunk.data(), n);
-    if (line.find(L'\n') != std::wstring::npos) {
+    if (!too_long && line.size() + n <= room) {
+      line.append(chunk.data(), n);
+    } else {
+      too_long = true;
+    }
+    if (std::find(chunk.begin(), chunk.begin() + n, L'\n') !=
+        chunk.begin() + n) {
       ended = true;
       break;
     }
@@ -266,10 +285,14 @@ auto AskTerminal(void* /*user_data*/, const char* prompt, int32_t secret,
 
   const auto end = line.find_first_of(L"\r\n");
   const auto len = end == std::wstring::npos ? line.size() : end;
-  // Ctrl+Z on an empty line: the user gave up.
-  const bool given = ended || len > 0;
-  const bool fits = given && CopyWideSecret(line.data(), static_cast<int>(len),
-                                            out, cap, out_len);
+  // Ctrl+Z, then Enter: the user gave up. ReadConsoleW hands over the ^Z
+  // itself; only ReadFile turns it into the end of the input. An input that
+  // closed gives no line at all.
+  const bool gave_up = !line.empty() && line.front() == L'\x1a';
+  const bool given = (ended || len > 0) && !gave_up;
+  const bool fits =
+      given && !too_long &&
+      CopyWideSecret(line.data(), static_cast<int>(len), out, cap, out_len);
   SecureZeroMemory(line.data(), line.size() * sizeof(wchar_t));
   if (!given) return GfrPipeAsk::Cancelled;
   return fits ? GfrPipeAsk::Ok : GfrPipeAsk::Unavailable;

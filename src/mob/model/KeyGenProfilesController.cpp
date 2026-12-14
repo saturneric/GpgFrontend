@@ -30,9 +30,11 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/MemoryUtils.h"
 #include "model/ChangeRelay.h"
+#include "shell/KeyGenSettingsStore.h"
 #include "shell/rules/KeyGenProfileRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -79,15 +81,11 @@ auto Channel() -> int { return UsableDefaultChannelHandle(); }
 /// @p p as this channel would make it, hidden or not; nullopt when it
 /// cannot be made here.
 auto Resolve(const KeyGenProfile& p) -> std::optional<ResolvedKeyGenProfile> {
-  const auto channel = Channel();
-  return ResolveKeyGenProfile(
-      p, KeyGenerateInfo::GetSupportedKeyAlgo(channel),
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(channel),
-      [channel](const KeyAlgo& algo) { return algo.SubAlgos(channel); });
+  return ResolveKeyGenProfileOn(Channel(), p);
 }
 
-/// The name of the one Quick Generate uses, as it picks it: the stored name,
-/// else the first Ed25519 profile on offer, else the first.
+/// The name of the one Quick Generate uses, picked as the desktop picks it
+/// (PickDefaultKeyGenProfile()).
 auto DefaultName(const KeyGenSO& settings) -> QString {
   const auto offered = OfferedKeyGenProfiles(Channel(), settings.profiles);
   const auto picked =
@@ -150,6 +148,10 @@ auto KeyGenProfilesController::Profiles() const -> QVariantList {
         {QStringLiteral("algorithms"),
          resolved ? DescribeKeyGenProfileAlgos(*resolved) : QString()},
         {QStringLiteral("available"), resolved.has_value()},
+        // What this engine lacks to make it, by name, as the desktop says.
+        {QStringLiteral("missing"),
+         resolved ? QStringList{}
+                  : Shell::DescribeKeyGenProfileFactsOn(Channel(), p).missing},
         {QStringLiteral("hidden"), p.hidden},
         {QStringLiteral("isDefault"), state.is_default},
         // Why Delete and Hide are refused, empty when they are not.
@@ -187,7 +189,23 @@ auto KeyGenProfilesController::subkeyAlgosFor(const QString& fingerprint) const
   const auto key = qSharedPointerDynamicCast<GpgKey>(
       GpgKeyRepository::GetInstance(channel).GetKeyPtr(fingerprint.toUpper()));
   if (key == nullptr) return {};
-  return DescribeAll(KeyGenerateInfo::GetSupportedSubkeyAlgo(channel, *key));
+  return DescribeAll(
+      KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key));
+}
+
+auto KeyGenProfilesController::subkeyPurposesFor(
+    const QString& fingerprint) const -> QStringList {
+  const auto channel = Channel();
+  const auto key = qSharedPointerDynamicCast<GpgKey>(
+      GpgKeyRepository::GetInstance(channel).GetKeyPtr(fingerprint.toUpper()));
+  if (key == nullptr) return {};
+  QStringList names;
+  for (const auto purpose : AvailableSubkeyPurposes(
+           NormalizeKeyAlgoId(key->Algo()),
+           KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key))) {
+    names << SubkeyPurposeName(purpose);
+  }
+  return names;
 }
 
 auto KeyGenProfilesController::pairings(const QVariantMap& algo) const

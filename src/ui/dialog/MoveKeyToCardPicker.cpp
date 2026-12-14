@@ -47,7 +47,7 @@ namespace {
 /// a (sub)key can be moved onto a card when it still holds private material and
 /// gpg exposes a card slot that matches its capabilities
 auto IsMovableSubKey(const GpgSubKey& sk) -> bool {
-  return sk.IsSecretKey() && !sk.IsADSK() && !sk.IsCardKey() &&
+  return sk.IsPrivateKey() && !sk.IsADSK() && !sk.IsCardKey() &&
          !sk.IsRevoked() && !sk.IsExpired() &&
          !GpgSmartCardManager::CandidateSlots(sk).isEmpty();
 }

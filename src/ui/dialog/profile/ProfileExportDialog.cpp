@@ -34,7 +34,7 @@
 #include "core/model/SettingsObject.h"
 #include "core/profile/ProfilePackage.h"
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
-#include "shell/rules/KeyExportRules.h"
+#include "shell/rules/ProfileNameRules.h"
 #include "ui/dialog/SecretPrompt.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/ProfileController.h"
@@ -277,23 +277,29 @@ auto ProfileExportDialog::choice() const -> ProfileExportChoice {
 }
 
 void ProfileExportDialog::slot_choose_destination() {
-  // Sanitised: the name is the user's, and a '/' or a reserved name in it
-  // would point the suggestion at another folder or at nothing.
-  auto stem = Shell::SanitiseFileNameField(
-      display_name_.simplified().replace(' ', '-').toLower());
-  if (stem.isEmpty()) stem = QStringLiteral("profile");
-  auto suggestion = QString("%1/%2%3").arg(
+  auto suggestion = QString("%1/%2").arg(
       destination_.isEmpty() ? GetDefaultUserFilePath()
                              : QFileInfo(destination_).absolutePath(),
-      stem, kProfilePackageExtension);
+      Shell::ProfilePackageFileName(display_name_));
 
   const auto chosen = QFileDialog::getSaveFileName(
       this, tr("Export Profile"), suggestion, ProfilePackageNameFilter());
   if (chosen.isEmpty()) return;
 
-  destination_ = chosen.endsWith(kProfilePackageExtension, Qt::CaseInsensitive)
-                     ? chosen
-                     : chosen + kProfilePackageExtension;
+  // A name typed without the extension gets it here, after the dialog asked
+  // about the name as typed: an older backup of the extended name would be
+  // replaced without a word.
+  const auto target = Shell::ProfilePackageSaveTargetFor(chosen);
+  if (target.unasked_replace) {
+    QMessageBox ask(QMessageBox::Question, tr("Replace File"),
+                    tr("\"%1\" already exists. Replace it?")
+                        .arg(QFileInfo(target.path).fileName()),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    ask.setTextFormat(Qt::PlainText);
+    ask.setDefaultButton(QMessageBox::No);
+    if (ask.exec() != QMessageBox::Yes) return;
+  }
+  destination_ = target.path;
 
   // Free space as a fact, not a prediction. What the file will actually occupy
   // is unknowable before it is packed, because the payload is compressed on the

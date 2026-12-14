@@ -28,7 +28,11 @@
 
 #include "RustUtils.h"
 
+#include <array>
+#include <cstddef>
+
 #include "core/function/GFKeyDatabase.h"
+#include "core/function/SettingCatalog.h"
 #include "core/function/rpgp/KeyStorage.h"
 
 namespace GpgFrontend {
@@ -46,14 +50,20 @@ auto GF_CORE_EXPORT RustEngineVersion() -> QString {
 }
 
 void SetRpgpPasswordCacheTtl(uint64_t ttl_secs, uint64_t max_ttl_secs) {
-#ifdef HAS_RUST_SUPPORT
   Rust::gfr_set_password_cache_ttl(ttl_secs, max_ttl_secs);
   LOG_I() << "applied rPGP password cache ttl:" << ttl_secs
           << "s, max ttl:" << max_ttl_secs << "s";
-#else
-  (void)ttl_secs;
-  (void)max_ttl_secs;
-#endif
+}
+
+void ApplyRpgpPasswordCacheSettings(QSettings& settings) {
+  const auto ttl = SettingItems::kPasswordCacheTtl.Read(settings);
+  auto max_ttl = SettingItems::kPasswordCacheMaxTtl.Read(settings);
+  if (max_ttl < ttl) {
+    max_ttl = ttl;
+    SettingItems::kPasswordCacheMaxTtl.Write(settings, max_ttl);
+  }
+  SetRpgpPasswordCacheTtl(static_cast<uint64_t>(ttl),
+                          static_cast<uint64_t>(max_ttl));
 }
 
 auto RpgpArgon2ParamsOfProfile(const QString& profile) -> RpgpArgon2Params {
@@ -65,22 +75,17 @@ auto RpgpArgon2ParamsOfProfile(const QString& profile) -> RpgpArgon2Params {
 }
 
 void SetRpgpArgon2S2kParams(RpgpArgon2Params params) {
-#ifdef HAS_RUST_SUPPORT
   Rust::gfr_set_argon2_s2k_params(params.t, params.p, params.m_enc);
   // Cast the octets: QDebug renders a quint8 as a character, not a number.
   LOG_I() << "applied rPGP argon2 s2k parameters: t="
           << static_cast<int>(params.t) << "p=" << static_cast<int>(params.p)
           << "m_enc=" << static_cast<int>(params.m_enc) << "("
           << (1ULL << params.m_enc) << "KiB)";
-#else
-  (void)params;
-#endif
 }
 
 auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo {
   RpgpEngineInfo info;
 
-#ifdef HAS_RUST_SUPPORT
   char* c_str = Rust::gfr_rust_engine_build_info();
   if (c_str == nullptr) {
     LOG_E() << "Failed to get Rust engine build info.";
@@ -110,9 +115,72 @@ auto GF_CORE_EXPORT RustEngineBuildInfo() -> RpgpEngineInfo {
       info.dependencies.append({key.mid(4), value});
     }
   }
-#endif
 
   return info;
+}
+
+auto RustAbiLayoutMismatches() -> QStringList {
+  struct Layout {
+    const char* name;
+    std::size_t size;
+    std::size_t align;
+  };
+  // Every type rust/src/types.rs gives a C layout; the engine's own test
+  // checks that its table names them all.
+#define GF_RUST_ABI_LAYOUT(T) \
+  Layout { #T, sizeof(Rust::T), alignof(Rust::T) }
+  const std::array kLayouts{
+      GF_RUST_ABI_LAYOUT(GfrStatus),
+      GF_RUST_ABI_LAYOUT(GfrBuffer),
+      GF_RUST_ABI_LAYOUT(GfrOpenPGPKeyVersion),
+      GF_RUST_ABI_LAYOUT(GfrKeyAlgo),
+      GF_RUST_ABI_LAYOUT(GfrSignMode),
+      GF_RUST_ABI_LAYOUT(GfrRevocationCode),
+      GF_RUST_ABI_LAYOUT(GfrKeyConfig),
+      GF_RUST_ABI_LAYOUT(GfrKeyGenerateResult),
+      GF_RUST_ABI_LAYOUT(GfrSubkeyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrUserIdC),
+      GF_RUST_ABI_LAYOUT(GfrKeyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrSignatureStatus),
+      GF_RUST_ABI_LAYOUT(GfrSignatureResultC),
+      GF_RUST_ABI_LAYOUT(GfrRecipientStatus),
+      GF_RUST_ABI_LAYOUT(GfrRecipientResultC),
+      GF_RUST_ABI_LAYOUT(GfrInvalidRecipientC),
+      GF_RUST_ABI_LAYOUT(GfrSignMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrVerifyMetadataC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptResultC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptResultC),
+      GF_RUST_ABI_LAYOUT(GfrSignResultC),
+      GF_RUST_ABI_LAYOUT(GfrVerifyResultC),
+      GF_RUST_ABI_LAYOUT(GfrEncryptAndSignResultC),
+      GF_RUST_ABI_LAYOUT(GfrDecryptAndVerifyResultC),
+      GF_RUST_ABI_LAYOUT(GfrPassphraseState),
+      GF_RUST_ABI_LAYOUT(GfrPasswordFetchStatus),
+      GF_RUST_ABI_LAYOUT(GfrKeypackProtection),
+      GF_RUST_ABI_LAYOUT(GfrKeypackHeaderC),
+      GF_RUST_ABI_LAYOUT(GfrKeypackWriteResultC),
+      GF_RUST_ABI_LAYOUT(GfrKeypackKeyC),
+      GF_RUST_ABI_LAYOUT(GfrPipeStore),
+      GF_RUST_ABI_LAYOUT(GfrPipeAsk),
+      GF_RUST_ABI_LAYOUT(GfrPipeHost),
+  };
+#undef GF_RUST_ABI_LAYOUT
+
+  QStringList mismatches;
+  for (const auto& layout : kLayouts) {
+    uintptr_t size = 0;
+    uintptr_t align = 0;
+    if (!Rust::gfr_abi_type_layout(layout.name, &size, &align) ||
+        size != layout.size || align != layout.align) {
+      LOG_E() << "the engine header and the engine disagree on" << layout.name
+              << "header size" << layout.size << "align" << layout.align
+              << "engine size" << size << "align" << align;
+      mismatches << QString::fromLatin1(layout.name);
+    }
+  }
+  return mismatches;
 }
 
 auto KeyAlgoId2GfrKeyAlgo(const QString& algo_id) -> Rust::GfrKeyAlgo {
@@ -164,17 +232,10 @@ auto KeyVersion2GfrKeyVersion(int version) -> Rust::GfrOpenPGPKeyVersion {
 }
 
 auto DetectKeyVersionByRpgp(const GFBuffer& key_block) -> int {
-#ifndef HAS_RUST_SUPPORT
-  (void)key_block;
-  return 0;
-#else
   if (key_block.Empty()) return 0;
 
   auto ver = Rust::GfrOpenPGPKeyVersion::Unknown;
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(key_block.Data()),
-      static_cast<uintptr_t>(key_block.Size()),
-  };
+  const auto buffer = AsRustBuffer(key_block);
 
   auto err = Rust::gfr_crypto_detect_key_version(buffer, &ver);
   if (err != Rust::GfrStatus::Success) {
@@ -185,19 +246,11 @@ auto DetectKeyVersionByRpgp(const GFBuffer& key_block) -> int {
   // the enum discriminants are the wire version octets, so this is the
   // identity mapping; Unknown is 0, which is what callers read as "no answer".
   return static_cast<int>(ver);
-#endif
 }
 
 auto RevocationCertificateTarget(const GFBuffer& rev_cert) -> QString {
-#ifndef HAS_RUST_SUPPORT
-  (void)rev_cert;
-  return {};
-#else
   if (rev_cert.Empty()) return {};
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(rev_cert.Data()),
-      static_cast<uintptr_t>(rev_cert.Size()),
-  };
+  const auto buffer = AsRustBuffer(rev_cert);
   char* out = nullptr;
   if (Rust::gfr_crypto_extract_rev_cert_target_fpr(buffer, &out) !=
           Rust::GfrStatus::Success ||
@@ -207,25 +260,16 @@ auto RevocationCertificateTarget(const GFBuffer& rev_cert) -> QString {
   const auto target = QString::fromUtf8(out).toUpper();
   Rust::gfr_crypto_free_string(out);
   return target;
-#endif
 }
 
 auto FilterRequestedPublicKeys(const GFBuffer& key_block,
                                const QStringList& wanted, int* dropped)
     -> GFBuffer {
   if (dropped != nullptr) *dropped = 0;
-#ifndef HAS_RUST_SUPPORT
-  (void)key_block;
-  (void)wanted;
-  return {};
-#else
   if (key_block.Empty() || wanted.isEmpty()) return {};
 
   const auto wanted_utf8 = wanted.join('\n').toUtf8();
-  Rust::GfrBuffer block = {
-      reinterpret_cast<const uint8_t*>(key_block.Data()),
-      static_cast<uintptr_t>(key_block.Size()),
-  };
+  const auto block = AsRustBuffer(key_block);
   Rust::GfrBuffer ids = {
       reinterpret_cast<const uint8_t*>(wanted_utf8.constData()),
       static_cast<uintptr_t>(wanted_utf8.size()),
@@ -245,7 +289,6 @@ auto FilterRequestedPublicKeys(const GFBuffer& key_block,
   GFBuffer kept{QByteArray(out)};
   Rust::gfr_crypto_free_string(out);
   return kept;
-#endif
 }
 
 namespace {
@@ -259,8 +302,7 @@ struct SniffedRecipient {
 // The shared half of the two public sniffing entry points: run the packet
 // parse and copy the results out of Rust-owned memory. Kept in one place so
 // the FFI ownership rules are stated once rather than at every call site.
-auto sniff_recipients_raw(const GFBuffer& in_buffer)
-    -> QList<SniffedRecipient> {
+auto SniffRecipientsRaw(const GFBuffer& in_buffer) -> QList<SniffedRecipient> {
   // Nothing to sniff, and no pointer to hand the engine for it.
   if (in_buffer.Empty()) return {};
 
@@ -270,6 +312,13 @@ auto sniff_recipients_raw(const GFBuffer& in_buffer)
       reinterpret_cast<const uint8_t*>(in_buffer.Data()), in_buffer.Size(),
       &out_recipients, &recipient_count);
 
+  // The engine reports a message without recipients as invalid data. Every
+  // signed or password-only message, plain text and key sniffed lands there,
+  // and the SDK sniffs whatever a module asks it to, so it is not an error.
+  if (err == Rust::GfrStatus::ErrorInvalidData) {
+    LOG_D() << "no recipients to sniff";
+    return {};
+  }
   if (err != Rust::GfrStatus::Success || out_recipients == nullptr) {
     LOG_E() << "Rust FFI get_recipients failed.";
     return {};
@@ -294,10 +343,6 @@ auto sniff_recipients_raw(const GFBuffer& in_buffer)
 }  // namespace
 
 auto SniffSignerIssuers(const GFBuffer& in_buffer) -> QStringList {
-#ifndef HAS_RUST_SUPPORT
-  (void)in_buffer;
-  return {};
-#else
   if (in_buffer.Empty()) return {};
 
   char* out = nullptr;
@@ -311,22 +356,16 @@ auto SniffSignerIssuers(const GFBuffer& in_buffer) -> QStringList {
   const auto joined = QString::fromUtf8(out);
   Rust::gfr_crypto_free_string(out);
   return joined.split('\n', Qt::SkipEmptyParts);
-#endif
 }
 
 auto SniffRecipientKeyIds(const GFBuffer& in_buffer) -> QStringList {
-#ifndef HAS_RUST_SUPPORT
-  (void)in_buffer;
-  return {};
-#else
   if (in_buffer.Empty()) return {};
 
   QStringList key_ids;
-  for (const auto& rec : sniff_recipients_raw(in_buffer)) {
+  for (const auto& rec : SniffRecipientsRaw(in_buffer)) {
     key_ids.append(rec.key_id);
   }
   return key_ids;
-#endif
 }
 
 auto GF_CORE_EXPORT GfrKeyAlgo2KeyAlgoName(Rust::GfrKeyAlgo algo) -> QString {
@@ -445,7 +484,7 @@ auto GfrKeyAlgo2KeyAlgoId(Rust::GfrKeyAlgo algo) -> QString {
 auto SniffRecipients(GFKeyDatabase& key_db, const GFBuffer& in_buffer)
     -> QList<GFRecipient> {
   QList<GFRecipient> recipients;
-  for (const auto& rec : sniff_recipients_raw(in_buffer)) {
+  for (const auto& rec : SniffRecipientsRaw(in_buffer)) {
     auto recipient = GFRecipient{rec.key_id, rec.pub_algo};
 
     // No usable secret key for this recipient: NO_SECKEY, as GnuPG reports.
@@ -460,14 +499,7 @@ auto SniffRecipients(GFKeyDatabase& key_db, const GFBuffer& in_buffer)
 }
 
 auto InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray {
-#ifndef HAS_RUST_SUPPORT
-  (void)in_buffer;
-  return {};
-#else
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()),
-      static_cast<uintptr_t>(in_buffer.Size()),
-  };
+  const auto buffer = AsRustBuffer(in_buffer);
 
   char* out_json = nullptr;
   auto err = Rust::gfr_pgp_inspect(buffer, &out_json);
@@ -479,23 +511,14 @@ auto InspectOpenPGPData(const GFBuffer& in_buffer) -> QByteArray {
   auto json = QByteArray(out_json);
   Rust::gfr_crypto_free_string(out_json);
   return json;
-#endif
 }
 
 auto IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool {
-#ifndef HAS_RUST_SUPPORT
-  (void)in_buffer;
-  return false;
-#else
-  Rust::GfrBuffer buffer = {
-      reinterpret_cast<const uint8_t*>(in_buffer.Data()),
-      static_cast<uintptr_t>(in_buffer.Size()),
-  };
+  const auto buffer = AsRustBuffer(in_buffer);
 
   bool password_only = false;
   auto err = Rust::gfr_crypto_is_password_only_message(buffer, &password_only);
   return err == Rust::GfrStatus::Success && password_only;
-#endif
 }
 
 auto GetArmoredKeyBlocksForKeys(GFKeyDatabase& key_db,
@@ -528,9 +551,7 @@ auto GetArmoredKeyBlocksForKeys(GFKeyDatabase& key_db,
       auto secret_key_block = key_block->secret_key;
       char* public_key = nullptr;
 
-      Rust::GfrBuffer key_block_buffer = {
-          reinterpret_cast<const uint8_t*>(secret_key_block.Data()),
-          secret_key_block.Size()};
+      const auto key_block_buffer = AsRustBuffer(secret_key_block);
 
       auto err =
           Rust::gfr_crypto_extract_public_key(key_block_buffer, &public_key);

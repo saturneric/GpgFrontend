@@ -191,6 +191,75 @@ fn analyze_encrypted_envelope(
     Err(GfrStatus::ErrorInvalidData)
 }
 
+/// The most session keys a password is tried with on one message's payload.
+/// A wrong password opens a v4 packet by chance only once or twice in a
+/// hundred, so more keys than this mean a message built to multiply the
+/// work of reading its payload, not one a sender made.
+const MAX_PASSWORD_KEYS: usize = 8;
+
+/// The session keys a password yields from a message's password packets
+/// (SKESK), one at a time and most telling first (see [`skesk_session_key`]),
+/// so that the payload's own integrity check can decide between them.
+///
+/// A packet's key is derived only once the keys before it have failed on the
+/// payload, so a message the first key opens costs no more S2K work than
+/// before. A key already handed out is skipped, and no more than
+/// [`MAX_PASSWORD_KEYS`] are handed out.
+struct PasswordKeys {
+    password: pgp::types::Password,
+    skesks: Vec<pgp::packet::SymKeyEncryptedSessionKey>,
+    /// The packet to try next.
+    next: usize,
+    /// The keys handed out so far.
+    tried: Vec<PlainSessionKey>,
+    /// Why the packets tried so far yielded no key.
+    last_err: Option<pgp::errors::Error>,
+    weak_s2k: bool,
+    beyond_reach: Option<u64>,
+}
+
+impl PasswordKeys {
+    /// The next key the password yields, and whether its packet confirms the
+    /// password. `None` when no further packet yields a new key, or the bound
+    /// is reached.
+    fn next_key(&mut self) -> Option<(PlainSessionKey, bool)> {
+        if self.tried.len() >= MAX_PASSWORD_KEYS {
+            return None;
+        }
+        while let Some(skesk) = self.skesks.get(self.next) {
+            self.next += 1;
+            // RFC 9580 §9.5: "MUST NOT decrypt a secret using MD5, SHA-1, or
+            // RIPEMD-160 as a hash function in an S2K KDF in a version 6 (or
+            // later) packet". rPGP refuses it too, but its error would read
+            // as a wrong password.
+            if skesk.version() == SkeskVersion::V6 && skesk.s2k().is_some_and(s2k_hash_is_weak) {
+                self.weak_s2k = true;
+                continue;
+            }
+            if let Some(mib) = skesk.s2k().and_then(argon2_beyond_reach) {
+                self.beyond_reach = Some(mib);
+                continue;
+            }
+            // v5 is GnuPG's pre-standard AEAD draft, which rPGP only reads on
+            // request; a plaintext "session key" is forbidden outright.
+            if skesk.version() == SkeskVersion::V5
+                || !matches!(skesk.sym_algorithm(), Some(alg) if alg != SymmetricKeyAlgorithm::Plaintext)
+            {
+                continue;
+            }
+            match decrypt_session_key_with_password(skesk, &self.password) {
+                Ok(key) if self.tried.contains(&key) => {}
+                Ok(key) => {
+                    self.tried.push(key.clone());
+                    return Some((key, skesk.version() == SkeskVersion::V6));
+                }
+                Err(e) => self.last_err = Some(e),
+            }
+        }
+        None
+    }
+}
+
 /// Recover the session key from the password-protected session-key packets
 /// (SKESK) with a passphrase from the user.
 ///
@@ -201,11 +270,17 @@ fn analyze_encrypted_envelope(
 /// The flag is true when the packet that yielded the key confirms the
 /// password: a v6 SKESK is AEAD-protected, while a v4 one either has no
 /// encrypted session key (any password derives "a" key) or no check at all.
+/// Packets are tried most telling first (see the sort), so a v4 packet with
+/// an encrypted session key still yields a wrong key for a wrong password
+/// once or twice in a hundred tries (the octet and length check passes by
+/// chance), but one without never shadows another packet. The password's
+/// further keys come with it, for the caller to try when the payload fails
+/// under an unconfirmed one.
 fn skesk_session_key(
     channel: i32,
     esks: &[Esk],
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
-) -> Result<(PlainSessionKey, bool), GfrStatus> {
+) -> Result<(PlainSessionKey, bool, PasswordKeys), GfrStatus> {
     // No password is asked for when no password packet could be opened here.
     let reach: Vec<Option<u64>> = esks
         .iter()
@@ -237,43 +312,44 @@ fn skesk_session_key(
     )?;
 
     if password.is_empty() {
+        set_last_error("no password given");
         return Err(GfrStatus::ErrorBadPassphrase);
     }
 
     let msg_pw = password_from_zeroizing_bytes(password);
 
-    let mut last_err = None;
-    let mut weak_s2k = false;
-    let mut beyond_reach = None;
-    for esk in esks {
-        let Esk::SymKeyEncryptedSessionKey(skesk) = esk else {
-            continue;
-        };
-        // RFC 9580 §9.5: "MUST NOT decrypt a secret using MD5, SHA-1, or
-        // RIPEMD-160 as a hash function in an S2K KDF in a version 6 (or
-        // later) packet". rPGP refuses it too, but its error would read as a
-        // wrong password.
-        if skesk.version() == SkeskVersion::V6 && skesk.s2k().is_some_and(s2k_hash_is_weak) {
-            weak_s2k = true;
-            continue;
-        }
-        if let Some(mib) = skesk.s2k().and_then(argon2_beyond_reach) {
-            beyond_reach = Some(mib);
-            continue;
-        }
-        // v5 is GnuPG's pre-standard AEAD draft, which rPGP only reads on
-        // request; a plaintext "session key" is forbidden outright.
-        if skesk.version() == SkeskVersion::V5
-            || !matches!(skesk.sym_algorithm(), Some(alg) if alg != SymmetricKeyAlgorithm::Plaintext)
-        {
-            continue;
-        }
-        match decrypt_session_key_with_password(skesk, &msg_pw) {
-            Ok(key) => return Ok((key, skesk.version() == SkeskVersion::V6)),
-            Err(e) => last_err = Some(e),
-        }
+    // The payload is tried with the packets' keys in this order, so the
+    // packets that can reject a wrong password go first: a v6 one checks it
+    // with its AEAD tag, a v4 one with an encrypted session key at least by
+    // the algorithm octet and key length it decrypts to. A v4 one without an
+    // encrypted session key turns any password into "a" key, which must not
+    // shadow a packet the password really opens. The sort is stable: ties
+    // keep the message order.
+    let mut skesks: Vec<pgp::packet::SymKeyEncryptedSessionKey> = esks
+        .iter()
+        .filter_map(|esk| match esk {
+            Esk::SymKeyEncryptedSessionKey(skesk) => Some(skesk.clone()),
+            _ => None,
+        })
+        .collect();
+    skesks.sort_by_key(|skesk| match skesk.version() {
+        SkeskVersion::V6 => 0,
+        _ if skesk.encrypted_key().is_some_and(|key| !key.is_empty()) => 1,
+        _ => 2,
+    });
+    let mut keys = PasswordKeys {
+        password: msg_pw,
+        skesks,
+        next: 0,
+        tried: Vec::new(),
+        last_err: None,
+        weak_s2k: false,
+        beyond_reach: None,
+    };
+    if let Some((key, confirmed)) = keys.next_key() {
+        return Ok((key, confirmed, keys));
     }
-    match last_err {
+    match keys.last_err {
         // A v6 SKESK's AEAD tag, or the algorithm octet and key length a v4
         // one decrypts to, rejected the password. Said plainly: the detail
         // rPGP gives ("AEAD Decrypt", "Unsupported symmetric algorithm
@@ -284,12 +360,12 @@ fn skesk_session_key(
             set_last_error("the password does not open this message");
             Err(GfrStatus::ErrorBadPassphrase)
         }
-        None if beyond_reach.is_some() => {
-            let mib = beyond_reach.unwrap_or_default();
+        None if keys.beyond_reach.is_some() => {
+            let mib = keys.beyond_reach.unwrap_or_default();
             set_last_error(&argon2_beyond_reach_message("the password packet", mib));
             Err(GfrStatus::ErrorDecryptionFailed)
         }
-        None if weak_s2k => {
+        None if keys.weak_s2k => {
             set_last_error(
                 "the password packet derives its key with MD5, SHA-1 or RIPEMD-160, which RFC 9580 §9.5 forbids in a version 6 packet",
             );
@@ -320,7 +396,9 @@ fn pkesk_session_key(
     user_data: *mut c_void,
 ) -> Result<(PlainSessionKey, String, AcceptedCiphers), GfrStatus> {
     let mut tried: Vec<String> = Vec::new();
-    let mut failure: Option<GfrStatus> = None;
+    // The most telling failure so far, with the detail it set: a later key
+    // that fails less tellingly sets its own detail, which must not show.
+    let mut failure: Option<(GfrStatus, String)> = None;
 
     if let Some(cb) = fetch_seckey_cb {
         for rec in recipients {
@@ -346,6 +424,9 @@ fn pkesk_session_key(
                 }
                 tried.push(fpr);
 
+                // A failure that sets no detail of its own must not take an
+                // earlier key's.
+                crate::err::clear_last_error();
                 match pkesk_session_key_with(channel, esks, &skey, &rec.key_id, fetch_pwd_cb) {
                     Ok(session_key) => {
                         let accepted = crate::crypto::encrypt::accepted_ciphers(
@@ -354,30 +435,43 @@ fn pkesk_session_key(
                         return Ok((session_key, rec.key_id.clone(), accepted));
                     }
                     Err(GfrStatus::ErrorCanceled) => return Err(GfrStatus::ErrorCanceled),
-                    Err(status) => failure = Some(more_telling_failure(failure, status)),
+                    Err(status) => {
+                        if failure
+                            .as_ref()
+                            .is_none_or(|(kept, _)| more_telling_failure(*kept, status))
+                        {
+                            failure = Some((status, crate::err::last_error()));
+                        }
+                    }
                 }
             }
         }
     }
 
-    Err(failure.unwrap_or_else(|| {
-        set_last_error("no available secret key matches any recipient of this message");
-        GfrStatus::ErrorNoKey
-    }))
+    Err(match failure {
+        Some((status, detail)) => {
+            set_last_error(&detail);
+            status
+        }
+        None => {
+            set_last_error("no available secret key matches any recipient of this message");
+            GfrStatus::ErrorNoKey
+        }
+    })
 }
 
-/// Keep the most telling of two session-key failures: a passphrase problem
-/// over a packet that did not open or a session key that was refused, over
-/// "no packet for this key". The kept status matches the detail it set.
-fn more_telling_failure(kept: Option<GfrStatus>, next: GfrStatus) -> GfrStatus {
-    match (kept, next) {
-        (Some(GfrStatus::ErrorBadPassphrase), _) => GfrStatus::ErrorBadPassphrase,
-        (
-            Some(kept @ (GfrStatus::ErrorDecryptionFailed | GfrStatus::ErrorInvalidData)),
-            GfrStatus::ErrorNoKey,
-        ) => kept,
-        (_, next) => next,
-    }
+/// Whether the session-key failure `next` tells more than `kept`: a
+/// passphrase problem (a wrong one, or none to be had) over a packet that did
+/// not open or a session key that was refused, over "no packet for this key".
+/// Of two that tell as much, the first is kept, so the order the keys are
+/// tried in cannot swap one for the other.
+fn more_telling_failure(kept: GfrStatus, next: GfrStatus) -> bool {
+    let rank = |status| match status {
+        GfrStatus::ErrorBadPassphrase | GfrStatus::ErrorFetchPasswordFailed => 2,
+        GfrStatus::ErrorNoKey => 0,
+        _ => 1,
+    };
+    rank(next) > rank(kept)
 }
 
 /// [`pkesk_session_key`] for one secret key `skey`, found for the recipient
@@ -704,11 +798,11 @@ fn container_description(parsed: &Message, session_key: &PlainSessionKey) -> Str
                 sym_alg, aead, ..
             }),
             _,
-        ) => format!("{}.{}", name(&sym_alg), format!("{aead:?}").to_uppercase()),
+        ) => format!("{}.{}", name(sym_alg), format!("{aead:?}").to_uppercase()),
         (
             ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V1),
             PlainSessionKey::V3_4 { sym_alg, .. },
-        ) => format!("{}.CFB", name(&sym_alg)),
+        ) => format!("{}.CFB", name(sym_alg)),
         _ => String::new(),
     }
 }
@@ -754,14 +848,17 @@ fn is_anonymous(id: &str) -> bool {
 /// fix the sink, so streaming can only be paired with a stage.
 ///
 /// When the session key came from a password packet that cannot confirm the
-/// password, a later integrity failure is as likely a mistyped password as a
-/// modified message: the status stays an integrity failure (nothing is
-/// released), and the detail names both causes.
+/// password and the payload fails, the payload is read again from the start
+/// of `input` with each further key the password yields (see
+/// [`PasswordKeys`]), and `output` is restaged before each try. When none
+/// opens it, the first key's failure is reported: an integrity failure is as
+/// likely a mistyped password as a modified message, so the status stays an
+/// integrity failure (nothing is released), and the detail names both causes.
 #[allow(clippy::too_many_arguments)]
 fn decrypt_message_stream<R, W>(
     channel: i32,
-    input_stream: R,
-    output_stream: W,
+    mut input: R,
+    mut output: W,
     ascii_armor: bool,
     fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
@@ -770,73 +867,129 @@ fn decrypt_message_stream<R, W>(
     sink: Sink,
 ) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus>
 where
-    R: Read + Send + Sync + fmt::Debug,
-    W: Write + Send + Sync,
+    R: Read + Seek + Send + Sync + fmt::Debug,
+    W: Restage + Send + Sync,
 {
     let mut unconfirmed_password = false;
     let result = decrypt_message_stream_inner(
         channel,
-        input_stream,
-        output_stream,
+        &mut input,
+        &mut output,
         ascii_armor,
         fetch_seckey_cb,
         fetch_pwd_cb,
         fetch_pubkey_cb,
         user_data,
-        sink,
+        &sink,
         &mut unconfirmed_password,
     );
     if unconfirmed_password && result.as_ref().err() == Some(&GfrStatus::ErrorDataCorrupted) {
-        crate::err::append_last_error(
-            " (or a wrong password: this message's password packet cannot confirm it)",
-        );
+        crate::err::append_last_error(UNCONFIRMED_PASSWORD_HINT);
     }
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-fn decrypt_message_stream_inner<R, W>(
+/// Appended to the detail of data that failed its check when the password
+/// that opened it could not be confirmed. gfpipe looks for it to report a
+/// wrong password.
+pub(crate) const UNCONFIRMED_PASSWORD_HINT: &str =
+    " (or a wrong password: this message's password packet cannot confirm it)";
+
+/// An output a decryption writes into that can be emptied again, so that a
+/// payload tried with another session key starts from nothing. Everything
+/// written so far is dropped (wiped where it is in memory); a file is
+/// truncated, so it must be a stage the decryption started empty.
+pub trait Restage: Write {
+    fn restage(&mut self) -> std::io::Result<()>;
+}
+
+impl Restage for Vec<u8> {
+    fn restage(&mut self) -> std::io::Result<()> {
+        zeroize::Zeroize::zeroize(self);
+        self.clear();
+        Ok(())
+    }
+}
+
+impl Restage for File {
+    fn restage(&mut self) -> std::io::Result<()> {
+        self.set_len(0)?;
+        self.seek(SeekFrom::Start(0)).map(|_| ())
+    }
+}
+
+impl<T: Restage + ?Sized> Restage for &mut T {
+    fn restage(&mut self) -> std::io::Result<()> {
+        (**self).restage()
+    }
+}
+
+impl<T: Restage + ?Sized> Restage for Box<T> {
+    fn restage(&mut self) -> std::io::Result<()> {
+        (**self).restage()
+    }
+}
+
+/// Whether a payload that failed under one password key may still open
+/// under another. A cancel request and an output that refused a write (a
+/// full disk, a size limit) say nothing about the key; any other failure
+/// (a failed check, content that does not parse) is what a wrong key gives.
+fn another_key_may_open(status: GfrStatus) -> bool {
+    !matches!(status, GfrStatus::ErrorCanceled | GfrStatus::ErrorIo)
+}
+
+/// Parse the outer envelope of an encrypted message (it consumes headers
+/// only). Input that ends inside a packet is a truncated message, whose
+/// integrity is suspect (RFC 9580 §13.7), not merely invalid input.
+fn parse_encrypted_message<'a, R>(
     channel: i32,
-    input_stream: R,
-    output_stream: W,
+    input: R,
     ascii_armor: bool,
-    fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
-    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
-    fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
-    user_data: *mut c_void,
-    sink: Sink,
-    unconfirmed_password: &mut bool,
-) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus>
+) -> Result<Message<'a>, GfrStatus>
 where
-    R: Read + Send + Sync + fmt::Debug,
-    W: Write + Send + Sync,
+    R: Read + Send + Sync + fmt::Debug + 'a,
 {
-    let seipdv1_mode = sink.seipdv1_mode();
-
     // Wrap the source so a user cancel request aborts the streaming read.
-    let buf_input = BufReader::new(crate::cancel::CancellableReader::new(channel, input_stream));
-
-    // 1. Parse PGP outer envelope (consumes headers only). Input that ends
-    //    inside a packet is a truncated message, whose integrity is suspect
-    //    (RFC 9580 §13.7), not merely invalid input.
+    let buf_input = BufReader::new(crate::cancel::CancellableReader::new(channel, input));
     let parsed = if ascii_armor {
         Message::from_armor(buf_input).map(|(msg, _)| msg)
     } else {
         Message::from_reader(buf_input).map(|(msg, _)| msg)
     };
-    let parsed_message = match parsed {
-        Ok(msg) => msg,
-        Err(e) => {
-            if let Some(kind) =
-                payload_failure(&e).filter(|_| !crate::cancel::is_cancelled(channel))
-            {
-                return Err(kind.report());
-            }
-            return Err(e).record_err_with(|| {
-                crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
-            });
+    parsed.or_else(|e| {
+        if let Some(kind) = payload_failure(&e).filter(|_| !crate::cancel::is_cancelled(channel)) {
+            return Err(kind.report());
         }
-    };
+        Err(e).record_err_with(|| {
+            crate::cancel::status_or_canceled(channel, GfrStatus::ErrorInvalidInput)
+        })
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn decrypt_message_stream_inner<R, W>(
+    channel: i32,
+    input: &mut R,
+    output: &mut W,
+    ascii_armor: bool,
+    fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
+    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
+    fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
+    user_data: *mut c_void,
+    sink: &Sink,
+    unconfirmed_password: &mut bool,
+) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus>
+where
+    R: Read + Seek + Send + Sync + fmt::Debug,
+    W: Restage + Send + Sync,
+{
+    // Where the message starts, to read it again with another password key.
+    // Every caller passes a file or an in-memory cursor; an input that cannot
+    // seek (a pipe opened by name) gets only the first key, as before.
+    let start = input.stream_position().ok();
+
+    // 1. Parse PGP outer envelope (consumes headers only).
+    let parsed_message = parse_encrypted_message(channel, &mut *input, ascii_armor)?;
 
     let (has_pkesk, has_skesk, mut recipients) = analyze_encrypted_envelope(&parsed_message)?;
     // Gate on the presence of a session-key packet, not on the recipient list:
@@ -863,6 +1016,7 @@ where
     let mut session_key = None;
     let mut accepted_ciphers = None;
     let mut key_failure = None;
+    let mut password_keys = None;
     if has_pkesk {
         match pkesk_session_key(
             channel,
@@ -888,9 +1042,12 @@ where
     if session_key.is_none() && has_skesk {
         debug!("Attempting password-based decryption.");
         match skesk_session_key(channel, esks, fetch_pwd_cb) {
-            Ok((key, confirmed)) => {
+            Ok((key, confirmed, keys)) => {
                 *unconfirmed_password = !confirmed;
                 session_key = Some(key);
+                // A key whose packet confirmed the password is the message's:
+                // a failure is then the payload's own.
+                password_keys = (!confirmed).then_some(keys);
             }
             Err(GfrStatus::ErrorCanceled) => return Err(GfrStatus::ErrorCanceled),
             Err(_) if has_pkesk => {
@@ -904,34 +1061,117 @@ where
         return Err(key_failure.unwrap_or(GfrStatus::ErrorNoKey));
     };
 
+    // 5. and 6. (see `decrypt_payload`).
+    let first = decrypt_payload(
+        channel,
+        parsed_message,
+        session_key,
+        accepted_ciphers.as_ref(),
+        &mut *output,
+        sink,
+        fetch_pubkey_cb,
+        user_data,
+    );
+    let first_status = match first {
+        Ok(result) => {
+            return Ok(DecryptAndVerifyStreamResultInternal {
+                recipients,
+                ..result
+            });
+        }
+        Err(status) => status,
+    };
+    let (Some(mut keys), Some(start)) = (password_keys, start) else {
+        return Err(first_status);
+    };
+    if !another_key_may_open(first_status) {
+        return Err(first_status);
+    }
+
+    // 7. The password's other keys, until the payload's own check (the SEIPD
+    //    v2 AEAD tags, the SEIPD v1 MDC) passes under one. rPGP takes one
+    //    session key per read, so each is a new read of the whole message,
+    //    into an emptied output. When none opens it, the first key's failure
+    //    is the one reported, as before.
+    let first_detail = crate::err::last_error();
+    while let Some((key, _)) = keys.next_key() {
+        debug!("Trying the payload with another key the password yields.");
+        input
+            .seek(SeekFrom::Start(start))
+            .map_err(|e| stage_error("cannot read the encrypted input again", e))?;
+        output
+            .restage()
+            .map_err(|e| stage_error("cannot empty the output for another key", e))?;
+        let parsed_message = parse_encrypted_message(channel, &mut *input, ascii_armor)?;
+        match decrypt_payload(
+            channel,
+            parsed_message,
+            key,
+            None,
+            &mut *output,
+            sink,
+            fetch_pubkey_cb,
+            user_data,
+        ) {
+            Ok(result) => {
+                return Ok(DecryptAndVerifyStreamResultInternal {
+                    recipients,
+                    ..result
+                });
+            }
+            Err(status) if !another_key_may_open(status) => return Err(status),
+            Err(_) => {}
+        }
+    }
+    set_last_error(&first_detail);
+    Err(first_status)
+}
+
+/// Decrypt `parsed_message`'s payload with `session_key` into `output`, and
+/// read its content to its end. The result lists no recipients; the caller
+/// knows them.
+#[allow(clippy::too_many_arguments)]
+fn decrypt_payload<W>(
+    channel: i32,
+    parsed_message: Message<'_>,
+    session_key: PlainSessionKey,
+    accepted_ciphers: Option<&AcceptedCiphers>,
+    output: W,
+    sink: &Sink,
+    fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
+    user_data: *mut c_void,
+) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus>
+where
+    W: Write,
+{
     let sym_algo = container_description(&parsed_message, &session_key);
     let cipher_warning = cipher_warnings(
         payload_cipher(&parsed_message, &session_key),
-        accepted_ciphers.as_ref(),
+        accepted_ciphers,
     );
 
     // 5. Initialize streaming decryption with the recovered session key.
     let ring = TheRing {
         session_keys: vec![session_key],
-        decrypt_options: DecryptionOptions::new().set_seipdv1_read_mode(seipdv1_mode),
+        decrypt_options: DecryptionOptions::new().set_seipdv1_read_mode(sink.seipdv1_mode()),
         ..Default::default()
     };
     let decrypted = parsed_message
         .decrypt_the_ring(ring, true)
         .map(|(msg, _)| msg)
-        .or_else(|e| {
+        .map_err(|e| {
             if crate::cancel::is_cancelled(channel) {
-                return Err(GfrStatus::ErrorCanceled);
+                return GfrStatus::ErrorCanceled;
             }
             match payload_failure(&e) {
-                Some(kind) => Err(kind.report()),
+                Some(kind) => kind.report(),
                 // The session key is known, so anything else rPGP refuses
                 // here is the decrypted content itself, e.g. an unknown
                 // critical packet (RFC 9580 §4.3): an invalid message, not an
                 // internal error.
-                None => match Err::<(), _>(e).into_gfr().unwrap_err() {
-                    GfrStatus::ErrorInternal => Err(GfrStatus::ErrorInvalidData),
-                    status => Err(status),
+                None => match status_of_err(e) {
+                    GfrStatus::ErrorInternal => GfrStatus::ErrorInvalidData,
+                    status => status,
                 },
             }
         })?;
@@ -943,7 +1183,7 @@ where
     let content = read_message_content(
         channel,
         decrypted,
-        output_stream,
+        output,
         sink.decompression_cap(),
         fetch_pubkey_cb,
         user_data,
@@ -961,7 +1201,7 @@ where
         },
         |err| match io_payload_failure(&err) {
             Some(kind) => kind.report(),
-            None => Err::<(), _>(err).into_gfr().unwrap_err(),
+            None => status_of_err(err),
         },
     )?;
 
@@ -971,7 +1211,7 @@ where
         literal_date: content.literal_date,
         sym_algo,
         cipher_warning,
-        recipients,
+        recipients: Vec::new(),
         is_verified: content.is_verified,
         signatures: content.signatures,
     })
@@ -1091,9 +1331,12 @@ where
     if message.is_signed() && fetch_pubkey_cb.is_some() {
         signatures = signature_entries_from_message(&message);
         let certs = fetch_certs_for_signatures(&signatures, fetch_pubkey_cb, user_data);
-        attribute_entries(&mut signatures, &certs, &mut is_verified, |i, cert, t| {
-            message_index_verdict(&message, i, cert, t)
-        });
+        attribute_entries(
+            &mut signatures,
+            &certs,
+            &mut is_verified,
+            |i, cert, t, now| message_index_verdict(&message, i, cert, t, now),
+        );
         settle_message_entries(&mut signatures, &message);
     }
 
@@ -1109,9 +1352,9 @@ where
 /// Wraps the stage a file or archive decryption writes into. Production passes
 /// [`plain_stage_writer`]; tests inject faults (a full disk, a cancel request)
 /// here to exercise the cleanup paths.
-type StageWriter = for<'a> fn(&'a mut File) -> Box<dyn Write + Send + Sync + 'a>;
+type StageWriter = for<'a> fn(&'a mut File) -> Box<dyn Restage + Send + Sync + 'a>;
 
-fn plain_stage_writer(file: &mut File) -> Box<dyn Write + Send + Sync + '_> {
+fn plain_stage_writer(file: &mut File) -> Box<dyn Restage + Send + Sync + '_> {
     Box::new(file)
 }
 
@@ -1120,7 +1363,7 @@ fn open_ciphertext(in_file_path: &str) -> Result<(File, u64), GfrStatus> {
     let in_file = File::open(in_file_path).map_err(|e| {
         log::error!("Failed to open encrypted input file: {}", e);
         set_last_error(&format!("cannot open encrypted input file: {}", e));
-        GfrStatus::ErrorInvalidInput
+        GfrStatus::ErrorIo
     })?;
     let len = in_file.metadata().map(|m| m.len()).unwrap_or(0);
     Ok((in_file, len))
@@ -1240,21 +1483,25 @@ fn decrypt_archive_staged(
     })
 }
 
-/// Decrypt (and optionally verify) the ciphertext `input` into `output`, a
-/// pipe or any other writer that cannot take anything back.
+/// Decrypt (and optionally verify) the ciphertext `input` into `stage`, a
+/// file the caller deletes unless this returns `Ok` (or
+/// [`through_held_stage`] for a writer that cannot take anything back, such
+/// as a pipe: it holds back what it can).
 ///
-/// Streamed like a file, so messages of any size decrypt in bounded memory,
-/// and staged like one: the plaintext goes to an anonymous temporary file and
-/// is copied to `output` only after decryption, integrity checking and every
-/// write have succeeded. `output` never sees a byte that was not
-/// authenticated. `ciphertext_len` sizes the guard against compression bombs
-/// (see [`Sink::Staged`]).
+/// Streamed like a file, so messages of any size decrypt in bounded memory:
+/// SEIPD v1 plaintext is released before its integrity check, which is why
+/// the output has to be a stage. `ciphertext_len` sizes the guard against
+/// compression bombs (see [`Sink::Staged`]). The stage may be wrapped, by a
+/// writer that refuses to grow past a limit, say: a refused write stops the
+/// decryption there. A stage is emptied (see [`Restage`]) and `input` read
+/// again from where it stood when a password's first key does not open the
+/// payload and another key is tried.
 #[allow(clippy::too_many_arguments)]
-pub fn decrypt_and_verify_stream_staged_internal<W>(
+pub fn decrypt_and_verify_stream_into_stage_internal<W>(
     channel: i32,
     input: File,
     ciphertext_len: u64,
-    output: W,
+    stage: W,
     ascii_armor: bool,
     fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
@@ -1262,43 +1509,12 @@ pub fn decrypt_and_verify_stream_staged_internal<W>(
     user_data: *mut c_void,
 ) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus>
 where
-    W: Write + Send + Sync,
+    W: Restage + Send + Sync,
 {
-    through_anonymous_stage(output, "decrypted", |stage| {
-        decrypt_message_stream(
-            channel,
-            input,
-            plain_stage_writer(stage),
-            ascii_armor,
-            fetch_seckey_cb,
-            fetch_pwd_cb,
-            fetch_pubkey_cb,
-            user_data,
-            // Safe: nothing reaches `output` unless this returns `Ok`.
-            Sink::Staged { ciphertext_len },
-        )
-    })
-}
-
-/// [`decrypt_and_verify_stream_staged_internal`] for an output that is
-/// already a stage of the caller's, a file it deletes unless this returns
-/// `Ok`: the plaintext goes there directly, not through a second stage.
-#[allow(clippy::too_many_arguments)]
-pub fn decrypt_and_verify_stream_into_stage_internal(
-    channel: i32,
-    input: File,
-    ciphertext_len: u64,
-    stage: &mut File,
-    ascii_armor: bool,
-    fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
-    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
-    fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
-    user_data: *mut c_void,
-) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus> {
     decrypt_message_stream(
         channel,
         input,
-        plain_stage_writer(stage),
+        stage,
         ascii_armor,
         fetch_seckey_cb,
         fetch_pwd_cb,
@@ -1309,32 +1525,160 @@ pub fn decrypt_and_verify_stream_into_stage_internal(
     )
 }
 
-/// Run `write` into an anonymous temporary file, and copy what it wrote to
-/// `output` only once it has returned `Ok`, so `output` never sees a byte of
-/// a run that failed. The file has no name, so it disappears on every exit
-/// path, including a crash. It lives in the OS temporary directory (`TMPDIR`
-/// on Unix): a writer such as a pipe has no directory of its own.
-pub(super) fn through_anonymous_stage<W, T>(
-    mut output: W,
+/// How much output [`through_held_stage`] holds back in memory: enough for
+/// any ordinary message, small enough that a large one cannot exhaust memory.
+pub(crate) const STAGE_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
+
+#[cfg(test)]
+thread_local! {
+    /// A smaller limit on this thread, for a test of what happens past it.
+    pub(crate) static TEST_STAGE_MEMORY_LIMIT: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn stage_memory_limit() -> usize {
+    #[cfg(test)]
+    if let Some(limit) = TEST_STAGE_MEMORY_LIMIT.get() {
+        return limit;
+    }
+    STAGE_MEMORY_LIMIT
+}
+
+/// The output of a run [`through_held_stage`] holds back: in memory up to
+/// its limit, so that a run that fails puts nothing out. Past the limit
+/// there is no holding it: what is held goes to the output, and everything
+/// after it straight through, before the run has ended. Nothing is written
+/// to a disk either way.
+pub(crate) struct HeldStage<W: Write> {
+    output: W,
+    memory: Zeroizing<Vec<u8>>,
+    limit: usize,
+    streaming: bool,
+}
+
+impl<W: Write> HeldStage<W> {
+    pub(crate) fn new(output: W, limit: usize) -> Self {
+        Self {
+            output,
+            memory: Zeroizing::new(Vec::new()),
+            limit,
+            streaming: false,
+        }
+    }
+
+    /// Whether the output went past the limit, and so to the output already.
+    pub(crate) fn streaming(&self) -> bool {
+        self.streaming
+    }
+
+    /// Room for `more` bytes in memory, grown into a new buffer so the old
+    /// one is wiped as it goes (a `Vec` growing in place leaves its old
+    /// allocation unwiped).
+    fn reserve(&mut self, more: usize) {
+        let needed = self.memory.len() + more;
+        if needed <= self.memory.capacity() {
+            return;
+        }
+        let capacity = needed.max(self.memory.capacity() * 2).min(self.limit);
+        let mut grown = Zeroizing::new(Vec::with_capacity(capacity));
+        grown.extend_from_slice(&self.memory);
+        self.memory = grown;
+    }
+
+    /// The run is over and went well: what is still held, to the output.
+    fn release(&mut self) -> std::io::Result<()> {
+        if !self.streaming {
+            self.output.write_all(&self.memory)?;
+            self.memory = Zeroizing::new(Vec::new());
+        }
+        self.output.flush()
+    }
+}
+
+impl<W: Write> Write for HeldStage<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if !self.streaming {
+            if self.memory.len() + buf.len() <= self.limit {
+                self.reserve(buf.len());
+                self.memory.extend_from_slice(buf);
+                return Ok(buf.len());
+            }
+            // From here on the output has bytes of a run that may still fail.
+            self.streaming = true;
+            self.output.write_all(&self.memory)?;
+            self.memory = Zeroizing::new(Vec::new());
+        }
+        self.output.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.streaming {
+            self.output.flush()
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl<W: Write> Restage for HeldStage<W> {
+    /// Only while everything is still held. A wrong session key normally
+    /// fails before it puts anything out, so one that fails after more than
+    /// the limit is not tried again with another: the run ends there.
+    fn restage(&mut self) -> std::io::Result<()> {
+        if self.streaming {
+            return Err(std::io::Error::other(
+                "the output already written cannot be taken back",
+            ));
+        }
+        self.memory.restage()
+    }
+}
+
+/// How a run [`through_held_stage`] ended.
+pub(crate) struct Held<T> {
+    pub result: Result<T, GfrStatus>,
+    /// Output went past the limit, and so out before the run had ended:
+    /// after a failure, what was written is not verified.
+    pub streamed: bool,
+}
+
+/// Run `write` into a [`HeldStage`] in front of `output`, for a writer such
+/// as a pipe, which cannot take anything back and has no directory of its
+/// own. Up to [`STAGE_MEMORY_LIMIT`] bytes reach `output` only once `write`
+/// has returned `Ok`, so it never sees a byte of a run that failed. A larger
+/// output is not held: it streams, and when the run then fails, `output` has
+/// the part written until then and the caller has to say it is worthless.
+pub(crate) fn through_held_stage<W, T>(
+    output: W,
     what: &str,
-    write: impl FnOnce(&mut File) -> Result<T, GfrStatus>,
-) -> Result<T, GfrStatus>
+    write: impl FnOnce(&mut HeldStage<W>) -> Result<T, GfrStatus>,
+) -> Held<T>
 where
     W: Write,
 {
-    let mut stage = tempfile::tempfile().map_err(|e| {
-        stage_error(
-            &format!("cannot create a temporary file for the {what} output"),
-            e,
-        )
-    })?;
-    let result = write(&mut stage)?;
-    stage
-        .seek(SeekFrom::Start(0))
-        .and_then(|_| std::io::copy(&mut stage, &mut output))
-        .and_then(|_| output.flush())
-        .map_err(|e| stage_error(&format!("cannot write the {what} output"), e))?;
-    Ok(result)
+    through_stage_with_limit(output, what, stage_memory_limit(), write)
+}
+
+fn through_stage_with_limit<W, T>(
+    output: W,
+    what: &str,
+    limit: usize,
+    write: impl FnOnce(&mut HeldStage<W>) -> Result<T, GfrStatus>,
+) -> Held<T>
+where
+    W: Write,
+{
+    let mut stage = HeldStage::new(output, limit);
+    let result = write(&mut stage).and_then(|value| {
+        stage
+            .release()
+            .map(|_| value)
+            .map_err(|e| stage_error(&format!("cannot write the {what} output"), e))
+    });
+    Held {
+        result,
+        streamed: stage.streaming(),
+    }
 }
 
 /// Decrypt (and optionally verify) a file into `out_file_path`.
@@ -1418,54 +1762,38 @@ pub fn decrypt_internal(
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
     user_data: *mut c_void,
 ) -> Result<DecryptResultInternal, GfrStatus> {
-    // The plaintext, wiped when it goes. Sized from the ciphertext, which an
-    // uncompressed plaintext never outgrows: a Vec that grows frees its old
-    // allocation unwiped. A compressed one can still outgrow it.
-    let mut output_data = Zeroizing::new(Vec::with_capacity(encrypted_data.len()));
-
-    // Auto-detect ASCII armor by checking for the standard PGP header.
-    // If it's not valid UTF-8, it's definitely a binary packet.
-    let is_armor = std::str::from_utf8(encrypted_data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
-
-    // RFC 9580 §6: whitespace inside the base64 is ignored.
-    let normalized = crate::utils::normalized_armor(encrypted_data);
-    let encrypted_data: &[u8] = &normalized;
-
-    // Wrap the in-memory byte slice into a Read stream
-    let input_cursor = Cursor::new(encrypted_data);
-
-    // Delegate all the heavy lifting to the stream implementation
-    let stream_result = decrypt_message_stream(
+    let result = decrypt_and_verify_internal(
         channel,
-        input_cursor,
-        &mut *output_data, // Passes as Write stream
-        is_armor,
+        encrypted_data,
         fetch_seckey_cb,
         fetch_pwd_cb,
-        None, // fetch_pubkey_cb is not needed for decryption-only
+        None, // no signature is checked on decryption only
         user_data,
-        memory_sink(encrypted_data.len()),
     )?;
-
     Ok(DecryptResultInternal {
-        data: std::mem::take(&mut *output_data),
-        filename: stream_result.filename,
-        sym_algo: stream_result.sym_algo,
-        cipher_warning: stream_result.cipher_warning,
-        recipients: stream_result.recipients,
+        data: result.data,
+        filename: result.filename,
+        sym_algo: result.sym_algo,
+        cipher_warning: result.cipher_warning,
+        recipients: result.recipients,
     })
+}
+
+/// An in-memory message ready to parse: the armor's whitespace removed (RFC
+/// 9580 §6), and whether it is armored at all (binary data is not UTF-8, or
+/// does not start with the message header).
+fn in_memory_message(data: &[u8]) -> (std::borrow::Cow<'_, [u8]>, bool) {
+    let normalized = crate::utils::normalized_armor(data);
+    let is_armor = std::str::from_utf8(&normalized)
+        .is_ok_and(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"));
+    (normalized, is_armor)
 }
 
 /// True if `data`, armored or binary, is an encrypted message only a password
 /// opens: one or more SKESK packets and no PKESK (RFC 9580 §5.1, §5.3).
 /// Nothing is decrypted; anything that is not such a message is false.
 pub fn is_password_only_message(data: &[u8]) -> bool {
-    let is_armor = std::str::from_utf8(data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
-    let normalized = crate::utils::normalized_armor(data);
+    let (normalized, is_armor) = in_memory_message(data);
     let input = Cursor::new(&normalized[..]);
     let parsed = if is_armor {
         Message::from_armor(input).map(|(msg, _)| msg)
@@ -1484,17 +1812,12 @@ pub fn decrypt_and_verify_internal(
     fetch_pubkey_cb: Option<GfrPublicKeyFetchCb>,
     user_data: *mut std::ffi::c_void,
 ) -> Result<DecryptAndVerifyResultInternal, GfrStatus> {
-    // RFC 9580 §6: whitespace inside the base64 is ignored.
-    let normalized = crate::utils::normalized_armor(encrypted_data);
+    let (normalized, is_armor) = in_memory_message(encrypted_data);
     let encrypted_data: &[u8] = &normalized;
     // The plaintext, wiped when it goes. Sized from the ciphertext, which an
     // uncompressed plaintext never outgrows: a Vec that grows frees its old
     // allocation unwiped. A compressed one can still outgrow it.
     let mut output_data = Zeroizing::new(Vec::with_capacity(encrypted_data.len()));
-
-    let is_armor = std::str::from_utf8(encrypted_data)
-        .map(|s| s.trim_start().starts_with("-----BEGIN PGP MESSAGE-----"))
-        .unwrap_or(false);
 
     let input_cursor = Cursor::new(encrypted_data);
 
@@ -1599,23 +1922,101 @@ mod rfc9580_envelope_tests {
     #[test]
     fn a_refused_session_key_outranks_a_later_missing_one() {
         use GfrStatus::*;
-        assert_eq!(
-            more_telling_failure(Some(ErrorInvalidData), ErrorNoKey),
-            ErrorInvalidData
-        );
-        assert_eq!(
-            more_telling_failure(Some(ErrorDecryptionFailed), ErrorNoKey),
-            ErrorDecryptionFailed
-        );
-        assert_eq!(
-            more_telling_failure(Some(ErrorBadPassphrase), ErrorInvalidData),
+        assert!(!more_telling_failure(ErrorInvalidData, ErrorNoKey));
+        assert!(!more_telling_failure(ErrorDecryptionFailed, ErrorNoKey));
+        assert!(!more_telling_failure(ErrorBadPassphrase, ErrorInvalidData));
+        assert!(more_telling_failure(ErrorNoKey, ErrorInvalidData));
+    }
+
+    /// A passphrase that could not be had for a matching key is a passphrase
+    /// problem too: it outranks a later key's failure, and a tie keeps the
+    /// first.
+    #[test]
+    fn a_missing_passphrase_outranks_a_later_failure() {
+        use GfrStatus::*;
+        for later in [ErrorDecryptionFailed, ErrorInvalidData, ErrorNoKey] {
+            assert!(!more_telling_failure(ErrorFetchPasswordFailed, later));
+            assert!(more_telling_failure(later, ErrorFetchPasswordFailed));
+        }
+        assert!(!more_telling_failure(
+            ErrorFetchPasswordFailed,
             ErrorBadPassphrase
+        ));
+        assert!(!more_telling_failure(
+            ErrorDecryptionFailed,
+            ErrorDecryptionFailed
+        ));
+    }
+
+    /// With a hidden recipient every key is tried. The matching key's missing
+    /// passphrase, and its detail, are reported whichever key comes first.
+    #[test]
+    fn a_hidden_recipient_reports_the_missing_passphrase_in_either_key_order() {
+        use crate::testutil::{cb, keys};
+        use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
+        // A fresh key: no passphrase of it can be in the cache.
+        let right = keys::generate(
+            "Hidden <hidden@example.test>",
+            &keys::cfg(GfrKeyAlgo::ED25519, true, false, GfrOpenPGPKeyVersion::V4),
+            &[keys::cfg(
+                GfrKeyAlgo::ED25519,
+                false,
+                true,
+                GfrOpenPGPKeyVersion::V4,
+            )],
         );
-        assert_eq!(more_telling_failure(None, ErrorNoKey), ErrorNoKey);
-        assert_eq!(
-            more_telling_failure(Some(ErrorNoKey), ErrorInvalidData),
-            ErrorInvalidData
-        );
+        let public = pgp::composed::SignedPublicKey::from(right.clone())
+            .to_armored_string(crate::utils::armor_opts())
+            .unwrap();
+        let mut locked = right.clone();
+        let pw = pgp::types::Password::from(cb::CORRECT_PASSPHRASE);
+        for sub in &mut locked.secret_subkeys {
+            sub.key.set_password(rand::thread_rng(), &pw).unwrap();
+        }
+        locked
+            .primary_key
+            .set_password(rand::thread_rng(), &pw)
+            .unwrap();
+
+        let mut sealed = Vec::new();
+        crate::crypto::encrypt_and_sign_stream_hiding_internal(
+            0,
+            "",
+            Cursor::new(b"hidden".to_vec()),
+            &mut sealed,
+            &[&public],
+            &[true],
+            &[],
+            None,
+            false,
+        )
+        .expect("encrypt");
+
+        // Several keys in one block, as the host hands them over.
+        let other = keys::V4_SIGN.secret.clone();
+        let mut details = Vec::new();
+        for keys in [vec![locked.clone(), other.clone()], vec![other, locked]] {
+            let mut block = Vec::new();
+            pgp::armor::write(
+                &keys,
+                pgp::armor::BlockType::PrivateKey,
+                &mut block,
+                None,
+                true,
+            )
+            .unwrap();
+            cb::set_seckey_answer(std::str::from_utf8(&block).unwrap());
+            let res = decrypt_internal(
+                0,
+                &sealed,
+                Some(cb::seckey_fetch),
+                Some(cb::pwd_failed),
+                std::ptr::null_mut(),
+            );
+            assert_eq!(res.err(), Some(GfrStatus::ErrorFetchPasswordFailed));
+            details.push(crate::err::last_error());
+        }
+        assert_eq!(details[0], details[1]);
     }
 
     /// RFC 9580 §13.7 / finding H2: a legacy Symmetrically Encrypted Data packet
@@ -1861,6 +2262,352 @@ mod decrypt_tests {
         );
         let detail = crate::err::last_error();
         assert!(detail.contains("password does not open"), "{detail}");
+    }
+
+    /// A v4 password packet with no encrypted session key (its S2K output is
+    /// the session key) for `first`, then one that wraps the same session key
+    /// for `second`, over one SEIPD v1 payload. The second packet is rebuilt
+    /// until `first` does not open it by chance (a v4 packet has no check
+    /// beyond the algorithm octet and the key length).
+    fn two_v4_password_packets(first: &str, second: &str) -> Vec<u8> {
+        use pgp::composed::MessageBuilder;
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::crypto::sym::SymmetricKeyAlgorithm;
+        use pgp::packet::{Packet, PacketParser};
+        use pgp::ser::Serialize;
+        use pgp::types::{Password, StringToKey};
+        let mut rng = rand::thread_rng();
+        let alg = SymmetricKeyAlgorithm::AES256;
+        let s2k_first = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+        let session_key = s2k_first
+            .derive_key(first.as_bytes(), alg.key_size())
+            .unwrap();
+        let mut body = vec![4, u8::from(alg)];
+        s2k_first.to_writer(&mut body).unwrap();
+        let no_esk = packets::packet(3, &body);
+        loop {
+            let mut builder = MessageBuilder::from_bytes("", &b"two password packets"[..])
+                .seipd_v1(&mut rng, alg);
+            builder.set_session_key(session_key.clone()).unwrap();
+            let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+            builder
+                .encrypt_with_password(s2k, &Password::from(second))
+                .unwrap();
+            let with_esk = builder.to_vec(&mut rng).unwrap();
+            let skesk = match PacketParser::new(&with_esk[..]).next() {
+                Some(Ok(Packet::SymKeyEncryptedSessionKey(s))) => s,
+                other => panic!("the builder writes the SKESK first: {other:?}"),
+            };
+            if decrypt_session_key_with_password(&skesk, &Password::from(first)).is_err() {
+                return [no_esk, with_esk].concat();
+            }
+        }
+    }
+
+    #[test]
+    fn a_password_packet_that_cannot_confirm_the_password_does_not_shadow_one_that_can() {
+        pw_cb!(pw_first, b"first-password");
+        pw_cb!(pw_second, b"second-password");
+        let msg = two_v4_password_packets("first-password", "second-password");
+        for (pw, which) in [
+            (pw_second as GfrPasswordFetchCb, "second"),
+            (pw_first, "first"),
+        ] {
+            let out = decrypt_with_password(&msg, pw).unwrap_or_else(|e| {
+                panic!(
+                    "the {which} password opens it: {e:?} {}",
+                    crate::err::last_error()
+                )
+            });
+            assert_eq!(out.data, b"two password packets", "{which}");
+        }
+    }
+
+    /// The length of the password packet (SKESK) at the start of `msg`: the
+    /// builder writes new-format headers, and a v4 one is short.
+    fn skesk_len(msg: &[u8]) -> usize {
+        assert_eq!(msg[0], 0xC3, "a new-format SKESK first");
+        assert!(msg[1] < 192, "a one-octet length");
+        2 + usize::from(msg[1])
+    }
+
+    /// A v4 password packet with no encrypted session key, for a password
+    /// of its own: it yields a key, never the message's, for any password.
+    fn no_esk_packet(rng: &mut rand::rngs::StdRng) -> Vec<u8> {
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::ser::Serialize;
+        use pgp::types::StringToKey;
+        let mut body = vec![4, u8::from(SymmetricKeyAlgorithm::AES256)];
+        StringToKey::new_iterated(&mut *rng, HashAlgorithm::Sha256, 96)
+            .to_writer(&mut body)
+            .unwrap();
+        packets::packet(3, &body)
+    }
+
+    /// `plaintext` in a SEIPD v1 payload under two v4 password packets with
+    /// encrypted session keys, the first for `first` and the second for
+    /// `second`. The first is rebuilt until `second` opens it too, by chance,
+    /// to a key that is not the message's (its algorithm octet and key length
+    /// pass, once or twice in a hundred tries). Seeded, so every run builds
+    /// the same message. Returns the two packets and the payload apart.
+    fn a_packet_that_opens_by_chance(
+        first: &str,
+        second: &str,
+        plaintext: &[u8],
+    ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        use pgp::composed::MessageBuilder;
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::packet::{Packet, PacketParser};
+        use pgp::types::{Password, StringToKey};
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0xF0306);
+        let alg = SymmetricKeyAlgorithm::AES256;
+        let session_key: Vec<u8> = (1..=32).collect();
+        for _ in 0..10_000 {
+            let mut builder =
+                MessageBuilder::from_bytes("", plaintext.to_vec()).seipd_v1(&mut rng, alg);
+            builder.set_session_key(session_key.clone().into()).unwrap();
+            for password in [first, second] {
+                let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+                builder
+                    .encrypt_with_password(s2k, &Password::from(password))
+                    .unwrap();
+            }
+            let msg = builder.to_vec(&mut rng).unwrap();
+            let skesk = match PacketParser::new(&msg[..]).next() {
+                Some(Ok(Packet::SymKeyEncryptedSessionKey(s))) => s,
+                other => panic!("the builder writes the SKESKs first: {other:?}"),
+            };
+            let message_key = PlainSessionKey::V3_4 {
+                sym_alg: alg,
+                key: session_key.clone().into(),
+            };
+            match decrypt_session_key_with_password(&skesk, &Password::from(second)) {
+                Ok(key) if key != message_key => {
+                    let one = skesk_len(&msg);
+                    let two = one + skesk_len(&msg[one..]);
+                    return (
+                        msg[..one].to_vec(),
+                        msg[one..two].to_vec(),
+                        msg[two..].to_vec(),
+                    );
+                }
+                _ => {}
+            }
+        }
+        panic!("no packet the second password opens by chance in 10000 tries");
+    }
+
+    const CHANCE_FIRST: &str = "chance-first";
+    const CHANCE_SECOND: &str = "chance-second";
+    pw_cb!(pw_chance_first, b"chance-first");
+    pw_cb!(pw_chance_second, b"chance-second");
+    pw_cb!(pw_chance_wrong, b"chance-wrong");
+
+    /// The message the second password opens only by its own packet.
+    fn chance_message(plaintext: &[u8]) -> Vec<u8> {
+        let (one, two, payload) =
+            a_packet_that_opens_by_chance(CHANCE_FIRST, CHANCE_SECOND, plaintext);
+        [one, two, payload].concat()
+    }
+
+    #[test]
+    fn a_packet_a_password_opens_by_chance_does_not_hide_the_one_it_opens() {
+        let msg = chance_message(b"opened by its own packet");
+        for (pw, which) in [
+            (pw_chance_second as GfrPasswordFetchCb, "second"),
+            (pw_chance_first, "first"),
+        ] {
+            let out = decrypt_with_password(&msg, pw).unwrap_or_else(|e| {
+                panic!(
+                    "the {which} password opens it: {e:?} {}",
+                    crate::err::last_error()
+                )
+            });
+            assert_eq!(out.data, b"opened by its own packet", "{which}");
+        }
+    }
+
+    #[test]
+    fn a_file_a_password_opens_by_its_second_packet_decrypts() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pgp");
+        let output = dir.path().join("out.txt");
+        std::fs::write(&input, chance_message(b"a file")).unwrap();
+        cb::clear_seckey_answer();
+        decrypt_and_verify_file_internal(
+            0,
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            false,
+            Some(cb::seckey_none),
+            Some(pw_chance_second),
+            None,
+            std::ptr::null_mut(),
+        )
+        .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
+        assert_eq!(std::fs::read(&output).unwrap(), b"a file");
+    }
+
+    /// Decrypt the message in `input` with the second password into
+    /// `stage`, as gfpipe does.
+    fn decrypt_into_stage<W: Restage + Send + Sync>(
+        input: &Path,
+        stage: W,
+    ) -> Result<DecryptAndVerifyStreamResultInternal, GfrStatus> {
+        cb::clear_seckey_answer();
+        let file = File::open(input).unwrap();
+        let len = file.metadata().unwrap().len();
+        decrypt_and_verify_stream_into_stage_internal(
+            0,
+            file,
+            len,
+            stage,
+            false,
+            Some(cb::seckey_none),
+            Some(pw_chance_second),
+            None,
+            std::ptr::null_mut(),
+        )
+    }
+
+    #[test]
+    fn a_stream_a_password_opens_by_its_second_packet_decrypts() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pgp");
+        std::fs::write(&input, chance_message(b"a stream")).unwrap();
+        // A stage file, as gfpipe writes one beside its output.
+        let mut stage = tempfile::tempfile().unwrap();
+        decrypt_into_stage(&input, &mut stage)
+            .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
+        let mut staged = Vec::new();
+        stage.seek(SeekFrom::Start(0)).unwrap();
+        stage.read_to_end(&mut staged).unwrap();
+        assert_eq!(staged, b"a stream");
+        // Standard output, held in memory first.
+        let mut out = Vec::new();
+        through_held_stage(&mut out, "decrypted", |stage| {
+            decrypt_into_stage(&input, stage)
+        })
+        .result
+        .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
+        assert_eq!(out, b"a stream");
+    }
+
+    #[test]
+    fn an_archive_a_password_opens_by_its_second_packet_extracts() {
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        header.set_size(10);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append_data(&mut header, "inside.txt", &b"an archive"[..])
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pgp");
+        let output = dir.path().join("out");
+        std::fs::write(&input, chance_message(&tar.into_inner().unwrap())).unwrap();
+        cb::clear_seckey_answer();
+        decrypt_and_verify_archive_internal(
+            0,
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            false,
+            Some(cb::seckey_none),
+            Some(pw_chance_second),
+            None,
+            std::ptr::null_mut(),
+        )
+        .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
+        assert_eq!(
+            std::fs::read(output.join("inside.txt")).unwrap(),
+            b"an archive"
+        );
+    }
+
+    /// How a decryption failed: its status and detail.
+    fn failure_of(result: Result<DecryptResultInternal, GfrStatus>) -> (GfrStatus, String) {
+        match result {
+            Ok(_) => panic!("decrypted"),
+            Err(status) => (status, crate::err::last_error()),
+        }
+    }
+
+    #[test]
+    fn a_wrong_password_fails_as_before() {
+        // Neither packet opens: a wrong password, said plainly.
+        let msg = chance_message(b"never shown");
+        let (status, detail) = failure_of(decrypt_with_password(&msg, pw_chance_wrong));
+        assert_eq!(status, GfrStatus::ErrorBadPassphrase, "{detail}");
+        assert!(detail.contains("password does not open"), "{detail}");
+
+        // Only the packet the password opens by chance: its wrong key fails
+        // on the payload, which may be a modified message as well.
+        let (one, _, payload) =
+            a_packet_that_opens_by_chance(CHANCE_FIRST, CHANCE_SECOND, b"never shown");
+        let alone = failure_of(decrypt_with_password(
+            &[one.clone(), payload.clone()].concat(),
+            pw_chance_second,
+        ));
+        assert_eq!(alone.0, GfrStatus::ErrorDataCorrupted, "{}", alone.1);
+        assert!(alone.1.ends_with(UNCONFIRMED_PASSWORD_HINT), "{}", alone.1);
+
+        // With another packet that yields a key for any password, both keys
+        // are tried and fail: the first one's failure is what is reported.
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(1);
+        let both = failure_of(decrypt_with_password(
+            &[one, no_esk_packet(&mut rng), payload].concat(),
+            pw_chance_second,
+        ));
+        assert_eq!(both, alone);
+    }
+
+    /// A message whose payload is under the key `password` derives from a
+    /// v4 packet with no encrypted session key, behind `decoys` such packets
+    /// for other passwords: each yields a wrong key for any password, so the
+    /// payload is tried with `decoys` wrong keys first.
+    fn behind_decoys(decoys: usize, password: &str) -> Vec<u8> {
+        use pgp::composed::MessageBuilder;
+        use pgp::crypto::hash::HashAlgorithm;
+        use pgp::ser::Serialize;
+        use pgp::types::{Password, StringToKey};
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0xDEC0);
+        let alg = SymmetricKeyAlgorithm::AES256;
+        let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+        let session_key = s2k.derive_key(password.as_bytes(), alg.key_size()).unwrap();
+        let mut body = vec![4, u8::from(alg)];
+        s2k.to_writer(&mut body).unwrap();
+        let opening = packets::packet(3, &body);
+        let mut builder =
+            MessageBuilder::from_bytes("", &b"behind decoys"[..]).seipd_v1(&mut rng, alg);
+        builder.set_session_key(session_key).unwrap();
+        // The builder needs a packet of its own; it is dropped below.
+        let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
+        builder
+            .encrypt_with_password(s2k, &Password::from("dropped"))
+            .unwrap();
+        let built = builder.to_vec(&mut rng).unwrap();
+        let mut msg: Vec<u8> = (0..decoys).flat_map(|_| no_esk_packet(&mut rng)).collect();
+        msg.extend(opening);
+        msg.extend_from_slice(&built[skesk_len(&built)..]);
+        msg
+    }
+
+    #[test]
+    fn a_password_is_tried_with_no_more_than_eight_keys() {
+        assert_eq!(MAX_PASSWORD_KEYS, 8);
+        pw_cb!(pw_decoys, b"behind-decoys");
+        // The eighth key is still tried.
+        let msg = behind_decoys(MAX_PASSWORD_KEYS - 1, "behind-decoys");
+        let out = decrypt_with_password(&msg, pw_decoys)
+            .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
+        assert_eq!(out.data, b"behind decoys");
+        // The ninth is not: the first key's failure is reported.
+        let msg = behind_decoys(MAX_PASSWORD_KEYS, "behind-decoys");
+        let (status, detail) = failure_of(decrypt_with_password(&msg, pw_decoys));
+        assert_ne!(status, GfrStatus::ErrorBadPassphrase, "{detail}");
+        assert!(another_key_may_open(status), "{status:?} {detail}");
     }
 
     #[test]
@@ -2400,7 +3147,7 @@ mod decrypt_tests {
         let mut out = Vec::new();
         let builder = MessageBuilder::from_reader(b"direct.txt".to_vec(), &b"x"[..]);
         builder
-            .to_writer(&mut rand::thread_rng(), &mut out)
+            .to_writer(rand::thread_rng(), &mut out)
             .expect("build");
         let msg = Message::from_bytes(std::io::Cursor::new(out)).expect("parse");
         let name = msg
@@ -3098,7 +3845,13 @@ mod seipd_file_tests {
         }
     }
 
-    fn full_disk_writer(file: &mut File) -> Box<dyn Write + Send + Sync + '_> {
+    impl Restage for FullDisk<'_> {
+        fn restage(&mut self) -> std::io::Result<()> {
+            self.file.restage()
+        }
+    }
+
+    fn full_disk_writer(file: &mut File) -> Box<dyn Restage + Send + Sync + '_> {
         Box::new(FullDisk {
             file,
             left: 64 * 1024,
@@ -3122,7 +3875,13 @@ mod seipd_file_tests {
         }
     }
 
-    fn cancelling_writer(file: &mut File) -> Box<dyn Write + Send + Sync + '_> {
+    impl Restage for CancelAfterFirstWrite<'_> {
+        fn restage(&mut self) -> std::io::Result<()> {
+            self.0.restage()
+        }
+    }
+
+    fn cancelling_writer(file: &mut File) -> Box<dyn Restage + Send + Sync + '_> {
         Box::new(CancelAfterFirstWrite(file))
     }
 
@@ -3217,7 +3976,7 @@ mod seipd_file_tests {
         );
         assert_eq!(
             run(&dir.path().join("absent.pgp"), &dir.path().join("out.bin")),
-            Some(GfrStatus::ErrorInvalidInput)
+            Some(GfrStatus::ErrorIo)
         );
         assert_eq!(names(dir.path()), vec!["in.pgp"]);
     }
@@ -3984,6 +4743,39 @@ mod esk_and_integrity_tests {
         }
     }
 
+    #[test]
+    fn a_message_to_a_key_not_marked_for_encryption_is_refused() {
+        // RFC 9580 §5.2.3.29: a component whose self-signature does not mark
+        // it for encryption is not used to decrypt. V4_RSA2048's primary
+        // signs and certifies only; RSA itself could decrypt, so only the
+        // gate refuses the message.
+        use pgp::composed::{Deserializable, MessageBuilder, SignedPublicKey};
+        use pgp::crypto::sym::SymmetricKeyAlgorithm;
+        let fixture = &keys::V4_RSA2048;
+        let cert = SignedPublicKey::from_string(&fixture.public_armored)
+            .unwrap()
+            .0;
+        let mut rng = rand::thread_rng();
+        let mut builder = MessageBuilder::from_bytes("", PAYLOAD.to_vec())
+            .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
+        builder
+            .encrypt_to_key(&mut rng, &cert.primary_key)
+            .expect("rPGP encrypts to the signing key");
+        let msg = builder.to_vec(&mut rng).expect("write");
+
+        let err = failure(
+            decrypt(&msg, Some(&fixture.secret_armored), cb::pwd_failed),
+            "a key not marked for encryption",
+        );
+        assert_eq!(err, GfrStatus::ErrorNoKey);
+        let detail = crate::err::last_error();
+        assert!(detail.contains("not marked for encryption"), "{detail}");
+        assert!(
+            detail.to_uppercase().contains(&fixture.primary_fpr),
+            "{detail}"
+        );
+    }
+
     // -- several secret keys (INV-MIX) ---------------------------------------
 
     fn decrypt_with_keyring(
@@ -4363,5 +5155,146 @@ mod skesk_container_tests {
         let skesk = first_skesk(&sealed);
         assert_eq!(skesk.version(), pgp::types::SkeskVersion::V4);
         assert_eq!(skesk_container(&skesk), "AES256.CFB");
+    }
+}
+
+#[cfg(test)]
+mod held_stage_tests {
+    use super::*;
+
+    fn put<W: Write>(stage: &mut HeldStage<W>, bytes: &[u8]) -> Result<(), GfrStatus> {
+        stage.write_all(bytes).map_err(|_| GfrStatus::ErrorIo)
+    }
+
+    #[test]
+    fn the_memory_limit_is_64_mib() {
+        assert_eq!(STAGE_MEMORY_LIMIT, 64 << 20);
+        assert_eq!(stage_memory_limit(), STAGE_MEMORY_LIMIT);
+    }
+
+    #[test]
+    fn output_up_to_the_limit_is_held_until_the_run_went_well() {
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 16, |stage| {
+            put(stage, b"0123456789")?;
+            put(stage, b"abcdef")?;
+            stage.flush().map_err(|_| GfrStatus::ErrorIo)?;
+            assert!(!stage.streaming(), "16 bytes fit a 16-byte limit");
+            assert!(stage.output.is_empty(), "nothing is out yet");
+            Ok(())
+        });
+        assert!(held.result.is_ok());
+        assert!(!held.streamed);
+        assert_eq!(out, b"0123456789abcdef");
+    }
+
+    #[test]
+    fn output_past_the_limit_streams_whole_and_in_order() {
+        let expected: Vec<u8> = (0..200u8).collect();
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 16, |stage| {
+            put(stage, &expected[..10])?;
+            assert!(!stage.streaming());
+            assert!(stage.output.is_empty());
+            // Crosses the limit: what is held goes out first, then this.
+            put(stage, &expected[10..30])?;
+            assert!(stage.streaming());
+            assert_eq!(**stage.output, expected[..30]);
+            assert!(stage.memory.is_empty(), "nothing is held twice");
+            put(stage, &expected[30..])?;
+            assert_eq!(**stage.output, expected[..]);
+            Ok(())
+        });
+        assert!(held.result.is_ok());
+        assert!(held.streamed);
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn a_failed_run_under_the_limit_puts_nothing_out() {
+        let mut out = Vec::new();
+        let held: Held<()> = through_stage_with_limit(&mut out, "test", 1024, |stage| {
+            put(stage, b"never released")?;
+            Err(GfrStatus::ErrorBadSignature)
+        });
+        assert_eq!(held.result, Err(GfrStatus::ErrorBadSignature));
+        assert!(!held.streamed);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_failed_run_past_the_limit_fails_with_its_first_part_out() {
+        // Not held back: the caller is told, and says the output is worthless.
+        let mut out = Vec::new();
+        let held: Held<()> = through_stage_with_limit(&mut out, "test", 4, |stage| {
+            put(stage, b"not verified")?;
+            Err(GfrStatus::ErrorBadSignature)
+        });
+        assert_eq!(held.result, Err(GfrStatus::ErrorBadSignature));
+        assert!(held.streamed);
+        assert_eq!(out, b"not verified");
+    }
+
+    #[test]
+    fn a_restaged_stage_puts_out_only_what_followed() {
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 1024, |stage| {
+            put(stage, b"from a wrong key")?;
+            stage.restage().map_err(|_| GfrStatus::ErrorIo)?;
+            put(stage, b"right")
+        });
+        assert!(held.result.is_ok());
+        assert_eq!(out, b"right");
+    }
+
+    #[test]
+    fn a_stage_that_streamed_cannot_be_restaged() {
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 4, |stage| {
+            put(stage, b"from a wrong key")?;
+            assert!(stage.restage().is_err(), "the bytes are out");
+            Ok(())
+        });
+        assert!(held.result.is_ok());
+        assert!(held.streamed);
+        assert_eq!(out, b"from a wrong key");
+    }
+
+    #[test]
+    fn an_output_that_refuses_fails_the_run() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // As it streams, and when what was held is released at the end.
+        let held = through_stage_with_limit(Closed, "test", 4, |stage| {
+            assert!(put(stage, b"past the limit").is_err());
+            Ok(())
+        });
+        assert!(held.result.is_ok(), "the run's own answer");
+        let held = through_stage_with_limit(Closed, "test", 1024, |stage| put(stage, b"held"));
+        assert_eq!(held.result, Err(GfrStatus::ErrorIo));
+        assert!(!held.streamed);
+    }
+
+    #[test]
+    fn a_restaged_file_or_buffer_is_empty() {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(b"from a wrong key").unwrap();
+        file.restage().unwrap();
+        file.write_all(b"right").unwrap();
+        file.seek(SeekFrom::Start(0)).unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"right");
+
+        let mut buffer = b"from a wrong key".to_vec();
+        buffer.restage().unwrap();
+        assert!(buffer.is_empty());
     }
 }

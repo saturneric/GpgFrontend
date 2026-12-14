@@ -80,14 +80,9 @@ constexpr uint32_t kEditorCaps =
 constexpr uint32_t kProviderCaps =
     GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM | GF_HOST_CAP_WEB_EDITOR_PROVIDER;
 
-void OnGui(const std::function<void()>& fn) {
-  QMetaObject::invokeMethod(QCoreApplication::instance(), fn,
-                            Qt::BlockingQueuedConnection);
-}
-
 void Settle() {
-  OnGui([] {});
-  OnGui([] {});
+  RunOnMainThread([] {});
+  RunOnMainThread([] {});
 }
 
 /// WebKit answers on the main run loop, which the offscreen platform the
@@ -95,13 +90,14 @@ void Settle() {
 /// always does.
 void SpinRunLoop() {
 #ifdef Q_OS_MACOS
-  OnGui([] { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false); });
+  RunOnMainThread(
+      [] { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false); });
 #endif
 }
 
 auto HasHostEngine() -> bool {
   bool has = false;
-  OnGui([&] {
+  RunOnMainThread([&] {
     has = WebEditorService::Instance().ProviderOwners().contains(QString());
   });
   return has;
@@ -181,7 +177,7 @@ class WebEditorTest : public ::testing::Test {
     // The Host's own engine outranks any module's: detached for the test,
     // and put back after it.
     host_engine_ = WaitForHostEngine();
-    OnGui([this] {
+    RunOnMainThread([this] {
       auto& service = WebEditorService::Instance();
       // The application may have a real engine; these tests use the fake.
       for (const auto& owner : service.ProviderOwners()) {
@@ -204,7 +200,7 @@ class WebEditorTest : public ::testing::Test {
   }
 
   void TearDown() override {
-    OnGui([this] {
+    RunOnMainThread([this] {
       auto& service = WebEditorService::Instance();
       for (const auto* m : {kConsumer, kOtherConsumer, kProvider}) {
         service.WithdrawModule(m);
@@ -215,7 +211,7 @@ class WebEditorTest : public ::testing::Test {
       service.SetLinkHandler({});
       if (host_engine_) UI::RegisterPlatformWebEditorEngine();
     });
-    OnGui([this] {
+    RunOnMainThread([this] {
       for (const auto& root : roots_) delete root.data();
     });
     Settle();
@@ -236,7 +232,7 @@ class WebEditorTest : public ::testing::Test {
     s.create = &CreateRoot;
     s.dialog = &kDlg;
     quint64 id = 0;
-    OnGui([&] {
+    RunOnMainThread([&] {
       GFNativeWidgetRegister(ctx(), &s);
       const auto instance = UI::NativeInstances::Instance().Create(
           module + ".note", {}, &container_);
@@ -252,7 +248,7 @@ class WebEditorTest : public ::testing::Test {
     QWidget* slot = nullptr;
     const auto instance = make_instance(consumer_, kConsumer, &slot);
     uint64_t editor = 0;
-    OnGui([&] {
+    RunOnMainThread([&] {
       EXPECT_EQ(GFWebEditorCreate(consumer_(), instance, slot, &OnEvent,
                                   nullptr, &editor),
                 GF_HTML_VIEW_OK);
@@ -263,7 +259,7 @@ class WebEditorTest : public ::testing::Test {
   auto resolve(uint64_t editor, const QString& url, QByteArray* data = nullptr,
                QString* mime = nullptr) -> int {
     int rc = 0;
-    OnGui([&] {
+    RunOnMainThread([&] {
       GFBufferRef d = nullptr;
       GFBufferRef m = nullptr;
       rc = GFWebEditorProviderResolve(provider_(), editor,
@@ -392,7 +388,7 @@ TEST_F(WebEditorTest, AnEditorServesItsOwnPageUnderThePolicy) {
 TEST_F(WebEditorTest, ResourcesAreTheConsumersAndOnlyImages) {
   const auto editor = make_editor();
   ASSERT_NE(editor, 0U);
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* ctx = consumer_();
     EXPECT_EQ(GFWebEditorPutResource(ctx, editor, "assets/a.png", "image/png",
                                      GFBufferNewFromBytes(ctx, "PNG", 3)),
@@ -414,7 +410,7 @@ TEST_F(WebEditorTest, ResourcesAreTheConsumersAndOnlyImages) {
   ASSERT_EQ(resolve(editor, url("gfres", "assets/a.png"), &body),
             GF_HTML_VIEW_OK);
   EXPECT_EQ(body, "PNG");
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorRemoveResource(consumer_(), editor, "assets/a.png"),
               GF_HTML_VIEW_OK);
   });
@@ -424,7 +420,7 @@ TEST_F(WebEditorTest, ResourcesAreTheConsumersAndOnlyImages) {
 TEST_F(WebEditorTest, MessagesAreCheckedBothWays) {
   const auto editor = make_editor();
   ASSERT_NE(editor, 0U);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorPost(consumer_(), editor, R"({"type":"load"})", 15),
               GF_HTML_VIEW_OK);
     EXPECT_NE(GFWebEditorPost(consumer_(), editor, "[]", 2), GF_HTML_VIEW_OK);
@@ -444,7 +440,7 @@ TEST_F(WebEditorTest, MessagesAreCheckedBothWays) {
 
 TEST_F(WebEditorTest, LinksGoToTheHostNotThePage) {
   const auto editor = make_editor();
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorProviderLinkActivated(provider_(), editor,
                                                "https://example.org/a"),
               GF_HTML_VIEW_OK);
@@ -457,7 +453,7 @@ TEST_F(WebEditorTest, LinksGoToTheHostNotThePage) {
 TEST_F(WebEditorTest, AnotherModulesInstanceIsRefused) {
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
-  OnGui([&] {
+  RunOnMainThread([&] {
     uint64_t editor = 0;
     EXPECT_EQ(
         GFWebEditorCreate(other_(), instance, slot, &OnEvent, nullptr, &editor),
@@ -470,7 +466,7 @@ TEST_F(WebEditorTest, AnotherModulesInstanceIsRefused) {
 TEST_F(WebEditorTest, DestroyingForgetsTheSessionAndItsResources) {
   const auto editor = make_editor();
   const auto session_url = url("gfasset", "index.html");
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* ctx = consumer_();
     GFWebEditorPutResource(ctx, editor, "assets/a.png", "image/png",
                            GFBufferNewFromBytes(ctx, "PNG", 3));
@@ -478,7 +474,7 @@ TEST_F(WebEditorTest, DestroyingForgetsTheSessionAndItsResources) {
   });
   EXPECT_EQ(g_engine.destroyed, 1);
   EXPECT_NE(resolve(editor, session_url), GF_HTML_VIEW_OK);
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_NE(GFWebEditorPost(consumer_(), editor, R"({"type":"x"})", 12),
               GF_HTML_VIEW_OK);
   });
@@ -487,10 +483,37 @@ TEST_F(WebEditorTest, DestroyingForgetsTheSessionAndItsResources) {
 TEST_F(WebEditorTest, AWithdrawnEngineTellsItsConsumers) {
   const auto editor = make_editor();
   ASSERT_NE(editor, 0U);
-  OnGui([] { WebEditorService::Instance().WithdrawModule(kProvider); });
+  RunOnMainThread(
+      [] { WebEditorService::Instance().WithdrawModule(kProvider); });
   ASSERT_FALSE(g_heard.isEmpty());
   EXPECT_EQ(g_heard.last().event, GF_WEB_EDITOR_EVENT_LOST);
-  OnGui([&] { EXPECT_NE(GFWebEditorAvailable(consumer_()), GF_HTML_VIEW_OK); });
+  RunOnMainThread(
+      [&] { EXPECT_NE(GFWebEditorAvailable(consumer_()), GF_HTML_VIEW_OK); });
+}
+
+// --- the platform's engine after a crash ----------------------------------
+
+TEST(WebEditorRestartsTest, APageThatKeepsCrashingIsGivenUpOn) {
+  using Restarts = UI::WebEditorRestarts;
+  Restarts restarts;
+  const auto start = Restarts::Clock::time_point{} + std::chrono::hours(1);
+  for (int i = 0; i < Restarts::kMax; ++i) {
+    EXPECT_TRUE(restarts.Crashed(start + std::chrono::seconds(i)))
+        << "restart " << i + 1;
+  }
+  EXPECT_FALSE(restarts.Crashed(start + std::chrono::seconds(Restarts::kMax)))
+      << "one crash too many within the window";
+  EXPECT_FALSE(restarts.Crashed(start + std::chrono::seconds(30)));
+}
+
+TEST(WebEditorRestartsTest, CrashesFarApartAreEachRestarted) {
+  using Restarts = UI::WebEditorRestarts;
+  Restarts restarts;
+  auto at = Restarts::Clock::time_point{} + std::chrono::hours(1);
+  for (int i = 0; i < 2 * Restarts::kMax; ++i) {
+    EXPECT_TRUE(restarts.Crashed(at)) << "crash " << i + 1;
+    at += Restarts::kWindow + std::chrono::seconds(1);
+  }
 }
 
 // --- the Host's own engine, for real --------------------------------------
@@ -506,7 +529,7 @@ class WebEditorPlatformTest : public WebEditorTest {
     WebEditorTest::SetUp();
     ASSERT_TRUE(host_engine_)
         << "the platform's engine never registered itself";
-    OnGui([] {
+    RunOnMainThread([] {
       WebEditorService::Instance().WithdrawModule(kProvider);
       UI::RegisterPlatformWebEditorEngine();
     });
@@ -537,7 +560,7 @@ class WebEditorPlatformTest : public WebEditorTest {
 // On Windows that takes the WebView2 SDK at build time and the Evergreen
 // runtime here.
 TEST_F(WebEditorPlatformTest, TheHostsOwnEngineIsTheOneUsed) {
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorAvailable(consumer_()), GF_HTML_VIEW_OK);
     EXPECT_TRUE(WebEditorService::Instance().ProviderOwners().contains(
         QString()));
@@ -579,7 +602,7 @@ gfBridge.post({type: "hello"});
   QWidget* slot = nullptr;
   const auto instance = make_instance(consumer_, kConsumer, &slot);
   uint64_t editor = 0;
-  OnGui([&] {
+  RunOnMainThread([&] {
     auto* ctx = consumer_();
     ASSERT_EQ(
         GFWebEditorCreate(ctx, instance, slot, &OnEvent, nullptr, &editor),
@@ -618,14 +641,14 @@ gfBridge.post({type: "hello"});
 
   // Both ways once ready, too.
   g_heard.clear();
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorPost(consumer_(), editor, R"({"type":"ping"})", 15),
               GF_HTML_VIEW_OK);
   });
   ASSERT_TRUE(until([&] { return !said(u"echo"_s).isEmpty(); }));
   EXPECT_EQ(said(u"echo"_s).value(u"got"_s).toString(), u"ping"_s);
 
-  OnGui([&] {
+  RunOnMainThread([&] {
     EXPECT_EQ(GFWebEditorDestroy(consumer_(), editor), GF_HTML_VIEW_OK);
   });
 }

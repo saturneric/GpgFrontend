@@ -32,7 +32,6 @@ use crate::types::{
     GfrDecryptAndVerifyResultC, GfrDecryptResultC, GfrPasswordFetchCb, GfrRecipientResultC,
     GfrSecretKeyFetchCb, GfrSignatureResultC, GfrStatus,
 };
-use std::slice;
 use std::{
     ffi::{CStr, CString, c_char},
     panic::catch_unwind,
@@ -74,7 +73,8 @@ pub extern "C" fn gfr_crypto_is_password_only_message(
 /// Free with `gfr_crypto_free_decrypt_result`.
 ///
 /// # Safety
-/// `in_data` and `out_result` must be non-null; `in_data` must point to at least `in_len` bytes.
+/// `out_result` must be non-null; `in_data` must point to at least `in_len`
+/// bytes, and may be null only when `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_decrypt_data(
     channel: i32,
@@ -88,11 +88,11 @@ pub extern "C" fn gfr_crypto_decrypt_data(
     clear_last_error();
     super::reset_out_result(out_result);
     let result = catch_unwind(|| -> Result<(), GfrStatus> {
-        if in_data.is_null() || out_result.is_null() {
+        if out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
-        let data_slice = unsafe { slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         // Perform decryption
         let internal_result = crate::crypto::decrypt_internal(
@@ -357,7 +357,8 @@ pub extern "C" fn gfr_crypto_decrypt_archive(
 /// Free with `gfr_crypto_free_decrypt_and_verify_result`.
 ///
 /// # Safety
-/// `in_data` and `out_result` must be non-null; `in_data` must be at least `in_len` bytes.
+/// `out_result` must be non-null; `in_data` must be at least `in_len` bytes,
+/// and may be null only when `in_len` is 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn gfr_crypto_decrypt_and_verify_data(
     channel: i32,
@@ -372,11 +373,11 @@ pub extern "C" fn gfr_crypto_decrypt_and_verify_data(
     clear_last_error();
     super::reset_out_result(out_result);
     let result = std::panic::catch_unwind(|| -> Result<(), GfrStatus> {
-        if in_data.is_null() || out_result.is_null() {
+        if out_result.is_null() {
             return Err(GfrStatus::ErrorInvalidInput);
         }
 
-        let data_slice = unsafe { std::slice::from_raw_parts(in_data, in_len) };
+        let data_slice = unsafe { super::data_arg(in_data, in_len) }?;
 
         let internal_result = crate::crypto::decrypt_and_verify_internal(
             channel,
@@ -767,7 +768,7 @@ mod ffi_decrypt_tests {
             gfr_crypto_decrypt_data(
                 0,
                 std::ptr::null(),
-                0,
+                1,
                 cb::seckey_none,
                 cb::pwd_correct,
                 std::ptr::null_mut(),
@@ -889,13 +890,52 @@ mod ffi_decrypt_tests {
     }
 
     #[test]
+    fn a_null_pointer_with_length_0_is_read_as_an_empty_message() {
+        // An empty `GFBuffer` hands out null: it reads as no data, never as
+        // a refused argument of its own.
+        let empty: [u8; 0] = [];
+        let decrypt = |data: *const u8| {
+            let mut out = MaybeUninit::<GfrDecryptResultC>::zeroed();
+            let status = gfr_crypto_decrypt_data(
+                0,
+                data,
+                0,
+                cb::seckey_none,
+                cb::pwd_correct,
+                std::ptr::null_mut(),
+                out.as_mut_ptr(),
+            );
+            (status, crate::err::last_error())
+        };
+        assert_eq!(decrypt(std::ptr::null()), decrypt(empty.as_ptr()));
+        let decrypt_and_verify = |data: *const u8| {
+            let mut out = MaybeUninit::<GfrDecryptAndVerifyResultC>::zeroed();
+            let status = gfr_crypto_decrypt_and_verify_data(
+                0,
+                data,
+                0,
+                cb::seckey_none,
+                cb::pwd_correct,
+                cb::pubkey_none,
+                std::ptr::null_mut(),
+                out.as_mut_ptr(),
+            );
+            (status, crate::err::last_error())
+        };
+        assert_eq!(
+            decrypt_and_verify(std::ptr::null()),
+            decrypt_and_verify(empty.as_ptr())
+        );
+    }
+
+    #[test]
     fn decrypt_and_verify_data_rejects_null_arguments() {
         let mut out = MaybeUninit::<GfrDecryptAndVerifyResultC>::zeroed();
         assert_eq!(
             gfr_crypto_decrypt_and_verify_data(
                 0,
                 std::ptr::null(),
-                0,
+                1,
                 cb::seckey_none,
                 cb::pwd_correct,
                 cb::pubkey_none,
@@ -1146,7 +1186,7 @@ mod ffi_decrypt_tests {
         let out_c =
             CString::new(dir.path().join("o.bin").to_string_lossy().as_ref()).expect("no NUL");
         let mut out = MaybeUninit::<GfrDecryptResultC>::zeroed();
-        assert_ne!(
+        assert_eq!(
             gfr_crypto_decrypt_file(
                 0,
                 in_c.as_ptr(),
@@ -1157,7 +1197,7 @@ mod ffi_decrypt_tests {
                 std::ptr::null_mut(),
                 out.as_mut_ptr(),
             ),
-            GfrStatus::Success
+            GfrStatus::ErrorIo
         );
     }
 

@@ -54,18 +54,30 @@ set(GF_PLATFORM_UI_SOURCES
   ${GF_PLATFORM_DIR}/common/StubClipboard.cpp)
 
 # Each compiles to nothing on platforms that ship a real backend below.
+# Process hardening goes into every application through gf_boot; gfpipe,
+# which links no library of GpgFrontend's, compiles it itself (see
+# GF_PLATFORM_PIPE_SOURCES).
 set(GF_PLATFORM_APP_SOURCES
+  ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
+  ${GF_PLATFORM_DIR}/common/PlatformLog.cpp
   ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp
   ${GF_PLATFORM_DIR}/common/StubTlsTrust.cpp)
 
+# gfpipe: plain C++17 with no Qt and no library of GpgFrontend's, so only
+# files that need neither. The system's key store, which keeps the passphrases
+# of the keys in a package, and the system's prompts; libsecret and gcr are
+# opened at runtime on Linux, so a copy of gfpipe still runs where neither is
+# installed. GF_PLATFORM_PIPE_LIBRARIES is what these need linked.
+set(GF_PLATFORM_PIPE_SOURCES
+  ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp)
+set(GF_PLATFORM_PIPE_LIBRARIES)
+
 # The mobile application's platform interfaces: sharing, sensitive clipboard
-# copies, keeping a window out of screenshots, keeping other processes out of
-# its memory, the system font scale, what other applications share with it,
-# the system's own passphrase dialog and biometric unlock, and serving other
-# applications as their OpenPGP provider.
+# copies, keeping a window out of screenshots, the system font scale, what
+# other applications share with it, the system's own passphrase dialog and
+# biometric unlock, and serving other applications as their OpenPGP provider.
 # The stubs compile to nothing where a backend below exists.
 set(GF_PLATFORM_MOBILE_SOURCES
-  ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
   ${GF_PLATFORM_DIR}/common/PlatformShare.cpp
   ${GF_PLATFORM_DIR}/common/PlatformClipboard.cpp
   ${GF_PLATFORM_DIR}/common/PlatformPrivacy.cpp
@@ -93,6 +105,9 @@ if(MINGW OR WIN32)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/windows/WinSecretStore.cpp
     ${GF_PLATFORM_DIR}/windows/WinTlsTrust.cpp)
+  list(APPEND GF_PLATFORM_PIPE_SOURCES
+    ${GF_PLATFORM_DIR}/windows/WinPipeHost.cpp)
+  list(APPEND GF_PLATFORM_PIPE_LIBRARIES advapi32 credui)
 elseif(APPLE)
   list(APPEND GF_PLATFORM_CORE_SOURCES
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
@@ -108,6 +123,11 @@ elseif(APPLE)
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/macos/MacSecretStore.cpp
     ${GF_PLATFORM_DIR}/macos/MacTlsTrust.cpp)
+  list(APPEND GF_PLATFORM_PIPE_SOURCES
+    ${GF_PLATFORM_DIR}/macos/MacPipeHost.cpp
+    ${GF_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
+  list(APPEND GF_PLATFORM_PIPE_LIBRARIES
+    "-framework Security" "-framework CoreFoundation")
 elseif(ANDROID)
   # The Linux filesystem helpers hold on Android's kernel; fscrypt and
   # libsecret do not apply. The credential store is the Android Keystore,
@@ -116,7 +136,11 @@ elseif(ANDROID)
     ${GF_PLATFORM_DIR}/unix/UnixFs.cpp
     ${GF_PLATFORM_DIR}/linux/LinuxFs.cpp)
   list(APPEND GF_PLATFORM_APP_SOURCES
+    ${GF_PLATFORM_DIR}/android/AndroidLog.cpp
     ${GF_PLATFORM_DIR}/android/AndroidSecretStore.cpp)
+  # No key store a command-line tool could reach.
+  list(APPEND GF_PLATFORM_PIPE_SOURCES
+    ${GF_PLATFORM_DIR}/common/StubPipeHost.cpp)
   list(APPEND GF_PLATFORM_MOBILE_SOURCES
     ${GF_PLATFORM_DIR}/android/AndroidPlatform.cpp
     ${GF_PLATFORM_DIR}/android/AndroidUnlock.cpp
@@ -132,7 +156,13 @@ else()
   list(APPEND GF_PLATFORM_APP_SOURCES
     ${GF_PLATFORM_DIR}/linux/LinuxSecretStore.cpp
     ${GF_PLATFORM_DIR}/linux/LibSecretSearchPath.cpp
+    ${GF_PLATFORM_DIR}/linux/LibSecretLoader.cpp
     ${GF_PLATFORM_DIR}/unix/UnixTlsTrust.cpp)
+  list(APPEND GF_PLATFORM_PIPE_SOURCES
+    ${GF_PLATFORM_DIR}/linux/LinuxPipeHost.cpp
+    ${GF_PLATFORM_DIR}/linux/LibSecretLoader.cpp
+    ${GF_PLATFORM_DIR}/unix/UnixPipeTerminal.cpp)
+  list(APPEND GF_PLATFORM_PIPE_LIBRARIES ${CMAKE_DL_LIBS})
 endif()
 
 # Only the Objective-C++ sources need the PCH skipped. The HTML view and the

@@ -44,6 +44,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeyGroup.h"
+#include "core/model/GpgSubKey.h"
 #include "core/model/KeyDatabaseInfo.h"
 #include "core/model/SettingsObject.h"
 #include "core/module/ModuleManager.h"
@@ -585,6 +586,10 @@ auto SameKeyDatabaseList(const QList<KeyDatabaseItemSO>& a,
 
 }  // namespace
 
+auto LockKeyDatabaseListWrites() -> std::unique_lock<std::mutex> {
+  return std::unique_lock<std::mutex>(g_key_db_list_persist_lock);
+}
+
 void PersistReconciledKeyDatabaseList(
     const QList<KeyDatabaseItemSO>& loaded,
     const QList<KeyDatabaseItemSO>& reconciled) {
@@ -596,7 +601,7 @@ void PersistReconciledKeyDatabaseList(
   // thread. Written over a list someone changed since it was loaded, the
   // reconciled one would undo that change; that change wins instead, and the
   // next read reconciles it.
-  std::lock_guard<std::mutex> lock(g_key_db_list_persist_lock);
+  const auto lock = LockKeyDatabaseListWrites();
   if (!SameKeyDatabaseList(LoadKeyDatabaseList(), loaded)) {
     LOG_I() << "the key database list changed while it was reconciled; "
                "keeping the newer one";
@@ -688,18 +693,6 @@ auto DecideKeyDatabasePathAction(bool exists_as_dir, bool exists_as_file,
 
   return inside_app_data ? KeyDatabasePathAction::kCREATE_FULL
                          : KeyDatabasePathAction::kREJECT;
-}
-
-auto IsPathInsideDirectory(const QString& path, const QString& dir) -> bool {
-  if (path.isEmpty() || dir.isEmpty()) return false;
-  // Compared after cleaning, segment by segment: "<dir>/../x" is not inside,
-  // and neither is "<dir>-other".
-  const auto clean_path = QDir::cleanPath(QDir(path).absolutePath());
-  const auto clean_dir = QDir::cleanPath(QDir(dir).absolutePath());
-  if (clean_path == clean_dir) return true;
-  const auto prefix =
-      clean_dir.endsWith('/') ? clean_dir : clean_dir + QLatin1Char('/');
-  return clean_path.startsWith(prefix);
 }
 
 auto IsProfileRelativeKeyDatabasePath(const QString& stored_path) -> bool {
@@ -972,6 +965,13 @@ auto IsSameKeyDatabaseLocation(const QString& a, const QString& b) -> bool {
   return !la.isEmpty() && la == KeyDatabasePhysicalLocation(b);
 }
 
+auto KeyDatabaseLocationsOverlap(const QString& a, const QString& b) -> bool {
+  const auto la = KeyDatabasePhysicalLocation(a);
+  const auto lb = KeyDatabasePhysicalLocation(b);
+  if (la.isEmpty() || lb.isEmpty()) return false;
+  return IsPathInsideDirectory(la, lb) || IsPathInsideDirectory(lb, la);
+}
+
 auto DropDuplicateKeyDatabaseLocations(const QList<KeyDatabaseInfo>& infos)
     -> QList<KeyDatabaseInfo> {
   QList<KeyDatabaseInfo> out;
@@ -1029,6 +1029,18 @@ void CollectGpgKeys(int channel, const GpgAbstractKeyPtrList& keys,
       if (auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key)) {
         out.push_back(gpg_key);
       }
+    } else if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
+      // A subkey's id (a group member stored by one, say) stands for the key
+      // pair carrying it, and the engine picks which of its subkeys to use.
+      // Leaving it out encrypted to, or signed as, fewer keys than asked.
+      auto s_key = qSharedPointerDynamicCast<GpgSubKey>(key);
+      auto owner = s_key != nullptr ? s_key->Convert2GpgKey() : nullptr;
+      if (owner == nullptr || owner->IsDisabled() ||
+          seen.contains(owner->ID())) {
+        continue;
+      }
+      seen.insert(owner->ID());
+      out.push_back(owner);
     } else if (key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP) {
       auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
       if (group == nullptr) continue;
@@ -1048,16 +1060,22 @@ void CollectUnusableKeyIds(int channel, const GpgAbstractKeyPtrList& keys,
       unusable.append(QString());
       continue;
     }
-    if (key->IsDisabled()) {
-      unusable.append(key->ID());
+    // A group is looked into even when it is disabled: what to name is the
+    // member that made it so.
+    const auto is_group = key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
+    if (!is_group) {
+      if (key->IsDisabled()) unusable.append(key->ID());
       continue;
     }
-    if (key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP) continue;
     if (seen_groups.contains(key->ID())) continue;
     seen_groups.insert(key->ID());
 
+    const auto named_before = unusable.size();
     auto group = qSharedPointerDynamicCast<GpgKeyGroup>(key);
-    if (group == nullptr) continue;
+    if (group == nullptr) {
+      if (key->IsDisabled()) unusable.append(key->ID());
+      continue;
+    }
 
     // A member missing from the repository is as unusable as a disabled one.
     const auto key_ids = group->KeyIds();
@@ -1070,6 +1088,12 @@ void CollectUnusableKeyIds(int channel, const GpgAbstractKeyPtrList& keys,
       if (!found) unusable.append(id);
     }
     CollectUnusableKeyIds(channel, members, seen_groups, unusable);
+
+    // Disabled for a reason no member shows (one that cannot encrypt): the
+    // group itself is named.
+    if (unusable.size() == named_before && key->IsDisabled()) {
+      unusable.append(key->ID());
+    }
   }
 }
 
@@ -1121,30 +1145,18 @@ auto GF_CORE_EXPORT Convert2GpgKeyList(int channel,
   return recipients;
 }
 
-auto GF_CORE_EXPORT GetUsagesByAbstractKey(const GpgAbstractKey* key)
-    -> QString {
-  QString usages;
-  if (key->IsHasCertCap()) usages += "C";
-  if (key->IsHasEncrCap()) usages += "E";
-  if (key->IsHasSignCap()) usages += "S";
-  if (key->IsHasAuthCap()) usages += "A";
-
-  if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
-    if (dynamic_cast<const GpgSubKey*>(key)->IsADSK()) usages += "R";
-  }
-  return usages;
-}
-
 auto GF_CORE_EXPORT IsKeyGroupID(const KeyId& id) -> bool {
   return id.startsWith("#&");
 }
 
 auto GF_CORE_EXPORT DecidePinentry() -> QString {
-  const auto [preferred_list, search_paths] = Platform::PinentrySearchOrder();
+  const auto search = Platform::PinentrySearchOrder();
+  const auto& preferred_list = search.names;
+  const auto& search_paths = search.directories;
 
-  if (IsFlatpakENV()) {
-    LOG_D() << "set flatpak pinentry to /app/bin/pinentry-qt";
-    return "/app/bin/pinentry-qt";
+  if (!search.packaged.isEmpty()) {
+    LOG_D() << "set the packaged pinentry to" << search.packaged;
+    return search.packaged;
   }
 
   for (const QString& name : preferred_list) {
@@ -1637,7 +1649,7 @@ auto SelectRecycledKeyDatabaseFolders(
         std::any_of(referenced_paths.begin(), referenced_paths.end(),
                     [&](const QString& path) -> bool {
                       return !path.isEmpty() &&
-                             IsSameKeyDatabaseLocation(path, folder.path);
+                             KeyDatabaseLocationsOverlap(path, folder.path);
                     });
     if (!referenced) recycled.append(folder);
   }

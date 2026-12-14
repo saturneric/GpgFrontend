@@ -42,10 +42,12 @@
 #endif
 
 #include "GpgCoreEngineTest.h"
+#include "GpgFrontendTestOperation.h"
 #if GF_ENGINE_GNUPG
 #include "core/function/gpg/GpgContext.h"
 #endif
 #include "core//function/openpgp/FileCryptoOperation.h"
+#include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
@@ -82,11 +84,56 @@ TEST_P(GpgCoreEngineTest, GenerateKeyWithSubkey) {
 
   EXPECT_TRUE(key->IsGood());
   EXPECT_TRUE(key->IsPrivateKey());
-  EXPECT_TRUE(key->IsHasActualSignCap());
-  EXPECT_TRUE(key->IsHasActualEncrCap());
+  EXPECT_TRUE(key->IsHasSignCap());
+  EXPECT_TRUE(key->IsHasEncrCap());
   EXPECT_FALSE(key->SubKeys().empty());
 
   DeleteKey(key);
+}
+
+// A key's User ID is held to the rule for adding one, whichever engine makes
+// it: only the dialogs checked it, and any other caller could generate a key
+// whose User ID reads back as another name and email.
+TEST_P(GpgCoreEngineTest, GeneratingAKeyRefusesAMalformedUserId) {
+  const QList<std::tuple<QString, QString, QString>> malformed = {
+      {"", "", "nobody@gpgfrontend.bktus.com"},
+      {"a <b@c.d>", "", ""},
+      {"engine_test", "x) (y", ""},
+      {"engine_test", "", "not an address"},
+  };
+
+  auto& generation = KeyGenerationOperation::GetInstance(Channel());
+  for (const auto& [name, comment, email] : malformed) {
+    auto p_info = QSharedPointer<KeyGenerateInfo>::create();
+    p_info->SetName(name);
+    p_info->SetComment(comment);
+    p_info->SetEmail(email);
+    p_info->SetAlgo(PickPrimaryAlgo());
+    p_info->SetNonExpired(true);
+    p_info->SetNonPassPhrase(true);
+
+    {
+      auto [err, data_object] = generation.GenerateKeySync(p_info);
+      EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE) << name.toStdString();
+      ASSERT_TRUE(data_object != nullptr);
+      ASSERT_TRUE(data_object->Check<GpgGenerateKeyResult>());
+      EXPECT_FALSE(
+          ExtractParams<GpgGenerateKeyResult>(data_object, 0).IsGood());
+    }
+
+    auto s_info = QSharedPointer<KeyGenerateInfo>::create(true);
+    s_info->SetAlgo(PickEncryptionSubAlgo());
+    s_info->SetNonExpired(true);
+    s_info->SetNonPassPhrase(true);
+    {
+      auto [err, data_object] =
+          generation.GenerateKeyWithSubkeySync(p_info, s_info);
+      EXPECT_EQ(err.code, GFErrorCode::kINVALID_VALUE) << name.toStdString();
+      ASSERT_TRUE(data_object != nullptr);
+      EXPECT_TRUE(
+          (data_object->Check<GpgGenerateKeyResult, GpgGenerateKeyResult>()));
+    }
+  }
 }
 
 TEST_P(GpgCoreEngineTest, GenerateSubkey) {
@@ -221,7 +268,7 @@ TEST_P(GpgCoreEngineTest, GenerateAllDeclaredSubkeys) {
   const auto base_fpr = base->Fingerprint();
 
   const auto sub_algos =
-      KeyGenerateInfo::GetSupportedSubkeyAlgo(Channel(), *base);
+      KeyGenerationOperation::GetSupportedSubkeyAlgo(Channel(), *base);
   ASSERT_FALSE(sub_algos.empty());
 
   auto try_add_subkey = [this, &base_fpr](const KeyAlgo& algo) -> bool {
@@ -334,8 +381,8 @@ TEST_P(GpgCoreEngineTest, SignVerifyDetached) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -552,6 +599,32 @@ TEST_P(GpgCoreEngineTest, SignWithPublicOnlyKeyFails) {
   DeleteKey(other);
 }
 
+// The repository asks the engine for a key once, for its secret part, and
+// relies on the engine to answer with the public key when that is all there
+// is.
+TEST_P(GpgCoreEngineTest, ALookupFindsAPublicOnlyKeyInOneCall) {
+  auto key = GenerateFullKey("lookup_public_only");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint().toUpper();
+
+  auto [exp_err, public_buf] =
+      KeyImportExportOperation::GetInstance(Channel()).ExportKey(key, false,
+                                                                 true, false);
+  ASSERT_TRUE(exp_err.Ok());
+  DeleteKey(key);
+  ASSERT_TRUE(KeyImportExportOperation::GetInstance(Channel()).ImportKey(
+                  public_buf) != nullptr);
+
+  // Past the cache, straight to the engine.
+  auto public_only =
+      GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(fpr, false);
+  ASSERT_TRUE(public_only != nullptr);
+  EXPECT_FALSE(public_only->IsPrivateKey());
+  EXPECT_EQ(public_only->Fingerprint().toUpper(), fpr);
+
+  DeleteKey(public_only);
+}
+
 TEST_P(GpgCoreEngineTest, SignVerifyInline) {
   auto key = GenerateFullKey("signverify_inline");
   ASSERT_TRUE(key != nullptr);
@@ -573,8 +646,8 @@ TEST_P(GpgCoreEngineTest, SignVerifyInline) {
   ASSERT_TRUE(err_0.Ok());
   ASSERT_TRUE((data_object_0->Check<GpgVerifyResult, GFBuffer>()));
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 0);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -602,8 +675,8 @@ TEST_P(GpgCoreEngineTest, EncryptSignDecryptVerify) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
   auto out = ExtractParams<GFBuffer>(data_object_0, 2);
   ASSERT_EQ(out, plain);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -645,8 +718,8 @@ void ExpectMissingSignerIsOnlyAWarning(int channel, const GFError& err,
                                        const GpgDecryptResult& decrypt_result,
                                        const GpgVerifyResult& verify_result) {
   ASSERT_TRUE(err.Ok());
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetStatus().code,
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetStatus().code,
             GFErrorCode::kNO_PUBLIC_KEY);
 
   auto info = AnalyseDecrypt(channel, err, decrypt_result);
@@ -958,15 +1031,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveWithMissingOtherRecipientKey) {
   }
 
   const QString archive_path = work_dir.path() + "/src.tar.gpg";
-  bool encrypt_done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {me, other}, src_dir, false, archive_path,
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        encrypt_done = true;
-      });
-  WAIT_FOR_TRUE(encrypt_done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {me, other}, src_dir, false, archive_path, done);
+      },
+      10000);
   ASSERT_TRUE(encrypt_err.Ok());
 
   const auto other_fpr = other->Fingerprint().toUpper();
@@ -978,16 +1048,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveWithMissingOtherRecipientKey) {
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  DataObjectPtr decrypt_object;
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      archive_path, out_dir, [&](GFError err, const DataObjectPtr& obj) {
-        decrypt_err = err;
-        decrypt_object = obj;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(decrypt_err.Ok());
   ASSERT_TRUE(decrypt_object != nullptr);
   ASSERT_TRUE((decrypt_object->Check<GpgDecryptResult>()));
@@ -1025,16 +1091,12 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveOfNonArchiveFails) {
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err;
-  DataObjectPtr decrypt_object;
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      cipher_path, out_dir, [&](GFError err, const DataObjectPtr& obj) {
-        decrypt_err = err;
-        decrypt_object = obj;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            cipher_path, out_dir, done);
+      },
+      10000);
   EXPECT_FALSE(decrypt_err.Ok());
 
   GpgDecryptResult decrypt_result;
@@ -1078,8 +1140,8 @@ TEST_P(GpgCoreEngineTest, BinaryEncryptSignDecryptVerify) {
   auto verify_result = ExtractParams<GpgVerifyResult>(data_object_0, 1);
   auto out = ExtractParams<GFBuffer>(data_object_0, 2);
   ASSERT_EQ(out, plain);
-  ASSERT_FALSE(verify_result.GetSignature().empty());
-  EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+  ASSERT_FALSE(verify_result.Signatures().empty());
+  EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
             key->Fingerprint().toUpper());
 
   DeleteKey(key);
@@ -1129,29 +1191,24 @@ TEST_P(GpgCoreEngineTest, EncryptDecryptDirectoryRoundTrip) {
 
   const QString archive_path = work_dir.path() + "/test.tar.gpg";
 
-  bool encrypt_done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {key}, src_dir, false, archive_path,
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        encrypt_done = true;
-      });
-  WAIT_FOR_TRUE(encrypt_done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {key}, src_dir, false, archive_path, done);
+      },
+      10000);
   ASSERT_TRUE(encrypt_err.Ok());
   ASSERT_TRUE(QFileInfo::exists(archive_path));
 
   const QString out_dir = work_dir.path() + "/out";
   ASSERT_TRUE(QDir().mkpath(out_dir));
 
-  bool decrypt_done = false;
-  GFError decrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
-      archive_path, out_dir, [&](GFError err, const DataObjectPtr&) {
-        decrypt_err = err;
-        decrypt_done = true;
-      });
-  WAIT_FOR_TRUE(decrypt_done, 10000);
+  const auto [decrypt_err, decrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+            archive_path, out_dir, done);
+      },
+      10000);
   ASSERT_TRUE(decrypt_err.Ok());
 
   // Every packed file must reappear with identical content. A lost trailing
@@ -1200,6 +1257,112 @@ TEST_P(GpgCoreEngineTest, EncryptingToAGroupWithAMissingMemberIsRefused) {
   groups.Remove(group_id);
 }
 
+// The refusal is made once, before any engine is asked, for every operation
+// that encrypts to recipients: each answers with its own result shape, and
+// the directory ones answer through their callback.
+TEST_P(GpgCoreEngineTest, EveryEncryptionToAGroupWithAMissingMemberIsRefused) {
+  auto signer = GenerateFullKey("refused_signer");
+  ASSERT_TRUE(signer != nullptr);
+  auto member = GenerateFullKey("refused_member");
+  ASSERT_TRUE(member != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("refused everywhere", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(group_id, member));
+  DeleteKey(member);
+  GpgKeyRepository::GetInstance(Channel()).FlushKeyCache();
+  auto stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const auto in_file = work_dir.filePath("in.txt");
+  {
+    QFile f(in_file);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("for the group");
+  }
+  const auto in_dir = work_dir.filePath("dir");
+  ASSERT_TRUE(QDir().mkpath(in_dir));
+  const auto out = work_dir.filePath("out.gpg");
+
+  const auto refused = [](const GFError& err) {
+    return err.code == GFErrorCode::kUNUSABLE_PUBLIC_KEY;
+  };
+
+  {
+    auto [err, obj] =
+        MessageCryptoOperation::GetInstance(Channel()).EncryptSignSync(
+            {stored}, {signer}, GFBuffer(QString("for the group")), true);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult, GFBuffer>()));
+  }
+
+  auto& file_op = FileCryptoOperation::GetInstance(Channel());
+  {
+    auto [err, obj] = file_op.EncryptFileSync({stored}, in_file, true, out);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult>()));
+  }
+  {
+    auto [err, obj] =
+        file_op.EncryptSignFileSync({stored}, {signer}, in_file, true, out);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult>()));
+  }
+  {
+    const auto [err, obj] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          file_op.EncryptDirectory({stored}, in_dir, true, out, done);
+        },
+        10000);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult>()));
+  }
+  {
+    const auto [err, obj] = RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          file_op.EncryptSignDirectory({stored}, {signer}, in_dir, true, out,
+                                       done);
+        },
+        10000);
+    EXPECT_TRUE(refused(err));
+    ASSERT_TRUE(obj != nullptr);
+    EXPECT_TRUE((obj->Check<GpgEncryptResult, GpgSignResult>()));
+  }
+  EXPECT_FALSE(QFileInfo::exists(out)) << "a refused encryption wrote output";
+
+  groups.Remove(group_id);
+  DeleteKey(signer);
+}
+
+// Deleting a mixed selection removes the key groups in it and hands the key
+// pairs to the engine, whichever engine it is.
+TEST_P(GpgCoreEngineTest, DeletingKeysAlsoRemovesTheGroupsAmongThem) {
+  auto key = GenerateFullKey("deleted_with_group");
+  ASSERT_TRUE(key != nullptr);
+
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+  GpgKeyGroup group("deleted group", {}, {}, {});
+  const auto group_id = group.ID();
+  groups.AddKeyGroup(group);
+  auto stored = groups.KeyGroup(group_id);
+  ASSERT_TRUE(stored != nullptr);
+
+  EXPECT_TRUE(
+      KeyManagementOperation::GetInstance(Channel()).DeleteKeys({stored, key}));
+  EXPECT_TRUE(groups.KeyGroup(group_id) == nullptr);
+  ASSERT_TRUE(GpgKeyRepository::GetInstance(Channel()).FlushKeyCache());
+  EXPECT_TRUE(GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(
+                  key->Fingerprint()) == nullptr);
+}
+
 // A subkey's id names the key pair carrying it, on a warm cache as on a cold
 // one. The warm path used to hand back the cached subkey cast to a key pair,
 // which is a null pointer.
@@ -1229,6 +1392,84 @@ TEST_P(GpgCoreEngineTest, ASubkeyIdFindsItsKeyPairOnAWarmCache) {
   EXPECT_TRUE(repo.GetKeyPtr(nobody) == nullptr);
 
   DeleteKey(key);
+}
+
+// A recipient named by one of its subkeys (a group member stored by a subkey
+// id, say) stands for the key pair carrying it. It used to be dropped, and the
+// message went to the other recipients only, reported as a success.
+TEST_P(GpgCoreEngineTest, ASubkeyRecipientIsEncryptedTo) {
+  auto first = GenerateFullKey("subkey_recipient_a");
+  auto second = GenerateFullKey("subkey_recipient_b");
+  ASSERT_TRUE(first != nullptr);
+  ASSERT_TRUE(second != nullptr);
+  ASSERT_TRUE(GpgKeyRepository::GetInstance(Channel()).FlushKeyCache());
+
+  const auto first_sub = first->SubKeys().at(1);
+  const auto second_sub = second->SubKeys().at(1);
+  auto picked =
+      AbstractKeyRepository::GetInstance(Channel()).GetKey(second_sub.ID());
+  ASSERT_TRUE(picked != nullptr);
+  ASSERT_EQ(picked->KeyType(), GpgAbstractKeyType::kGPG_SUBKEY);
+
+  auto plain = GFBuffer(QString("to a key pair and a subkey"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSync(
+          {first, picked}, plain, true);
+  ASSERT_TRUE(err.Ok());
+  ASSERT_TRUE((data_object->Check<GpgEncryptResult, GFBuffer>()));
+  auto cipher = ExtractParams<GFBuffer>(data_object, 1);
+
+  auto [dec_err, dec_object] =
+      MessageCryptoOperation::GetInstance(Channel()).DecryptSync(cipher);
+  ASSERT_TRUE(dec_err.Ok());
+  ASSERT_TRUE((dec_object->Check<GpgDecryptResult, GFBuffer>()));
+  EXPECT_EQ(ExtractParams<GFBuffer>(dec_object, 1), plain);
+
+  const auto recipients =
+      ExtractParams<GpgDecryptResult>(dec_object, 0).Recipients();
+  const auto names = [&recipients](const GpgSubKey& sub) {
+    return std::any_of(
+        recipients.begin(), recipients.end(), [&sub](const GpgRecipient& r) {
+          return !r.keyid.isEmpty() &&
+                 (sub.ID().compare(r.keyid, Qt::CaseInsensitive) == 0 ||
+                  sub.Fingerprint().compare(r.keyid, Qt::CaseInsensitive) == 0);
+        });
+  };
+  EXPECT_EQ(recipients.size(), 2);
+  EXPECT_TRUE(names(first_sub));
+  EXPECT_TRUE(names(second_sub)) << "the subkey's key pair was left out";
+
+  DeleteKey(first);
+  DeleteKey(second);
+}
+
+// A group says whether it can be used without reaching an engine: the
+// repository stamps the answer on it when it checks the groups, and a group
+// already handed out keeps the answer it was handed out with.
+TEST_P(GpgCoreEngineTest, AKeyGroupCarriesTheAnswerOfItsLastCheck) {
+  auto member = GenerateFullKey("stamped_member");
+  ASSERT_TRUE(member != nullptr);
+  auto& groups = KeyGroupRepository::GetInstance(Channel());
+
+  GpgKeyGroup group("stamped group", {}, {}, {});
+  const auto id = group.ID();
+  // Not checked by any repository yet.
+  EXPECT_TRUE(group.IsDisabled());
+  groups.AddKeyGroup(group);
+  ASSERT_TRUE(groups.AddKey2KeyGroup(id, member));
+
+  const auto usable = groups.KeyGroup(id);
+  ASSERT_TRUE(usable != nullptr);
+  EXPECT_FALSE(usable->IsDisabled());
+
+  // The member goes; the next check stamps a new copy.
+  DeleteKey(member);
+  EXPECT_TRUE(groups.FlushCache());
+  ASSERT_TRUE(groups.KeyGroup(id) != nullptr);
+  EXPECT_TRUE(groups.KeyGroup(id)->IsDisabled());
+  EXPECT_FALSE(usable->IsDisabled());
+
+  EXPECT_TRUE(groups.Remove(id));
 }
 
 // Adding a group under an id that is already there replaces it. It used to
@@ -1453,6 +1694,45 @@ TEST_P(GpgCoreEngineTest, ARevocationCertificateNamesItsKey) {
   DeleteKey(key);
 }
 
+// What a key edit may be asked for is decided once, for every engine: rPGP
+// took a reason code it did not know for "no reason" and set an expiry that
+// had passed, and gpg asked for a reason it did not know again and again.
+TEST_P(GpgCoreEngineTest, KeyEditsRefuseWhatNoEngineShouldTake) {
+  auto key = GenerateFullKey("edit_policy");
+  ASSERT_TRUE(key != nullptr);
+  ASSERT_GE(key->SubKeys().size(), 2);
+  const auto fpr = key->Fingerprint();
+  const auto expiry = key->ExpirationTime();
+  auto& op = KeyManagementOperation::GetInstance(Channel());
+
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("key.rev");
+  for (const auto code : {-1, 4, 7}) {
+    EXPECT_FALSE(op.GenerateRevokeCert(key, path, code, "test")) << code;
+  }
+  EXPECT_FALSE(QFileInfo::exists(path));
+
+  for (const auto code : {-1, 4, 7}) {
+    EXPECT_FALSE(op.RevokeSubkeySync(key, 1, code, "test").Ok()) << code;
+  }
+
+  EXPECT_FALSE(
+      op.SetExpire(key, {}, QDateTime::currentDateTimeUtc().addDays(-1)).Ok());
+  EXPECT_FALSE(
+      op.SetExpire(key, {}, QDateTime::fromSecsSinceEpoch(-86400)).Ok());
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  ASSERT_TRUE(repo.FlushKeyCache());
+  auto after = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(after != nullptr);
+  EXPECT_FALSE(after->SubKeys().at(1).IsRevoked());
+  EXPECT_EQ(after->ExpirationTime(), expiry);
+  EXPECT_FALSE(after->IsExpired());
+
+  DeleteKey(after);
+}
+
 // Deleting used to report nothing, and the engines answered true for keys
 // they had not deleted.
 TEST_P(GpgCoreEngineTest, DeletingAKeyReportsWhetherItWasDeleted) {
@@ -1463,6 +1743,40 @@ TEST_P(GpgCoreEngineTest, DeletingAKeyReportsWhetherItWasDeleted) {
   EXPECT_TRUE(op.DeleteKey(key));
   GpgKeyRepository::GetInstance(Channel()).FlushKeyCache();
   EXPECT_FALSE(op.DeleteKey(key)) << "a key already gone was reported deleted";
+}
+
+// Importing and deleting refresh the key cache themselves, for every engine:
+// a caller that is not a window, which nobody refreshes for, used to list a
+// deleted key, and on GnuPG miss an imported one.
+TEST_P(GpgCoreEngineTest, ImportAndDeleteRefreshTheKeyCache) {
+  auto key = GenerateFullKey("cache_refresh");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  const auto listed = [&]() {
+    const auto keys = repo.Fetch();
+    return std::any_of(keys.begin(), keys.end(), [&](const auto& k) {
+      return k->Fingerprint().compare(fpr, Qt::CaseInsensitive) == 0;
+    });
+  };
+  ASSERT_TRUE(listed());
+
+  auto [exp_err, exported] =
+      KeyImportExportOperation::GetInstance(Channel()).ExportKey(key, false,
+                                                                 true, false);
+  ASSERT_TRUE(exp_err.Ok());
+  ASSERT_FALSE(exported.Empty());
+
+  ASSERT_TRUE(KeyManagementOperation::GetInstance(Channel()).DeleteKey(key));
+  EXPECT_FALSE(listed()) << "a deleted key is still listed";
+
+  auto info =
+      KeyImportExportOperation::GetInstance(Channel()).ImportKey(exported);
+  ASSERT_TRUE(info != nullptr);
+  EXPECT_TRUE(listed()) << "an imported key is not listed";
+
+  DeleteKey(repo.GetKeyPtr(fpr));
 }
 
 // A file that could not be opened reached gpgme as a NULL stream. Every file
@@ -1506,15 +1820,12 @@ TEST_P(GpgCoreEngineTest, EncryptDirectoryWithUnreadableFileFails) {
   ASSERT_TRUE(WriteAll(src_dir + "/b.txt", "not readable"));
   ASSERT_TRUE(QFile::setPermissions(src_dir + "/b.txt", {}));
 
-  bool done = false;
-  GFError encrypt_err = GFError::Application(GFErrorCode::kGENERAL);
-  FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
-      {key}, src_dir, false, work_dir.path() + "/src.tar.gpg",
-      [&](GFError err, const DataObjectPtr&) {
-        encrypt_err = err;
-        done = true;
-      });
-  WAIT_FOR_TRUE(done, 10000);
+  const auto [encrypt_err, encrypt_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        FileCryptoOperation::GetInstance(Channel()).EncryptDirectory(
+            {key}, src_dir, false, work_dir.path() + "/src.tar.gpg", done);
+      },
+      10000);
 
   QFile::setPermissions(src_dir + "/b.txt",
                         QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -1656,8 +1967,7 @@ TEST_P(GpgCoreEngineTest, KeyModelTraversalStress) {
     for (const auto& uid : k->UIDs()) {
       sink += uid.GetName().size() + uid.GetEmail().size() +
               uid.GetComment().size() + uid.GetUID().size();
-      auto sigs = uid.GetSignatures();
-      if (sigs != nullptr) sink += sigs->size();
+      sink += uid.GetSignatures().size();
     }
   }
 
@@ -1837,6 +2147,40 @@ TEST_P(GpgCoreEngineTest, GenerateDeleteChurnStress) {
 // `gpg --export-secret-subkeys FPR!...`: the chosen subkeys go out with their
 // secrets and the primary as a stub. Imported again, the key signs and decrypts
 // with them but holds no primary secret, on either engine.
+// A backup of keys none of which has a secret part here is their public keys,
+// on both engines. rPGP used to fail the whole export instead.
+TEST_P(GpgCoreEngineTest, ExportingAllOfPublicOnlyKeysGivesThePublicKeys) {
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  auto& io = KeyImportExportOperation::GetInstance(Channel());
+
+  auto key = GenerateFullKey("export_all_public_only");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  auto [pub_err, pub] = io.ExportKey(key, false, true, false);
+  ASSERT_TRUE(pub_err.Ok());
+  DeleteKey(key);
+
+  ASSERT_TRUE(io.ImportKey(pub) != nullptr);
+  repo.FlushKeyCache();
+  auto public_only = repo.GetKeyPtr(fpr);
+  ASSERT_TRUE(public_only != nullptr);
+  EXPECT_FALSE(public_only->IsPrivateKey());
+
+  const auto [err, data_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        io.ExportAllKeys({public_only}, true, true, done);
+      },
+      30000);
+  EXPECT_TRUE(err.Ok());
+  ASSERT_TRUE(data_object != nullptr && data_object->Check<GFBuffer>());
+  const auto exported =
+      ExtractParams<GFBuffer>(data_object, 0).ConvertToQByteArray();
+  EXPECT_TRUE(exported.startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----"));
+  EXPECT_FALSE(exported.contains("PRIVATE KEY BLOCK"));
+
+  DeleteKey(public_only);
+}
+
 TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
   auto& generation = KeyGenerationOperation::GetInstance(Channel());
   auto& repo = GpgKeyRepository::GetInstance(Channel());
@@ -1917,7 +2261,7 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
     ASSERT_TRUE(key != nullptr);
     EXPECT_TRUE(key->IsHasMasterKey()) << "the primary secret stays";
     for (const auto& sub : key->SubKeys()) {
-      EXPECT_TRUE(sub.IsSecretKey()) << sub.ID().toStdString();
+      EXPECT_TRUE(sub.IsPrivateKey()) << sub.ID().toStdString();
     }
     auto [after_err, full_after] = io.ExportKey(key, true, true, false);
     ASSERT_TRUE(after_err.Ok());
@@ -1939,7 +2283,7 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
       EXPECT_FALSE(key->IsHasMasterKey()) << "the primary is a stub";
       QStringList held;
       for (const auto& sub : key->SubKeys()) {
-        if (sub.IsSecretKey()) held << sub.Fingerprint();
+        if (sub.IsPrivateKey()) held << sub.Fingerprint();
       }
       auto sorted = wanted;
       sorted.sort();
@@ -1959,8 +2303,8 @@ TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
                 text, signature);
         ASSERT_TRUE(verify_err.Ok());
         auto verify_result = ExtractParams<GpgVerifyResult>(verified, 0);
-        ASSERT_FALSE(verify_result.GetSignature().empty());
-        EXPECT_EQ(verify_result.GetSignature().at(0).GetFingerprint().toUpper(),
+        ASSERT_FALSE(verify_result.Signatures().empty());
+        EXPECT_EQ(verify_result.Signatures().at(0).GetFingerprint().toUpper(),
                   sign_fpr.toUpper());
       }
     }

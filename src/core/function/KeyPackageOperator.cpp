@@ -44,6 +44,7 @@
 #include "core/GFCoreRust.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/utils/AsyncUtils.h"
+#include "core/utils/RustUtils.h"
 #endif
 
 namespace GpgFrontend {
@@ -64,11 +65,6 @@ auto StartsLikeV3(const QString& path) -> bool {
 }
 
 #ifdef HAS_RUST_SUPPORT
-
-auto AsRust(const GFBuffer& buffer) -> Rust::GfrBuffer {
-  return {reinterpret_cast<const uint8_t*>(buffer.Data()),
-          static_cast<uintptr_t>(buffer.Size())};
-}
 
 /// The engine's own reason for the last failure on this thread, if it gave
 /// one.
@@ -148,24 +144,30 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
             const GFBuffer& secret) -> std::tuple<QString, GFBuffer> {
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) {
-    return {{"Read Key Package Failed"}, {}};
+    return {QString{kKeyPackageReadError}, {}};
   }
 
   Rust::GfrKeypackHeaderC header{};
   Rust::GfrKeypack* pack = nullptr;
-  const auto status =
-      Rust::gfr_keypack_open(ReadKeyPackage, &file, AsRust(pin),
-                             AsRust(key_file), AsRust(secret), &header, &pack);
+  const auto status = Rust::gfr_keypack_open(
+      ReadKeyPackage, &file, AsRustBuffer(pin), AsRustBuffer(key_file),
+      AsRustBuffer(secret), &header, &pack);
   // Closed before the file it reads from.
   const auto close = qScopeGuard([&pack]() { Rust::gfr_keypack_close(pack); });
   if (status != Rust::GfrStatus::Success) {
-    auto detail = RustErrorDetail(u"Decrypt the Key Package Failed"_s);
+    // The stage, never the engine's sentence: the import wizards match the
+    // stage to say it in their words, and an engine sentence matched none.
+    LOG_W() << "cannot open the key package:"
+            << RustErrorDetail(u"no detail"_s);
     // A wrong PIN or key reads the same as with version 2, so the import
     // wizard asks for it again where it was typed.
     if (status == Rust::GfrStatus::ErrorWrongPassword) {
-      detail = u"Decrypt the Key of Key Package Failed"_s;
+      return {QString{kKeyPackageKeyFileDecryptError}, {}};
     }
-    return {detail, {}};
+    if (status == Rust::GfrStatus::ErrorDataCorrupted) {
+      return {QString{kKeyPackageContentDamagedError}, {}};
+    }
+    return {QString{kKeyPackageDecryptError}, {}};
   }
 
   // Every key, binary and back to back, as one keyring: listing and
@@ -180,7 +182,10 @@ auto OpenV3(const QString& path, const GFBuffer& pin, const GFBuffer& key_file,
     }
     Rust::gfr_keypack_free_key(&key);
     if (read != Rust::GfrStatus::Success) {
-      return {RustErrorDetail(u"Decrypt the Key Package Failed"_s), {}};
+      // The package opened, so what does not read is its content.
+      LOG_W() << "cannot read key" << i
+              << "of the key package:" << RustErrorDetail(u"no detail"_s);
+      return {QString{kKeyPackageContentDamagedError}, {}};
     }
   }
   return {QString{}, key_data};
@@ -244,7 +249,8 @@ auto ExportBlocksForPackage(int channel, const KeyPackageV3Request& request)
       uint8_t* open = nullptr;
       uintptr_t open_len = 0;
       const auto status = Rust::gfr_keypack_remove_key_password(
-          channel, AsRust(block), FetchPasswordCallback, &open, &open_len);
+          channel, AsRustBuffer(block), FetchPasswordCallback, &open,
+          &open_len);
       if (status != Rust::GfrStatus::Success || open == nullptr) {
         Rust::gfr_crypto_free_buffer(open, open_len);
         return {
@@ -309,13 +315,19 @@ void KeyPackageOperator::GenerateKeyPackage(const QString& key_package_path,
               return;
             }
 
-            auto succ = WriteFileGFBuffer(key_package_path, *encrypted);
+            // Both are sealed: on a file system without permissions (FAT on
+            // a USB stick) they are written all the same, and the dialog
+            // tells the user the folder is readable by others.
+            bool owner_only = false;
+            auto succ = WriteFileGFBufferOwnerOnlyIfPossible(
+                key_package_path, *encrypted, owner_only);
             if (!succ) {
               cb(-1, TransferParams(QString{"Write Key Package Failed"}));
               return;
             }
 
-            succ = WriteFileGFBuffer(key_path, *encrypted_phrase);
+            succ = WriteFileGFBufferOwnerOnlyIfPossible(
+                key_path, *encrypted_phrase, owner_only);
             if (!succ) {
               // A package without its key cannot be opened by anyone.
               QFile::remove(key_package_path);
@@ -338,7 +350,7 @@ auto KeyPackageOperator::ImportKeyPackage(const QString& key_package_path,
 
   auto p_info =
       KeyImportExportOperation::GetInstance(GetChannel()).ImportKey(key_data);
-  if (!p_info) return {{"Import Key Data in the Key Package Failed"}, {}};
+  if (!p_info) return {QString{kKeyPackageImportKeysError}, {}};
 
   return {QString{}, p_info};
 }
@@ -356,14 +368,14 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
 
   auto [succ_p, encrypted_passphrase] = ReadFileGFBuffer(key_path);
   if (!succ_p || encrypted_passphrase.Empty()) {
-    return {{"Read the Key of Key Package Failed"}, {}};
+    return {QString{kKeyPackageKeyFileReadError}, {}};
   }
 
 #ifdef HAS_RUST_SUPPORT
   if (const auto info = ReadV3Header(key_package_path)) {
     // Not handed to the version 2 reader, which would only say the PIN is
     // wrong however often it is typed.
-    if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
+    if (info->damaged) return {QString{kKeyPackageDamagedError}, {}};
     return OpenV3(key_package_path, pin, encrypted_passphrase, {});
   }
 #else
@@ -373,13 +385,13 @@ auto KeyPackageOperator::OpenKeyPackage(const QString& key_package_path,
 #endif
 
   auto [succ_e, encrypted] = ReadFileGFBuffer(key_package_path);
-  if (!succ_e || encrypted.Empty()) return {{"Read Key Package Failed"}, {}};
+  if (!succ_e || encrypted.Empty()) return {QString{kKeyPackageReadError}, {}};
 
   auto passphrase = GFBufferFactory::Decrypt(pin, encrypted_passphrase);
-  if (!passphrase) return {{"Decrypt the Key of Key Package Failed"}, {}};
+  if (!passphrase) return {QString{kKeyPackageKeyFileDecryptError}, {}};
 
   auto key_data = GFBufferFactory::Decrypt(*passphrase, encrypted);
-  if (!key_data) return {{"Decrypt the Key Package Failed"}, {}};
+  if (!key_data) return {QString{kKeyPackageDecryptError}, {}};
 
   return {QString{}, *key_data};
 }
@@ -447,12 +459,11 @@ auto KeyPackageOperator::ImportKeyPackageKeys(const GFBuffer& key_data,
       selected.Append("\n", 1);
     }
   }
-  if (selected.Empty())
-    return {{"No Selected Key Found in the Key Package"}, {}};
+  if (selected.Empty()) return {QString{kKeyPackageNoSelectedKeyError}, {}};
 
   auto p_info =
       KeyImportExportOperation::GetInstance(GetChannel()).ImportKey(selected);
-  if (!p_info) return {{"Import Key Data in the Key Package Failed"}, {}};
+  if (!p_info) return {QString{kKeyPackageImportKeysError}, {}};
 
   return {QString{}, p_info};
 }
@@ -494,7 +505,7 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   std::vector<Rust::GfrBuffer> rust_blocks;
   rust_blocks.reserve(blocks.size());
-  for (const auto& block : blocks) rust_blocks.push_back(AsRust(block));
+  for (const auto& block : blocks) rust_blocks.push_back(AsRustBuffer(block));
 
   const auto protection = [&]() {
     switch (request.protection) {
@@ -510,7 +521,8 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
 
   Rust::GfrKeypackWriteResultC written{};
   const auto status = Rust::gfr_keypack_write(
-      rust_blocks.data(), rust_blocks.size(), protection, AsRust(request.pin),
+      rust_blocks.data(), rust_blocks.size(), protection,
+      AsRustBuffer(request.pin),
       static_cast<uint64_t>(QDateTime::currentSecsSinceEpoch()), &written);
   const auto release = qScopeGuard(
       [&written]() { Rust::gfr_keypack_free_write_result(&written); });
@@ -525,37 +537,42 @@ auto KeyPackageOperator::GenerateKeyPackageV3Sync(
   // the header counts the ones it kept.
   out.left_out = std::max(0, static_cast<int>(blocks.size()) - info.key_count);
 
-  if (!WriteFileGFBuffer(
+  // Every file is meant for its owner only. A file system without
+  // permissions (FAT on a USB stick) cannot do that; the files are written
+  // all the same, and the caller tells the user when it was a key. On Windows
+  // the bits do not restrict reading at all
+  // (Platform::OwnerOnlyPermissionsAreEnforced()): the ACL of the folder the
+  // user picked decides, as it does for every file there.
+  bool owner_only = false;
+  if (!WriteFileGFBufferOwnerOnlyIfPossible(
           request.package_path,
           GFBuffer(reinterpret_cast<const char*>(written.package),
-                   written.package_len))) {
+                   written.package_len),
+          owner_only)) {
     out.error = u"Write Key Package Failed"_s;
     return out;
   }
-  if (written.key_file != nullptr &&
-      !WriteFileGFBuffer(
-          request.key_path,
-          GFBuffer(reinterpret_cast<const char*>(written.key_file),
-                   written.key_file_len))) {
-    out.error = u"Write the Key of Key Package Failed"_s;
-    return out;
+  if (written.key_file != nullptr) {
+    if (!WriteFileGFBufferOwnerOnlyIfPossible(
+            request.key_path,
+            GFBuffer(reinterpret_cast<const char*>(written.key_file),
+                     written.key_file_len),
+            owner_only)) {
+      out.error = u"Write the Key of Key Package Failed"_s;
+      return out;
+    }
+    if (!owner_only) out.key_not_owner_only = true;
   }
 
   if (written.plain_key != nullptr) {
     out.plain_key = GFBuffer(written.plain_key, std::strlen(written.plain_key));
     if (!request.key_path.isEmpty()) {
-      if (!WriteFileGFBuffer(request.key_path, out.plain_key)) {
+      if (!WriteFileGFBufferOwnerOnlyIfPossible(request.key_path, out.plain_key,
+                                                owner_only)) {
         out.error = u"Write the Key of Key Package Failed"_s;
         return out;
       }
-      // The key opens the package: readable by its owner only. A file
-      // system without permissions (FAT on a USB stick) refuses this; the
-      // key is written all the same, and the caller tells the user. On
-      // Windows the bits do not restrict reading at all
-      // (Platform::OwnerOnlyPermissionsAreEnforced()): the ACL of the folder
-      // the user picked decides, as it does for every file there.
-      if (!QFile::setPermissions(request.key_path,
-                                 QFile::ReadOwner | QFile::WriteOwner)) {
+      if (!owner_only) {
         LOG_W() << "cannot make the key package's key owner-only:"
                 << request.key_path;
         out.key_not_owner_only = true;
@@ -638,8 +655,8 @@ auto KeyPackageOperator::OpenPublicKeyPackage(const QString& key_package_path)
   return {u"Key package version 3 needs the rPGP engine"_s, {}};
 #else
   const auto info = ReadV3Header(key_package_path);
-  if (!info) return {u"Read Key Package Failed"_s, {}};
-  if (info->damaged) return {u"The Key Package Is Damaged"_s, {}};
+  if (!info) return {QString{kKeyPackageReadError}, {}};
+  if (info->damaged) return {QString{kKeyPackageDamagedError}, {}};
   if (info->NeedsKey()) return {u"The Key Package Needs Its Key"_s, {}};
   return OpenV3(key_package_path, {}, {}, {});
 #endif
@@ -651,7 +668,7 @@ auto KeyPackageOperator::HasExportableSecret(const GpgAbstractKey& key)
   if (gpg_key == nullptr || !gpg_key->IsPrivateKey()) return false;
   const auto subkeys = gpg_key->SubKeys();
   return std::any_of(subkeys.begin(), subkeys.end(), [](const GpgSubKey& sub) {
-    return sub.IsSecretKey() && !sub.IsCardKey();
+    return sub.IsPrivateKey() && !sub.IsCardKey();
   });
 }
 
@@ -665,7 +682,7 @@ auto KeyPackageOperator::GenerateKeyPackageName() -> QString {
  * @return QString key package name
  */
 auto KeyPackageOperator::generate_key_package_name() -> QString {
-  auto random = gb_fac_.RandomGpgZBasePassphase(31);
+  auto random = gb_fac_.RandomGpgZBasePassphase();
   if (!random) {
     LOG_E()
         << "generate random passphrase failed when generating key package name";

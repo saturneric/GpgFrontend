@@ -33,10 +33,13 @@
 #include <QSet>
 #include <QSortFilterProxyModel>
 
+#include "shell/rules/KeyCategoryRules.h"
+
 namespace GpgFrontend::Mobile {
 
 /// The built-in category of key groups, as the desktop's tab of them.
-inline constexpr const char* kKeyGroupCategory = "key_group";
+inline constexpr const char* kKeyGroupCategory =
+    BuiltinKeyCategoryIdOf(BuiltinKeyCategory::kKeyGroup);
 
 /**
  * @brief How two labels sort in a long list: numbers as numbers ("Key 2"
@@ -86,6 +89,11 @@ class KeyFilterModel : public QSortFilterProxyModel {
   Q_PROPERTY(QString category READ Category WRITE SetCategory NOTIFY
                  SignalFilterChanged)
   Q_PROPERTY(int count READ rowCount NOTIFY SignalCountChanged)
+  /// Why nothing is shown, decided as the desktop's key tables decide it
+  /// (Shell::ClassifyKeyTableEmptyState()): "" while something is, else
+  /// "keyring_empty", "no_search_match", "category_empty" (one of the
+  /// person's own categories) or "filtered_out".
+  Q_PROPERTY(QString emptyReason READ EmptyReason NOTIFY SignalCountChanged)
 
  public:
   explicit KeyFilterModel(QObject* parent = nullptr);
@@ -113,6 +121,8 @@ class KeyFilterModel : public QSortFilterProxyModel {
   [[nodiscard]] Q_INVOKABLE int rowCount(
       const QModelIndex& parent = {}) const override;
 
+  [[nodiscard]] auto EmptyReason() const -> QString;
+
  signals:
   void SignalSourceModelChanged();
   void SignalFilterChanged();
@@ -133,6 +143,9 @@ class KeyFilterModel : public QSortFilterProxyModel {
   bool with_groups_ = false;
   QString category_;
   QSet<QString> category_key_ids_;
+  /// The source's row changes, which can change EmptyReason() while the
+  /// rows shown do not.
+  QList<QMetaObject::Connection> source_connections_;
 
   void refilter();
 };

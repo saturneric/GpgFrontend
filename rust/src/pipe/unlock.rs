@@ -258,10 +258,10 @@ fn system_and_policy() -> Option<(Arc<dyn System>, Policy)> {
 
 fn say(message: impl std::fmt::Display) {
     RUN.with(|r| {
-        if let Some(run) = r.borrow_mut().as_mut() {
-            if !run.policy.quiet {
-                say::line(&mut *run.stderr, message);
-            }
+        if let Some(run) = r.borrow_mut().as_mut()
+            && !run.policy.quiet
+        {
+            say::line(&mut *run.stderr, message);
         }
     });
 }

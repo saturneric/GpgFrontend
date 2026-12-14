@@ -180,9 +180,7 @@ class FilePage : public QWidget {
   bool each_file_inside_ = false;  ///< Folders are encrypted file by file.
 
   int selected_count_ = 0;  ///< Size of the last reported selection.
-
-  QSet<QString>
-      last_volume_keys_;  ///< Volumes as of the last menu, to log changes.
+  bool listing_volumes_ = false;  ///< A volume listing is still running.
 
   /**
    * @brief Updates the available main-window file operations.
@@ -202,10 +200,19 @@ class FilePage : public QWidget {
   /**
    * @brief Rebuilds the mounted-volume popup menu, each time it is opened.
    *
-   * Each menu item stores the corresponding root path and navigates the file
-   * page to that path when triggered.
+   * The volumes are listed on a thread of their own and filled in when the
+   * listing ends; until then the menu says it is reading them.
    */
   void update_harddisk_menu();
+
+  /**
+   * @brief Fills the mounted-volume popup menu.
+   *
+   * @param volumes each volume's entry text and root path
+   * @param reading whether the volumes are still being listed
+   */
+  void fill_harddisk_menu(const QList<QPair<QString, QString>>& volumes,
+                          bool reading);
 
   /**
    * @brief Initializes visual style and basic widget behavior.
@@ -223,6 +230,9 @@ class FilePage : public QWidget {
    * lives on. Segments that carry no information are left out.
    */
   void update_status_strip();
+
+  /// @brief The counts alone, for a change that leaves the folder as it is.
+  void update_counts();
 };
 
 }  // namespace GpgFrontend::UI

@@ -41,26 +41,19 @@ auto DescribeKeyGroupMembership(int direct, int nested, int missing)
                                        "This group is empty.");
   }
 
-  // Spelled out per number instead of "%n key(s)": with no translator loaded
-  // Qt substitutes the count but keeps the literal "(s)", which reads as
-  // "1 key(s)". Same reasoning as KeySetExpireDateDialog.
+  // Plural forms: the English catalog, always installed beneath the chosen
+  // one, spells them out, so no "(s)" is ever shown. Each count is a plain
+  // variable: lupdate skips the whole file when one is a function call.
   QStringList parts;
 
   const auto keys = qMax(0, direct);
-  parts << (keys == 1 ? QCoreApplication::translate(
-                            "GpgFrontend::UI::KeyGroupMetadataRules", "1 key")
-                      : QCoreApplication::translate(
-                            "GpgFrontend::UI::KeyGroupMetadataRules", "%1 keys")
-                            .arg(keys));
+  parts << QCoreApplication::translate("GpgFrontend::UI::KeyGroupMetadataRules",
+                                       "%n key(s)", nullptr, keys);
 
   if (nested > 0) {
-    parts << (nested == 1 ? QCoreApplication::translate(
-                                "GpgFrontend::UI::KeyGroupMetadataRules",
-                                "1 nested group")
-                          : QCoreApplication::translate(
-                                "GpgFrontend::UI::KeyGroupMetadataRules",
-                                "%1 nested groups")
-                                .arg(nested));
+    parts << QCoreApplication::translate(
+        "GpgFrontend::UI::KeyGroupMetadataRules", "%n nested group(s)", nullptr,
+        nested);
   }
 
   const auto joiner = QCoreApplication::translate(
@@ -72,15 +65,10 @@ auto DescribeKeyGroupMembership(int direct, int nested, int missing)
                  .arg(summary);
 
   if (missing > 0) {
-    const auto warning = missing == 1
-                             ? QCoreApplication::translate(
-                                   "GpgFrontend::UI::KeyGroupMetadataRules",
-                                   "1 member is no longer in your keyring.")
-                             : QCoreApplication::translate(
-                                   "GpgFrontend::UI::KeyGroupMetadataRules",
-                                   "%1 members are no longer in your keyring.")
-                                   .arg(missing);
-    ret += " " + warning;
+    ret += " " + QCoreApplication::translate(
+                     "GpgFrontend::UI::KeyGroupMetadataRules",
+                     "%n member(s) are no longer in your keyring.", nullptr,
+                     missing);
   }
 
   return ret;
@@ -89,32 +77,9 @@ auto DescribeKeyGroupMembership(int direct, int nested, int missing)
 auto DescribeKeyGroupCreation(int keys) -> QString {
   const auto count = qMax(0, keys);
 
-  return count == 1 ? QCoreApplication::translate(
-                          "GpgFrontend::UI::KeyGroupMetadataRules",
-                          "1 checked key will be added to this group.")
-                    : QCoreApplication::translate(
-                          "GpgFrontend::UI::KeyGroupMetadataRules",
-                          "%1 checked keys will be added to this group.")
-                          .arg(count);
-}
-
-auto DescribeKeyGroupDeletion(const QString& name,
-                              const QStringList& parent_names) -> QString {
-  auto ret = QCoreApplication::translate(
-                 "GpgFrontend::UI::KeyGroupMetadataRules",
-                 "Delete the key group \"%1\"?\n\nThe group is removed. The "
-                 "keys in it are not touched and stay in your keyring.")
-                 .arg(name);
-
-  if (!parent_names.isEmpty()) {
-    ret +=
-        "\n\n" + QCoreApplication::translate(
-                     "GpgFrontend::UI::KeyGroupMetadataRules",
-                     "It is also a member of: %1. Those groups will lose it.")
-                     .arg(parent_names.join(", "));
-  }
-
-  return ret;
+  return QCoreApplication::translate(
+      "GpgFrontend::UI::KeyGroupMetadataRules",
+      "%n checked key(s) will be added to this group.", nullptr, count);
 }
 
 }  // namespace GpgFrontend::UI

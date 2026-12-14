@@ -33,8 +33,8 @@
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
 #include "core/model/KeyDatabaseInfo.h"
 #include "core/typedef/CoreTypedef.h"
+#include "shell/models/KeyDatabaseSettingsModel.h"
 #include "ui/dialog/WaitingDialog.h"
-#include "ui/dialog/settings/KeyDatabaseSettingsModel.h"
 
 class Ui_KeyDatabasesSettings;
 

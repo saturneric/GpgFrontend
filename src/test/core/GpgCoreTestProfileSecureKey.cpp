@@ -26,6 +26,7 @@
  *
  */
 
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include "GFCoreTest.h"
@@ -35,6 +36,7 @@
 #include "core/function/SecureRandomGenerator.h"
 #include "core/function/SystemSecretStore.h"
 #include "core/profile/ProfileAccessor.h"
+#include "core/profile/ProfileAreaTraits.h"
 #include "core/profile/ProfileLoader.h"
 #include "core/profile/ProfileSecureKeyManager.h"
 #include "core/profile/ProfileSession.h"
@@ -358,6 +360,9 @@ TEST(ProfileSecureKeyManagerTest, DataObjectRoundTripUsesLegacyKey) {
   auto& dao = DataObjectOperator::GetInstance();
 
   const GFBuffer payload("legacy-key-round-trip");
+  // The open profile is the user's own on an unsharded run.
+  const auto forget =
+      qScopeGuard([&dao] { dao.RemoveDataObj("app_secure_key_test"); });
   const auto ref = dao.StoreSecDataObj("app_secure_key_test", payload);
   ASSERT_FALSE(ref.isEmpty());
 
@@ -413,51 +418,6 @@ TEST(ProfileSecureKeyManagerTest, IsEncryptedBufferDetectsContainer) {
   auto corrupted = *encrypted;
   corrupted.Data()[0] = 'X';
   EXPECT_FALSE(AESCryptoHelper::IsEncryptedBuffer(corrupted));
-}
-
-/**
- * The Argon2id helper backs the weekly rotating key, so it must be
- * deterministic and validate its inputs rather than producing a weak key.
- */
-TEST(ProfileSecureKeyManagerTest, DeriveKeyArgon2IsDeterministic) {
-  const GFBuffer passphrase("a-passphrase");
-
-  auto salt = GFBufferFactory::ToSha256(GFBuffer("salt-source"));
-  ASSERT_TRUE(salt.has_value());
-  const auto salt16 = salt->Left(16);
-
-  // Keep the cost low: this test is about behaviour, not hardness.
-  auto a = AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 8192, 1);
-  ASSERT_TRUE(a.has_value());
-  EXPECT_EQ(a->Size(), 32U);
-
-  auto b = AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 8192, 1);
-  ASSERT_TRUE(b.has_value());
-  EXPECT_EQ(*a, *b);
-
-  auto other = AESCryptoHelper::DeriveKeyArgon2(GFBuffer("different"), salt16,
-                                                32, 1, 8192, 1);
-  ASSERT_TRUE(other.has_value());
-  EXPECT_NE(*a, *other);
-}
-
-TEST(ProfileSecureKeyManagerTest, DeriveKeyArgon2RejectsBadParameters) {
-  auto salt = GFBufferFactory::ToSha256(GFBuffer("salt-source"));
-  ASSERT_TRUE(salt.has_value());
-  const auto salt16 = salt->Left(16);
-  const GFBuffer passphrase("a-passphrase");
-
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 0, 1, 8192, 1));
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 0, 8192, 1));
-  EXPECT_FALSE(
-      AESCryptoHelper::DeriveKeyArgon2(passphrase, salt16, 32, 1, 0, 1));
-
-  // libsodium fixes the salt length; a short salt must be refused rather than
-  // silently padded.
-  EXPECT_FALSE(AESCryptoHelper::DeriveKeyArgon2(passphrase, GFBuffer("short"),
-                                                32, 1, 8192, 1));
 }
 
 // --- wrap state machine -----------------------------------------------------
@@ -1934,6 +1894,7 @@ class ProbedSecretStore final : public SystemSecretStore {
     ++write_calls;
     entries.insert(account, secret);
     last_error.clear();
+    if (after_write) std::exchange(after_write, nullptr)();
     return true;
   }
   auto Remove(const QString& account) -> bool override {
@@ -1942,6 +1903,8 @@ class ProbedSecretStore final : public SystemSecretStore {
     return true;
   }
 
+  /// Runs once, inside the next Write(): another process at that moment.
+  std::function<void()> after_write;
   SecretStoreAvailability availability;
   QMap<QString, GFBuffer> entries;
   SecretReadStatus read_status = SecretReadStatus::kOK;
@@ -1969,6 +1932,25 @@ TEST(SecretStoreProbeTest, TheReasonSurvivesTheCleanup) {
   EXPECT_EQ(probe.detail, u"read refused"_s);
   EXPECT_TRUE(store.LastError().isEmpty());
   EXPECT_TRUE(store.entries.isEmpty());
+}
+
+/**
+ * Every window and profile of one build probes the same service. A probe that
+ * runs between another's write and its read-back must not make that one
+ * fail: a failed read-back is definite, and keeps the store off for the
+ * whole session.
+ */
+TEST(SecretStoreProbeTest, TwoProbesAtOnceDoNotFailEachOther) {
+  ProbedSecretStore store;
+  SecretProbeResult inner{};
+  store.after_write = [&]() { inner = ProbeSystemSecretStoreDetailed(store); };
+
+  const auto outer = ProbeSystemSecretStoreDetailed(store);
+
+  EXPECT_TRUE(inner.ok) << inner.detail.toStdString();
+  EXPECT_TRUE(outer.ok) << outer.detail.toStdString();
+  EXPECT_EQ(store.write_calls, 2);
+  EXPECT_TRUE(store.entries.isEmpty()) << "each probe removes its own entry";
 }
 
 /**
@@ -2295,6 +2277,79 @@ TEST(AppSecureKeyRotationTest, RotatedKeysAreReadableWithoutRotating) {
   // Reading only: new objects still go under the root key.
   EXPECT_EQ(single.ActiveKeyId(),
             ProfileSecureKeyManager::CalculateKeyId({}, single.RootKey()));
+}
+
+namespace {
+
+/// A profile folder whose secure area takes app.key and refuses every other
+/// key file, as a full or read-only disk would at the start of a week.
+class RotatedKeyRefusingAccessor final : public FsProfileAccessor {
+ public:
+  using FsProfileAccessor::FsProfileAccessor;
+
+  auto Write(ProfileArea area, const QString& name, const GFBuffer& value)
+      -> bool override {
+    if (area == ProfileArea::kSecure && name.endsWith(u".key"_s) &&
+        name != QLatin1StringView(kProfileRootKeyName)) {
+      return false;
+    }
+    return FsProfileAccessor::Write(area, name, value);
+  }
+};
+
+}  // namespace
+
+/**
+ * A rotated key whose file could not be written is not made active: the next
+ * period finds rotated keys by their files alone, so whatever this session
+ * wrote under it would lose its key then.
+ */
+TEST(AppSecureKeyRotationTest, ARotatedKeyWithNoFileIsNotMadeActive) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<RotatedKeyRefusingAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load({}, {}, true).Ok());
+  EXPECT_EQ(keys.ActiveKeyId(),
+            ProfileSecureKeyManager::CalculateKeyId({}, keys.RootKey()));
+  EXPECT_EQ(accessor->List(ProfileArea::kSecure, u"*.key"_s),
+            QStringList{QString::fromLatin1(kProfileRootKeyName)});
+}
+
+/**
+ * Nor is one whose file is there but does not open to it. The file is left as
+ * it is, and the key still opens what this period wrote before.
+ */
+TEST(AppSecureKeyRotationTest, ARotatedKeyWhoseFileDoesNotOpenIsNotMadeActive) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  auto accessor =
+      QSharedPointer<FsProfileAccessor>::create(dir.path(), QString{});
+  ASSERT_TRUE(accessor->Ensure(ProfileArea::kSecure));
+
+  GFBuffer rotated_id;
+  {
+    ProfileSecureKeyManager rotating(accessor);
+    ASSERT_TRUE(rotating.Load({}, {}, true).Ok());
+    rotated_id = rotating.ActiveKeyId();
+  }
+  const auto name =
+      rotated_id.ConvertToQByteArray().toHex().left(16) + u".key"_s;
+  const GFBuffer damaged(QByteArray("not the key"));
+  ASSERT_TRUE(accessor->Write(ProfileArea::kSecure, name, damaged));
+
+  ProfileSecureKeyManager keys(accessor);
+  ASSERT_TRUE(keys.Load({}, {}, true).Ok());
+  EXPECT_EQ(keys.ActiveKeyId(),
+            ProfileSecureKeyManager::CalculateKeyId({}, keys.RootKey()));
+  EXPECT_FALSE(keys.KeyById(rotated_id).Empty());
+
+  auto stored = accessor->Read(ProfileArea::kSecure, name);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(*stored, damaged);
 }
 
 /**

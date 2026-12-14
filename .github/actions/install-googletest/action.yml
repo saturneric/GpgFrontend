@@ -1,0 +1,58 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The one GoogleTest the test jobs build against, made the same way everywhere:
+# the pinned release, shared libraries, installed under the home directory, and
+# found through GTest_ROOT. Kept beside install-qt6 so the Gitea and GitHub
+# workflows share it; bump the version here and only here.
+#
+# Under the home directory rather than /usr/local, so neither the build nor the
+# cache restore needs root. The test binaries find the shared libraries
+# through the run path CMake gives them in the build tree.
+name: Install GoogleTest
+description: Build the pinned GoogleTest once and reuse it from the cache.
+
+inputs:
+  cache:
+    description: Whether to keep the installed GoogleTest in the actions cache.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore GoogleTest
+      id: cache-gtest
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+      with:
+        path: ~/.local/googletest-1.15.0
+        key: ${{ runner.os }}-${{ runner.arch }}-googletest-1.15.0-shared
+
+    - name: Build GoogleTest 1.15.0
+      if: steps.cache-gtest.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        src="$RUNNER_TEMP/googletest-src"
+        rm -rf -- "$src"
+        git clone --depth 1 --branch v1.15.0 \
+          https://github.com/google/googletest.git "$src"
+        cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
+          -DBUILD_SHARED_LIBS=ON \
+          -DCMAKE_INSTALL_PREFIX="$HOME/.local/googletest-1.15.0"
+        cmake --build "$src/build" --parallel
+        cmake --install "$src/build"
+
+    - name: Save GoogleTest
+      if: >-
+        steps.cache-gtest.outputs.cache-hit != 'true' && inputs.cache == 'true'
+        && github.event_name != 'pull_request'
+      uses: actions/cache/save@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+      with:
+        path: ~/.local/googletest-1.15.0
+        key: ${{ steps.cache-gtest.outputs.cache-primary-key }}
+
+    # find_package(GTest) reads <PackageName>_ROOT from the environment.
+    - name: Point CMake at GoogleTest
+      shell: bash
+      run: echo "GTest_ROOT=$HOME/.local/googletest-1.15.0" >> "$GITHUB_ENV"

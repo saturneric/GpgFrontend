@@ -385,6 +385,76 @@ function(gf_git_version source_dir)
   _gf_version_publish("0.0.0-unknown" "${_commit}" "unknown" "")
 endfunction()
 
+# The files git changes when the answer above may change: HEAD (a checkout or
+# a commit on a detached HEAD), the branch it names (a commit), packed-refs and
+# the tags directory (a new or fetched tag). The configure step depends on
+# them, so a rebuilt work tree does not keep reporting the commit it was first
+# configured at. Empty where the version does not come from the work tree: an
+# override, a given commit, a source archive. A dirty work tree is not
+# followed: that would reconfigure on every edit.
+#
+# HEAD lives in the work tree's own git directory and the refs in the common
+# one, which differ for a linked work tree (git worktree add).
+function(gf_git_version_inputs source_dir out)
+  set(${out} "" PARENT_SCOPE)
+  if(NOT GIT_EXECUTABLE OR NOT EXISTS "${source_dir}/.git"
+     OR (DEFINED GPGFRONTEND_VERSION_OVERRIDE
+         AND NOT GPGFRONTEND_VERSION_OVERRIDE STREQUAL "")
+     OR (DEFINED GPGFRONTEND_VERSION_REV
+         AND NOT GPGFRONTEND_VERSION_REV STREQUAL ""))
+    return()
+  endif()
+
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" rev-parse --git-dir --git-common-dir
+    WORKING_DIRECTORY "${source_dir}"
+    OUTPUT_VARIABLE _dirs
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE _rc
+    ERROR_QUIET)
+  if(NOT _rc EQUAL 0)
+    return()
+  endif()
+  string(REPLACE "\n" ";" _dirs "${_dirs}")
+  list(LENGTH _dirs _n)
+  if(NOT _n EQUAL 2)
+    return()
+  endif()
+  list(GET _dirs 0 _git_dir)
+  list(GET _dirs 1 _common_dir)
+  get_filename_component(_git_dir "${_git_dir}" ABSOLUTE
+    BASE_DIR "${source_dir}")
+  get_filename_component(_common_dir "${_common_dir}" ABSOLUTE
+    BASE_DIR "${source_dir}")
+
+  set(_inputs "${_git_dir}/HEAD")
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" symbolic-ref -q HEAD
+    WORKING_DIRECTORY "${source_dir}"
+    OUTPUT_VARIABLE _branch_ref
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+  set(_candidates "${_common_dir}/packed-refs" "${_common_dir}/refs/tags")
+  # A branch kept only in packed-refs gets its loose file at its next commit,
+  # which no dependency on a file that did not exist would notice: its
+  # directory is followed instead, until the loose file is there.
+  if(NOT _branch_ref STREQUAL "")
+    if(EXISTS "${_common_dir}/${_branch_ref}")
+      list(APPEND _candidates "${_common_dir}/${_branch_ref}")
+    else()
+      get_filename_component(_ref_dir "${_common_dir}/${_branch_ref}"
+        DIRECTORY)
+      list(APPEND _candidates "${_ref_dir}")
+    endif()
+  endif()
+  foreach(_candidate IN LISTS _candidates)
+    if(EXISTS "${_candidate}")
+      list(APPEND _inputs "${_candidate}")
+    endif()
+  endforeach()
+  set(${out} "${_inputs}" PARENT_SCOPE)
+endfunction()
+
 # Script mode: print what a build of this tree would call itself.
 if(CMAKE_SCRIPT_MODE_FILE AND CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
   if(NOT DEFINED GF_SOURCE_DIR)

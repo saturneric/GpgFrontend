@@ -121,6 +121,10 @@ class GF_UI_EXPORT GeneralWizard : public QWizard {
   /// change has been laid out first.
   void RefitPages();
 
+  /// @brief Remember the geometry now. done() does so only while the wizard
+  /// is visible, so a wizard that hides itself first calls this before.
+  void save_geometry();
+
  private:
   QString name_;
   bool first_show_handled_ = false;
@@ -139,8 +143,6 @@ class GF_UI_EXPORT GeneralWizard : public QWizard {
   /// never allow less. An estimated size is fitted exactly, both ways; a size
   /// the user chose is only ever grown.
   void fit_tallest_page();
-
-  void save_geometry();
 };
 
 }  // namespace GpgFrontend::UI

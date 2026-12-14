@@ -33,6 +33,7 @@
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/OpenPGPContext.h"
+#include "core/model/GFDataExchanger.h"
 #include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
@@ -54,6 +55,42 @@ TEST_F(GpgCoreTest, GpgDataTest) {
   ASSERT_EQ(out_buffer.Size(), 64);
 }
 
+// gpg's output is read back in one piece. It was appended 4 KiB at a time,
+// each append copying and wiping all read so far: 16 MiB took 12 s.
+TEST_F(GpgCoreTest, GpgDataReadsLargeOutputInOnePassTest) {
+  QByteArray input(16 * 1024 * 1024 + 123, Qt::Uninitialized);
+  for (qsizetype i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<char>(i * 31 + 7);
+  }
+  GpgData data(input.constData(), input.size());
+
+  QElapsedTimer timer;
+  timer.start();
+  auto out_buffer = data.Read2GFBuffer();
+  EXPECT_LT(timer.elapsed(), 3000);
+
+  ASSERT_EQ(out_buffer.Size(), static_cast<size_t>(input.size()));
+  EXPECT_TRUE(out_buffer.ConvertToQByteArray() == input);
+
+  // Read again from the start: the same bytes, not what is left after them.
+  EXPECT_EQ(data.Read2GFBuffer().Size(), static_cast<size_t>(input.size()));
+
+  GpgData empty;
+  EXPECT_TRUE(empty.Read2GFBuffer().Empty());
+}
+
+// The data's release callback closes the exchanger. With the data holding
+// the only reference, the exchanger used to be freed before that callback ran
+// (an ASan build reports the use after free).
+TEST_F(GpgCoreTest, GpgDataClosesItsOnlyExchangerBeforeLettingItGo) {
+  auto exchanger = CreateStandardGFDataExchanger();
+  const QWeakPointer<GFDataExchanger> weak = exchanger;
+  {
+    GpgData data(std::move(exchanger));
+  }
+  EXPECT_TRUE(weak.isNull());
+}
+
 TEST_F(GpgCoreTest, GpgKeyTest) {
   auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
                  .GetKey("9490795B78F8AFE9F93BD09281704859182661FB");
@@ -73,10 +110,10 @@ TEST_F(GpgCoreTest, GpgKeyTest) {
   ASSERT_FALSE(key.IsHasEncrCap());
   ASSERT_FALSE(key.IsHasSignCap());
   ASSERT_FALSE(key.IsHasAuthCap());
-  ASSERT_FALSE(key.IsHasActualCertCap());
-  ASSERT_FALSE(key.IsHasActualEncrCap());
-  ASSERT_FALSE(key.IsHasActualSignCap());
-  ASSERT_FALSE(key.IsHasActualAuthCap());
+  ASSERT_FALSE(key.IsHasCertCap());
+  ASSERT_FALSE(key.IsHasEncrCap());
+  ASSERT_FALSE(key.IsHasSignCap());
+  ASSERT_FALSE(key.IsHasAuthCap());
 
   ASSERT_EQ(key.Name(), "GpgFrontendTest");
   ASSERT_TRUE(key.Comment().isEmpty());
@@ -187,8 +224,8 @@ TEST_F(GpgCoreTest, GpgKeySignatureTest) {
   auto& uid = uids.front();
 
   auto signatures = uid.GetSignatures();
-  ASSERT_EQ(signatures->size(), 1);
-  auto& signature = signatures->front();
+  ASSERT_EQ(signatures.size(), 1);
+  auto& signature = signatures.front();
 
   ASSERT_EQ(signature.GetName(), "GpgFrontendTest");
   ASSERT_TRUE(signature.GetComment().isEmpty());
@@ -425,13 +462,47 @@ TEST_F(GpgCoreTest, GpgKeyTableModelExpireColumnData) {
         .toString();
   };
 
+  // The column shows the local date, as the key's expiry is a local time.
   const auto expected = QLocale().toString(
-      QDateTime::fromString("2023-09-05T04:00:00Z", Qt::ISODate), "yyyy-MM-dd");
+      QDateTime::fromString("2023-09-05T04:00:00Z", Qt::ISODate).toLocalTime(),
+      "yyyy-MM-dd");
   EXPECT_EQ(cell(8), expected);
   EXPECT_NE(cell(8), QObject::tr("Never"));
   // Renumbering guard: Algorithm and Comment must still land where expected.
   EXPECT_EQ(cell(9), "RSA3072");
   EXPECT_TRUE(cell(11).isEmpty());
+}
+
+// SubKeys() lists the primary key first. The Subkey(s) column counted it, and
+// its tooltip listed the primary's own ID as a subkey; the key tree leaves it
+// out.
+TEST_F(GpgCoreTest, GpgKeyTableModelSubkeysLeaveOutThePrimary) {
+  auto model = MakeGpgKeyTableModel(kGpgFrontendDefaultChannel);
+  ASSERT_TRUE(model != nullptr);
+
+  int target_row = -1;
+  for (int r = 0; r < model->rowCount({}); ++r) {
+    if (model->data(model->index(r, 6, {}), Qt::DisplayRole).toString() ==
+        "81704859182661FB") {
+      target_row = r;
+      break;
+    }
+  }
+  ASSERT_GE(target_row, 0);
+  // The primary key and one subkey.
+  const auto key = GpgKeyRepository::GetInstance(kGpgFrontendDefaultChannel)
+                       .GetKey("9490795B78F8AFE9F93BD09281704859182661FB");
+  ASSERT_EQ(key.SubKeys().size(), 2);
+  const auto subkey_id = key.SubKeys().at(1).ID();
+
+  const auto index = model->index(target_row, 10, {});
+  EXPECT_EQ(model->data(index, Qt::DisplayRole).toInt(), 1);
+  EXPECT_EQ(model->data(index, GpgKeyTableModel::kSortKeyRole).toInt(), 1);
+
+  const auto tooltip = model->data(index, Qt::ToolTipRole).toString();
+  EXPECT_TRUE(tooltip.contains(subkey_id)) << tooltip.toStdString();
+  EXPECT_FALSE(tooltip.contains(u"- ID: 81704859182661FB"_s))
+      << tooltip.toStdString();
 }
 
 // Key status used to be conveyed by the row background tint alone: not

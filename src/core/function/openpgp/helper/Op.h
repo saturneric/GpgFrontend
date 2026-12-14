@@ -155,21 +155,6 @@ auto NotSupportedResult() -> Ret {
 }
 
 /**
- * @brief Dispatch a call to the engine-specific implementation in @p table
- * (context overload).
- *
- * Iterates the impl table and invokes the first entry whose engine matches
- * @p ctx.Engine(). Asserts and returns a default if no match is found.
- *
- * @tparam Table impl table type (EngineOpImplTable)
- * @tparam Args  additional argument types
- * @param ctx   OpenPGP context supplying the active engine
- * @param table dispatch table of (engine, function) pairs
- * @param args  arguments forwarded to the selected implementation
- * @return return value of the selected implementation, or NotSupportedResult()
- * on mismatch
- */
-/**
  * @brief Answer every operation callback among @p args with kNOT_SUPPORTED.
  *
  * An operation that reports through a callback instead of its return value
@@ -192,6 +177,21 @@ void AnswerCallbacksNotSupported(const Args&... args) {
   (answer(args), ...);
 }
 
+/**
+ * @brief Dispatch a call to the engine-specific implementation in @p table
+ * (context overload).
+ *
+ * Iterates the impl table and invokes the first entry whose engine matches
+ * @p ctx.Engine(). Asserts and returns a default if no match is found.
+ *
+ * @tparam Table impl table type (EngineOpImplTable)
+ * @tparam Args  additional argument types
+ * @param ctx   OpenPGP context supplying the active engine
+ * @param table dispatch table of (engine, function) pairs
+ * @param args  arguments forwarded to the selected implementation
+ * @return return value of the selected implementation, or NotSupportedResult()
+ * on mismatch
+ */
 template <typename Table, typename... Args>
 auto DispatchByEngine(OpenPGPContext& ctx, const Table& table, Args&&... args)
     -> decltype(std::declval<typename Table::value_type::second_type>()(
@@ -336,11 +336,12 @@ struct DispatchOpTraitsRaw<Derived, OpTag, R (*)(Args...)>
  * signature. The variadic arguments are {engine, &impl_fn} pairs forming the
  * dispatch table.
  *
- * Usage:
+ * Usage (the GnuPG row goes through GF_GNUPG_IMPL so an rPGP-only build
+ * compiles, and FN_REF names an implementation every build has):
  * @code
- * GF_DEF_OP_IMPL_TRAITS(MyOpTag, &MyOpGnuPGImpl,
- *     {OpenPGPEngine::kGNUPG, &MyOpGnuPGImpl},
- *     {OpenPGPEngine::kRPGP,  &MyOpRpgpImpl});
+ * GF_DEF_OP_IMPL_TRAITS(MyOpTag, &MyOpRpgpImpl,
+ *     {OpenPGPEngine::kRPGP, &MyOpRpgpImpl},
+ *     GF_GNUPG_IMPL(&FromGnuPGImpl<&MyOpGnuPGImpl>::Call));
  * @endcode
  */
 #define GF_DEF_OP_IMPL_TRAITS(TAG, FN_REF, ...)                        \

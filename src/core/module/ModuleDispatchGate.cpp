@@ -85,6 +85,11 @@ auto ModuleDispatchGate::InFlight() -> int {
   return in_flight_;
 }
 
+auto ModuleDispatchGate::HeldByCurrentThread() const -> int {
+  // Thread-local, and written only by this thread: no lock needed.
+  return HeldByThisThread().value(this, 0);
+}
+
 auto ModuleDispatchGate::WaitQuiescent(int timeout_ms) -> bool {
   QMutexLocker locker(&mutex_);
 
@@ -115,6 +120,14 @@ auto ModuleEntryGate(const QString& module_id) -> ModuleDispatchGate& {
   auto& gate = gates[module_id];
   if (gate == nullptr) gate = std::make_shared<ModuleDispatchGate>();
   return *gate;
+}
+
+void ReportModuleException(const QString& module_id, const char* where,
+                           const char* what) {
+  LOG_W() << "module" << module_id << "raised an exception in" << where
+          << "- stopped at the module boundary:"
+          << (what != nullptr ? QString::fromUtf8(what)
+                              : QStringLiteral("not a std::exception"));
 }
 
 }  // namespace GpgFrontend::Module

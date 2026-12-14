@@ -57,13 +57,12 @@ auto SetSignersGnuPGImpl(OpenPGPContext& ctx_,
   // still reported as a success. Every requested key has to make it in.
   auto keys = ConvertKey2GpgKeyList(ctx_.GetChannel(), signers);
 
-  QSet<QString> converted;
-  for (const auto& key : keys) converted.insert(key->ID());
   for (const auto& signer : signers) {
     if (signer == nullptr) return GPG_ERR_NO_SECKEY;
-    // a disabled key is dropped by the conversion above
-    if (signer->KeyType() == GpgAbstractKeyType::kGPG_KEY &&
-        !converted.contains(signer->ID())) {
+    // The conversion drops a disabled key, and takes a subkey for the key
+    // pair carrying it.
+    if (signer->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP &&
+        ConvertKey2GpgKeyList(ctx_.GetChannel(), {signer}).isEmpty()) {
       LOG_W() << "signer cannot be used:" << signer->ID();
       gpgme_signers_clear(ctx);
       return GPG_ERR_NO_SECKEY;
@@ -93,21 +92,10 @@ auto EncryptGnuPGImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                       const DataObjectPtr& data_object) -> GpgError {
   auto& g_ctx = GpgCtx(ctx_);
 
-  // Converting leaves disabled and missing keys out without a word, and the
-  // message would go out without them.
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable), GFBuffer()});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
+  // Disabled keys and missing group members were refused before the engine
+  // was asked (MessageCryptoOperation's guard).
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   GpgData data_in(in_buffer);
   GpgData data_out;
@@ -221,15 +209,6 @@ auto VerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
   GpgData data_in(in_buffer);
   GpgData data_out;
 
-  // gpg verifies the armored block and skips anything around it, and the
-  // verdict would then stand next to text nobody signed.
-  if (sig_buffer.Empty() &&
-      HasTextOutsideSignedArmor(in_buffer.ConvertToQByteArray())) {
-    LOG_W() << "refusing to verify: the input has text outside its signature";
-    data_object->Swap({GpgVerifyResult(GFVerifyResult{}), GFBuffer()});
-    return GPG_ERR_BAD_DATA;
-  }
-
   if (!sig_buffer.Empty()) {
     GpgData sig_data(sig_buffer);
     err = CheckGpgError(
@@ -259,19 +238,8 @@ auto EncryptSignGnuPGImpl(OpenPGPContext& ctx_,
   GpgError err;
   auto& g_ctx = GpgCtx(ctx_);
 
-  if (const auto unusable = UnusableRecipientsResult(ctx_.GetChannel(), keys);
-      !unusable.invalid_recipients.isEmpty()) {
-    data_object->Swap({GpgEncryptResult(unusable),
-                       GpgSignResult(GFSignResult{}), GFBuffer()});
-    return GPG_ERR_UNUSABLE_PUBKEY;
-  }
   auto recipients = Convert2GpgKeyList(ctx_.GetChannel(), keys);
-  QList<gpgme_key_t> gpg_recipients;
-  for (const auto& key : recipients) {
-    LOG_D() << "recipient key fpr: " << key.Fingerprint();
-    gpg_recipients.push_back(GpgmeKeyOf(key));
-  }
-  gpg_recipients.push_back(nullptr);
+  auto gpg_recipients = GpgmeKeyArray(recipients);
 
   err = SetSignersGnuPGImpl(ctx_, signers, ascii);
   if (err != GPG_ERR_NO_ERROR) {
@@ -314,19 +282,6 @@ auto DecryptVerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
   });
 
   return err;
-}
-
-auto GetSignersGnuPGImpl(OpenPGPContext& ctx_, bool ascii) -> KeyArgsList {
-  auto& g_ctx = GpgCtx(ctx_);
-  auto* ctx = ascii ? g_ctx.DefaultContext() : g_ctx.BinaryContext();
-
-  auto count = gpgme_signers_count(ctx);
-  auto signers = KeyArgsList{};
-  for (auto i = 0U; i < count; i++) {
-    auto key = GpgKey(AdoptGpgmeKey(gpgme_signers_enum(ctx, i)));
-    signers.push_back(GpgKey(key));
-  }
-  return signers;
 }
 
 }  // namespace GpgFrontend

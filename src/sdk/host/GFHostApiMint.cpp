@@ -263,7 +263,7 @@ auto BeginCall(GFHostContextRef ctx, uint32_t capability,
       // release cannot land between the check and the call being recorded.
       record->in_flight++;
       HeldByThisThread()[record]++;
-      return CallTicket{record, record->module_id.constData()};
+      return CallTicket{record, record->module_id.constData(), record->granted};
     }
   }
   LogRefusal(status, ctx, capability, granted, entry_point);
@@ -288,6 +288,13 @@ auto ContextModuleId(GFHostContextRef ctx) -> QString {
   ContextRecord* record = nullptr;
   StatusLocked(ctx, 0, &record);
   return record == nullptr ? QString() : QString::fromUtf8(record->module_id);
+}
+
+auto ContextLiveModuleId(GFHostContextRef ctx) -> QString {
+  QMutexLocker locker(&Reg().mutex);
+  ContextRecord* record = nullptr;
+  if (StatusLocked(ctx, 0, &record) != HostContextStatus::kOK) return {};
+  return QString::fromUtf8(record->module_id);
 }
 
 auto ContextGranted(GFHostContextRef ctx) -> uint32_t {

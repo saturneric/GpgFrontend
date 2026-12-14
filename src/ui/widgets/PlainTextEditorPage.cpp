@@ -35,8 +35,6 @@
 
 #include "core/function/GFBufferFactory.h"
 #include "core/model/SettingsObject.h"
-#include "core/thread/FileReadTask.h"
-#include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/MemoryUtils.h"
 #include "sdk/GFSDKTypes.h"
 #include "ui/function/AppearanceFont.h"
@@ -60,6 +58,62 @@ constexpr int kSha256LargeDelayMs = 2500;
 constexpr int kLargeDocumentChars = 256 * 1024;
 /// How soon after an edit a module-persisted view's record is pulled.
 constexpr int kModuleSnapshotMs = 3000;
+
+/**
+ * @brief Dims the armor of a clear-signed message: its header lines, up to the
+ * blank line, and its signature block.
+ *
+ * Block by block, with where the block ends as its state, so an edit
+ * re-reads only what it touched. The grey is the page's muted text colour at
+ * the time it is painted.
+ */
+class ArmorHighlighter : public QSyntaxHighlighter {
+ public:
+  ArmorHighlighter(QPlainTextEdit *view, QWidget *palette_source)
+      : QSyntaxHighlighter(view->document()),
+        view_(view),
+        palette_source_(palette_source) {}
+
+ protected:
+  void highlightBlock(const QString &text) override {
+    // Where the previous block left off; -1 for the first one.
+    constexpr int kOutside = 0;
+    constexpr int kHeader = 1;
+    constexpr int kSignature = 2;
+    const int previous = std::max(previousBlockState(), kOutside);
+
+    int state = previous;
+    bool dim = true;
+    if (previous == kOutside) {
+      if (text.startsWith(QLatin1String(GpgFrontend::kPgpSignedBegin))) {
+        state = kHeader;
+      } else if (text.startsWith(
+                     QLatin1String(GpgFrontend::kPgpSignatureBegin))) {
+        state = kSignature;
+      } else {
+        dim = false;
+      }
+    } else if (previous == kHeader && text.isEmpty()) {
+      // The blank line ends the header; the signed text follows.
+      state = kOutside;
+      dim = false;
+    } else if (previous == kSignature &&
+               text.startsWith(QLatin1String(GpgFrontend::kPgpSignatureEnd))) {
+      state = kOutside;
+    }
+    setCurrentBlockState(state);
+    if (!dim) return;
+
+    QTextCharFormat format;
+    format.setForeground(MutedTextColor(palette_source_->palette()));
+    format.setFontPointSize(std::max(8, view_->font().pointSize() - 1));
+    setFormat(0, static_cast<int>(text.size()), format);
+  }
+
+ private:
+  QPlainTextEdit *view_;
+  QWidget *palette_source_;
+};
 
 }  // namespace
 
@@ -127,7 +181,7 @@ void PlainTextEditorPage::init_editor_style() {
   ui_->textPage->setUndoRedoEnabled(true);
   ui_->textPage->setCursorWidth(2);
 
-  AppearanceSO appearance(SettingsObject("general_settings_state"));
+  AppearanceSO appearance(SettingsObject(AppearanceSO::kName));
 
   QFont const editor_font = ResolveAppearanceFont(
       appearance.text_editor_font_family, appearance.text_editor_font_size);
@@ -308,14 +362,56 @@ void PlainTextEditorPage::load_bytes_into_editor(const QByteArray &bytes) {
   ui_->textPage->setPlainText(QString::fromUtf8(bytes));
 }
 
+void PlainTextEditorPage::supersede_file_read() {
+  if (read_done_) return;
+  // Filled some other way (a module, an operation's result) while its file
+  // was still being read. What it holds now is what it shows: the loading
+  // state ends here, and the file's bytes are dropped when they arrive (see
+  // LoadFileBytes()), or they would overwrite it.
+  read_done_ = true;
+  set_loading_state(false);
+  emit SignalCryptoOperationsChanged();
+}
+
 void PlainTextEditorPage::SetContentFromBytes(const QByteArray &bytes) {
   load_bytes_into_editor(bytes);
   ui_->textPage->document()->setModified(false);
 
-  read_done_ = true;
+  supersede_file_read();
   read_bytes_ = static_cast<size_t>(bytes.size());
 
   update_status_bar();
+}
+
+void PlainTextEditorPage::LoadFileBytes(const QByteArray &bytes) {
+  // The page was filled otherwise meanwhile; see supersede_file_read().
+  if (read_done_) return;
+
+  auto *text_page = GetTextPage();
+
+  text_page->blockSignals(true);
+  text_page->document()->blockSignals(true);
+  text_page->setUndoRedoEnabled(false);
+
+  load_bytes_into_editor(bytes);
+  read_bytes_ = static_cast<size_t>(bytes.size());
+  read_done_ = true;
+  slot_format_gpg_header();
+
+  text_page->blockSignals(false);
+  text_page->document()->blockSignals(false);
+  text_page->setUndoRedoEnabled(true);
+  text_page->document()->setModified(false);
+  text_page->document()->clearUndoRedoStacks();
+
+  set_loading_state(false);
+  update_status_bar();
+  slot_update_sha256();
+  apply_text_direction();
+
+  text_page->setFocus();
+  // Read in full: Save and the operations may run on it now.
+  emit SignalCryptoOperationsChanged();
 }
 
 void PlainTextEditorPage::SetOperationResultBytes(const QByteArray &bytes) {
@@ -338,7 +434,7 @@ void PlainTextEditorPage::SetOperationResultBytes(const QByteArray &bytes) {
   // freshly signed message is discarded on close without a word.
   ui_->textPage->document()->setModified(true);
 
-  read_done_ = true;
+  supersede_file_read();
   read_bytes_ = static_cast<size_t>(bytes.size());
 
   update_status_bar();
@@ -385,37 +481,27 @@ void PlainTextEditorPage::CloseNoteByClass(const char *className) {
 }
 
 void PlainTextEditorPage::slot_format_gpg_header() {
-  const QString content = ui_->textPage->toPlainText();
+  if (armor_highlighter_ != nullptr) return;
 
-  const auto start = content.indexOf(GpgFrontend::kPgpSignedBegin);
-  const auto start_sig = content.indexOf(GpgFrontend::kPgpSignatureBegin);
-  const auto end_sig = content.indexOf(GpgFrontend::kPgpSignatureEnd);
-
-  if (start < 0 || start_sig < 0 || end_sig < 0 || sign_marked_) {
-    return;
+  const auto *document = ui_->textPage->document();
+  for (const auto *marker :
+       {GpgFrontend::kPgpSignedBegin, GpgFrontend::kPgpSignatureBegin,
+        GpgFrontend::kPgpSignatureEnd}) {
+    if (document
+            ->find(QLatin1String(marker), 0, QTextDocument::FindCaseSensitively)
+            .isNull()) {
+      return;
+    }
   }
 
-  sign_marked_ = true;
+  armor_highlighter_ = new ArmorHighlighter(ui_->textPage, this);
+}
 
-  QTextCharFormat sign_format;
-  sign_format.setForeground(QBrush(MutedTextColor(palette())));
-  sign_format.setFontPointSize(
-      std::max(8, ui_->textPage->font().pointSize() - 1));
-
-  QTextCursor cursor(ui_->textPage->document());
-
-  const int signature_end =
-      end_sig + QString(GpgFrontend::kPgpSignatureEnd).size();
-
-  cursor.setPosition(start_sig, QTextCursor::MoveAnchor);
-  cursor.setPosition(signature_end, QTextCursor::KeepAnchor);
-  cursor.setCharFormat(sign_format);
-
-  const int head_end = content.indexOf("\n\n", start);
-  if (head_end > start) {
-    cursor.setPosition(start, QTextCursor::MoveAnchor);
-    cursor.setPosition(head_end, QTextCursor::KeepAnchor);
-    cursor.setCharFormat(sign_format);
+void PlainTextEditorPage::changeEvent(QEvent *event) {
+  QWidget::changeEvent(event);
+  // The grey is read when painted; a new theme needs a repaint to show it.
+  if (event->type() == QEvent::PaletteChange && armor_highlighter_ != nullptr) {
+    armor_highlighter_->rehighlight();
   }
 }
 
@@ -451,153 +537,6 @@ void PlainTextEditorPage::slot_update_sha256() {
   const auto hex = result->ConvertToQByteArray().toHex();
   ui_->sha256Label->setText(u"SHA256: %1…"_s.arg(QString(hex.left(16))));
   ui_->sha256Label->setToolTip(u"SHA256: %1"_s.arg(QString(hex)));
-}
-
-namespace {
-
-/// How many bytes at the end of @p bytes start a UTF-8 sequence that the
-/// bytes do not finish.
-auto IncompleteUtf8TailLength(const QByteArray &bytes) -> qsizetype {
-  const auto size = bytes.size();
-  for (qsizetype back = 1; back <= 3 && back <= size; ++back) {
-    const auto byte = static_cast<unsigned char>(bytes.at(size - back));
-    if ((byte & 0xC0) == 0x80) continue;  // continuation byte, keep looking
-    qsizetype needed = 1;
-    if ((byte & 0xE0) == 0xC0) needed = 2;
-    if ((byte & 0xF0) == 0xE0) needed = 3;
-    if ((byte & 0xF8) == 0xF0) needed = 4;
-    return back < needed ? back : 0;
-  }
-  return 0;
-}
-
-}  // namespace
-
-void PlainTextEditorPage::ReadFile() {
-  read_done_ = false;
-  read_bytes_ = 0;
-  last_insert_has_partial_cr_ = false;
-  partial_utf8_.clear();
-  sign_marked_ = false;
-  is_crlf_ = false;
-  crlf_breaks_ = 0;
-  lf_breaks_ = 0;
-
-  auto *text_page = this->GetTextPage();
-
-  set_loading_state(true, tr("Loading..."));
-
-  text_page->clear();
-  text_page->blockSignals(true);
-  text_page->document()->blockSignals(true);
-  text_page->setUndoRedoEnabled(false);
-  text_page->document()->setModified(false);
-
-  const auto target_path = this->full_file_path_;
-
-  auto task_runner =
-      GpgFrontend::Thread::TaskRunnerGetter::GetInstance().GetTaskRunner();
-
-  auto *read_task = new FileReadTask(target_path);
-
-  connect(read_task, &FileReadTask::SignalFileBytesRead, this,
-          &PlainTextEditorPage::slot_insert_text, Qt::QueuedConnection);
-  connect(this, &PlainTextEditorPage::SignalUIBytesDisplayed, read_task,
-          &FileReadTask::SignalFileBytesReadNext, Qt::QueuedConnection);
-
-  // A page closed or destroyed mid-load stops the read: the task holds the
-  // file open until it is told to end. QWidget::close() is a slot, not a
-  // signal, so it is the page's destroyed() that is listened to (the page is
-  // WA_DeleteOnClose, and a tab close deletes it). The task lives on the
-  // runner thread; the guard covers a task that already ended by itself.
-  connect(this, &QObject::destroyed, read_task,
-          [read_task = QPointer<FileReadTask>(read_task)]() {
-            if (!read_task.isNull()) emit read_task->SignalTaskShouldEnd(0);
-          });
-
-  connect(read_task, &FileReadTask::SignalFileBytesReadEnd, this, [=]() {
-    FLOG_D("file read done");
-
-    // The file ended in a lone CR held back for a following LF, or in a
-    // truncated UTF-8 sequence: both are still part of the file.
-    QString tail = QString::fromUtf8(partial_utf8_);
-    read_bytes_ += static_cast<size_t>(partial_utf8_.size());
-    if (last_insert_has_partial_cr_) {
-      tail += QLatin1Char('\r');
-      read_bytes_ += 1;
-    }
-    partial_utf8_.clear();
-    last_insert_has_partial_cr_ = false;
-    if (!tail.isEmpty()) text_page->insertPlainText(tail);
-
-    this->read_done_ = true;
-
-    text_page->blockSignals(false);
-    text_page->document()->blockSignals(false);
-    text_page->setUndoRedoEnabled(true);
-    text_page->document()->setModified(false);
-    text_page->document()->clearUndoRedoStacks();
-
-    set_loading_state(false);
-    update_status_bar();
-    slot_format_gpg_header();
-    slot_update_sha256();
-    apply_text_direction();
-
-    text_page->setFocus();
-  });
-
-  // What was read so far is not the file: it stays read-only, so it can
-  // never be saved over the file as if it were the whole of it.
-  connect(read_task, &FileReadTask::SignalFileReadFailed, this, [=]() {
-    LOG_W() << "reading the file for the editor failed:" << target_path;
-    partial_utf8_.clear();
-    last_insert_has_partial_cr_ = false;
-    text_page->blockSignals(false);
-    text_page->document()->blockSignals(false);
-    text_page->setUndoRedoEnabled(true);
-    text_page->document()->setModified(false);
-    text_page->document()->clearUndoRedoStacks();
-    set_loading_state(true, tr("The file could not be read."));
-  });
-
-  task_runner->PostTask(read_task);
-}
-
-void PlainTextEditorPage::slot_insert_text(QByteArray bytes_data) {
-  // The CR held back from the last chunk, whether or not an LF follows it.
-  if (last_insert_has_partial_cr_) bytes_data.prepend('\r');
-
-  if (!bytes_data.isEmpty() && bytes_data.endsWith('\r')) {
-    last_insert_has_partial_cr_ = true;
-    bytes_data.chop(1);
-  } else {
-    last_insert_has_partial_cr_ = false;
-  }
-
-  // The CR held back above is counted with the LF that follows it.
-  const auto [crlf, lf] = CountLineBreaks(bytes_data);
-  crlf_breaks_ += crlf;
-  lf_breaks_ += lf;
-  is_crlf_ = crlf_breaks_ > lf_breaks_;
-
-  // A UTF-8 sequence cut by the chunk boundary waits for the rest of it in
-  // the next chunk instead of becoming replacement characters.
-  bytes_data.prepend(partial_utf8_);
-  partial_utf8_ = bytes_data.right(IncompleteUtf8TailLength(bytes_data));
-  bytes_data.chop(partial_utf8_.size());
-
-  read_bytes_ += static_cast<size_t>(bytes_data.size());
-
-  ui_->textPage->insertPlainText(QString::fromUtf8(bytes_data));
-
-  update_status_bar();
-
-  if (read_bytes_ > 0) {
-    ui_->loadingLabel->setText(tr("Loading... %1 KB").arg(read_bytes_ / 1024));
-  }
-
-  QTimer::singleShot(25, this, &PlainTextEditorPage::SignalUIBytesDisplayed);
 }
 
 auto PlainTextEditorPage::ReadDone() const -> bool { return this->read_done_; }
@@ -903,10 +842,12 @@ auto PlainTextEditorPage::ModuleSaveRequested(bool save_as) -> bool {
          e->document.save_requested(native_instance_, save_as);
 }
 
-auto PlainTextEditorPage::ModuleCloseRequested() -> bool {
+auto PlainTextEditorPage::ModuleCloseRequested() -> NativeCloseAnswer {
   const auto e = module_document();
-  return !e.has_value() || !e->document.close_requested ||
-         e->document.close_requested(native_instance_);
+  if (!e.has_value() || !e->document.close_requested) {
+    return NativeCloseAnswer::kMAY;
+  }
+  return e->document.close_requested(native_instance_);
 }
 
 void PlainTextEditorPage::ModuleFindRequested() {
@@ -935,9 +876,10 @@ auto PlainTextEditorPage::ModuleCryptoTip(uint32_t op) const
   return e->document.crypto_op_tip(native_instance_, op);
 }
 
-auto PlainTextEditorPage::ModuleCloseDecided(bool save) -> std::optional<bool> {
+auto PlainTextEditorPage::ModuleCloseDecided(bool save)
+    -> std::optional<NativeCloseAnswer> {
   const auto e = module_document();
-  if (!e.has_value()) return true;
+  if (!e.has_value()) return NativeCloseAnswer::kMAY;
   if (!e->document.close_decided) return std::nullopt;
   return e->document.close_decided(native_instance_, save);
 }
@@ -1276,7 +1218,7 @@ void PlainTextEditorPage::refresh_source_lock() {
 }
 
 void PlainTextEditorPage::ApplyAppearanceSettings() {
-  AppearanceSO appearance(SettingsObject("general_settings_state"));
+  AppearanceSO appearance(SettingsObject(AppearanceSO::kName));
 
   QFont const editor_font = ResolveAppearanceFont(
       appearance.text_editor_font_family, appearance.text_editor_font_size);

@@ -32,12 +32,17 @@ queries:
 paths:
   - "src"
   - "rust"
+  # the modules: mail parsing, key servers and the update check face the
+  # network
+  - "modules/src"
 
 paths-ignore:
   # helper/build scripts, not shipped code
   - "scripts"
   # vendored / third-party sources (submodules, googletest, ...)
   - "third_party"
+  # the vendored mail library, kept as its upstream fork
+  - "modules/src/m_email/vmime"
   # generated build trees
   - "build"
   - "build-asan"

@@ -173,14 +173,6 @@ GpgContext::~GpgContext() {
   if (binary_ctx_ref_ != nullptr) {
     gpgme_release(binary_ctx_ref_);
   }
-
-  if (cms_ctx_ref_ != nullptr) {
-    gpgme_release(cms_ctx_ref_);
-  }
-
-  if (cms_binary_ctx_ref_ != nullptr) {
-    gpgme_release(cms_binary_ctx_ref_);
-  }
 }
 
 [[nodiscard]] auto GpgContext::BinaryContext() const -> gpgme_ctx_t {
@@ -213,13 +205,8 @@ auto GpgContext::thread_contexts() const -> ThreadContexts {
   // theirs; the configuration is read, not changed, so the cast is safe.
   auto* self = const_cast<GpgContext*>(this);
   auto make = [&](int armor) -> gpgme_ctx_t {
-    gpgme_ctx_t ctx = nullptr;
-    if (CheckGpgError(gpgme_new(&ctx)) != GPG_ERR_NO_ERROR) return nullptr;
-    if (!self->common_ctx_initialize(ctx, init_args_)) {
-      gpgme_release(ctx);
-      return nullptr;
-    }
-    gpgme_set_armor(ctx, armor);
+    auto* ctx = self->new_configured_ctx(init_args_, armor);
+    if (ctx == nullptr) return nullptr;
     if (passphrase_cb_ != nullptr)
       self->apply_passphrase_cb(ctx, passphrase_cb_);
     return ctx;
@@ -246,24 +233,14 @@ auto GpgContext::HasOwnThreadContexts() const -> bool {
 }
 
 auto GpgContext::CreateDisposableContext() -> gpgme_ctx_t {
-  gpgme_ctx_t p_ctx = nullptr;
-  if (CheckGpgError(gpgme_new(&p_ctx)) != GPG_ERR_NO_ERROR) {
+  // Made exactly as default_ctx_initialize() makes DefaultContext(): same
+  // gpgconf/OpenPGP engine info, key database (homedir), key-list mode, offline
+  // flag, and armor. Only the ownership differs (the caller releases it).
+  auto* p_ctx = new_configured_ctx(init_args_, 1);
+  if (p_ctx == nullptr) {
     LOG_W() << "failed to create disposable gpg context";
     return nullptr;
   }
-  assert(p_ctx != nullptr);
-
-  // Run the exact same initialisation as default_ctx_initialize() so the
-  // disposable context is configured identically to DefaultContext(): same
-  // gpgconf/OpenPGP engine info, key database (homedir), key-list mode, offline
-  // flag, and armor. Only the ownership differs (the caller releases it).
-  if (!common_ctx_initialize(p_ctx, init_args_)) {
-    LOG_W() << "failed to initialise disposable gpg context";
-    gpgme_release(p_ctx);
-    return nullptr;
-  }
-
-  gpgme_set_armor(p_ctx, 1);
 
   // Answers passphrase prompts the way the shared contexts do; without it an
   // edit session on this context fell back to the agent's own pinentry.
@@ -299,6 +276,10 @@ void GpgContext::CancelCurrentOperation() {
 }
 
 auto GpgContext::RestartGpgAgent() -> bool {
+  // A transition like the ones at start and end: asked for from the settings
+  // while operations run, it must not swap the agent under another one.
+  std::lock_guard<std::mutex> transition(g_agent_transition_lock);
+
   // Always a new process: after KillGpgAgent() there was none to replace, and
   // the restart then started nothing at all.
   agent_ = SecureCreateSharedObject<GpgAgentProcess>(
@@ -323,6 +304,7 @@ auto GpgContext::KillGpgAgent() -> bool {
   // RestartGpgAgent must): that destroys the running GpgAgentProcess and, on
   // Windows, burns a multi-second cross-thread QProcess wait in its destructor
   // before we even reach gpgconf -- the dominant cost wedging shutdown.
+  std::lock_guard<std::mutex> transition(g_agent_transition_lock);
   auto ok = kill_gpg_agent();
 
   // Release our handle so a later ~GpgContext won't kill a second time, and
@@ -464,8 +446,7 @@ auto GpgContext::init(const OpenPGPContextInitArgs& args) -> bool {
   }
 
   return agent_ok && default_ctx_initialize(args) &&
-         binary_ctx_initialize(args) && cms_default_ctx_initialize(args) &&
-         cms_binary_ctx_initialize(args);
+         binary_ctx_initialize(args);
 }
 
 auto GpgContext::set_ctx_key_list_mode(const gpgme_ctx_t& ctx) -> bool {
@@ -560,94 +541,35 @@ auto GpgContext::common_ctx_initialize(const gpgme_ctx_t& ctx,
   return true;
 }
 
-auto GpgContext::cms_default_ctx_initialize(const OpenPGPContextInitArgs& args)
-    -> bool {
-  gpgme_ctx_t p_ctx;
+auto GpgContext::new_configured_ctx(const OpenPGPContextInitArgs& args,
+                                    int armor) -> gpgme_ctx_t {
+  gpgme_ctx_t p_ctx = nullptr;
   if (auto err = CheckGpgError(gpgme_new(&p_ctx)); err != GPG_ERR_NO_ERROR) {
     LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
+    return nullptr;
   }
-
   assert(p_ctx != nullptr);
-  cms_ctx_ref_ = p_ctx;
 
-  if (auto err =
-          CheckGpgError(gpgme_set_protocol(cms_ctx_ref_, GPGME_PROTOCOL_CMS));
-      err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
+  if (!common_ctx_initialize(p_ctx, args)) {
+    LOG_W() << "could not initialise a new gpg context, armor:" << armor;
+    gpgme_release(p_ctx);
+    return nullptr;
   }
 
-  if (!common_ctx_initialize(cms_ctx_ref_, args)) {
-    FLOG_W("get new ctx failed, binary");
-    return false;
-  }
-
-  gpgme_set_armor(cms_ctx_ref_, 1);
-  return true;
+  gpgme_set_armor(p_ctx, armor);
+  return p_ctx;
 }
 
-auto GpgContext::cms_binary_ctx_initialize(const OpenPGPContextInitArgs& args)
-    -> bool {
-  gpgme_ctx_t p_ctx;
-  if (auto err = CheckGpgError(gpgme_new(&p_ctx)); err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  assert(p_ctx != nullptr);
-  cms_binary_ctx_ref_ = p_ctx;
-
-  if (auto err = CheckGpgError(
-          gpgme_set_protocol(cms_binary_ctx_ref_, GPGME_PROTOCOL_CMS));
-      err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-
-  if (!common_ctx_initialize(cms_binary_ctx_ref_, args)) {
-    FLOG_W("get new ctx failed, binary");
-    return false;
-  }
-
-  gpgme_set_armor(cms_binary_ctx_ref_, 0);
-  return true;
-}
 auto GpgContext::binary_ctx_initialize(const OpenPGPContextInitArgs& args)
     -> bool {
-  gpgme_ctx_t p_ctx;
-  if (auto err = CheckGpgError(gpgme_new(&p_ctx)); err != GPG_ERR_NO_ERROR) {
-    LOG_W() << "get new gpg context error: " << DescribeGpgErrCode(err).second;
-    return false;
-  }
-  assert(p_ctx != nullptr);
-  binary_ctx_ref_ = p_ctx;
-
-  if (!common_ctx_initialize(binary_ctx_ref_, args)) {
-    FLOG_W("get new ctx failed, binary");
-    return false;
-  }
-
-  gpgme_set_armor(binary_ctx_ref_, 0);
-  return true;
+  binary_ctx_ref_ = new_configured_ctx(args, 0);
+  return binary_ctx_ref_ != nullptr;
 }
 
 auto GpgContext::default_ctx_initialize(const OpenPGPContextInitArgs& args)
     -> bool {
-  gpgme_ctx_t p_ctx;
-  if (CheckGpgError(gpgme_new(&p_ctx)) != GPG_ERR_NO_ERROR) {
-    FLOG_W("get new ctx failed, default");
-    return false;
-  }
-  assert(p_ctx != nullptr);
-  ctx_ref_ = p_ctx;
-
-  if (!common_ctx_initialize(ctx_ref_, args)) {
-    return false;
-  }
-
-  gpgme_set_armor(ctx_ref_, 1);
-  return true;
+  ctx_ref_ = new_configured_ctx(args, 1);
+  return ctx_ref_ != nullptr;
 }
 
 void GpgContext::get_gpg_conf_dirs() {

@@ -41,6 +41,7 @@ using Shell::KeyImportCounts;
 using Shell::KeyImportCountTone;
 using Shell::KeyImportOutcome;
 using Shell::KeyImportOutcomeOf;
+using Shell::SecretPartsAddedOf;
 
 TEST(ShellKeyImportStatusTest, EveryChangeToAKeyIsSaid) {
   // A user ID and a signature together: both, not only the larger bit.
@@ -158,6 +159,24 @@ TEST(ShellKeyImportStatusTest, CountsKeepTheirOrderAndTone) {
   EXPECT_EQ(counts[1].tone, KeyImportCountTone::kGood);
   EXPECT_EQ(counts[3].tone, KeyImportCountTone::kBad);
   EXPECT_EQ(counts.back().tone, KeyImportCountTone::kBad);
+}
+
+// A secret part counts as added to a key already here only when the key
+// itself was not new: a new key brings its secret part with it.
+TEST(ShellKeyImportStatusTest, ASecretPartIsAddedOnlyToAKeyAlreadyHere) {
+  GpgImportInformation info;
+  info.secret_imported = 3;
+  GpgImportInformation::GpgImportedKey fresh;
+  fresh.fpr = "A";
+  fresh.import_status = 1 | 16;
+  GpgImportInformation::GpgImportedKey restored;
+  restored.fpr = "B";
+  restored.import_status = 16;
+  info.imported_keys = {fresh, restored, restored};
+  EXPECT_EQ(SecretPartsAddedOf(info), 2);
+
+  info.secret_imported = 0;
+  EXPECT_EQ(SecretPartsAddedOf(info), 0);
 }
 
 }  // namespace GpgFrontend::Test
