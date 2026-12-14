@@ -181,7 +181,7 @@ void PlainTextEditorPage::init_editor_style() {
   ui_->textPage->setUndoRedoEnabled(true);
   ui_->textPage->setCursorWidth(2);
 
-  AppearanceSO appearance(SettingsObject(AppearanceSO::kName));
+  auto appearance = AppearanceSO(SettingsObject(AppearanceSO::kName));
 
   QFont const editor_font = ResolveAppearanceFont(
       appearance.text_editor_font_family, appearance.text_editor_font_size);
@@ -1218,7 +1218,7 @@ void PlainTextEditorPage::refresh_source_lock() {
 }
 
 void PlainTextEditorPage::ApplyAppearanceSettings() {
-  AppearanceSO appearance(SettingsObject(AppearanceSO::kName));
+  auto appearance = AppearanceSO(SettingsObject(AppearanceSO::kName));
 
   QFont const editor_font = ResolveAppearanceFont(
       appearance.text_editor_font_family, appearance.text_editor_font_size);

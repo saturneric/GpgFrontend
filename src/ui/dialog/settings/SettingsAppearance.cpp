@@ -246,7 +246,7 @@ void AppearanceTab::apply_font_filters(bool show_all_fonts) {
 }
 
 void AppearanceTab::SetSettings() {
-  AppearanceSO const appearance(SettingsObject(AppearanceSO::kName));
+  const auto appearance = AppearanceSO(SettingsObject(AppearanceSO::kName));
 
   // A stored value the page has no choice for ticks none, and OK keeps it.
   const auto check_only = [](QButtonGroup* group, QAbstractButton* button) {
