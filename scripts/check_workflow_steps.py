@@ -194,11 +194,31 @@ def parse_steps(lines):
         yield step
 
 
-def job_environment(lines):
+def local_action(path, ref):
+    """The action.yml a `uses: ./<ref>` step runs, found from the workflow's
+    folder upward (the reference is relative to the repository root), or
+    None."""
+    for root in path.resolve().parents:
+        for name in ("action.yml", "action.yaml"):
+            candidate = root / ref / name
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def env_writes(line):
+    """The names one line writes to `$GITHUB_ENV`."""
+    return set(re.findall(
+        r"""["']?([A-Za-z_][A-Za-z0-9_]*)=.*?>>\s*["']?\$\{?GITHUB_ENV""", line))
+
+
+def job_environment(lines, path=None):
     """The names that steps in a job write to `$GITHUB_ENV`, keyed by job.
 
     Those genuinely do cross steps -- but only within one job, which is why
-    this is collected per job rather than per file.
+    this is collected per job rather than per file. A step that runs a local
+    composite action (`uses: ./.github/actions/x`) sets what that action's
+    steps write.
     """
     found = {}
     job = None
@@ -207,10 +227,15 @@ def job_environment(lines):
         if job_match:
             job = job_match.group(1)
             continue
-        for name in re.findall(
-            r"""["']?([A-Za-z_][A-Za-z0-9_]*)=.*?>>\s*["']?\$\{?GITHUB_ENV""", line
-        ):
-            found.setdefault(job, set()).add(name)
+        names = env_writes(line)
+        action = re.match(r"^\s*(?:-\s+)?uses:\s*\./(\S+?)/?\s*$", line)
+        if action and path is not None:
+            action_file = local_action(path, action.group(1))
+            if action_file is not None:
+                for action_line in action_file.read_text().splitlines():
+                    names |= env_writes(action_line)
+        if names:
+            found.setdefault(job, set()).update(names)
     return found
 
 
@@ -224,6 +249,9 @@ def literal_free(body):
     * a **single-quoted span**, which is how a jq program, an awk program and
       a `$ORIGIN` RUNPATH are all written on purpose;
     * an **escaped** `\\$`.
+
+    A command substitution `$(...)` opens a quoting context of its own, so a
+    jq program in single quotes inside `"$(jq '...')"` is literal too.
 
     The quoting is tracked with a state machine rather than a regex because a
     `'` inside double quotes is an apostrophe, not a quote.  Getting that wrong
@@ -242,6 +270,9 @@ def literal_free(body):
     # fields as shell variables.
     in_single = False
     in_double = False
+    # One entry per open `$(`: whether it opened inside double quotes, and
+    # how many plain parentheses are open within it.
+    substitutions = []
     for line in body:
         if heredoc_tag is not None:
             if line.strip() == heredoc_tag:
@@ -267,6 +298,20 @@ def literal_free(body):
             elif char == "'" and not in_double:
                 in_single = True
                 kept.append(" ")
+            elif char == "$" and line[index + 1:index + 2] == "(":
+                substitutions.append([in_double, 0])
+                in_double = False
+                kept.append("$(")
+                index += 1
+            elif char == "(" and substitutions and not in_double:
+                substitutions[-1][1] += 1
+                kept.append(char)
+            elif char == ")" and substitutions and not in_double:
+                if substitutions[-1][1]:
+                    substitutions[-1][1] -= 1
+                else:
+                    in_double = substitutions.pop()[0]
+                kept.append(char)
             elif char == "\\" and in_double and index + 1 < len(line):
                 kept.append("  ")
                 index += 1
@@ -337,7 +382,7 @@ def pwsh_uses(body):
 def check(path):
     """Report every step-variable in `path` that no reachable step sets."""
     lines = strip_expressions(path.read_text()).splitlines()
-    exported = job_environment(lines)
+    exported = job_environment(lines, path)
     env_blocks = declared_env(lines)
 
     failures = 0

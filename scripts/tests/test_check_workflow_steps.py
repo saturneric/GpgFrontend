@@ -116,6 +116,54 @@ class EnvScopeTest(unittest.TestCase):
             """)
         self.assertEqual(reported, [("Run", "POSTGRES_PASSWORD")])
 
+    def test_single_quotes_in_a_substitution_are_literal(self):
+        checked, failures, reported = self.run_check("""\
+            jobs:
+              build:
+                steps:
+                  - name: Filter
+                    run: |
+                      found="$(jq -c --arg names "$PWD" \\
+                        '($names | split("\\n")) as $have
+                         | map(select(.a | IN($have[]))) | (length)' <<<"[]")"
+                      echo "$found $(( 1 + (2) )) $(echo "$MISSING")"
+            """)
+        self.assertEqual(reported, [("Filter", "MISSING")])
+
+    def test_a_local_actions_env_reaches_later_steps(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            action = root / ".github" / "actions" / "prep"
+            action.mkdir(parents=True)
+            (action / "action.yml").write_text(textwrap.dedent("""\
+                runs:
+                  using: composite
+                  steps:
+                    - shell: bash
+                      run: echo "PREPARED=$RUNNER_TEMP/x" >> "$GITHUB_ENV"
+                """))
+            workflows = root / ".github" / "workflows"
+            workflows.mkdir()
+            path = workflows / "w.yml"
+            path.write_text(textwrap.dedent("""\
+                jobs:
+                  build:
+                    steps:
+                      - name: Prepare
+                        uses: ./.github/actions/prep
+                      - name: Use
+                        run: echo "$PREPARED"
+                  other:
+                    steps:
+                      - name: Elsewhere
+                        run: echo "$PREPARED"
+                """))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                checked, failures = check.check(path)
+        self.assertEqual((checked, failures), (2, 1))
+        self.assertIn("[other] Elsewhere", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
