@@ -85,7 +85,8 @@
   <url type="vcs-browser">https://github.com/saturneric/GpgFrontend</url>
   
   <releases>
-    <release version="2.2.5" date="2026-11-17"/>
+    <release version="2.2.6" date="2026-12-04"/>
+    <release version="2.2.5" date="2026-11-16"/>
     <release version="2.2.4" date="2026-10-28"/>
     <release version="2.2.3" date="2026-10-24"/>
     <release version="2.2.2" date="2026-08-10"/>
