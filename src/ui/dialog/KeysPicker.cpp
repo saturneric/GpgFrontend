@@ -386,7 +386,11 @@ auto KeysPicker::GetKeys() const -> GpgAbstractKeyPtrList {
 
   for (const auto& k : keys) {
     if (k == nullptr || !IsKeyOrSubkey(k.get())) continue;
-    auto key = getter.GetKey(k->Fingerprint() + "!");
+    // A chosen subkey is looked up with `!`, which marks it in the key that
+    // comes back; the key itself is looked up plainly. Marked, its primary
+    // is what gpgme 2 signs with, exactly, and on most keys that one only
+    // certifies.
+    auto key = getter.GetKey(PickedKeySpec(k));
     if (key != nullptr) ret.push_back(key);
   }
 
