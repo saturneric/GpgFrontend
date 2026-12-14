@@ -32,6 +32,7 @@
 #include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/UserIdOperation.h"
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
+#include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/present/KeyPresentation.h"
 #include "ui/UISignalStation.h"
@@ -71,6 +72,10 @@ auto ReportAndRefresh(KeyPairUIDTab* tab, const OperaWaitingHd& hd,
   };
 }
 
+/// The event a module answers by looking a key up on a key server.
+constexpr auto kSearchKeyByFingerprintEvent =
+    "REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT";
+
 /// A table cell showing @p text, with all of it, or @p tool_tip, in its
 /// tooltip. The tooltip is plain text: a signer's own user ID is shown as
 /// written, never taken for markup.
@@ -82,6 +87,12 @@ auto TextCell(const QString& text, const QString& tool_tip = {})
     item->setToolTip(Qt::convertFromPlainText(tip, Qt::WhiteSpaceNormal));
   }
   return item;
+}
+
+/// What a certification's signer is looked up by: the fingerprint, or the
+/// key ID when that is all the engine tells.
+auto SignerHandle(const GpgKeySignature& sig) -> QString {
+  return sig.GetFingerprint().isEmpty() ? sig.GetKeyID() : sig.GetFingerprint();
 }
 
 auto IsSignerKeyMissing(const GpgKeySignature& sig) -> bool {
@@ -542,9 +553,13 @@ void KeyPairUIDTab::contextMenuEvent(QContextMenuEvent* event) {
   };
 
   if (in(sig_list_)) {
-    if (!sig_list_->selectedItems().isEmpty() && !sign_popup_menu_->isEmpty()) {
-      sign_popup_menu_->exec(event->globalPos());
+    const auto selected = selected_signatures();
+    if (selected.isEmpty()) return;
+    if (import_signers_act_ != nullptr) {
+      import_signers_act_->setEnabled(
+          std::any_of(selected.begin(), selected.end(), IsSignerKeyMissing));
     }
+    sign_popup_menu_->exec(event->globalPos());
     return;
   }
 
@@ -576,16 +591,28 @@ void KeyPairUIDTab::slot_add_sign_single() {
 void KeyPairUIDTab::create_sign_popup_menu() {
   sign_popup_menu_ = new QMenu(this);
 
-  // Not every engine can revoke a certification; without it there is no menu.
-  if (!IsOpSupported<RevKeySignatureOpTag>(current_gpg_context_channel_)) {
-    return;
+  auto* copy_act = new QAction(tr("Copy Fingerprint"), this);
+  connect(copy_act, &QAction::triggered, this,
+          &KeyPairUIDTab::slot_copy_signer_fingerprints);
+  sign_popup_menu_->addAction(copy_act);
+
+  // Only when a module can look a key up; the key server module does.
+  if (Module::IsEventListening(kSearchKeyByFingerprintEvent)) {
+    import_signers_act_ =
+        new QAction(tr("Import Signer's Key From Key Server"), this);
+    connect(import_signers_act_, &QAction::triggered, this,
+            &KeyPairUIDTab::slot_import_signers);
+    sign_popup_menu_->addAction(import_signers_act_);
   }
 
-  auto* del_sign_act = new QAction(tr("Revoke Certification..."), this);
-  connect(del_sign_act, &QAction::triggered, this,
-          &KeyPairUIDTab::slot_del_sign);
-
-  sign_popup_menu_->addAction(del_sign_act);
+  // Not every engine can revoke a certification.
+  if (IsOpSupported<RevKeySignatureOpTag>(current_gpg_context_channel_)) {
+    auto* del_sign_act = new QAction(tr("Revoke Certification..."), this);
+    connect(del_sign_act, &QAction::triggered, this,
+            &KeyPairUIDTab::slot_del_sign);
+    sign_popup_menu_->addSeparator();
+    sign_popup_menu_->addAction(del_sign_act);
+  }
 }
 
 auto KeyPairUIDTab::is_self_signature(const GpgKeySignature& sig) const
@@ -595,6 +622,42 @@ auto KeyPairUIDTab::is_self_signature(const GpgKeySignature& sig) const
                                         Qt::CaseInsensitive) == 0;
   }
   return sig.GetKeyID().compare(m_key_->ID(), Qt::CaseInsensitive) == 0;
+}
+
+auto KeyPairUIDTab::selected_signatures() const -> QList<GpgKeySignature> {
+  QList<GpgKeySignature> selected;
+  for (int i = 0; i < sig_list_->rowCount() && i < buffered_signatures_.size();
+       i++) {
+    if (sig_list_->item(i, 0) != nullptr &&
+        sig_list_->item(i, 0)->isSelected()) {
+      selected.push_back(buffered_signatures_[i]);
+    }
+  }
+  return selected;
+}
+
+void KeyPairUIDTab::slot_copy_signer_fingerprints() {
+  QStringList handles;
+  for (const auto& sig : selected_signatures()) {
+    handles.append(SignerHandle(sig));
+  }
+  if (handles.isEmpty()) return;
+  QGuiApplication::clipboard()->setText(handles.join(u'\n'));
+}
+
+void KeyPairUIDTab::slot_import_signers() {
+  // The module opens its search with each one filled in; nothing is fetched
+  // until the user searches there.
+  QStringList handles;
+  for (const auto& sig : selected_signatures()) {
+    if (!IsSignerKeyMissing(sig)) continue;
+    const auto handle = SignerHandle(sig);
+    if (!handle.isEmpty() && !handles.contains(handle)) handles.append(handle);
+  }
+  for (const auto& handle : handles) {
+    Module::TriggerEvent(kSearchKeyByFingerprintEvent,
+                         {{"fingerprint", GFBuffer(handle)}});
+  }
 }
 
 void KeyPairUIDTab::slot_del_sign() {

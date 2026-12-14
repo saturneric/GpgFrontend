@@ -14926,6 +14926,16 @@ Fingerprint: %2</source>
         <translation>签名者的公钥不在此密钥数据库中。导入它即可查看是谁做出了此认证。</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>复制指纹</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>从密钥服务器导入签名者的密钥</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>自签名</translation>

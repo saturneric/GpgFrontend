@@ -14995,6 +14995,16 @@ Empreinte : %2</translation>
         <translation>La clé publique du signataire n&apos;est pas dans cette base de clés. Importez-la pour voir qui a fait cette certification.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Copier l&apos;empreinte</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Importer la clé du signataire depuis le serveur de clés</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Auto-signature</translation>

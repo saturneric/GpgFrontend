@@ -14668,6 +14668,16 @@ Fingerprint: %2</source>
         <translation>簽署者的公鑰不在此金鑰資料庫中。匯入後即可查看是誰做出此認證。</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>複製指紋</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>從金鑰伺服器匯入簽署者的金鑰</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>自我簽章</translation>

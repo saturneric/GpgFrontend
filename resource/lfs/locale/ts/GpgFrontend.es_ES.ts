@@ -15013,6 +15013,16 @@ Huella: %2</translation>
         <translation>La clave pública del firmante no está en esta base de datos de claves. Impórtela para ver quién hizo esta certificación.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Copiar huella</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Importar la clave del firmante desde el servidor de claves</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Autofirma</translation>

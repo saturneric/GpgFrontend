@@ -15063,6 +15063,16 @@ Fingerprint: %2</source>
         <translation>Открытого ключа подписавшего нет в этой базе ключей. Импортируйте его, чтобы увидеть, кто сделал эту сертификацию.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Копировать отпечаток</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Импортировать ключ подписавшего с сервера ключей</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Самоподпись</translation>

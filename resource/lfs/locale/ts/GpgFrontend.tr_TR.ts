@@ -14232,6 +14232,16 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <translation>İmzalayanın açık anahtarı bu anahtar veritabanında yok. Bu sertifikayı kimin yaptığını görmek için anahtarı içe aktarın.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Parmak izini kopyala</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>İmzalayanın anahtarını anahtar sunucusundan içe aktar</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Öz imza</translation>

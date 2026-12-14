@@ -14994,6 +14994,16 @@ Fingerabdruck: %2</translation>
         <translation>Der öffentliche Schlüssel des Unterzeichners ist nicht in dieser Schlüsseldatenbank. Importieren Sie ihn, um zu sehen, wer diese Zertifizierung erstellt hat.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Fingerabdruck kopieren</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Schlüssel des Unterzeichners vom Schlüsselserver importieren</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Eigensignatur</translation>

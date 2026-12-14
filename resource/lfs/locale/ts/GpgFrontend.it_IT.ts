@@ -14998,6 +14998,16 @@ Impronta digitale: %2</translation>
         <translation>La chiave pubblica del firmatario non è in questo database di chiavi. Importala per vedere chi ha creato questa certificazione.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Copia impronta digitale</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Importa la chiave del firmatario dal server di chiavi</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Autofirma</translation>

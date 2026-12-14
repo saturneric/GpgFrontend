@@ -112,6 +112,18 @@ class KeyPairUIDTab : public QWidget {
   void slot_del_sign();
 
   /**
+   * @brief Copy the selected certifications' signer fingerprints, one per
+   * line (the key ID where the fingerprint is not known).
+   */
+  void slot_copy_signer_fingerprints();
+
+  /**
+   * @brief Ask the key server module to look up each selected certification's
+   * signer whose key is not here.
+   */
+  void slot_import_signers();
+
+  /**
    * @brief
    *
    */
@@ -132,6 +144,7 @@ class KeyPairUIDTab : public QWidget {
   QAction* sign_uid_act_;
   QAction* rev_uid_act_;
   QAction* del_uid_act_;
+  QAction* import_signers_act_{};  ///< null when no module can look keys up
 
   /**
    * @brief Create a uid list object
@@ -163,6 +176,11 @@ class KeyPairUIDTab : public QWidget {
    * @return SignIdArgsListPtr
    */
   auto get_sign_selected() -> SignIdArgsList;
+
+  /**
+   * @brief The certifications selected in the signature list.
+   */
+  [[nodiscard]] auto selected_signatures() const -> QList<GpgKeySignature>;
 
   /**
    * @brief Whether @p sig is the key's own signature on its user ID, which

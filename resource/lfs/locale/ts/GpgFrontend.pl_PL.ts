@@ -14591,6 +14591,16 @@ GpgFrontend spróbuje teraz zaimportować klucz(-e).</translation>
         <translation>Klucza publicznego podpisującego nie ma w tej bazie kluczy. Zaimportuj go, aby zobaczyć, kto wykonał tę certyfikację.</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="610"/>
+        <source>Copy Fingerprint</source>
+        <translation>Skopiuj odcisk klucza</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="618"/>
+        <source>Import Signer&apos;s Key From Key Server</source>
+        <translation>Importuj klucz podpisującego z serwera kluczy</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
         <source>Self-signature</source>
         <translation>Podpis własny</translation>
