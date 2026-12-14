@@ -145,7 +145,7 @@ class PolicyCheckTest(unittest.TestCase):
     def test_the_repository_policy_holds(self):
         policy.check_policy(policy.load_policy())
         policy.check_product(policy.load_product())
-        self.assertEqual(policy.mainline(policy.load_policy()), "2.3")
+        self.assertEqual(policy.mainline(policy.load_policy()), "2.4")
 
     def test_fixture_holds(self):
         self.assertEqual(policy.check_policy(POLICY, TODAY), [])
