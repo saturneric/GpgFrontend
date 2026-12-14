@@ -295,11 +295,18 @@ jobs:
           github-token: ${{ github.token }}
 
       # An artifact keeps no file modes, and the script runs the AppImage.
+      # The AppImage takes the libraries on AppImage's excludelist from the
+      # host, as every desktop has them, and a bare runner lacks some of them;
+      # these are the ones a clean Ubuntu 22.04 is missing.
       - name: Smoke Test The AppImage
         if: matrix.platform == 'linux'
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get -y install libegl1 libgl1 libglx0 libopengl0 libx11-6 \
+            libx11-xcb1 libxcb1 libdrm2 libfontconfig1 libfreetype6 \
+            libwayland-client0
           chmod +x build/upload-artifact/*.AppImage
           scripts/ci/linux/smoke_appimage.sh
 
