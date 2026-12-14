@@ -5,10 +5,12 @@
 screenshots: what it lists and serves from resource/shot/mailbox."""
 
 import imaplib
+import socketserver
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SHOT = ROOT / "scripts" / "shot"
@@ -92,6 +94,35 @@ class MockImapServerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(OSError):
                 imapmock.MockImapServer(Path(tmp), port=0)
+
+
+class WildcardFallbackTest(unittest.TestCase):
+    """macOS refuses a user a port below 1024 on 127.0.0.1 but not on the
+    wildcard address: the mock moves there and still names loopback."""
+
+    def serve(self, fallback: bool) -> imapmock.MockImapServer:
+        bind = socketserver.TCPServer.server_bind
+
+        def refuse_loopback(server):
+            if server.server_address[0] == "127.0.0.1":
+                raise PermissionError(13, "Permission denied")
+            bind(server)
+
+        with mock.patch.object(socketserver.TCPServer, "server_bind", refuse_loopback):
+            return imapmock.MockImapServer(MAILBOX, port=0, wildcard_fallback=fallback)
+
+    def test_a_refused_loopback_moves_to_the_wildcard_address(self) -> None:
+        server = self.serve(True)
+        self.addCleanup(server.close)
+        host, port = server.address.split(":")
+        self.assertEqual(host, "127.0.0.1")
+        imap = imaplib.IMAP4(host, int(port), timeout=5)
+        self.addCleanup(imap.shutdown)
+        self.assertEqual(imap.login("alice@example.com", "demo")[0], "OK")
+
+    def test_without_the_fallback_the_refusal_stands(self) -> None:
+        with self.assertRaises(PermissionError):
+            self.serve(False)
 
 
 if __name__ == "__main__":
