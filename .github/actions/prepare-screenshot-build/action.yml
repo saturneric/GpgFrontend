@@ -92,6 +92,8 @@ runs:
         zip="$(find . -maxdepth 1 -name '*-portable.zip' | head -1)"
         test -n "$zip"
         mkdir portable
-        unzip -q "$zip" -d portable
+        # Git Bash on the runner has no unzip; Windows' own tar (bsdtar)
+        # reads a zip.
+        /c/Windows/System32/tar.exe -xf "$zip" -C portable
         echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/portable" >> "$GITHUB_ENV"
         echo "GF_PYTHON=python" >> "$GITHUB_ENV"
