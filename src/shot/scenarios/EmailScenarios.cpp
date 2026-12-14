@@ -33,6 +33,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
+#include <QMenuBar>
 #include <QToolButton>
 
 #include "core/function/GlobalSettingStation.h"
@@ -166,10 +167,12 @@ auto OpenVerified(ScenarioContext& ctx)
     -> std::tuple<MainWindow*, QWidget*, QToolButton*> {
   auto [window, view] = OpenEmail(ctx, u"signed-release.eml"_s, true);
   auto* badge = view != nullptr ? SecurityBadge(ctx, view) : nullptr;
-  // Verify Signature leads the menu of a signed message.
-  auto* verify = badge != nullptr ? BadgeEntry(badge, 0) : nullptr;
-  if (verify == nullptr) {
-    if (!ctx.GetFailure()) ctx.Fail(kEXIT_USAGE, u"email-verify-missing"_s);
+  if (badge == nullptr) return {};
+  // Verify is the host's Operations action, which hands the e-mail tab to
+  // the module; the badge menu only looks things up.
+  auto* verify = window->findChild<QAction*>(u"verify"_s);
+  if (verify == nullptr || !verify->isEnabled()) {
+    ctx.Fail(kEXIT_USAGE, u"email-verify-missing"_s);
     return {};
   }
   const auto before = badge->text();
@@ -197,8 +200,8 @@ auto VerifiedScenario(ScenarioContext& ctx) -> bool {
 auto SignatureDetailsScenario(ScenarioContext& ctx) -> bool {
   auto [window, view, badge] = OpenVerified(ctx);
   if (badge == nullptr) return false;
-  // Signature Details... follows Verify Signature.
-  auto* details = BadgeEntry(badge, 1);
+  // Signature Details... leads the menu of a signed message.
+  auto* details = BadgeEntry(badge, 0);
   if (details == nullptr) {
     ctx.Fail(kEXIT_USAGE, u"email-details-missing"_s);
     return false;
@@ -219,23 +222,47 @@ auto SignatureDetailsScenario(ScenarioContext& ctx) -> bool {
 }
 
 /**
- * @brief A draft in the Mail Editor, its security menu open at Sign.
+ * @brief A draft in the Mail Editor, the Operations menu open at Sign.
+ *
+ * Sign and Encrypt are the Host's operations on the current tab; the
+ * draft's security badge only says what the message is.
  */
 auto EditorSecurityMenuScenario(ScenarioContext& ctx) -> bool {
   auto [window, view] = OpenEmail(ctx, u"draft-release.eml"_s, false);
-  auto* badge = view != nullptr ? SecurityBadge(ctx, view) : nullptr;
-  auto* sign = badge != nullptr ? BadgeEntry(badge, 0) : nullptr;
-  if (!ShowButtonMenu(ctx, badge, badge != nullptr ? badge->menu() : nullptr,
-                      sign)) {
+  if (view == nullptr) return false;
+
+  auto* bar = window->menuBar();
+  auto* sign = window->findChild<QAction*>(u"sign"_s);
+  auto [menu, entry] = MenuHolding(bar->actions(), sign);
+  if (menu == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"operations-menu-missing"_s);
     return false;
   }
-  auto* menu = badge->menu();
+  // Sign is offered once the sender's key is ticked in the Key ToolBox.
+  if (!CheckKeyRow(ctx, KeyTable(window), kAliceEmail) ||
+      !ctx.WaitUntil(
+          {}, [&]() { return sign->isEnabled(); }, {},
+          u"email-sign-enabled"_s)) {
+    return false;
+  }
+
+  // Through the menu bar, so "Operations" is drawn as the open item.
+  if (!ctx.WaitUntil([&]() { bar->setActiveAction(entry); },
+                     [&]() { return menu->isVisible(); },
+                     {ScenarioContext::On(menu, &QMenu::aboutToShow)},
+                     u"email-security-menu"_s)) {
+    return false;
+  }
+  menu->setActiveAction(sign);
+
   ctx.SetTarget(window, CaptureMode::kCOMPOSITE);
   ctx.AddPopup(menu);
-  ctx.AddHighlight(u"securityBadge"_s, badge);
   ctx.AddHighlight(u"sign"_s, menu, menu->actionGeometry(sign));
   return ctx.WaitSettled(
-      window, [&]() { return menu->activeAction() == sign; },
+      window,
+      [&]() {
+        return bar->activeAction() == entry && menu->activeAction() == sign;
+      },
       u"email-security-menu-settled"_s);
 }
 
