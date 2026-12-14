@@ -198,6 +198,17 @@ readelf -d "$APP_DIR/usr/lib/libsecret-1.so.0" | grep -E 'RUNPATH|RPATH|SONAME|N
 readelf -d "$APP_DIR/usr/lib/libsecret-1.so.0" | grep -q 'ORIGIN' \
   || { echo "libsecret was not rpath-patched by linuxdeployqt" >&2; exit 1; }
 
+# linuxdeployqt deploys QtWebEngineProcess with its .pak files and ICU data but
+# not Qt 6's V8 startup snapshot, and without it every page process aborts at
+# start. The snapshot must come from the Qt that built the image: one from
+# another Qt version aborts the same way.
+if [[ -e "$APP_DIR/usr/libexec/QtWebEngineProcess" ]]; then
+  V8_SNAPSHOT="$(qmake -query QT_INSTALL_DATA)/resources/v8_context_snapshot.bin"
+  test -f "$V8_SNAPSHOT" \
+    || { echo "Qt WebEngine has no V8 snapshot at $V8_SNAPSHOT" >&2; exit 1; }
+  cp "$V8_SNAPSHOT" "$APP_DIR/usr/resources/"
+fi
+
 # Put $ORIGIN back on every module native. Unconditional and idempotent rather
 # than conditional on what linuxdeployqt did: a repair that only runs when
 # someone predicted the need is a repair that stops running, and the audit
