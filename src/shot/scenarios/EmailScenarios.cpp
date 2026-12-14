@@ -28,20 +28,26 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCborMap>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QProgressBar>
 #include <QToolButton>
+#include <QTreeView>
 
+#include "core/function/CacheManager.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/model/GFBuffer.h"
 #include "core/module/ModuleSettingsPolicy.h"
 #include "shot/ScreenshotEnv.h"
 #include "shot/ScreenshotScenario.h"
 #include "shot/scenarios/ScenarioHelpers.h"
+#include "ui/command/CommandRegistry.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/widgets/TextEdit.h"
 
@@ -56,6 +62,16 @@ constexpr auto kEmailModule = "com.bktus.gpgfrontend.module.email";
 constexpr auto kPageViewClass = "EMailPageView";
 /// What the module's Message Details window is, by class.
 constexpr auto kDetailsDialogClass = "QDialog";
+constexpr auto kMailboxViewClass = "EMailMailboxView";
+constexpr auto kFolderTreeClass = "EMailFolderTree";
+/// Where the mock IMAP server (scripts/shot/imapmock.py) listens, host:port.
+constexpr auto kMailServerEnv = "GF_SCREENSHOT_MAIL_SERVER";
+/// The only port the module speaks IMAP on without TLS.
+constexpr quint16 kCleartextImapPort = 143;
+/// Alice's account in SeedMailAccounts(), the one the Mailbox opens.
+constexpr auto kAliceAccountId = "6f1c2a52-0b5e-4c2e-9d6a-1a2b3c4d5e01";
+/// The signed message selected in the Mailbox shots, from Alice herself.
+constexpr auto kChecklistSubject = "Release checklist";
 
 auto Account(const QString& id, bool enabled, const QString& name,
              const QString& address, const QString& domain) -> QJsonObject {
@@ -291,6 +307,287 @@ auto AccountsPageScenario(ScenarioContext& ctx) -> bool {
   return SettleActive(ctx, dialog, u"email-accounts-settled"_s);
 }
 
+/**
+ * @brief Alice's account served by the mock IMAP server, its password stored
+ *        as the account form would have: the Mailbox connects at once.
+ */
+auto SeedMailboxAccount(ScenarioContext& ctx) -> bool {
+  const auto address = qEnvironmentVariable(kMailServerEnv).split(u':');
+  bool port_ok = false;
+  const auto port = address.size() == 2 ? address[1].toUShort(&port_ok) : 0;
+  if (!port_ok || port != kCleartextImapPort) {
+    ctx.Fail(kEXIT_USAGE, u"mail-server-missing"_s,
+             QString::fromLatin1(kMailServerEnv));
+    return false;
+  }
+  const auto id = QString::fromLatin1(kAliceAccountId);
+  const auto transport = [&](bool enabled) {
+    return QJsonObject{{"enabled", enabled},
+                       {"host", enabled ? address[0] : QString()},
+                       {"tls", u"none"_s},
+                       {"username", u"alice@example.com"_s},
+                       {"pinned_cert_sha256", QString()}};
+  };
+  const QJsonArray accounts{QJsonObject{{"id", id},
+                                        {"enabled", true},
+                                        {"display_name", u"Alice Example"_s},
+                                        {"address", u"alice@example.com"_s},
+                                        {"reply_to", QString()},
+                                        {"default_key_fpr", QString()},
+                                        {"imap", transport(true)},
+                                        {"smtp", transport(false)},
+                                        {"sent_folder_override", QString()}}};
+  const auto group =
+      Module::ModuleSettingsGroup(QString::fromLatin1(kEmailModule));
+  auto settings = GetSettings();
+  settings.setValue(group + u"/schema_version"_s, 1);
+  settings.setValue(group + u"/accounts"_s,
+                    QString::fromUtf8(QJsonDocument(accounts).toJson(
+                        QJsonDocument::Compact)));
+  settings.setValue(group + u"/default_account"_s, id);
+  settings.sync();
+
+  // The module's secure durable store (2), under its credential key.
+  CacheManager::GetInstance().SaveSecDurableCache(
+      u"__module_v2/%1/2/mail/cred/%2"_s.arg(QString::fromLatin1(kEmailModule),
+                                             id),
+      GFBuffer(QByteArray("demo")), true);
+  return true;
+}
+
+/// The Mailbox's message list: the tree that is not the folder list.
+auto MessageList(QWidget* mailbox) -> QTreeView* {
+  for (auto* tree : mailbox->findChildren<QTreeView*>()) {
+    if (!tree->inherits(kFolderTreeClass)) return tree;
+  }
+  return nullptr;
+}
+
+/// The row of @p list whose subject is @p subject; -1 when none is.
+auto MessageRow(QTreeView* list, const QString& subject) -> int {
+  auto* model = list->model();
+  for (int row = 0; row < model->rowCount(); ++row) {
+    for (int column = 0; column < model->columnCount(); ++column) {
+      if (model->index(row, column).data().toString() == subject) return row;
+    }
+  }
+  return -1;
+}
+
+/// Whether some cell of @p list says @p text.
+auto ListSays(QTreeView* list, const QString& text) -> bool {
+  auto* model = list->model();
+  for (int row = 0; row < model->rowCount(); ++row) {
+    for (int column = 0; column < model->columnCount(); ++column) {
+      if (model->index(row, column).data().toString() == text) return true;
+    }
+  }
+  return false;
+}
+
+/// No download, check or listing of @p mailbox is under way.
+auto MailboxIdle(QWidget* mailbox, QTreeView* list) -> bool {
+  for (auto* bar : mailbox->findChildren<QProgressBar*>()) {
+    if (bar->isVisible()) return false;
+  }
+  return !ListSays(
+      list, QCoreApplication::translate("EMailMessageModel", "Checking..."));
+}
+
+/**
+ * @brief The main window with the Mailbox tab of Alice's account open on the
+ *        mock server's Inbox, every signature checked.
+ * @return the window, the Mailbox and its message list, or nulls
+ */
+auto OpenMailbox(ScenarioContext& ctx)
+    -> std::tuple<MainWindow*, QWidget*, QTreeView*> {
+  if (!SeedMailboxAccount(ctx)) return {};
+  auto* window =
+      OpenMainWindow(ctx, ctx.GetSize(), u"note.txt"_s, LetterText());
+  if (window == nullptr) return {};
+
+  QWidget* mailbox = nullptr;
+  QTreeView* list = nullptr;
+  if (!ctx.WaitUntil(
+          [&]() {
+            const auto ticket = UI::CommandRegistry::Instance().Invoke(
+                QString::fromLatin1(kEmailModule) + u".open_mailbox"_s,
+                QCborMap{}, {}, UI::CommandCaller{}, {},
+                [](const gf::cmd::RawResult&) {});
+            if (ticket.status != GF_CMD_OK) {
+              ctx.Fail(kEXIT_USAGE, u"mailbox-command-refused"_s,
+                       QString::number(ticket.status));
+            }
+          },
+          [&]() {
+            for (auto* w : window->findChildren<QWidget*>()) {
+              if (w->isVisible() && w->inherits(kMailboxViewClass)) {
+                mailbox = w;
+              }
+            }
+            list = mailbox != nullptr ? MessageList(mailbox) : nullptr;
+            return list != nullptr;
+          },
+          {}, u"mailbox-shown"_s)) {
+    return {};
+  }
+
+  // The Inbox listed, and each signature in it looked at.
+  const auto verified =
+      QCoreApplication::translate("EMailMessageModel", "Verified");
+  if (!ctx.WaitUntil(
+          {},
+          [&]() {
+            return list->model()->rowCount() >= 6 && ListSays(list, verified) &&
+                   MailboxIdle(mailbox, list);
+          },
+          ModelHooks(list->model()), u"mailbox-listed"_s,
+          [&]() { return u"rows=%1"_s.arg(list->model()->rowCount()); })) {
+    return {};
+  }
+  return {window, mailbox, list};
+}
+
+/// Selects the message @p subject in @p list and waits for its card.
+auto SelectMessage(ScenarioContext& ctx, QWidget* mailbox, QTreeView* list,
+                   const QString& subject) -> bool {
+  const auto row = MessageRow(list, subject);
+  if (row < 0) {
+    ctx.Fail(kEXIT_USAGE, u"mailbox-message-missing"_s, subject);
+    return false;
+  }
+  list->selectionModel()->setCurrentIndex(
+      list->model()->index(row, 0),
+      QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+  return ctx.WaitUntil(
+      {},
+      [&]() {
+        QWidget* card = nullptr;
+        for (auto* w : mailbox->findChildren<QWidget*>()) {
+          if (w->isVisible() && w->inherits("EMailMessageCard")) card = w;
+        }
+        return card != nullptr && MailboxIdle(mailbox, list);
+      },
+      {}, u"mailbox-message-shown"_s);
+}
+
+/**
+ * @brief The Mailbox on the Inbox, the release checklist Alice signed
+ *        selected and its card beside the list.
+ */
+auto MailboxOverviewScenario(ScenarioContext& ctx) -> bool {
+  auto [window, mailbox, list] = OpenMailbox(ctx);
+  if (list == nullptr ||
+      !SelectMessage(ctx, mailbox, list,
+                     QString::fromLatin1(kChecklistSubject))) {
+    return false;
+  }
+  ctx.SetTarget(window, CaptureMode::kWINDOW);
+  return SettleActive(ctx, window, u"mailbox-overview-settled"_s);
+}
+
+/**
+ * @brief The Inbox narrowed to signed messages by "is:signed" in the search.
+ */
+auto MailboxSearchScenario(ScenarioContext& ctx) -> bool {
+  auto [window, mailbox, list] = OpenMailbox(ctx);
+  if (list == nullptr) return false;
+  QLineEdit* search = nullptr;
+  for (auto* edit : mailbox->findChildren<QLineEdit*>()) {
+    if (edit->isVisible() && edit->isClearButtonEnabled()) search = edit;
+  }
+  if (search == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"mailbox-search-missing"_s);
+    return false;
+  }
+  // Typing filters what is listed, after a short pause; the signed ones are
+  // the conference invitation and the checklist.
+  if (!ctx.WaitUntil(
+          [&]() { search->setText(u"is:signed"_s); },
+          [&]() { return list->model()->rowCount() == 2; },
+          ModelHooks(list->model()), u"mailbox-searched"_s,
+          [&]() { return u"rows=%1"_s.arg(list->model()->rowCount()); }) ||
+      !SelectMessage(ctx, mailbox, list,
+                     QString::fromLatin1(kChecklistSubject))) {
+    return false;
+  }
+  ctx.SetTarget(window, CaptureMode::kWINDOW);
+  ctx.AddHighlight(u"search"_s, search);
+  return SettleActive(ctx, window, u"mailbox-search-settled"_s);
+}
+
+/**
+ * @brief More > Move To on the selected message, the folders of the account
+ *        listed and Archive picked.
+ */
+auto MailboxMoveMenuScenario(ScenarioContext& ctx) -> bool {
+  auto [window, mailbox, list] = OpenMailbox(ctx);
+  if (list == nullptr ||
+      !SelectMessage(ctx, mailbox, list,
+                     QString::fromLatin1(kChecklistSubject))) {
+    return false;
+  }
+  QToolButton* more = nullptr;
+  const auto more_name =
+      QCoreApplication::translate("EMailMailboxView", "More");
+  for (auto* button : mailbox->findChildren<QToolButton*>()) {
+    if (button->isVisible() && button->menu() != nullptr &&
+        button->accessibleName() == more_name) {
+      more = button;
+    }
+  }
+  if (more == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"mailbox-more-missing"_s);
+    return false;
+  }
+  // The menu is filled as it shows, so its entries are looked up after.
+  // popup() rather than showMenu(): the latter runs a nested event loop.
+  auto* menu = more->menu();
+  if (!FocusWhenActive(ctx, window, nullptr) ||
+      !ctx.WaitUntil(
+          [&]() { menu->popup(more->mapToGlobal(QPoint(0, more->height()))); },
+          [&]() { return menu->isVisible(); },
+          {ScenarioContext::On(menu, &QMenu::aboutToShow)},
+          u"mailbox-more-menu"_s)) {
+    return false;
+  }
+  const auto move_text =
+      QCoreApplication::translate("EMailMailboxView", "Move To");
+  QAction* move = nullptr;
+  for (auto* action : menu->actions()) {
+    if (action->menu() != nullptr && action->text() == move_text) {
+      move = action;
+    }
+  }
+  auto* folders = move != nullptr ? OpenSubmenu(ctx, menu, move) : nullptr;
+  if (folders == nullptr) {
+    if (move == nullptr) ctx.Fail(kEXIT_USAGE, u"mailbox-move-missing"_s);
+    return false;
+  }
+  QAction* archive = nullptr;
+  for (auto* action : folders->actions()) {
+    if (action->text().remove(u'&') == u"Archive"_s) archive = action;
+  }
+  if (archive == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"mailbox-archive-missing"_s);
+    return false;
+  }
+  folders->setActiveAction(archive);
+
+  ctx.SetTarget(window, CaptureMode::kCOMPOSITE);
+  ctx.AddPopup(menu);
+  ctx.AddPopup(folders);
+  ctx.AddHighlight(u"archive"_s, folders, folders->actionGeometry(archive));
+  return ctx.WaitSettled(
+      window,
+      [&]() {
+        return menu->isVisible() && folders->isVisible() &&
+               menu->activeAction() == move &&
+               folders->activeAction() == archive;
+      },
+      u"mailbox-move-menu-settled"_s);
+}
+
 }  // namespace
 
 void RegisterEmailScenarios(QList<Scenario>& scenarios) {
@@ -334,6 +631,27 @@ void RegisterEmailScenarios(QList<Scenario>& scenarios) {
                     false,
                     true,
                     AccountsPageScenario});
+  scenarios.append({u"mailbox-overview"_s,
+                    window,
+                    CaptureMode::kWINDOW,
+                    {main_window},
+                    false,
+                    true,
+                    MailboxOverviewScenario});
+  scenarios.append({u"mailbox-search"_s,
+                    window,
+                    CaptureMode::kWINDOW,
+                    {main_window},
+                    false,
+                    true,
+                    MailboxSearchScenario});
+  scenarios.append({u"mailbox-move-menu"_s,
+                    window,
+                    CaptureMode::kCOMPOSITE,
+                    {main_window},
+                    false,
+                    true,
+                    MailboxMoveMenuScenario});
 }
 
 }  // namespace GpgFrontend::Screenshot

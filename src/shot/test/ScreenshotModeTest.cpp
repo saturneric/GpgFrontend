@@ -189,9 +189,10 @@ TEST(ScreenshotModeTest, RegistryHasThePhaseOneScenarios) {
 
 TEST(ScreenshotModeTest, WindowsKeepTheSizePeopleUse) {
   // Manual and store shots show each window at the size a person keeps it.
-  for (const auto* name : {"main-window", "text-decrypt-verify-result",
-                           "file-decrypt-verify-result", "email-verified",
-                           "quick-generate-menu", "key-context-menu"}) {
+  for (const auto* name :
+       {"main-window", "text-decrypt-verify-result",
+        "file-decrypt-verify-result", "email-verified", "mailbox-overview",
+        "quick-generate-menu", "key-context-menu"}) {
     const auto* s = FindScenario(name);
     ASSERT_NE(s, nullptr) << name;
     EXPECT_EQ(s->default_size, QSize(1300, 1000)) << name;
@@ -232,7 +233,10 @@ TEST(ScreenshotModeTest, RegistryHasTheRedesignScenarios) {
                            "email-verified",
                            "email-signature-details",
                            "email-html-notice",
-                           "email-accounts-page"}) {
+                           "email-accounts-page",
+                           "mailbox-overview",
+                           "mailbox-search",
+                           "mailbox-move-menu"}) {
     const auto* s = FindScenario(name);
     ASSERT_NE(s, nullptr) << name;
     EXPECT_TRUE(s->listed) << name;
@@ -241,6 +245,7 @@ TEST(ScreenshotModeTest, RegistryHasTheRedesignScenarios) {
   EXPECT_EQ(FindScenario("key-package-export-dialog"), nullptr);
   EXPECT_EQ(FindScenario("key-generate-type")->mode, CaptureMode::kDIALOG);
   EXPECT_EQ(FindScenario("key-popup-certify")->mode, CaptureMode::kCOMPOSITE);
+  EXPECT_EQ(FindScenario("mailbox-move-menu")->mode, CaptureMode::kCOMPOSITE);
 
   // Only the Recycle Bin scenario leaves a removed database behind.
   for (const auto& s : Scenarios()) {

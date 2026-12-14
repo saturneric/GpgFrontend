@@ -9,7 +9,10 @@
 #
 #   Linux    Xvfb, GnuPG (the AppImage does not carry it) and the X libraries
 #            Qt's xcb plugin loads; the AppImage is extracted, so no FUSE is
-#            needed. With `fonts`, the fonts the Linux look names.
+#            needed. With `fonts`, the fonts the Linux look names. Ports
+#            below 1024 are opened to users: the Mailbox shots' mock IMAP
+#            server must listen on 143, the only cleartext port the e-mail
+#            module speaks.
 #   macOS    the bundle is unsigned, and Apple silicon runs nothing without a
 #            signature: an ad-hoc one is enough to launch it here. GnuPG and
 #            its graphical pinentry come from Homebrew, as users install them;
@@ -58,6 +61,7 @@ runs:
           libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
           libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
           libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+        sudo sysctl -w net.ipv4.ip_unprivileged_port_start=143
         cd "$RUNNER_TEMP/build"
         appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
         test -n "$appimage"

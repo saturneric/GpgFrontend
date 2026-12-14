@@ -11,7 +11,7 @@
     {"id": "02-decrypt-verify", "scenario": "text-decrypt-verify-result"},
     {"id": "03-key-management", "scenario": "key-management-window"},
     {"id": "04-file-operations", "scenario": "file-decrypt-verify-result"},
-    {"id": "05-email", "scenario": "email-verified"},
+    {"id": "05-mailbox", "scenario": "mailbox-overview"},
     {"id": "06-key-details", "scenario": "key-details-keypair", "size": "auto"}
   ]
 }
