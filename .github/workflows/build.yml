@@ -172,8 +172,10 @@ jobs:
           # The macOS legs, named once: build-macos, sign-macos and
           # macos-smoke must run the same list. macOS ships only the installed
           # flavour: the app is a notarized bundle in /Applications, so a
-          # portable layout has no meaning there.
-          echo 'macos_runners=["macos-15-intel", "macos-15", "macos-26-intel", "macos-26"]' >> "$GITHUB_OUTPUT"
+          # portable layout has no meaning there. Apple silicon only: Homebrew
+          # stopped building for Intel in September 2026, so an Intel leg
+          # would build every dependency from source.
+          echo 'macos_runners=["macos-15", "macos-26"]' >> "$GITHUB_OUTPUT"
 
       # A build that would publish, with the hand-over to the signing host
       # switched off: the run still ends green, so say so where it shows.
@@ -378,8 +380,8 @@ jobs:
     needs: [setup, sign-macos]
     if: needs.setup.outputs.publishes == 'true'
     strategy:
-      # Same legs as sign-macos: an arm64 bundle cannot be smoke-tested on an
-      # Intel runner, and a module that loads on one may not on the other.
+      # Same legs as sign-macos: a module that loads on one macOS release may
+      # not on the other.
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.setup.outputs.macos_runners) }}

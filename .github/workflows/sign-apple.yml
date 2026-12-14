@@ -214,7 +214,7 @@ jobs:
           rm -f "$RUNNER_TEMP/notarize-app.zip"
 
       # Named like every other download, with no architecture: the runner
-      # label (macos-15, macos-15-intel) already tells the images apart.
+      # label (macos-15, macos-26) already tells the images apart.
       - name: Build Notarize And Staple Disk Image
         if: inputs.target == 'developer-id'
         env:
