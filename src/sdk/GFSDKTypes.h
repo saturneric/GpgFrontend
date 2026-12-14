@@ -459,8 +459,10 @@ typedef struct GFDocumentWidgetOps {
   /** Save (Save As when @p save_as). 0: taken -- it may finish later and
    *  says so with document_saved. */
   int (*save_requested)(void* user, uint64_t instance, int save_as);
-  /** The tab, or the application, is closing. 0: it may; non-zero: keep it.
-   *  May ask the user, modally, before answering. */
+  /** The tab, or the application, is closing. 0: it may; positive: keep it.
+   *  May ask the user, modally, before answering. Negative: the view failed
+   *  and cannot say; the Host keeps the tab unless the user closes it
+   *  anyway. */
   int (*close_requested)(void* user, uint64_t instance);
   /** The user asked to find text in this document. */
   void (*find_requested)(void* user, uint64_t instance);
@@ -488,8 +490,9 @@ typedef struct GFDocumentWidgetOps {
    *  tabs, to save (@p save 1) or discard (0) this document's changes. Do
    *  that without asking, finish any write, and answer like close_requested:
    *  0, the tab may close; positive, keep it (the save failed, or left
-   *  changes unsaved). Negative: not supported; the Host asks
-   *  close_requested instead. Absent: the same. */
+   *  changes unsaved). -1: not supported; the Host asks close_requested
+   *  instead. Absent: the same. Any other negative: the view failed, as for
+   *  close_requested, which is not asked then. */
   int (*close_decided)(void* user, uint64_t instance, int save);
   /** The application is quitting and the user keeps unsaved tabs for the
    *  next start (Restore text editor pages). Bring what save() hands over up

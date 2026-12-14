@@ -263,9 +263,10 @@ auto DocSaveRequested(void*, uint64_t i, int save_as) -> int {
   });
 }
 auto DocCloseRequested(void*, uint64_t i) -> int {
-  // Kept open: its edits are not dropped on the word of a view that failed.
-  // Deactivating the module still closes it.
-  return gf::runtime::Contain("document.close_requested", 1, [&]() {
+  // -1, the view failed: its edits are not dropped on its word. The Host
+  // keeps the tab unless the user says otherwise; an older Host just keeps
+  // it. Deactivating the module still closes it.
+  return gf::runtime::Contain("document.close_requested", -1, [&]() {
     auto* d = As<DocumentWidget>(i);
     return d == nullptr || d->CloseRequested() ? 0 : 1;
   });
@@ -305,8 +306,10 @@ auto DocSaveAllowed(void*, uint64_t i) -> int {
   });
 }
 auto DocCloseDecided(void*, uint64_t i, int save) -> int {
-  // Kept, as for close_requested: the save the user chose did not happen.
-  return gf::runtime::Contain("document.close_decided", 1, [&]() {
+  // -2, the view failed, as for close_requested: the save the user chose did
+  // not happen. Not -1, which sends the Host to close_requested; an older
+  // Host reads -2 that way too, and keeps the tab on what that answers.
+  return gf::runtime::Contain("document.close_decided", -2, [&]() {
     auto* d = As<DocumentWidget>(i);
     if (d == nullptr) return 0;
     const auto may = d->CloseDecided(save != 0);

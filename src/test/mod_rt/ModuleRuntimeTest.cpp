@@ -1298,6 +1298,9 @@ class ThrowingDocument : public QWidget, public gf::ui::DocumentWidget {
   auto CloseRequested() -> bool override {
     throw 7;  // NOLINT(hicpp-exception-baseclass)
   }
+  auto CloseDecided(bool /*save*/) -> std::optional<bool> override {
+    throw std::runtime_error("close_decided threw");
+  }
 };
 
 /// A widget application for the length of one test: a native widget is a
@@ -1354,12 +1357,16 @@ TEST_F(ModuleRuntimeTest, AThrowingDocumentViewFailsClosedAtTheTable) {
   EXPECT_EQ(ops->prepare_save(spec->user, 2, nullptr, &replaced), 1)
       << "the save is cancelled, not written unchecked";
   EXPECT_EQ(replaced, nullptr);
-  EXPECT_NE(ops->close_requested(spec->user, 2), 0) << "the tab is kept";
+  // Neither "may close" nor a refusal of its own: the Host keeps the tab and
+  // asks the user. close_decided answers apart from "not supported" (-1).
+  EXPECT_EQ(ops->close_requested(spec->user, 2), -1);
+  EXPECT_EQ(ops->close_decided(spec->user, 2, 1), -2);
 
-  ASSERT_EQ(Rec().errors.size(), 6);
+  ASSERT_EQ(Rec().errors.size(), 7);
   EXPECT_TRUE(Rec().errors.at(0).contains("factory threw"));
   EXPECT_TRUE(Rec().errors.at(1).contains("load threw"));
   EXPECT_TRUE(Rec().errors.at(5).contains("not a std::exception"));
+  EXPECT_TRUE(Rec().errors.at(6).contains("close_decided threw"));
 }
 
 }  // namespace GpgFrontend::Test
