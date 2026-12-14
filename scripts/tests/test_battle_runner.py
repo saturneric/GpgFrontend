@@ -38,7 +38,9 @@ LISTING = ("text-round-trip\tsmoke\tgnupg,rpgp\t1\n"
 # Stands in for the screenshot-mode binary. A run's outcome comes from
 # FAKE_PLAN, a JSON map of "<scenario>-<engine>" to a list of exit codes, one
 # per attempt (the last repeats); a self-test exits with its own code unless
-# the plan names it. Attempts are counted in FAKE_COUNTS.
+# the plan names it. Attempts are counted in the folder FAKE_COUNTS, a file
+# per run grown by one byte an attempt: runs side by side (-j 2) would lose
+# counts, or read half a file, sharing one.
 FAKE_BINARY = textwrap.dedent("""\
     #!{python}
     import json, os, sys
@@ -67,10 +69,11 @@ FAKE_BINARY = textwrap.dedent("""\
                   "battle-selftest-check": 7, "battle-selftest-unmet": 7,
                   "battle-selftest-timeout": 3}}
     plan = json.loads(os.environ.get("FAKE_PLAN") or "{{}}")
-    counts_path = Path(os.environ["FAKE_COUNTS"])
-    counts = json.loads(counts_path.read_text()) if counts_path.exists() else {{}}
-    counts[name] = counts.get(name, 0) + 1
-    counts_path.write_text(json.dumps(counts))
+    counts_dir = Path(os.environ["FAKE_COUNTS"])
+    counts_dir.mkdir(exist_ok=True)
+    with open(counts_dir / name, "ab") as tally:
+        tally.write(b"x")
+    counts = {{name: (counts_dir / name).stat().st_size}}
     codes = plan.get(name, [selftests.get(value("--battle"), 0)])
     code = codes[min(counts[name], len(codes)) - 1]
     if name in (os.environ.get("FAKE_NET") or "").split(","):
@@ -286,15 +289,19 @@ class EndToEndTest(unittest.TestCase):
         self.binary = self.tmp / "gf"
         self.binary.write_text(FAKE_BINARY.format(python=sys.executable, listing=LISTING))
         self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
-        self.counts = self.tmp / "counts.json"
+        self.counts = self.tmp / "counts"
         self.out = self.tmp / "out"
         self.env = {shotrun.NO_XVFB_ENV: "1", "FAKE_COUNTS": str(self.counts), "FAKE_PLAN": ""}
+        # The runner's slots in /dev/shm have fixed names: a real battle on
+        # this machine would share them with the test.
+        (self.tmp / "shm").mkdir()
+        shm = mock.patch.object(shotrun, "SHM_DIR", self.tmp / "shm")
+        shm.start()
+        self.addCleanup(shm.stop)
 
     def tearDown(self):
         import shutil
         shutil.rmtree(self.tmp, ignore_errors=True)
-        for slot in range(4):
-            shutil.rmtree(shotrun.SHM_DIR / f"gf-battle-{os.getuid()}-j{slot:02d}", ignore_errors=True)
 
     def main(self, *args, plan=None):
         env = dict(self.env, FAKE_PLAN=json.dumps(plan or {}))
