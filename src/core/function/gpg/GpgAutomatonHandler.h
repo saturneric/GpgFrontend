@@ -66,7 +66,9 @@ class GF_CORE_EXPORT GpgAutomatonHandler
   using AutomatonNextStateHandler =
       std::function<AutomatonState(AutomatonState, QString, QString)>;
 
-  struct AutomatonHandelStruct {
+  // Exported on its own: the class's export reaches a nested struct with ELF
+  // visibility, but not with a Windows DLL export.
+  struct GF_CORE_EXPORT AutomatonHandelStruct {
     explicit AutomatonHandelStruct(bool card_edit, QString id);
 
     auto NextState(QString gpg_status, QString args) -> AutomatonState;
