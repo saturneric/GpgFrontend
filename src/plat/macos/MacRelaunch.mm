@@ -38,12 +38,13 @@
 // what force-includes the generated export header everywhere else. Without it
 // GF_UI_EXPORT would not be defined here and the definition below would keep
 // the target's hidden default visibility, leaving the application unable to
-// link against it. The core's header is included by hand for the same
-// reason, for LOG_W.
+// link against it. The interface's header is included by hand for the same
+// reason, for LOG_W: the core's defines it only inside gf_core.
 #include "GFCoreExport.h"
 #include "GFUiExport.h"
 #include "core/GpgFrontendCore.h"
 #include "plat/common/PlatformRelaunch.h"
+#include "ui/GpgFrontendUI.h"
 
 #import <AppKit/AppKit.h>
 
