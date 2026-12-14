@@ -139,8 +139,10 @@ jobs:
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
+        # Qt WebEngine needs Positioning, whose NMEA plugin linuxdeployqt
+        # deploys too, and that links Serial Port.
         with:
-          modules: ${{ inputs.screenshot && 'qtwebengine qtwebchannel qtpositioning' || '' }}
+          modules: ${{ inputs.screenshot && 'qtwebengine qtwebchannel qtpositioning qtserialport' || '' }}
 
       - name: Install Rust
         id: rust
