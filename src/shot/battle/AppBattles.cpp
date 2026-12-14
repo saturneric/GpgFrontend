@@ -33,6 +33,7 @@
 #include <QDialogButtonBox>
 #include <QListView>
 #include <QListWidget>
+#include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStyle>
@@ -103,10 +104,12 @@ auto SettingsPagesOpen(BattleContext& ctx) -> bool {
     return false;
   }
   auto* settings = qobject_cast<QDialog*>(dialog);
+  // It deletes itself once closed, which may come before the check runs.
+  const QPointer<QWidget> alive(dialog);
   return ctx.Check(settings != nullptr, u"settings-is-dialog"_s) &&
          ctx.WaitUntil([&]() { settings->reject(); },
-                       [&]() { return !dialog->isVisible(); }, {},
-                       u"settings-cancelled"_s);
+                       [&]() { return alive.isNull() || !alive->isVisible(); },
+                       {}, u"settings-cancelled"_s);
 }
 
 /**
