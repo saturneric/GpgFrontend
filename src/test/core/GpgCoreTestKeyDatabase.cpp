@@ -3256,17 +3256,22 @@ TEST(KeyDatabaseGateTest, OpeningAndDeletingNeverOverlap) {
 
   std::thread deleter([&] {
     while (!stop) {
-      const auto reservation = ReserveKeyDatabaseLocationForDeletion(path);
-      if (reservation == nullptr) {
-        std::this_thread::yield();
-        continue;
+      {
+        const auto reservation = ReserveKeyDatabaseLocationForDeletion(path);
+        if (reservation == nullptr) {
+          std::this_thread::yield();
+          continue;
+        }
+        reserved = true;
+        ++reservations;
+        if (opened) overlap = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if (opened) overlap = true;
+        reserved = false;
       }
-      reserved = true;
-      ++reservations;
-      if (opened) overlap = true;
-      std::this_thread::sleep_for(std::chrono::milliseconds(2));
-      if (opened) overlap = true;
-      reserved = false;
+      // Released: the opener gets a window too. Reserving again at once left
+      // it none on a loaded machine, and the test saw no open in 20 s.
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   });
 
