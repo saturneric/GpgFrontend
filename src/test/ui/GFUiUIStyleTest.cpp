@@ -163,15 +163,18 @@ TEST(ToggleSwitchTest, CheckedUnderASignalBlockerIsDrawnOn) {
       return image.pixelColor(
           (QPointF(x, sw.height() / 2.0) * image.devicePixelRatio()).toPoint());
     };
-    const auto near = [](const QColor& a, const QColor& b) {
+    // Not `near`: windef.h defines it, empty, on Windows.
+    const auto close_to = [](const QColor& a, const QColor& b) {
       return std::abs(a.red() - b.red()) <= 3 &&
              std::abs(a.green() - b.green()) <= 3 &&
              std::abs(a.blue() - b.blue()) <= 3;
     };
 
     const auto accent = on.palette().color(QPalette::Highlight);
-    EXPECT_TRUE(near(sample(on), accent)) << sample(on).name().toStdString();
-    EXPECT_FALSE(near(sample(off), accent)) << sample(off).name().toStdString();
+    EXPECT_TRUE(close_to(sample(on), accent))
+        << sample(on).name().toStdString();
+    EXPECT_FALSE(close_to(sample(off), accent))
+        << sample(off).name().toStdString();
   });
 }
 
