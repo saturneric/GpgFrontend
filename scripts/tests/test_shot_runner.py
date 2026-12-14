@@ -81,6 +81,18 @@ class EnvTest(unittest.TestCase):
             self.assertTrue(Path(home).is_dir())
             self.assertEqual(Path(home).parent, work)
 
+    @unittest.skipIf(os.name == "nt", "HOME is the home there on POSIX only")
+    def test_macos_finds_its_library_in_the_work_dir_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            with mock.patch.object(shotrun.sys, "platform", "darwin"):
+                env = shotrun.subprocess_env({"CFFIXED_USER_HOME": "/Users/me"},
+                                             work, None, None)
+            self.assertEqual(env["CFFIXED_USER_HOME"], env["HOME"])
+            with mock.patch.object(shotrun.sys, "platform", "linux"):
+                env = shotrun.subprocess_env({}, work, None, None)
+            self.assertNotIn("CFFIXED_USER_HOME", env)
+
     def test_xvfb_only_on_linux_and_not_when_switched_off(self):
         with mock.patch.dict(os.environ, {shotrun.NO_XVFB_ENV: "1"}):
             self.assertEqual(shotrun.xvfb_prefix(), [])

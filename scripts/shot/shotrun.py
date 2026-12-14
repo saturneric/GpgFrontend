@@ -304,6 +304,11 @@ def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
         path = work / sub
         path.mkdir(exist_ok=True)
         env[var] = str(path)
+    if sys.platform == "darwin":
+        # macOS finds the user's Library, and the application's data in it,
+        # from the account, not from HOME: without this, every run shared the
+        # real one, and a lasting profile was the user's own.
+        env["CFFIXED_USER_HOME"] = env["HOME"]
     if session is not None:
         env[SESSION_STORAGE_ENV] = str(session)
     if keyserver is not None:
