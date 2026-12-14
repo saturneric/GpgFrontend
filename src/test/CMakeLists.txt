@@ -156,6 +156,15 @@ target_precompile_headers(${LIBRARY_TARGET} PUBLIC GpgFrontendTest.h)
 target_link_libraries(${LIBRARY_TARGET} PRIVATE GTest::gtest)
 target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_core)
 
+# The public PCH above, and Command.cpp, put <gtest/gtest.h> into the
+# application's own compiles. GoogleTest stays a private link -- a second
+# copy of a static libgtest in the application frees its globals twice at
+# exit -- so its headers are passed on alone. They are found without this
+# only where GoogleTest sits in a system include directory.
+target_include_directories(
+  ${LIBRARY_TARGET}
+  PUBLIC $<TARGET_PROPERTY:GTest::gtest,INTERFACE_INCLUDE_DIRECTORIES>)
+
 # the ui tests cover the settings page registry and its ordering rules; gf_ui
 # already links gf_core, so this is purely additive
 target_link_libraries(${LIBRARY_TARGET} PRIVATE gf_ui)
