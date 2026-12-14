@@ -177,6 +177,7 @@ void RegisterKeyTransferScenarios(QList<Scenario>& scenarios);
 void RegisterKeyGenerationScenarios(QList<Scenario>& scenarios);
 void RegisterProfileScenarios(QList<Scenario>& scenarios);
 void RegisterEmailScenarios(QList<Scenario>& scenarios);
+void RegisterNoteScenarios(QList<Scenario>& scenarios);
 void RegisterSelfTestScenarios(QList<Scenario>& scenarios);
 
 }  // namespace GpgFrontend::Screenshot

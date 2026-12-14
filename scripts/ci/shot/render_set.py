@@ -25,8 +25,8 @@ Two sets:
 - manual: every listed scenario at its default size, light theme. The raw
   PNG keeps its geometry JSON beside it, so the manual's pipeline can still
   draw highlights and crops from it; the framed copy is ready to use.
-- store: the shots in resource/shot/store-shots.json, light and dark, framed
-  on a transparent margin and, where the platform has a store, centred on an
+- store: the shots in resource/shot/store-shots.json, light and dark (a shot
+  naming "platforms" only on those), framed on a transparent margin and, where the platform has a store, centred on an
   opaque canvas of the size the store asks for.
 
 Each render goes through scripts/shot/shotrun.py, the runner the manual's
@@ -141,11 +141,16 @@ def manual_jobs(scenarios: dict[str, dict[str, str]]) -> list[Job]:
     return [Job("manual", name, name, id=name) for name in scenarios]
 
 
-def store_jobs(config: dict[str, Any], scenarios: dict[str, dict[str, str]]) -> list[Job]:
+def store_jobs(config: dict[str, Any], scenarios: dict[str, dict[str, str]],
+               platform: Optional[str] = None) -> list[Job]:
+    """Each store shot in each theme. A shot naming "platforms" is rendered
+    only on those; without @p platform, every shot is."""
     if config.get("schema") != 1:
         raise UsageError(f"unsupported store-shots schema {config.get('schema')!r}")
     jobs = []
     for shot in config["shots"]:
+        if platform is not None and platform not in shot.get("platforms", [platform]):
+            continue
         if shot["scenario"] not in scenarios:
             raise UsageError(f"store shot {shot['id']}: unknown scenario {shot['scenario']!r}")
         size = shot.get("size", config.get("size"))
@@ -505,7 +510,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.set in ("manual", "all"):
             jobs += manual_jobs(scenarios)
         if args.set in ("store", "all"):
-            jobs += store_jobs(store_config, scenarios)
+            jobs += store_jobs(store_config, scenarios, platform.name)
         jobs = select(jobs, only)
 
         stage = "probe"

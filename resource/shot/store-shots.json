@@ -12,6 +12,7 @@
     {"id": "03-key-management", "scenario": "key-management-window"},
     {"id": "04-file-operations", "scenario": "file-decrypt-verify-result"},
     {"id": "05-mailbox", "scenario": "mailbox-overview"},
-    {"id": "06-key-details", "scenario": "key-details-keypair", "size": "auto"}
+    {"id": "06-notes", "scenario": "note-editor", "platforms": ["linux"]},
+    {"id": "07-key-details", "scenario": "key-details-keypair", "size": "auto"}
   ]
 }

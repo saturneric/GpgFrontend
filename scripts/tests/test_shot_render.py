@@ -70,6 +70,16 @@ class StoreSetTest(unittest.TestCase):
         with self.assertRaises(render_set.UsageError):
             render_set.store_jobs(config, SCENARIOS)
 
+    def test_a_shot_naming_platforms_is_rendered_only_there(self):
+        config = dict(self.CONFIG, shots=[
+            {"id": "01-keys", "scenario": "main-window"},
+            {"id": "02-details", "scenario": "key-details-keypair",
+             "platforms": ["linux"]}])
+        stems = lambda p: [j.name for j in render_set.store_jobs(config, SCENARIOS, p)]  # noqa: E731
+        self.assertEqual(stems("linux"), ["01-keys", "01-keys", "02-details", "02-details"])
+        self.assertEqual(stems("macos"), ["01-keys", "01-keys"])
+        self.assertEqual(len(render_set.store_jobs(config, SCENARIOS)), 4)
+
     def test_committed_store_set_names_real_scenarios_and_sizes(self):
         config = json.loads((ROOT / "resource" / "shot" / "store-shots.json")
                             .read_text(encoding="utf-8"))
