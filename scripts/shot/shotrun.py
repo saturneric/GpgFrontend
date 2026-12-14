@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import hkpmock
+import imapmock
 
 # The binary's exit codes (src/shot/ScreenshotOptions.h).
 EXIT_REASONS = {
@@ -289,7 +290,8 @@ def run_process(cmd: list[str], env: dict[str, str],
 
 
 def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
-                   keyserver: Optional[str]) -> dict[str, str]:
+                   keyserver: Optional[str],
+                   mail_server: Optional[str] = None) -> dict[str, str]:
     """@p base without what must not leak, with every per-user location
     pointed into @p work."""
     env = {k: v for k, v in base.items() if k not in SCRUB_ENV}
@@ -313,6 +315,8 @@ def subprocess_env(base: dict[str, str], work: Path, session: Optional[Path],
         env[SESSION_STORAGE_ENV] = str(session)
     if keyserver is not None:
         env[hkpmock.PROXY_ENV] = keyserver
+    if mail_server is not None:
+        env[imapmock.ADDRESS_ENV] = mail_server
     return env
 
 
@@ -401,6 +405,8 @@ class Runner:
             raise UsageError(f"{self.xvfb[0]} not found; it is needed on Linux")
         self.keep_work = keep_work
         self._key_server: Optional[hkpmock.MockKeyServer] = None
+        self._mail_server: Optional[imapmock.MockImapServer] = None
+        self._mail_server_tried = False
 
     def __enter__(self) -> "Runner":
         return self
@@ -412,6 +418,9 @@ class Runner:
         if self._key_server is not None:
             self._key_server.close()
             self._key_server = None
+        if self._mail_server is not None:
+            self._mail_server.close()
+            self._mail_server = None
 
     def key_server(self) -> Optional[hkpmock.MockKeyServer]:
         """The local mock key server; None without demo keys."""
@@ -419,6 +428,21 @@ class Runner:
         if self._key_server is None and (directory / "listing.colons").is_file():
             self._key_server = hkpmock.MockKeyServer(directory)
         return self._key_server
+
+    def mail_server(self) -> Optional[imapmock.MockImapServer]:
+        """The local mock IMAP server on 127.0.0.1:143; None without the demo
+        mailbox, or when the port cannot be had (the Mailbox scenarios then
+        fail and say so)."""
+        directory = self.repo / "resource" / "shot" / "mailbox"
+        if not self._mail_server_tried and (directory / "mailbox.json").is_file():
+            self._mail_server_tried = True
+            try:
+                self._mail_server = imapmock.MockImapServer(directory)
+            except OSError as exc:
+                print(f"warning: no mock mail server on "
+                      f"{imapmock.DEFAULT_HOST}:{imapmock.DEFAULT_PORT}: {exc}",
+                      file=sys.stderr)
+        return self._mail_server
 
     def prepare_root(self) -> None:
         root = self.work_root
@@ -449,8 +473,10 @@ class Runner:
 
     def subprocess_env(self, work: Path) -> dict[str, str]:
         server = self.key_server()
+        mail = self.mail_server()
         return subprocess_env(dict(os.environ), work, self.session_base(),
-                              server.address if server is not None else None)
+                              server.address if server is not None else None,
+                              mail.address if mail is not None else None)
 
     def command(self, request: Request, out: Path) -> list[str]:
         return command(self.binary, self.repo, request, out, self.xvfb)
