@@ -93,7 +93,7 @@ jobs:
 
       - name: ccache
         if: env.CACHE_OK != '0'
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ github.job }}
           # ccache-action keys by job alone: a pull request only restores.
@@ -207,7 +207,7 @@ jobs:
       # Its own key, so the instrumented objects never evict the build job's.
       - name: ccache
         if: env.CACHE_OK != '0'
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ github.job }}
           # ccache-action keys by job alone: a pull request only restores.
@@ -318,7 +318,7 @@ jobs:
 
       - name: ccache
         if: env.CACHE_OK != '0'
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ github.job }}
           # ccache-action keys by job alone: a pull request only restores.
@@ -431,7 +431,7 @@ jobs:
 
       - name: ccache
         if: env.CACHE_OK != '0'
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ github.job }}
           # ccache-action keys by job alone: a pull request only restores.

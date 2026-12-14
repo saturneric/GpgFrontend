@@ -97,7 +97,7 @@ jobs:
 
       # See build-linux: one cache per runner, written by the installed leg.
       - name: ccache
-        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: build-${{ matrix.os }}-installed-${{ env.BUILD_TYPE }}
           max-size: 4G
