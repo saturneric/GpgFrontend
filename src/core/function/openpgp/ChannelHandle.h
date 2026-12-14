@@ -314,8 +314,8 @@ auto GF_CORE_EXPORT ListRuntimeChannels(int generation = -1)
 auto GF_CORE_EXPORT ResolveDatabaseHandle(const QString& database_id) -> int;
 
 /**
- * @brief Rewrite the register table's key database list (`keydb.list`, and
- * its old name `gpgme.ctx.list`) from the current Runtime.
+ * @brief Rewrite the register table's key database list (`keydb.list`) from
+ * the current Runtime.
  *
  * Removes every entry first, so a retired handle does not linger in what
  * modules read, then writes one per database that opened.

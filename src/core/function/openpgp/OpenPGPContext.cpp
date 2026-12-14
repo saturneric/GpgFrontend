@@ -59,16 +59,15 @@ auto BackendTypeOf(OpenPGPEngine engine) -> QString {
 void PublishChannelToRegisterTable(int channel, const QString& id,
                                    const QString& name, const QString& path,
                                    OpenPGPEngine engine) {
-  for (const auto& prefix : Module::GRTKeyDatabaseListKeys(channel)) {
-    Module::UpsertRTValue("core", prefix + ".channel", channel);
-    Module::UpsertRTValue("core", prefix + ".database_id", id);
-    Module::UpsertRTValue("core", prefix + ".database_name", name);
-    Module::UpsertRTValue("core", prefix + ".database_path", path);
-    // text, the same "gnupg"/"rpgp" a stored key database carries: the enum
-    // itself matched no typed read, so this always came back empty
-    Module::UpsertRTValue("core", prefix + ".backend_type",
-                          BackendTypeOf(engine));
-  }
+  const auto prefix = Module::GRTKeyDatabaseListKey(channel);
+  Module::UpsertRTValue("core", prefix + ".channel", channel);
+  Module::UpsertRTValue("core", prefix + ".database_id", id);
+  Module::UpsertRTValue("core", prefix + ".database_name", name);
+  Module::UpsertRTValue("core", prefix + ".database_path", path);
+  // text, the same "gnupg"/"rpgp" a stored key database carries: the enum
+  // itself matched no typed read, so this always came back empty
+  Module::UpsertRTValue("core", prefix + ".backend_type",
+                        BackendTypeOf(engine));
 }
 
 }  // namespace
@@ -422,9 +421,7 @@ auto EngineLease::IsHeld() const -> bool { return token_ != nullptr; }
 void EngineLease::Release() { token_.reset(); }
 
 void PublishRuntimeToRegisterTable() {
-  for (const auto& key : Module::GRTKeyDatabaseListKeys()) {
-    Module::RemoveRTValue("core", key);
-  }
+  Module::RemoveRTValue("core", Module::GRTKeyDatabaseListKey());
   for (const auto& info : ListRuntimeChannels()) {
     if (info.state != ChannelHandleState::kAVAILABLE) continue;
     PublishChannelToRegisterTable(

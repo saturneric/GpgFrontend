@@ -296,32 +296,27 @@ TEST_F(GFCoreTest, GRTSegmentFoldsAnIdIntoOneLowerCaseSegment) {
             QString("stats.events.tab_created.fired"));
 }
 
-// The key database list has an engine-neutral name now, and keeps its old
-// GnuPG one for modules that still read it: both hold the same entries.
-TEST_F(GFCoreTest, GRTPublishesTheKeyDatabasesUnderBothNames) {
-  EXPECT_EQ(Module::GRTKeyDatabaseListKeys(3),
-            (std::array<QString, 2>{"keydb.list.3", "gpgme.ctx.list.3"}));
+// The key database list has one, engine-neutral name. The GnuPG-only one it
+// had before is gone: nothing is published under it.
+TEST_F(GFCoreTest, GRTPublishesTheKeyDatabasesUnderOneName) {
+  EXPECT_EQ(Module::GRTKeyDatabaseListKey(), QString("keydb.list"));
+  EXPECT_EQ(Module::GRTKeyDatabaseListKey(3), QString("keydb.list.3"));
 
   PublishRuntimeToRegisterTable();
-  const auto [list, legacy] = Module::GRTKeyDatabaseListKeys();
+  const auto list = Module::GRTKeyDatabaseListKey();
+  // Whatever this process has open: there may be none.
   const auto channels = Module::ListRTChildKeys("core", list);
-  EXPECT_EQ(channels, Module::ListRTChildKeys("core", legacy));
   for (const auto& channel : channels) {
-    for (const auto* field :
-         {"channel", "database_id", "database_name", "database_path"}) {
-      const auto suffix = "." + channel + "." + field;
-      const auto value = Module::ModuleManager::GetInstance().RetrieveRTValue(
-          "core", list + suffix);
-      const auto old = Module::ModuleManager::GetInstance().RetrieveRTValue(
-          "core", legacy + suffix);
-      ASSERT_EQ(value.has_value(), old.has_value()) << field;
+    for (const auto* field : {"channel", "database_id", "database_name",
+                              "database_path", "backend_type"}) {
+      EXPECT_TRUE(
+          Module::ModuleManager::GetInstance()
+              .RetrieveRTValue("core", list + "." + channel + "." + field)
+              .has_value())
+          << field;
     }
-    EXPECT_EQ(
-        Module::RetrieveRTValueTypedOrDefault(
-            "core", list + "." + channel + ".database_path", QString{}),
-        Module::RetrieveRTValueTypedOrDefault(
-            "core", legacy + "." + channel + ".database_path", QString{}));
   }
+  EXPECT_TRUE(Module::ListRTChildKeys("core", "gpgme.ctx.list").isEmpty());
 }
 
 TEST_F(GFCoreTest, GRTPublishesTheSupportedEngines) {

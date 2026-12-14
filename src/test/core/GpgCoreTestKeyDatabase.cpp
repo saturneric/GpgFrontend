@@ -2532,11 +2532,10 @@ TEST(KeyDatabaseRuntimeTest, ACandidateIsBuiltBesideTheRuntimeInUse) {
   // Not in use until published: nothing resolves onto it, and modules do not
   // see it in the register table.
   EXPECT_EQ(ResolveDatabaseHandle("id-rt-a"), -1);
-  for (const auto& list : Module::GRTKeyDatabaseListKeys()) {
-    const auto published = Module::ListRTChildKeys("core", list);
-    for (const auto& channel : channels) {
-      EXPECT_FALSE(published.contains(QString::number(channel.handle)));
-    }
+  const auto published =
+      Module::ListRTChildKeys("core", Module::GRTKeyDatabaseListKey());
+  for (const auto& channel : channels) {
+    EXPECT_FALSE(published.contains(QString::number(channel.handle)));
   }
 
   // A second candidate on the same folders, as a reload builds while the old

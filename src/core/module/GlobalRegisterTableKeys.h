@@ -63,7 +63,6 @@
  *                                               channel/database_id/
  *                                               database_name/database_path/
  *                                               backend_type ("gnupg"/"rpgp")
- *   gpgme.ctx.list.<channel>.<field>   mixed    the same, under its old name
  *
  * A module or command id holds dots, and the table splits keys on dots, so an
  * id is folded into ONE path segment (<seg>) with GRTSegment(). Without that,
@@ -153,24 +152,6 @@ inline auto GRTKeyDatabaseListKey() -> QString { return u"keydb.list"_s; }
 
 inline auto GRTKeyDatabaseListKey(int channel) -> QString {
   return GRTKeyDatabaseListKey() + "." + QString::number(channel);
-}
-
-/// The same list under the GnuPG-only name it had before, which modules may
-/// still read. Published and removed together with GRTKeyDatabaseListKey(),
-/// for one release; drop it after that.
-inline auto GRTLegacyKeyDatabaseListKey() -> QString {
-  return u"gpgme.ctx.list"_s;
-}
-
-/// Both names of the key database list, for publishing and removing.
-inline auto GRTKeyDatabaseListKeys() -> std::array<QString, 2> {
-  return {GRTKeyDatabaseListKey(), GRTLegacyKeyDatabaseListKey()};
-}
-
-inline auto GRTKeyDatabaseListKeys(int channel) -> std::array<QString, 2> {
-  const auto suffix = "." + QString::number(channel);
-  return {GRTKeyDatabaseListKey() + suffix,
-          GRTLegacyKeyDatabaseListKey() + suffix};
 }
 
 }  // namespace GpgFrontend::Module
