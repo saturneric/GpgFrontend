@@ -272,9 +272,9 @@ class MainWithFakeBinaryTest(unittest.TestCase):
 
 
 class WorkflowContractTest(unittest.TestCase):
-    """render-screenshots.yml downloads, per platform, exactly the
-    screenshot build it has the build workflows make and upload; build.yml
-    knows nothing of screenshots."""
+    """render-screenshots.yml and battle-test.yml download, per platform,
+    exactly the screenshot builds screenshot-build.yml has the build
+    workflows make and upload; build.yml knows nothing of screenshots."""
 
     @staticmethod
     def screenshot_values(text: str, key: str) -> list[str]:
@@ -282,20 +282,24 @@ class WorkflowContractTest(unittest.TestCase):
         chosen = re.search(r"inputs\.screenshot && '(\[.*?\])'", line)
         return json.loads(chosen.group(1) if chosen else line.strip("'"))
 
-    def test_render_matrix_names_the_uploaded_builds(self):
+    def test_matrices_name_the_uploaded_builds(self):
         read = lambda name: (WORKFLOWS / name).read_text(encoding="utf-8")  # noqa: E731
         linux, windows = read("build-linux.yml"), read("build-windows.yml")
         uploaded = {f"screenshot-{os_}-{flavor}"
                     for text in (linux, windows)
                     for os_ in self.screenshot_values(text, "os")
                     for flavor in self.screenshot_values(text, "flavor")}
-        render = read("render-screenshots.yml")
-        uploaded |= {f"screenshot-{os_}" for os_ in self.screenshot_values(render, "runners")}
+        builds = read("screenshot-build.yml")
+        uploaded |= {f"screenshot-{os_}" for os_ in self.screenshot_values(builds, "runners")}
         for text in (linux, windows, read("build-macos.yml")):
             self.assertIn("name: screenshot-${{ matrix.os }}", text)
         self.assertNotIn("screenshot", read("build.yml").lower())
-        wanted = set(re.findall(r"^\s*build:\s*(screenshot-\S+)$", render, re.MULTILINE))
-        self.assertEqual(wanted, uploaded)
+        for caller in ("render-screenshots.yml", "battle-test.yml"):
+            text = read(caller)
+            with self.subTest(caller=caller):
+                self.assertIn("uses: ./.github/workflows/screenshot-build.yml", text)
+                wanted = set(re.findall(r"^\s*build:\s*(screenshot-\S+)$", text, re.MULTILINE))
+                self.assertEqual(wanted, uploaded)
 
 
 @unittest.skipIf(Image is None, "Pillow is not installed")

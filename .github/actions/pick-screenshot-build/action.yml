@@ -1,0 +1,58 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Which run's screenshot builds to use, and the commit they were built from
+# (the demo data and the scripts that drive the build must be its own): this
+# run, when it builds them now, or an earlier Render Screenshots or Battle
+# Test run that built them (builds are kept 14 days).
+name: Pick Screenshot Build
+description: The run whose screenshot builds to use, and their commit.
+
+inputs:
+  build-run-id:
+    description: An earlier run whose builds to use; empty for this run.
+    default: ""
+
+outputs:
+  run-id:
+    description: The run that holds the screenshot-<leg> artifacts.
+    value: ${{ steps.pick.outputs.run_id }}
+  commit:
+    description: The commit they were built from.
+    value: ${{ steps.pick.outputs.commit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pick The Build
+      id: pick
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BUILD_RUN_ID: ${{ inputs.build-run-id }}
+        CURRENT_RUN_ID: ${{ github.run_id }}
+        CURRENT_SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        if [ -z "$BUILD_RUN_ID" ]; then
+          echo "Building now, from $CURRENT_SHA"
+          echo "run_id=$CURRENT_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "commit=$CURRENT_SHA" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        case "$BUILD_RUN_ID" in
+          *[!0-9]*) echo "::error::build_run_id must be a run id"; exit 1 ;;
+        esac
+        run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" \
+          --jq '[.path, .head_sha] | @tsv')"
+        path="${run%%$'\t'*}"
+        commit="${run#*$'\t'}"
+        case "$path" in
+          .github/workflows/render-screenshots.yml|.github/workflows/battle-test.yml) ;;
+          *)
+            echo "::error::run $BUILD_RUN_ID is $path, which builds no screenshot builds"
+            exit 1 ;;
+        esac
+        echo "Using the builds of run $BUILD_RUN_ID, built from $commit"
+        echo "run_id=$BUILD_RUN_ID" >> "$GITHUB_OUTPUT"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"

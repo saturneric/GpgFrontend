@@ -1,0 +1,93 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A screenshot build, downloaded and made runnable on this runner, as the
+# screenshot renderer and the battle test both use it: the build's artifact
+# from a run, unpacked, with what it needs beside it. Sets
+# GF_SCREENSHOT_BINARY (what scripts/run_tests.sh and the renderer take) and
+# GF_PYTHON (the interpreter that runs them here).
+#
+#   Linux    Xvfb, GnuPG (the AppImage does not carry it) and the X libraries
+#            Qt's xcb plugin loads; the AppImage is extracted, so no FUSE is
+#            needed. With `fonts`, the fonts the Linux look names.
+#   macOS    the bundle is unsigned, and Apple silicon runs nothing without a
+#            signature: an ad-hoc one is enough to launch it here. GnuPG and
+#            its graphical pinentry come from Homebrew, as users install them;
+#            without a pinentry the main window warns a few seconds after it
+#            loads.
+#   Windows  the portable archive carries GnuPG. The screen is raised as far
+#            as the display adapter goes.
+name: Prepare Screenshot Build
+description: Download a screenshot build and make it runnable here.
+
+inputs:
+  build:
+    description: The screenshot build's artifact name (screenshot-<leg>).
+    required: true
+  run-id:
+    description: The run that built it.
+    required: true
+  fonts:
+    description: Whether to install the fonts the Linux look names.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Download Screenshot Build
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      with:
+        name: ${{ inputs.build }}
+        path: ${{ runner.temp }}/build
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+
+    - name: Prepare Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        FONTS: ${{ inputs.fonts }}
+      run: |
+        set -euo pipefail
+        fonts=()
+        if [ "$FONTS" = true ]; then fonts=(fonts-noto-core fonts-noto-cjk); fi
+        sudo apt-get update
+        sudo apt-get -y install xvfb xauth gnupg "${fonts[@]}" \
+          libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+          libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+          libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+        cd "$RUNNER_TEMP/build"
+        appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
+        test -n "$appimage"
+        chmod +x "$appimage"
+        "$appimage" --appimage-extract >/dev/null
+        echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/squashfs-root" >> "$GITHUB_ENV"
+        echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
+
+    - name: Prepare macOS
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        brew install --formula gnupg pinentry-mac
+        cd "$RUNNER_TEMP/build"
+        ditto -x -k GpgFrontend.app.zip .
+        xattr -cr GpgFrontend.app
+        codesign --force --deep --sign - GpgFrontend.app
+        echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/GpgFrontend.app" >> "$GITHUB_ENV"
+        echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
+
+    - name: Prepare Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        powershell -NoProfile -Command \
+          "try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host \$_ }"
+        cd "$RUNNER_TEMP/build"
+        zip="$(find . -maxdepth 1 -name '*-portable.zip' | head -1)"
+        test -n "$zip"
+        mkdir portable
+        unzip -q "$zip" -d portable
+        echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/portable" >> "$GITHUB_ENV"
+        echo "GF_PYTHON=python" >> "$GITHUB_ENV"

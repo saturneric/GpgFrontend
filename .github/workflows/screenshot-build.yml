@@ -1,0 +1,109 @@
+# Copyright (C) 2021-2026 Saturneric <eric@bktus.com>
+#
+# This file is part of GpgFrontend.
+#
+# GpgFrontend is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# GpgFrontend is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The screenshot-mode builds that render-screenshots.yml renders with and
+# battle-test.yml tests, made the same way for both. Called, never
+# dispatched; the caller skips it when it reuses an earlier run's builds
+# (they are kept 14 days):
+#
+#   mode     the build mode, as a nightly with the screenshot mode
+#            (`gfrelease ci build-mode`)
+#   build-*  build-linux/windows/macos.yml in screenshot mode: one leg each
+#            (Linux AppImage, Windows portable, macOS bundle), uploaded as
+#            screenshot-<leg>, never under the names a release collects.
+#
+# It has no outputs: the builds are in the caller's own run. The caller
+# gates on its own setup job, not on this workflow's result, so a platform
+# whose build failed fails only its own leg there, at the download.
+#
+# Never a release: the screenshot mode rides only on a nightly-style build
+# (build-mode refuses anything else, and so does CMake).
+
+name: Screenshot Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  mode:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      artifact_version: ${{ steps.mode.outputs.artifact_version }}
+      build_type: ${{ steps.mode.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ steps.mode.outputs.gpgfrontend_build_mode }}
+      screenshot_cmake_flag: ${{ steps.mode.outputs.screenshot_cmake_flag }}
+    steps:
+      # The whole history and every tag: the version is derived from them
+      # (cmake/GitVersion.cmake), and a shallow clone has neither.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          lfs: "false"
+          fetch-depth: 0
+
+      - name: Resolve Build Mode
+        id: mode
+        env:
+          BUILD_MODE_INPUT: nightly
+          SCREENSHOT_INPUT: "true"
+        run: |
+          set -euo pipefail
+          scripts/gfrelease ci build-mode >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: mode
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      build_type: ${{ needs.mode.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.mode.outputs.gpgfrontend_build_mode }}
+      artifact_version: ${{ needs.mode.outputs.artifact_version }}
+      screenshot_cmake_flag: ${{ needs.mode.outputs.screenshot_cmake_flag }}
+      screenshot: true
+
+  build-windows:
+    needs: mode
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      build_type: ${{ needs.mode.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.mode.outputs.gpgfrontend_build_mode }}
+      artifact_version: ${{ needs.mode.outputs.artifact_version }}
+      screenshot_cmake_flag: ${{ needs.mode.outputs.screenshot_cmake_flag }}
+      screenshot: true
+
+  build-macos:
+    needs: mode
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      build_type: ${{ needs.mode.outputs.build_type }}
+      gpgfrontend_build_mode: ${{ needs.mode.outputs.gpgfrontend_build_mode }}
+      # The one Apple silicon leg the screenshots render on.
+      runners: '["macos-15"]'
+      screenshot_cmake_flag: ${{ needs.mode.outputs.screenshot_cmake_flag }}
+      screenshot: true

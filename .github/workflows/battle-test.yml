@@ -18,16 +18,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The battle test before a release: the major use cases, end to end in the
-# real application, on every platform. Dispatched by hand:
+# real application, on every platform. Dispatched by hand, once:
 #
-#   setup    checks the runs it is given and finds their commits
-#   battle   each platform runs scripts/battle/battle.py on the screenshot
-#            build of `build_run_id` (a Render Screenshots run: its
-#            screenshot-<leg> artifacts are the only tests-ON builds), at that
-#            build's commit, and uploads battle-<platform>: report.json
-#            (schema 1), junit.xml, summary.md and, for each failed run, its
-#            record, log and a picture of every window that was open. The
-#            module status report of the same build is a suite of the report.
+#   setup    the run whose screenshot builds to test and their commit
+#            (.github/actions/pick-screenshot-build), and the packages to
+#            smoke test
+#   build    screenshot-build.yml: the screenshot-mode builds, the only
+#            tests-ON builds. Skipped when build_run_id names an earlier
+#            Render Screenshots or Battle Test run (builds are kept 14 days).
+#   battle   each platform runs `scripts/run_tests.sh --battle-only` on that
+#            build, at that build's commit, and uploads battle-<platform>:
+#            the summary, and under battle/ report.json (schema 1),
+#            junit.xml, summary.md and, for each failed run, its record, log
+#            and a picture of every window that was open. The module status
+#            report of the same build is a suite of the report.
 #   packaged-smoke
 #            with `release_run_id` (a Build run, e.g. the release
 #            candidate's), the platform smoke tests run again on the very
@@ -37,10 +41,8 @@
 #            a build that publishes.
 #
 # Before a stable release, to find problems while they can still be fixed:
-# render the candidate's screenshot builds first (Render Screenshots on its
-# commit), then dispatch this with that run's id and tier `full`. Nothing
-# checks the result for you; read the summary and the battle-<platform>
-# artifacts.
+# dispatch this on the candidate's commit with tier `full`. Nothing checks
+# the result for you; read the summary and the battle-<platform> artifacts.
 #
 # Never a release itself, holds no secrets, and uploads nothing anywhere but
 # the run's artifacts.
@@ -51,8 +53,9 @@ on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: "A Render Screenshots run whose screenshot builds to test (its run id)"
-        required: true
+        description: "An earlier run whose screenshot builds to test (its run id); empty: build now"
+        required: false
+        default: ""
         type: string
       tier:
         description: "smoke for a quick check, full before a stable release"
@@ -83,30 +86,22 @@ jobs:
       contents: read
       actions: read
     outputs:
+      run_id: ${{ steps.pick.outputs.run-id }}
       commit: ${{ steps.pick.outputs.commit }}
       release_commit: ${{ steps.release.outputs.commit }}
       smoke_legs: ${{ steps.release.outputs.legs }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          lfs: "false"
+          sparse-checkout: .github/actions
+
       - name: Pick The Build
         id: pick
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_ID: ${{ inputs.build_run_id }}
-        run: |
-          set -euo pipefail
-          case "$BUILD_RUN_ID" in
-            ''|*[!0-9]*) echo "::error::build_run_id must be a run id"; exit 1 ;;
-          esac
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" \
-            --jq '[.path, .head_sha] | @tsv')"
-          path="${run%%$'\t'*}"
-          commit="${run#*$'\t'}"
-          if [ "$path" != .github/workflows/render-screenshots.yml ]; then
-            echo "::error::run $BUILD_RUN_ID is $path, not a Render Screenshots run"
-            exit 1
-          fi
-          echo "Testing run $BUILD_RUN_ID, built from $commit"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/pick-screenshot-build
+        with:
+          build-run-id: ${{ inputs.build_run_id }}
 
       # The legs of the platform smoke tests whose packages the run has, as
       # the packaged-smoke matrix: none without a run.
@@ -156,8 +151,18 @@ jobs:
           fi
           echo "legs=$found" >> "$GITHUB_OUTPUT"
 
-  battle:
+  build:
     needs: setup
+    if: ${{ !inputs.build_run_id }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/screenshot-build.yml
+
+  # Whichever builds succeeded: a platform whose build failed fails its own
+  # leg at the download and leaves the others alone.
+  battle:
+    needs: [setup, build]
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -165,16 +170,12 @@ jobs:
           - platform: linux
             os: ubuntu-24.04
             build: screenshot-ubuntu-22.04-installed
-            jobs: 2
-          # One run at a time where every window shares one desktop.
           - platform: macos
             os: macos-15
             build: screenshot-macos-15
-            jobs: 1
           - platform: windows
             os: windows-2025
             build: screenshot-windows-2022-portable
-            jobs: 1
     runs-on: ${{ matrix.os }}
     # Each run is bounded by its own timeout; this bounds the whole tier.
     timeout-minutes: 120
@@ -195,81 +196,27 @@ jobs:
           persist-credentials: false
           lfs: "false"
 
-      - name: Download Screenshot Build
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      # No fonts are named: a battle run checks outcomes, not pixels. Sets
+      # GF_SCREENSHOT_BINARY, which run_tests.sh tests.
+      - name: Prepare Screenshot Build
+        uses: ./.github/actions/prepare-screenshot-build
         with:
-          name: ${{ matrix.build }}
-          path: ${{ runner.temp }}/build
-          run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ github.token }}
-
-      # As render-screenshots.yml: Xvfb, GnuPG (the AppImage does not carry
-      # it) and the X libraries Qt's xcb plugin loads. No fonts are named:
-      # a battle run checks outcomes, not pixels.
-      - name: Prepare Linux
-        if: matrix.platform == 'linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get -y install xvfb xauth gnupg \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
-            libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
-          cd "$RUNNER_TEMP/build"
-          appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
-          test -n "$appimage"
-          chmod +x "$appimage"
-          # Extracted, so no FUSE is needed to run it.
-          "$appimage" --appimage-extract >/dev/null
-          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/squashfs-root" >> "$GITHUB_ENV"
-          echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
-
-      # As render-screenshots.yml: an ad-hoc signature to launch the
-      # unsigned bundle, GnuPG and pinentry-mac from Homebrew (passphrases
-      # come from the battle's scripted pinentry; pinentry-mac only keeps
-      # the missing-pinentry warning away).
-      - name: Prepare macOS
-        if: matrix.platform == 'macos'
-        run: |
-          set -euo pipefail
-          brew install --formula gnupg pinentry-mac
-          cd "$RUNNER_TEMP/build"
-          ditto -x -k GpgFrontend.app.zip .
-          xattr -cr GpgFrontend.app
-          codesign --force --deep --sign - GpgFrontend.app
-          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/GpgFrontend.app" >> "$GITHUB_ENV"
-          echo "GF_PYTHON=python3" >> "$GITHUB_ENV"
-
-      # The portable archive carries GnuPG. The screen is raised as
-      # render-screenshots.yml does: the runner's default is smaller than
-      # the battle's main window.
-      - name: Prepare Windows
-        if: matrix.platform == 'windows'
-        run: |
-          set -euo pipefail
-          powershell -NoProfile -Command \
-            "try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host \$_ }"
-          cd "$RUNNER_TEMP/build"
-          zip="$(find . -maxdepth 1 -name '*-portable.zip' | head -1)"
-          test -n "$zip"
-          mkdir portable
-          unzip -q "$zip" -d portable
-          echo "GF_SCREENSHOT_BINARY=$RUNNER_TEMP/build/portable" >> "$GITHUB_ENV"
-          echo "GF_PYTHON=python" >> "$GITHUB_ENV"
+          build: ${{ matrix.build }}
+          run-id: ${{ needs.setup.outputs.run_id }}
 
       # Every run is attempted; a failure fails the job only after the
-      # report is uploaded.
+      # report is uploaded. run_tests.sh picks the number of parallel runs
+      # for the platform and writes under build/test-results.
       - name: Battle Test
         id: battle
         env:
           TIER: ${{ inputs.tier }}
-          JOBS: ${{ matrix.jobs }}
         run: |
           set -euo pipefail
+          args=(--battle-only)
+          if [ "$TIER" = full ]; then args+=(--battle-full); fi
           rc=0
-          "$GF_PYTHON" scripts/battle/battle.py --binary "$GF_SCREENSHOT_BINARY" \
-            --out "$RUNNER_TEMP/battle" --tier "$TIER" -j "$JOBS" \
-            --suite module-status || rc=$?
+          bash scripts/run_tests.sh "${args[@]}" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
       # A crash leaves only its exit code in the log; macOS keeps a report.
@@ -277,7 +224,7 @@ jobs:
         if: always() && matrix.platform == 'macos' && steps.battle.outputs.rc != '0'
         run: |
           set -euo pipefail
-          crash="$RUNNER_TEMP/battle/crash"
+          crash="build/test-results/battle/crash"
           mkdir -p "$crash"
           find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'GpgFrontend*' \
             -exec cp {} "$crash/" \; 2>/dev/null || true
@@ -288,7 +235,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: battle-${{ matrix.platform }}
-          path: ${{ runner.temp }}/battle
+          path: build/test-results
           if-no-files-found: warn
           retention-days: 90
 
@@ -297,7 +244,7 @@ jobs:
         env:
           BATTLE_RC: ${{ steps.battle.outputs.rc }}
         run: |
-          echo "::error::battle.py exited $BATTLE_RC; see the summary and report.json"
+          echo "::error::the battle test exited $BATTLE_RC; see the summary and battle/report.json"
           exit 1
 
   # The smoke test each build leg runs, again, on the packages a release
