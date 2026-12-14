@@ -367,6 +367,7 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
 
 void KeyPairSubkeyTab::create_subkey_list() {
   subkey_list_ = new QTableWidget(this);
+  UsePlainTableRows(subkey_list_);
 
   // Only what tells the keys apart; the rest is in the detail box below.
   subkey_list_->setColumnCount(4);
