@@ -28,13 +28,18 @@
 
 #include "plat/common/PlatformProcess.h"
 
-// Windows attaches to its parent's console in plat/windows/WinConsole.cpp,
-// and Unix turns signals into requests in plat/unix/UnixTermination.cpp.
+#include <cstdlib>
+
+// Windows attaches to its parent's console in plat/windows/WinConsole.cpp and
+// ends itself in plat/windows/WinProcessExit.cpp; Unix turns signals into
+// requests in plat/unix/UnixTermination.cpp.
 
 namespace GpgFrontend::UI {
 
 #ifndef Q_OS_WINDOWS
 void AttachParentConsole() {}
+
+void ExitImmediately(int code) { std::_Exit(code); }
 #endif
 
 #ifndef Q_OS_UNIX

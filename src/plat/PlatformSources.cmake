@@ -99,6 +99,7 @@ if(MINGW OR WIN32)
   # defined GF_HAS_WEBVIEW2_SDK; the common stubs answer then.
   list(APPEND GF_PLATFORM_UI_SOURCES
     ${GF_PLATFORM_DIR}/windows/WinConsole.cpp
+    ${GF_PLATFORM_DIR}/windows/WinProcessExit.cpp
     ${GF_PLATFORM_DIR}/windows/WinWebView2.cpp
     ${GF_PLATFORM_DIR}/windows/WinHtmlView.cpp
     ${GF_PLATFORM_DIR}/windows/WinWebEditor.cpp)

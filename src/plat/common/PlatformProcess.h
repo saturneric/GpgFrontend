@@ -70,4 +70,14 @@ auto GF_UI_EXPORT InstallTerminationRequestHandler(
  */
 void GF_UI_EXPORT RemoveTerminationRequestHandler();
 
+/**
+ * @brief End this process at once with @p code, running nothing more: no
+ * destructor, no atexit handler, no flush.
+ *
+ * For a process that cannot unwind, such as one stopped inside a modal
+ * dialog's loop. std::_Exit() is not that on Windows: it still runs every
+ * library's detach code and static destructors.
+ */
+[[noreturn]] void GF_UI_EXPORT ExitImmediately(int code);
+
 }  // namespace GpgFrontend::UI

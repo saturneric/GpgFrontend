@@ -66,6 +66,7 @@
 #include "core/profile/ProfileSession.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "plat/common/PlatformProcess.h"
 #include "plat/common/PlatformRelaunch.h"
 #include "shot/ScreenshotCapture.h"
 #include "shot/ScreenshotEnv.h"
@@ -226,7 +227,9 @@ void KillAgents(const Run& run) {
   if (ProfileSession::Loaded()) {
     ProfileSession::Instance().Unload(ProfileUnmountMode::kFORCED);
   }
-  std::_Exit(f.exit_code);
+  // std::_Exit() on Windows still ran the libraries' teardown, inside the
+  // modal's loop, and the process died there instead of with this code.
+  UI::ExitImmediately(f.exit_code);
 }
 
 auto ParseOptions(const QCommandLineParser& parser, Options* out) -> Failure {
