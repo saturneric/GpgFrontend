@@ -32,7 +32,6 @@
 
 #include <QCoreApplication>
 #include <QHash>
-#include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
 #include <algorithm>
