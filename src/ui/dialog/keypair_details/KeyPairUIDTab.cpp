@@ -71,6 +71,23 @@ auto ReportAndRefresh(KeyPairUIDTab* tab, const OperaWaitingHd& hd,
   };
 }
 
+/// A table cell showing @p text, with all of it, or @p tool_tip, in its
+/// tooltip. The tooltip is plain text: a signer's own user ID is shown as
+/// written, never taken for markup.
+auto TextCell(const QString& text, const QString& tool_tip = {})
+    -> QTableWidgetItem* {
+  auto* item = new QTableWidgetItem(text);
+  const auto& tip = tool_tip.isEmpty() ? text : tool_tip;
+  if (!tip.isEmpty()) {
+    item->setToolTip(Qt::convertFromPlainText(tip, Qt::WhiteSpaceNormal));
+  }
+  return item;
+}
+
+auto IsSignerKeyMissing(const GpgKeySignature& sig) -> bool {
+  return sig.GetStatus().code == GFErrorCode::kNO_PUBLIC_KEY;
+}
+
 }  // namespace
 
 KeyPairUIDTab::KeyPairUIDTab(int channel, GpgKeyPtr key, QWidget* parent)
@@ -179,7 +196,7 @@ void KeyPairUIDTab::create_uid_list() {
 
 void KeyPairUIDTab::create_sign_list() {
   sig_list_ = new QTableWidget(this);
-  sig_list_->setColumnCount(5);
+  sig_list_->setColumnCount(6);
   sig_list_->horizontalHeader()->setSectionResizeMode(
       QHeaderView::ResizeToContents);
   sig_list_->verticalHeader()->hide();
@@ -195,8 +212,8 @@ void KeyPairUIDTab::create_sign_list() {
   sig_list_->setAlternatingRowColors(true);
 
   QStringList labels;
-  labels << tr("Key ID") << tr("Name") << tr("Email") << tr("Create Date")
-         << tr("Expired Date");
+  labels << tr("Key ID") << tr("Signer") << tr("Status") << tr("Create Date")
+         << tr("Expired Date") << tr("Fingerprint");
   sig_list_->setHorizontalHeaderLabels(labels);
   sig_list_->horizontalHeader()->setStretchLastSection(false);
 }
@@ -235,14 +252,9 @@ void KeyPairUIDTab::slot_refresh_uid_list() {
   uid_list_->setRowCount(rows);
 
   for (const auto& uid : buffered_uids_) {
-    auto* tmp0 = new QTableWidgetItem(uid.GetName());
-    uid_list_->setItem(row, 1, tmp0);
-
-    auto* tmp1 = new QTableWidgetItem(uid.GetEmail());
-    uid_list_->setItem(row, 2, tmp1);
-
-    auto* tmp2 = new QTableWidgetItem(uid.GetComment());
-    uid_list_->setItem(row, 3, tmp2);
+    uid_list_->setItem(row, 1, TextCell(uid.GetName()));
+    uid_list_->setItem(row, 2, TextCell(uid.GetEmail()));
+    uid_list_->setItem(row, 3, TextCell(uid.GetComment()));
 
     auto* tmp3 = new QTableWidgetItem(QString::number(row + 1));
     tmp3->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -309,32 +321,59 @@ void KeyPairUIDTab::slot_refresh_sig_list() {
     sig_list_->setRowCount(rows);
 
     for (const auto& sig : buffered_signatures_) {
-      auto* tmp0 = new QTableWidgetItem(sig.GetKeyID());
-      sig_list_->setItem(sig_row, 0, tmp0);
+      sig_list_->setItem(sig_row, 0, TextCell(sig.GetKeyID()));
 
-      if (sig.GetStatus().code == GFErrorCode::kNO_PUBLIC_KEY) {
-        // The signer's public key is not here, so neither are its name and
-        // email.
-        auto* tmp2 = new QTableWidgetItem(tr("Unknown"));
-        sig_list_->setItem(sig_row, 1, tmp2);
-
-        auto* tmp3 = new QTableWidgetItem(tr("Unknown"));
-        sig_list_->setItem(sig_row, 2, tmp3);
-      } else {
-        auto* tmp2 = new QTableWidgetItem(sig.GetName());
-        sig_list_->setItem(sig_row, 1, tmp2);
-
-        auto* tmp3 = new QTableWidgetItem(sig.GetEmail());
-        sig_list_->setItem(sig_row, 2, tmp3);
+      const auto missing = IsSignerKeyMissing(sig);
+      // The signer's public key is not here, so neither is its user ID.
+      auto signer = sig.GetName();
+      if (!sig.GetEmail().isEmpty()) {
+        signer = signer.isEmpty() ? sig.GetEmail()
+                                  : u"%1 <%2>"_s.arg(signer, sig.GetEmail());
       }
-      auto* tmp4 = new QTableWidgetItem(ShortDateTimeText(sig.GetCreateTime()));
-      sig_list_->setItem(sig_row, 3, tmp4);
+      if (missing || signer.isEmpty()) signer = tr("Unknown");
+      sig_list_->setItem(sig_row, 1, TextCell(signer));
+
+      auto status = is_self_signature(sig) ? tr("Self-signature")
+                    : missing              ? tr("Signer's key missing")
+                    : sig.IsExpired()      ? tr("Expired")
+                                           : tr("Valid");
+      if (!sig.IsExportable()) status += tr(", local");
+      sig_list_->setItem(
+          sig_row, 2,
+          TextCell(status,
+                   missing ? tr("The signer's public key is not in this key "
+                                "database. Import it to see who made this "
+                                "certification.")
+                           : QString{}));
+
+      sig_list_->setItem(sig_row, 3,
+                         TextCell(ShortDateTimeText(sig.GetCreateTime()),
+                                  LongDateTimeText(sig.GetCreateTime())));
 
       const auto expires = Shell::ExpiryOrNull(sig.GetExpireTime());
-      auto* tmp5 = new QTableWidgetItem(
-          expires.isNull() ? tr("Never Expires") : ShortDateTimeText(expires));
-      tmp5->setTextAlignment(Qt::AlignCenter);
-      sig_list_->setItem(sig_row, 4, tmp5);
+      auto* expires_item =
+          expires.isNull()
+              ? TextCell(tr("Never Expires"))
+              : TextCell(ShortDateTimeText(expires), LongDateTimeText(expires));
+      expires_item->setTextAlignment(Qt::AlignCenter);
+      sig_list_->setItem(sig_row, 4, expires_item);
+
+      // gpg names an unknown signer by its key ID alone.
+      const auto& fpr = sig.GetFingerprint();
+      sig_list_->setItem(sig_row, 5,
+                         fpr.isEmpty()
+                             ? TextCell(tr("Unknown"))
+                             : TextCell(fpr, Shell::FormatFingerprint(fpr)));
+
+      // The key's own signature binds the user ID; the rest vouch for it.
+      if (is_self_signature(sig)) {
+        for (int column = 0; column < sig_list_->columnCount(); column++) {
+          auto* item = sig_list_->item(sig_row, column);
+          auto font = item->font();
+          font.setBold(true);
+          item->setFont(font);
+        }
+      }
 
       sig_row++;
     }
@@ -547,6 +586,15 @@ void KeyPairUIDTab::create_sign_popup_menu() {
           &KeyPairUIDTab::slot_del_sign);
 
   sign_popup_menu_->addAction(del_sign_act);
+}
+
+auto KeyPairUIDTab::is_self_signature(const GpgKeySignature& sig) const
+    -> bool {
+  if (!sig.GetFingerprint().isEmpty()) {
+    return sig.GetFingerprint().compare(m_key_->Fingerprint(),
+                                        Qt::CaseInsensitive) == 0;
+  }
+  return sig.GetKeyID().compare(m_key_->ID(), Qt::CaseInsensitive) == 0;
 }
 
 void KeyPairUIDTab::slot_del_sign() {

@@ -14191,6 +14191,51 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>Unknown</source>
         <translation>Bilinmiyor</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="253"/>
+        <source>Fingerprint</source>
+        <translation>Parmak izi</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="253"/>
+        <source>Signer</source>
+        <translation>İmzalayan</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="253"/>
+        <source>Status</source>
+        <translation>Durum</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="383"/>
+        <source>Valid</source>
+        <translation>Geçerli</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="382"/>
+        <source>Expired</source>
+        <translation>Süresi dolmuş</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="381"/>
+        <source>Signer&apos;s key missing</source>
+        <translation>İmzalayanın anahtarı yok</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="384"/>
+        <source>, local</source>
+        <translation>, yerel</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="388"/>
+        <source>The signer&apos;s public key is not in this key database. Import it to see who made this certification.</source>
+        <translation>İmzalayanın açık anahtarı bu anahtar veritabanında yok. Bu sertifikayı kimin yaptığını görmek için anahtarı içe aktarın.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairUIDTab.cpp" line="357"/>
+        <source>Self-signature</source>
+        <translation>Öz imza</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeySetExpireDateDialog</name>

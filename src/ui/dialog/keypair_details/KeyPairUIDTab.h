@@ -165,6 +165,13 @@ class KeyPairUIDTab : public QWidget {
   auto get_sign_selected() -> SignIdArgsList;
 
   /**
+   * @brief Whether @p sig is the key's own signature on its user ID, which
+   * binds it rather than certifies it.
+   */
+  [[nodiscard]] auto is_self_signature(const GpgKeySignature& sig) const
+      -> bool;
+
+  /**
    * @brief Get the sign selected object
    *
    * @return SignIdArgsListPtr
