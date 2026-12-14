@@ -62,6 +62,8 @@ void GpgKeySignature::SetFingerprint(const QString &fingerprint) {
   sig_.fingerprint = fingerprint;
 }
 
+void GpgKeySignature::SetRevoked(bool revoked) { sig_.revoked = revoked; }
+
 auto GpgKeySignature::GetPubkeyAlgo() const -> QString {
   return sig_.pubkey_algo;
 }

@@ -478,6 +478,17 @@ TEST_F(GpgCoreTest, CoreRevKeySignatureTestA) {
   ASSERT_TRUE(key != nullptr);
   EXPECT_EQ(RevocationsBy(key->UIDs()[1], kCertifierKeyId), 1);
 
+  // Listed as the rPGP engine lists it: one entry for the signer, the
+  // certification it withdrew, marked revoked.
+  QList<GpgKeySignature> listed;
+  for (const auto& sig :
+       KeyManagementOperation::GetInstance().ListCertifications(key).value(
+           target_uid)) {
+    if (sig.GetKeyID() == kCertifierKeyId) listed.push_back(sig);
+  }
+  ASSERT_EQ(listed.size(), 1);
+  EXPECT_TRUE(listed.front().IsRevoked());
+
   DeleteCertifyTarget();
 }
 

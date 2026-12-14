@@ -383,13 +383,77 @@ auto RevKeySignatureGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   return GPG_ERR_NO_ERROR;
 }
 
+namespace {
+
+/// The certifications gpg lists on one user ID, as the rPGP engine lists
+/// them: one per signer. gpg lists a revocation as a signature of its own,
+/// beside the certification it withdraws; here it marks that certification
+/// revoked instead. The one in force is the newest valid and unexpired
+/// certification, else the newest valid one, else the newest.
+auto OnePerSigner(const QList<GpgKeySignature>& sigs)
+    -> QList<GpgKeySignature> {
+  QStringList order;
+  QHash<QString, QList<GpgKeySignature>> certifications;
+  QHash<QString, QDateTime> newest_revocation;
+  for (const auto& sig : sigs) {
+    const auto signer = sig.GetKeyID().toUpper();
+    if (!order.contains(signer)) order.append(signer);
+    if (sig.IsRevoked()) {
+      auto& newest = newest_revocation[signer];
+      if (!newest.isValid() || sig.GetCreateTime() > newest) {
+        newest = sig.GetCreateTime();
+      }
+    } else {
+      certifications[signer].append(sig);
+    }
+  }
+
+  const auto newest_of = [](const QList<GpgKeySignature>& list,
+                            const auto& wanted) -> const GpgKeySignature* {
+    const GpgKeySignature* newest = nullptr;
+    for (const auto& sig : list) {
+      if (!wanted(sig)) continue;
+      if (newest == nullptr || sig.GetCreateTime() >= newest->GetCreateTime()) {
+        newest = &sig;
+      }
+    }
+    return newest;
+  };
+
+  QList<GpgKeySignature> listed;
+  for (const auto& signer : order) {
+    const auto& list = certifications[signer];
+    const auto* in_force = newest_of(
+        list, [](const auto& s) { return !s.IsInvalid() && !s.IsExpired(); });
+    if (in_force == nullptr) {
+      in_force = newest_of(list, [](const auto& s) { return !s.IsInvalid(); });
+    }
+    if (in_force == nullptr) {
+      in_force = newest_of(list, [](const auto&) { return true; });
+    }
+    if (in_force == nullptr) continue;  // a revocation of nothing listed
+
+    auto sig = *in_force;
+    // A revocation made in the same second still withdraws it: gpg keeps
+    // whole seconds.
+    const auto revoked_at = newest_revocation.value(signer);
+    if (revoked_at.isValid() && revoked_at >= sig.GetCreateTime()) {
+      sig.SetRevoked(true);
+    }
+    listed.append(sig);
+  }
+  return listed;
+}
+
+}  // namespace
+
 auto ListCertificationsGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key)
     -> KeyCertifications {
   KeyCertifications result;
   if (key == nullptr) return result;
   auto& repository = GpgKeyRepository::GetInstance(ctx.GetChannel());
   for (const auto& uid : key->UIDs()) {
-    auto sigs = uid.GetSignatures();
+    auto sigs = OnePerSigner(uid.GetSignatures());
     // gpg lists a certification by the signer's key ID only; the fingerprint
     // is known when the signer's key is here.
     for (auto& sig : sigs) {

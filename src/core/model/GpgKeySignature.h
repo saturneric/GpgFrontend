@@ -65,6 +65,10 @@ class GF_CORE_EXPORT GpgKeySignature {
   /// key rather than from the engine's record.
   void SetFingerprint(const QString &fingerprint);
 
+  /// Marks the certification withdrawn, for a listing that finds the
+  /// signer's later revocation of it.
+  void SetRevoked(bool revoked);
+
   /// The certifying key's public key algorithm, as the engine names it.
   [[nodiscard]] auto GetPubkeyAlgo() const -> QString;
 
