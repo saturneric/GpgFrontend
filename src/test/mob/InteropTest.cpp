@@ -37,7 +37,8 @@
  * @file InteropTest.cpp
  * @brief The mobile application's stages of the profile interop check.
  *
- * Disabled, so no ordinary run sees them: scripts/run_interop.sh runs the
+ * Disabled, so no ordinary run sees them: `scripts/run_tests.sh
+ * --interop-only` runs the
  * first, then the desktop's stage (GpgCoreTestProfileInterop.cpp) on the
  * same profile, then the second. The mobile stages go through the
  * application's own TextCryptoController, so what is checked is what the

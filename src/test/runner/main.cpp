@@ -117,7 +117,8 @@ auto main(int argc, char* argv[]) -> int {
   // The core's unit-test mode, as the tests expect, unless
   // GF_TEST_AS_APPLICATION=1: then the core starts exactly as the application
   // does, key databases from the profile's settings included. The profile
-  // interop stages (scripts/run_interop.sh) run that way, against a profile
+  // interop stages (scripts/run_tests.sh --interop-only) run that way, against
+  // a profile
   // another build wrote.
   ctx->unit_test_mode =
       qEnvironmentVariableIntValue("GF_TEST_AS_APPLICATION") != 1;

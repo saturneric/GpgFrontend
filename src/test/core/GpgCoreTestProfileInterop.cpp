@@ -30,7 +30,8 @@
  * @file GpgCoreTestProfileInterop.cpp
  * @brief The desktop's stages of the profile interop check.
  *
- * Disabled, so no ordinary run sees them: scripts/run_interop.sh runs them in
+ * Disabled, so no ordinary run sees them: `scripts/run_tests.sh
+ * --interop-only` runs them in
  * gf_core_tests started as the application (GF_TEST_AS_APPLICATION=1),
  * against the profile the phone's tests (gf_mob_tests) have just used.
  * GF_INTEROP_DIR is where the stages leave their files.

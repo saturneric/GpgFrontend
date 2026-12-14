@@ -157,44 +157,27 @@ jobs:
             -DGPGFRONTEND_MODULES_BUILD_TESTS=ON
           cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -- -v
 
-      - name: Run Unit Tests
-        # Hard timeout so a hung test can never stall the pipeline forever.
-        timeout-minutes: 20
-        env:
-          # CI has no X display; run Qt headless via the offscreen plugin.
-          QT_QPA_PLATFORM: offscreen
+      # What the battle phase needs: an X server for each run and the X
+      # libraries Qt's xcb plugin loads, as battle-test.yml installs them.
+      # minisign and openssl let the script tests' trust and signing cases
+      # run instead of skipping.
+      - name: Install Test Tools
         run: |
-          # `timeout` gives a clean non-zero exit (124) if the suite wedges,
-          # belt-and-suspenders alongside the step-level timeout-minutes above.
-          # -p auto shards the phase across processes, each in its own
-          # throwaway HOME. It self-limits: on a 2-core runner it resolves to 1,
-          # i.e. exactly the previous behaviour.
-          # --require-modules: without it, a tree configured without
-          # GPGFRONTEND_MODULES_BUILD_TESTS reports green having run no module
-          # tests at all, which is indistinguishable from passing.
-          timeout 900 scripts/run_tests.sh --no-build --unit-only -p auto \
-            --require-modules \
-            --build-dir ${{github.workspace}}/build
+          sudo apt-get -y install xvfb xauth minisign openssl \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
 
-      - name: Run Stress Tests
-        # Separate section so a slow/flaky stress run is isolated from the unit
-        # gate and easy to spot in the pipeline.
-        timeout-minutes: 30
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          timeout 1500 scripts/run_tests.sh --no-build --stress-only \
-            --stress-iter 50 --build-dir ${{github.workspace}}/build
-
-      - name: Run Algorithm Coverage Tests
-        # Generates every declared key/subkey algorithm on each engine; slow
-        # (PQC keygen), so it gets its own section with a generous timeout.
-        timeout-minutes: 40
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          timeout 2100 scripts/run_tests.sh --no-build --coverage-only \
-            --build-dir ${{github.workspace}}/build
+      # The whole test, in one call: the unit phase (the C++ programs with
+      # stress and coverage, the module tests, Rust, the script tests), then
+      # the battle smoke tier (this tree is screenshot-mode). run_tests.sh
+      # works the rest out: it shards, gives each program a time limit, runs
+      # fewer stress iterations on CI, and fails what a complete run must not
+      # skip. Its summary names the part that failed; the logs are in
+      # build/test-results.
+      - name: Run Tests
+        timeout-minutes: 120
+        run: scripts/run_tests.sh --build-dir ${{github.workspace}}/build
 
   # The sanitized build and the fuzz smoke, in a job of their own so they run
   # beside the build job rather than after it: each is a full build of its own
@@ -286,11 +269,11 @@ jobs:
         timeout-minutes: 60
         env:
           QT_QPA_PLATFORM: offscreen
+          GF_STRESS_ITER: "200"
         run: |
           timeout 3300 scripts/run_tests.sh --asan \
             --build-dir ${{github.workspace}}/build-asan \
             --filter '*Stress*/RPGP' \
-            --stress-iter 200 \
             --log-level warn
 
       # A short, bounded fuzz of the MIME parser. The harness has existed for a
@@ -302,16 +285,7 @@ jobs:
       # change.
       - name: Fuzz Smoke (MIME parser)
         timeout-minutes: 20
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          if ! command -v clang++ >/dev/null 2>&1; then
-            echo "clang++ not available on this runner; skipping fuzz smoke"
-            exit 0
-          fi
-          timeout 900 scripts/run_fuzz_smoke.sh \
-            --seconds 60 \
-            --build-dir ${{github.workspace}}/build-fuzz
+        run: scripts/run_tests.sh --fuzz-only --build-dir ${{github.workspace}}/build-fuzz
 
   # The unit tests again, in a Release build. The build job above is
   # RelWithDebInfo, which keeps assert() live (cmake/FlagsOverrides.cmake), as
@@ -392,16 +366,12 @@ jobs:
             -DGPGFRONTEND_MODULES_BUILD_TESTS=ON
           cmake --build ${{github.workspace}}/build --config Release
 
+      # This tree's own test programs only: the Rust and script tests are
+      # the build job's, and cargo builds them the same way whatever
+      # CMAKE_BUILD_TYPE is, so running them here only repeats them.
       - name: Run Unit Tests (Release)
-        timeout-minutes: 20
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          # The Rust suite is the build job's: cargo builds it the same way
-          # whatever CMAKE_BUILD_TYPE is, so running it here only repeats it.
-          timeout 900 scripts/run_tests.sh --no-build --unit-only --no-rust \
-            -p auto --require-modules \
-            --build-dir ${{github.workspace}}/build
+        timeout-minutes: 30
+        run: scripts/run_tests.sh --cpp-only --build-dir ${{github.workspace}}/build
 
   # The rPGP-only core the Android app is built on, built for the host: the
   # core, the startup library and the core tests, with no GnuPG engine. No
@@ -438,16 +408,9 @@ jobs:
 
       # The checks that need no build run here, in the shortest job, so they
       # add nothing to the pipeline's wall time; before the build, so a
-      # failure shows early.
+      # failure shows early. (The script tests run with the others, in the
+      # build job's one test step.)
       #
-      # The release tooling's and the CI helpers' own tests. minisign and
-      # openssl let the trust and signing cases run instead of skipping.
-      - name: Run Script Tests
-        timeout-minutes: 10
-        run: |
-          sudo apt-get -y install minisign openssl
-          python3 -m unittest discover -s scripts/tests
-
       # Every source file carries its GPL header (check only, never writes).
       - name: Check Copyright Headers
         run: python3 scripts/copyright_checking.py
@@ -518,11 +481,8 @@ jobs:
       - name: Check For GnuPG Libraries
         run: scripts/check_no_gpgme.sh ${{github.workspace}}/build-android
 
+      # This tree's own test programs, the phone application's included; the
+      # Rust and script tests are the build job's.
       - name: Run Core Unit Tests
-        timeout-minutes: 20
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          # The Rust suite is the build job's; this tree adds nothing to it.
-          timeout 900 scripts/run_tests.sh --no-build --unit-only --no-rust \
-            -p auto --build-dir ${{github.workspace}}/build-android
+        timeout-minutes: 30
+        run: scripts/run_tests.sh --cpp-only --build-dir ${{github.workspace}}/build-android
