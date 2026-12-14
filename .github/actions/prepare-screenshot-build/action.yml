@@ -52,7 +52,9 @@ runs:
         fonts=()
         if [ "$FONTS" = true ]; then fonts=(fonts-noto-core fonts-noto-cjk); fi
         sudo apt-get update
-        sudo apt-get -y install xvfb xauth gnupg "${fonts[@]}" \
+        # pinentry-qt: without a graphical pinentry the program warns at
+        # start and GnuPG cannot ask for a passphrase.
+        sudo apt-get -y install xvfb xauth gnupg pinentry-qt "${fonts[@]}" \
           libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
           libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
           libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
@@ -69,7 +71,9 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        brew install --formula gnupg pinentry-mac
+        # bash: run_tests.sh needs bash 4 or newer, and macOS ships 3.2.
+        # Homebrew's comes first on PATH.
+        brew install --formula gnupg pinentry-mac bash
         cd "$RUNNER_TEMP/build"
         ditto -x -k GpgFrontend.app.zip .
         xattr -cr GpgFrontend.app
