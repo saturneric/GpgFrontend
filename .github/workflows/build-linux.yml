@@ -76,7 +76,11 @@ jobs:
       BUILD_TYPE: ${{ inputs.build_type }}
       GPGFRONTEND_BUILD_MODE: ${{ inputs.gpgfrontend_build_mode }}
       ARTIFACT_VERSION: ${{ inputs.artifact_version }}
-      SCREENSHOT_CMAKE_FLAG: ${{ inputs.screenshot_cmake_flag }}
+      # A screenshot build also renders the note editor, a QtWebEngine page
+      # here; release builds leave the module out (Flathub adds its own).
+      SCREENSHOT_CMAKE_FLAG: >-
+        ${{ inputs.screenshot_cmake_flag }}
+        ${{ inputs.screenshot && '-DGPGFRONTEND_MODULES_WEB_ENGINE=ON' || '' }}
       FLAVOR: ${{ matrix.flavor }}
       # "installed" is the default flavour, so only "portable" is spelled out
       # in artifact names.
@@ -135,6 +139,8 @@ jobs:
 
       - name: Install Qt6
         uses: ./.github/actions/install-qt6
+        with:
+          modules: ${{ inputs.screenshot && 'qtwebengine qtwebchannel qtpositioning' || '' }}
 
       - name: Install Rust
         id: rust

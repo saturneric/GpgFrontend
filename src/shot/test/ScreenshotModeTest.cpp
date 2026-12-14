@@ -236,7 +236,8 @@ TEST(ScreenshotModeTest, RegistryHasTheRedesignScenarios) {
                            "email-accounts-page",
                            "mailbox-overview",
                            "mailbox-search",
-                           "mailbox-move-menu"}) {
+                           "mailbox-move-menu",
+                           "note-locked"}) {
     const auto* s = FindScenario(name);
     ASSERT_NE(s, nullptr) << name;
     EXPECT_TRUE(s->listed) << name;
@@ -246,6 +247,14 @@ TEST(ScreenshotModeTest, RegistryHasTheRedesignScenarios) {
   EXPECT_EQ(FindScenario("key-generate-type")->mode, CaptureMode::kDIALOG);
   EXPECT_EQ(FindScenario("key-popup-certify")->mode, CaptureMode::kCOMPOSITE);
   EXPECT_EQ(FindScenario("mailbox-move-menu")->mode, CaptureMode::kCOMPOSITE);
+  // The note editor is captured where Qt draws it, with QtWebEngine; the
+  // native web views of macOS and Windows are left blank by a capture.
+  ASSERT_NE(FindScenario("note-editor"), nullptr);
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+  EXPECT_FALSE(FindScenario("note-editor")->listed);
+#else
+  EXPECT_TRUE(FindScenario("note-editor")->listed);
+#endif
 
   // Only the Recycle Bin scenario leaves a removed database behind.
   for (const auto& s : Scenarios()) {

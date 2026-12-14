@@ -242,6 +242,7 @@ auto Scenarios() -> const QList<Scenario>& {
     RegisterKeyGenerationScenarios(scenarios);
     RegisterProfileScenarios(scenarios);
     RegisterEmailScenarios(scenarios);
+    RegisterNoteScenarios(scenarios);
     RegisterSelfTestScenarios(scenarios);
     return scenarios;
   }();

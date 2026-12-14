@@ -8,6 +8,9 @@ inputs:
   cache:
     description: Whether to keep the installed Qt in the actions cache.
     default: "true"
+  modules:
+    description: Add-on Qt modules to install as well, space separated.
+    default: ""
 
 runs:
   using: composite
@@ -16,3 +19,4 @@ runs:
       with:
         version: "6.11.3"
         cache: ${{ inputs.cache }}
+        modules: ${{ inputs.modules }}

@@ -12,7 +12,9 @@
 #            needed. With `fonts`, the fonts the Linux look names. Ports
 #            below 1024 are opened to users: the Mailbox shots' mock IMAP
 #            server must listen on 143, the only cleartext port the e-mail
-#            module speaks.
+#            module speaks. Unprivileged user namespaces are allowed, which
+#            the note editor's QtWebEngine needs for its sandbox (Ubuntu
+#            24.04 restricts them through AppArmor).
 #   macOS    the bundle is unsigned, and Apple silicon runs nothing without a
 #            signature: an ad-hoc one is enough to launch it here. GnuPG and
 #            its graphical pinentry come from Homebrew, as users install them;
@@ -62,6 +64,9 @@ runs:
           libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
           libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
         sudo sysctl -w net.ipv4.ip_unprivileged_port_start=143
+        if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
         cd "$RUNNER_TEMP/build"
         appimage="$(find . -maxdepth 1 -name 'GpgFrontend-*.AppImage' | head -1)"
         test -n "$appimage"
