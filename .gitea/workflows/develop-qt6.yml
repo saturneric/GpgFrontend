@@ -182,9 +182,13 @@ jobs:
       # works the rest out: it shards, gives each program a time limit, runs
       # fewer stress iterations on CI, and fails what a complete run must not
       # skip. Its summary names the part that failed; the logs are in
-      # build/test-results.
+      # build/test-results. GF_PYTHON names the system Python, which has the
+      # PyYAML installed above: the Qt install's setup-python put its own
+      # first on PATH.
       - name: Run Tests
         timeout-minutes: 120
+        env:
+          GF_PYTHON: /usr/bin/python3
         run: scripts/run_tests.sh --build-dir ${{github.workspace}}/build
 
   # The sanitized build and the fuzz smoke, in a job of their own so they run
