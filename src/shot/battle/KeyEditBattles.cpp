@@ -27,6 +27,7 @@
  */
 
 #include <QAction>
+#include <QApplication>
 #include <QComboBox>
 #include <QDateTimeEdit>
 #include <QDialogButtonBox>
@@ -115,6 +116,15 @@ auto OpenDetailsOf(BattleContext& ctx, MainWindow* window, const QString& email)
       u"key-details-shown"_s);
 }
 
+/// Whether no window of @p class_name is on screen: a form that reported its
+/// success must have closed itself.
+auto NoneShown(const char* class_name) -> bool {
+  const auto windows = QApplication::topLevelWidgets();
+  return std::none_of(windows.begin(), windows.end(), [&](QWidget* w) {
+    return w->inherits(class_name) && w->isVisible();
+  });
+}
+
 /// Wait until @p predicate holds, after an expected window was handled.
 auto WaitFor(BattleContext& ctx, const std::function<bool()>& predicate,
              const QString& label) -> bool {
@@ -137,14 +147,19 @@ auto ExpectDone(BattleContext& ctx, const QString& label,
   return done;
 }
 
-auto AddUid(BattleContext& ctx) -> bool {
+/**
+ * @brief Add a second user ID to the own key from its UIDs tab: the form
+ *        closes once it reports, and the user ID is listed.
+ * @return the UIDs tab, or null when a step failed
+ */
+auto AddOwnUid(BattleContext& ctx) -> QWidget* {
   auto* window = OpenBattleWindow(ctx, QString());
-  if (window == nullptr) return false;
+  if (window == nullptr) return nullptr;
   auto* dialog = OpenDetailsOf(ctx, window, ctx.Keys().own_email);
   auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kUIDTab) : nullptr;
   auto* add = tab != nullptr ? ButtonNamed(tab, u"New UID"_s) : nullptr;
   if (!ctx.Check(add != nullptr && add->isEnabled(), u"new-uid-enabled"_s)) {
-    return false;
+    return nullptr;
   }
 
   const auto email = u"second-identity@example.org"_s;
@@ -161,11 +176,76 @@ auto AddUid(BattleContext& ctx) -> bool {
   const auto done = ExpectDone(ctx, u"uid-added"_s, u"added a new UID"_s);
   add->click();
   auto* uids = tab->findChild<QTableWidget*>();
-  return WaitFor(
-             ctx, [done]() { return *done; }, u"uid-added-reported"_s) &&
-         WaitFor(
-             ctx, [&]() { return TableText(uids).contains(email); },
-             u"new-uid-listed"_s);
+  const auto ok =
+      WaitFor(
+          ctx, [done]() { return *done; }, u"uid-added-reported"_s) &&
+      WaitFor(
+          ctx, []() { return NoneShown("GpgFrontend::UI::KeyNewUIDDialog"); },
+          u"new-uid-form-closed"_s) &&
+      WaitFor(
+          ctx, [&]() { return TableText(uids).contains(email); },
+          u"new-uid-listed"_s);
+  return ok ? tab : nullptr;
+}
+
+auto AddUid(BattleContext& ctx) -> bool { return AddOwnUid(ctx) != nullptr; }
+
+/// The action of @p tab whose text is @p text.
+auto ActionNamed(QWidget* tab, const QString& text) -> QAction* {
+  for (auto* action :
+       tab != nullptr ? tab->findChildren<QAction*>() : QList<QAction*>{}) {
+    if (action->text() == text) return action;
+  }
+  return nullptr;
+}
+
+/**
+ * @brief Certify the peer's user ID with the own key, from its UIDs tab: the
+ *        form closes once it reports, and the certification is listed.
+ * @return the UIDs tab, or null when a step failed
+ */
+auto CertifyPeerUid(BattleContext& ctx) -> QWidget* {
+  auto* window = OpenBattleWindow(ctx, QString());
+  if (window == nullptr) return nullptr;
+  auto* dialog = OpenDetailsOf(ctx, window, ctx.Keys().peer_email);
+  auto* tab = dialog != nullptr ? ShowTab(ctx, dialog, kUIDTab) : nullptr;
+  auto* certify = ActionNamed(tab, u"Certify User ID..."_s);
+  if (!ctx.Check(certify != nullptr && certify->isEnabled(),
+                 u"certify-uid-offered"_s)) {
+    return nullptr;
+  }
+
+  ctx.Expect({u"certify-form"_s, u"GpgFrontend::UI::KeyUIDSignDialog"_s,
+              QRegularExpression(), [](QWidget* form) {
+                // The own key is the only one that can certify, so it is
+                // already ticked.
+                auto* box = form->findChild<QDialogButtonBox*>();
+                for (auto* button : box != nullptr
+                                        ? box->buttons()
+                                        : QList<QAbstractButton*>{}) {
+                  if (box->buttonRole(button) == QDialogButtonBox::AcceptRole) {
+                    button->click();
+                  }
+                }
+              }});
+  const auto done = ExpectDone(ctx, u"certified"_s, u"has been certified"_s);
+  certify->trigger();
+  const auto own = ctx.Keys().own_email;
+  auto* signatures = tab->findChildren<QTableWidget*>().value(1);
+  const auto ok =
+      WaitFor(
+          ctx, [done]() { return *done; }, u"certify-reported"_s) &&
+      WaitFor(
+          ctx, []() { return NoneShown("GpgFrontend::UI::KeyUIDSignDialog"); },
+          u"certify-form-closed"_s) &&
+      WaitFor(
+          ctx, [&]() { return TableText(signatures).contains(own); },
+          u"certification-listed"_s);
+  return ok ? tab : nullptr;
+}
+
+auto CertifyUid(BattleContext& ctx) -> bool {
+  return CertifyPeerUid(ctx) != nullptr;
 }
 
 auto SetExpiry(BattleContext& ctx) -> bool {
@@ -295,6 +375,8 @@ void RegisterKeyEditBattles(QList<BattleScenario>& scenarios) {
   windows.append(QString::fromLatin1(kKeyDetailsClass));
   const QList<BattleEngine> both{BattleEngine::kGNUPG, BattleEngine::kRPGP};
   scenarios.append({u"key-add-uid"_s, {u"full"_s}, both, windows, AddUid});
+  scenarios.append(
+      {u"key-certify-uid"_s, {u"full"_s}, both, windows, CertifyUid});
   scenarios.append(
       {u"key-set-expiry"_s, {u"full"_s}, both, windows, SetExpiry});
   scenarios.append({u"key-add-subkey"_s,

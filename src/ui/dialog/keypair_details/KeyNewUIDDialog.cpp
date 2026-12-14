@@ -165,43 +165,49 @@ void KeyNewUIDDialog::slot_create_new_uid() {
 
   if (!ConfirmShortUserIdName(this, name)) return;
 
-  auto f = [this, name, comment, email](const OperaWaitingHd& hd) {
-    UserIdOperation::GetInstance(current_gpg_context_channel_)
-        .AddUID(m_key_, name, comment, email,
-                [this, alive = QPointer<QObject>(this), hd](
-                    GFError err, const DataObjectPtr&) {
-                  // stop showing the waiting dialog
-                  hd();
-                  // The wait is over either way; the dialog may not be.
-                  if (alive.isNull()) return;
+  // The result is handled once the wait is over: while it runs, the window
+  // that started it ignores close requests, its own close() among them.
+  const auto channel = current_gpg_context_channel_;
+  const auto key = m_key_;
+  const QPointer<KeyNewUIDDialog> self = this;
+  const auto err =
+      GpgOperaHelper::RunOffGuiThread(this, tr("Creating UID"), channel, [=]() {
+        return UserIdOperation::GetInstance(channel).AddUIDSync(key, name,
+                                                                comment, email);
+      });
 
-                  if (err.Ok()) {
-                    emit SignalUIDCreated();
+  if (self.isNull()) {
+    // A reload of the key databases closed the dialog; the key list still
+    // has to show the new UID.
+    if (err.Ok())
+      emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
+    return;
+  }
 
-                    // Present the notice over the parent window and close the
-                    // form first, so it never stacks above a dialog that is
-                    // about to vanish.
-                    auto* msg_box =
-                        new QMessageBox(qobject_cast<QWidget*>(this->parent()));
-                    msg_box->setAttribute(Qt::WA_DeleteOnClose);
-                    msg_box->setStandardButtons(QMessageBox::Ok);
-                    msg_box->setIcon(QMessageBox::Information);
-                    msg_box->setWindowTitle(tr("Successful Operation"));
-                    msg_box->setText(tr("Successfully added a new UID."));
-                    msg_box->setModal(true);
-                    msg_box->open();
+  if (err.Canceled()) return;
 
-                    this->close();
-                  } else if (!err.Canceled()) {
-                    // Keep the dialog open so the user can retry.
-                    QMessageBox::critical(
-                        this, tr("Operation Failed"),
-                        tr("An error occurred during the operation.") + "\n\n" +
-                            DescribeGFError(err).second);
-                  }
-                });
-  };
-  GpgOperaHelper::WaitForOpera(this, tr("Creating UID"), f);
+  if (!err.Ok()) {
+    // Keep the dialog open so the user can retry.
+    QMessageBox::critical(this, tr("Operation Failed"),
+                          tr("An error occurred during the operation.") +
+                              "\n\n" + DescribeGFError(err).second);
+    return;
+  }
+
+  emit SignalUIDCreated();
+
+  // Present the notice over the parent window and close the form first, so
+  // it never stacks above a dialog that is about to vanish.
+  auto* msg_box = new QMessageBox(qobject_cast<QWidget*>(this->parent()));
+  msg_box->setAttribute(Qt::WA_DeleteOnClose);
+  msg_box->setStandardButtons(QMessageBox::Ok);
+  msg_box->setIcon(QMessageBox::Information);
+  msg_box->setWindowTitle(tr("Successful Operation"));
+  msg_box->setText(tr("Successfully added a new UID."));
+  msg_box->setModal(true);
+  msg_box->open();
+
+  this->close();
 }
 
 }  // namespace GpgFrontend::UI

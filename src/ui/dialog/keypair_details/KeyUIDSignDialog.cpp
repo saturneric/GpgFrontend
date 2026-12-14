@@ -202,52 +202,56 @@ void KeyUIDSignDialog::slot_sign_key(bool) {
   std::optional<QDateTime> expires = std::nullopt;
   if (!expiry_picker_->NonExpired()) expires = expiry_picker_->Expire();
 
-  auto f = [this, keys, expires](const OperaWaitingHd& hd) {
-    KeyManagementOperation::GetInstance(current_gpg_context_channel_)
-        .SignKey(m_key_, keys, m_uid_, expires,
-                 [this, self = QPointer<KeyUIDSignDialog>(this), hd](
-                     GFError err, const DataObjectPtr&) {
-                   hd();
-                   // A reload of the key databases may have closed the dialog.
-                   if (self == nullptr) return;
+  // The result is handled once the wait is over: while it runs, the window
+  // that started it ignores close requests, its own close() among them.
+  const auto channel = current_gpg_context_channel_;
+  const auto key = m_key_;
+  const auto uid = m_uid_;
+  const QPointer<KeyUIDSignDialog> self = this;
+  const auto err =
+      GpgOperaHelper::RunOffGuiThread(this, tr("Certifying"), channel, [=]() {
+        return std::get<0>(
+            KeyManagementOperation::GetInstance(channel).SignKeySync(
+                key, keys, uid, expires));
+      });
 
-                   if (err.Canceled()) {
-                     // The user dismissed the passphrase prompt: nothing
-                     // failed, and the dialog stays open for another try.
-                     return;
-                   }
+  if (self.isNull()) {
+    // A reload of the key databases closed the dialog; the key list still
+    // has to show the certification.
+    if (err.Ok())
+      emit UISignalStation::GetInstance() -> SignalKeyDatabaseRefresh();
+    return;
+  }
 
-                   // Plain text: auto-detected rich text would swallow the
-                   // "<email>" of the user ID as a tag.
-                   const auto target =
-                       m_uid_.isEmpty() ? m_key_->UID() : m_uid_;
+  // The user dismissed the passphrase prompt: nothing failed, and the dialog
+  // stays open for another try.
+  if (err.Canceled()) return;
 
-                   if (!err.Ok()) {
-                     QMessageBox box(QMessageBox::Critical,
-                                     tr("Certification Failed"),
-                                     tr("Failed to certify %1.").arg(target) +
-                                         "\n\n" + DescribeGFError(err).second,
-                                     QMessageBox::Ok, this);
-                     box.setTextFormat(Qt::PlainText);
-                     box.exec();
-                     return;
-                   }
+  // Plain text: auto-detected rich text would swallow the "<email>" of the
+  // user ID as a tag.
+  const auto target = m_uid_.isEmpty() ? m_key_->UID() : m_uid_;
 
-                   auto* msg_box =
-                       new QMessageBox(qobject_cast<QWidget*>(this->parent()));
-                   msg_box->setAttribute(Qt::WA_DeleteOnClose);
-                   msg_box->setStandardButtons(QMessageBox::Ok);
-                   msg_box->setWindowTitle(tr("Certification Complete"));
-                   msg_box->setTextFormat(Qt::PlainText);
-                   msg_box->setText(tr("%1 has been certified.").arg(target));
-                   msg_box->setModal(true);
-                   msg_box->open();
+  if (!err.Ok()) {
+    QMessageBox box(QMessageBox::Critical, tr("Certification Failed"),
+                    tr("Failed to certify %1.").arg(target) + "\n\n" +
+                        DescribeGFError(err).second,
+                    QMessageBox::Ok, this);
+    box.setTextFormat(Qt::PlainText);
+    box.exec();
+    return;
+  }
 
-                   emit SignalKeyUIDSignUpdate();
-                   this->close();
-                 });
-  };
-  GpgOperaHelper::WaitForOpera(this, tr("Certifying"), f);
+  auto* msg_box = new QMessageBox(qobject_cast<QWidget*>(this->parent()));
+  msg_box->setAttribute(Qt::WA_DeleteOnClose);
+  msg_box->setStandardButtons(QMessageBox::Ok);
+  msg_box->setWindowTitle(tr("Certification Complete"));
+  msg_box->setTextFormat(Qt::PlainText);
+  msg_box->setText(tr("%1 has been certified.").arg(target));
+  msg_box->setModal(true);
+  msg_box->open();
+
+  emit SignalKeyUIDSignUpdate();
+  this->close();
 }
 
 }  // namespace GpgFrontend::UI
