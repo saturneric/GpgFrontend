@@ -58,6 +58,13 @@ class GF_CORE_EXPORT GpgKeySignature {
   /// The certifying key's ID.
   [[nodiscard]] auto GetKeyID() const -> QString;
 
+  /// The certifying key's fingerprint; empty when the engine cannot tell it.
+  [[nodiscard]] auto GetFingerprint() const -> QString;
+
+  /// Sets GetFingerprint(), for a listing that learns it from the signer's
+  /// key rather than from the engine's record.
+  void SetFingerprint(const QString &fingerprint);
+
   /// The certifying key's public key algorithm, as the engine names it.
   [[nodiscard]] auto GetPubkeyAlgo() const -> QString;
 

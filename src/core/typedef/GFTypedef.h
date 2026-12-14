@@ -137,6 +137,7 @@ struct GFKeySignature {
   bool exportable = false;
   GFError status;
   QString key_id;
+  QString fingerprint;  ///< the certifying key's; empty when not known
   QString pubkey_algo;
   qint64 created = 0;  ///< seconds since the epoch
   qint64 expires = 0;  ///< seconds since the epoch, 0 for never

@@ -383,12 +383,23 @@ auto RevKeySignatureGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
   return GPG_ERR_NO_ERROR;
 }
 
-auto ListCertificationsGnuPGImpl(OpenPGPContext&, const GpgKeyPtr& key)
+auto ListCertificationsGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key)
     -> KeyCertifications {
   KeyCertifications result;
   if (key == nullptr) return result;
+  auto& repository = GpgKeyRepository::GetInstance(ctx.GetChannel());
   for (const auto& uid : key->UIDs()) {
-    result[uid.GetUID()].append(uid.GetSignatures());
+    auto sigs = uid.GetSignatures();
+    // gpg lists a certification by the signer's key ID only; the fingerprint
+    // is known when the signer's key is here.
+    for (auto& sig : sigs) {
+      if (!sig.GetFingerprint().isEmpty() || sig.GetKeyID().isEmpty()) {
+        continue;
+      }
+      const auto signer = repository.GetKeyPtr(sig.GetKeyID());
+      if (signer != nullptr) sig.SetFingerprint(signer->Fingerprint());
+    }
+    result[uid.GetUID()].append(sigs);
   }
   return result;
 }

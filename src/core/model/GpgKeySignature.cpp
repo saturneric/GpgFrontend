@@ -54,6 +54,14 @@ auto GpgKeySignature::GetStatus() const -> GFError { return sig_.status; }
 
 auto GpgKeySignature::GetKeyID() const -> QString { return sig_.key_id; }
 
+auto GpgKeySignature::GetFingerprint() const -> QString {
+  return sig_.fingerprint;
+}
+
+void GpgKeySignature::SetFingerprint(const QString &fingerprint) {
+  sig_.fingerprint = fingerprint;
+}
+
 auto GpgKeySignature::GetPubkeyAlgo() const -> QString {
   return sig_.pubkey_algo;
 }

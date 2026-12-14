@@ -1269,6 +1269,9 @@ TEST_F(RpgpCoreTest, CoreCertificationWithoutItsSignerTest) {
   EXPECT_EQ(sigs.front().GetStatus().code, GFErrorCode::kNO_PUBLIC_KEY);
   EXPECT_FALSE(sigs.front().IsInvalid());
   EXPECT_TRUE(sigs.front().GetEmail().isEmpty());
+  // Still what to look the signer up by.
+  EXPECT_EQ(sigs.front().GetFingerprint().toUpper(),
+            signer->Fingerprint().toUpper());
 
   op.DeleteKey(target);
 }

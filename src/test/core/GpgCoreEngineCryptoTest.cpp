@@ -2654,6 +2654,10 @@ TEST_P(GpgCoreEngineTest, CertifyingOneUserIdListsItWithItsExpiry) {
     ASSERT_EQ(sigs.size(), 1);
     EXPECT_FALSE(sigs.front().IsInvalid());
     EXPECT_FALSE(sigs.front().IsExpired());
+    // The signer's key is here, so its fingerprint is known under every
+    // engine.
+    EXPECT_EQ(sigs.front().GetFingerprint().toUpper(),
+              signer->Fingerprint().toUpper());
     const auto delta = std::llabs(sigs.front().GetExpireTime().secsTo(expires));
     EXPECT_LT(delta, 120)
         << sigs.front().GetExpireTime().toString().toStdString();

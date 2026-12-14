@@ -331,6 +331,10 @@ auto ParseListedCertification(int channel, const QJsonObject& obj)
   sig.exportable = obj.value(u"exportable"_s).toBool();
   sig.revoked = obj.value(u"revoked"_s).toBool();
   sig.expired = obj.value(u"expired"_s).toBool();
+  // Known even when the signer's key is not here: it is what to look the
+  // signer up by.
+  const auto issuer_fpr = obj.value(u"issuer_fpr"_s).toString();
+  sig.fingerprint = issuer_fpr;
 
   const auto status = obj.value(u"status"_s).toString();
   if (status == u"no_key"_s) {
@@ -343,10 +347,10 @@ auto ParseListedCertification(int channel, const QJsonObject& obj)
   }
 
   // Who certified, as the signer's own key names itself.
-  const auto issuer_fpr = obj.value(u"issuer_fpr"_s).toString();
   const auto signer = GpgKeyRepository::GetInstance(channel).GetKeyPtr(
       issuer_fpr.isEmpty() ? sig.key_id : issuer_fpr);
   if (signer != nullptr && signer->IsGood()) {
+    if (sig.fingerprint.isEmpty()) sig.fingerprint = signer->Fingerprint();
     sig.name = signer->Name();
     sig.email = signer->Email();
     sig.comment = signer->Comment();
