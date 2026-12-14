@@ -157,16 +157,18 @@ jobs:
             -DGPGFRONTEND_MODULES_BUILD_TESTS=ON
           cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -- -v
 
-      # What the battle phase needs: an X server for each run and the X
-      # libraries Qt's xcb plugin loads, as battle-test.yml installs them.
-      # minisign and openssl let the script tests' trust and signing cases
-      # run instead of skipping.
+      # What the battle phase needs: an X server for each run, the X libraries
+      # Qt's xcb plugin loads, as battle-test.yml installs them, and a
+      # graphical pinentry, without which the program warns at start and
+      # GnuPG cannot ask for a passphrase. minisign and openssl let the script
+      # tests' trust and signing cases run instead of skipping, and PyYAML
+      # reads the workflows in one of them.
       - name: Install Test Tools
         run: |
-          sudo apt-get -y install xvfb xauth minisign openssl \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
-            libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+          sudo apt-get -y install xvfb xauth pinentry-qt minisign openssl \
+            python3-yaml libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
 
       # The whole test, in one call: the unit phase (the C++ programs with
       # stress and coverage, the module tests, Rust, the script tests), then
@@ -283,9 +285,12 @@ jobs:
       # harness building. Skipped rather than failed where clang is absent, so
       # this cannot become the reason a pipeline goes red on an unrelated
       # change.
+      # clang's sanitizer and fuzzer runtimes come in their own package.
       - name: Fuzz Smoke (MIME parser)
         timeout-minutes: 20
-        run: scripts/run_tests.sh --fuzz-only --build-dir ${{github.workspace}}/build-fuzz
+        run: |
+          sudo apt-get -y install libclang-rt-dev
+          scripts/run_tests.sh --fuzz-only --build-dir ${{github.workspace}}/build-fuzz
 
   # The unit tests again, in a Release build. The build job above is
   # RelWithDebInfo, which keeps assert() live (cmake/FlagsOverrides.cmake), as
