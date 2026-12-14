@@ -2507,6 +2507,76 @@ fn a_damaged_message_puts_nothing_into_the_pipe() {
     assert!(opened.stderr.text().contains("[GNUPG:] DECRYPTION_FAILED"));
 }
 
+/// Runs `f` with the pipe's hold-back limit at `limit` bytes on this thread.
+fn with_held_limit<T>(limit: usize, f: impl FnOnce() -> T) -> T {
+    use crate::crypto::TEST_STAGE_MEMORY_LIMIT;
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_STAGE_MEMORY_LIMIT.set(None);
+        }
+    }
+    let _reset = Reset;
+    TEST_STAGE_MEMORY_LIMIT.set(Some(limit));
+    f()
+}
+
+#[test]
+fn a_message_larger_than_is_held_back_streams_into_the_pipe() {
+    let f = Fixture::new();
+    let data = big_payload();
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &data);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let signed = f.run(&["-s"], &data);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+
+    for message in [sealed.stdout.bytes(), signed.stdout.bytes()] {
+        let opened = with_held_limit(64 * 1024, || f.run(&["--status-fd=2", "-d"], &message));
+        assert_eq!(opened.code, 0, "{}", opened.stderr.text());
+        assert!(opened.stdout.bytes() == data);
+        assert!(!opened.stderr.text().contains("must be discarded"));
+    }
+}
+
+#[test]
+fn a_damaged_message_larger_than_is_held_back_fails_and_says_so() {
+    let f = Fixture::new();
+    let data = big_payload();
+    let sealed = f.run(&["-e", "-r", &V4_SIGN.primary_fpr], &data);
+    assert_eq!(sealed.code, 0, "{}", sealed.stderr.text());
+    let mut damaged = sealed.stdout.bytes();
+    let at = damaged.len() - 100;
+    damaged[at] ^= 1;
+    let signed = f.run(&["-s"], &data);
+    assert_eq!(signed.code, 0, "{}", signed.stderr.text());
+    let bytes = signed.stdout.bytes();
+    let cut = bytes[..bytes.len() - 40].to_vec();
+
+    for (message, status) in [(damaged, "DECRYPTION_FAILED"), (cut, "NODATA 2")] {
+        let opened = with_held_limit(64 * 1024, || f.run(&["--status-fd=2", "-d"], &message));
+        assert_ne!(opened.code, 0, "{status}");
+        // There is no holding back that much: the part read before the
+        // failure is out, and the run says it is worthless.
+        let out = opened.stdout.bytes();
+        assert!(!out.is_empty() && data.starts_with(&out), "{status}");
+        let said = opened.stderr.text();
+        assert!(
+            said.contains("the output written so far is not verified and must be discarded"),
+            "{status}: {said}"
+        );
+        assert!(said.contains(&format!("[GNUPG:] {status}")), "{said}");
+        assert!(!said.contains("no decrypted output was kept"), "{said}");
+
+        // To a file nothing is left behind, and nothing is said about it.
+        let target = f.dir.path().join("out.bin");
+        let path = target.to_string_lossy().into_owned();
+        let opened = with_held_limit(64 * 1024, || f.run(&["-o", &path, "-d"], &message));
+        assert_ne!(opened.code, 0, "{status}");
+        assert!(!target.exists(), "{status}");
+        assert!(!opened.stderr.text().contains("must be discarded"));
+    }
+}
+
 #[test]
 fn large_signed_data_verifies_from_a_pipe() {
     let f = Fixture::new();

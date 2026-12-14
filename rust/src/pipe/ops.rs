@@ -1954,6 +1954,7 @@ impl<'a, W: Write + ?Sized> Counting<'a, W> {
         Tally {
             written: self.written,
             exceeded: self.exceeded,
+            streamed: false,
         }
     }
 }
@@ -1963,6 +1964,18 @@ impl<'a, W: Write + ?Sized> Counting<'a, W> {
 struct Tally {
     written: u64,
     exceeded: bool,
+    /// Part of it went out before the run had ended (see
+    /// [`crate::crypto::through_held_stage`]).
+    streamed: bool,
+}
+
+/// Said when a run fails after part of its output went into a pipe: there is
+/// no taking it back, so whoever reads the pipe has to throw it away.
+fn say_unverified_output(io: &mut Io) {
+    say::line(
+        &mut *io.stderr,
+        "the output written so far is not verified and must be discarded",
+    );
 }
 
 /// What gfpipe says when a plaintext is larger than `--max-output`.
@@ -2011,9 +2024,10 @@ fn plaintext(status: &mut Status, format: u8, date: u32, filename: &str, length:
 
 /// The content of a signed message, verified as a stream into `out`: clear
 /// text with gpg's line ends, or the literal data of an inline-signed one.
-/// Nothing reaches `out` before the whole message was read. No more than
-/// `limit` bytes are written; `tally` says what was, and whether the limit
-/// stopped it.
+/// Nothing reaches `out` before the whole message was read, unless an
+/// inline-signed one is larger than is held back: `tally.streamed` says so.
+/// No more than `limit` bytes are written; `tally` says what was, and
+/// whether the limit stopped it.
 fn verify_message(
     file: File,
     len: u64,
@@ -2043,9 +2057,9 @@ fn verify_message(
         }
         Ok(result.signatures)
     } else {
-        // Limited as it is staged, not as it is copied out: a compressed
+        // Limited as it is held back, not as it is put out: a compressed
         // message can grow to far more than it may put out.
-        crate::crypto::through_anonymous_stage(out, "verified", |stage| {
+        let held = crate::crypto::through_held_stage(out, "verified", |stage| {
             let mut counted = Counting::new(stage, limit);
             let result = crate::crypto::verify_inline_stream_internal(
                 CHANNEL,
@@ -2057,8 +2071,9 @@ fn verify_message(
             );
             *tally = counted.tally();
             result
-        })
-        .map(|r| r.signatures)
+        });
+        tally.streamed = held.streamed;
+        held.result.map(|r| r.signatures)
     }
 }
 
@@ -2133,11 +2148,26 @@ fn verify(
                 // With -o the signed content is written out, as gpg does.
                 if args.output.is_some() {
                     let out = target(args, None);
-                    with_output(args, io, out, Op::Verify, "", |mut sink| {
+                    let mut unverified = false;
+                    let signatures = with_output(args, io, out, Op::Verify, "", |mut sink| {
                         let tally = &mut Tally::default();
-                        verify_message(file, len, clear, sink.writer(), None, Some(pack), tally)
-                            .map_err(|e| unreadable(e, status))
-                    })?
+                        let piped = matches!(sink, Sink::Stream(_));
+                        let signatures = verify_message(
+                            file,
+                            len,
+                            clear,
+                            sink.writer(),
+                            None,
+                            Some(pack),
+                            tally,
+                        );
+                        unverified = piped && tally.streamed && signatures.is_err();
+                        signatures.map_err(|e| unreadable(e, status))
+                    });
+                    if unverified {
+                        say_unverified_output(io);
+                    }
+                    signatures?
                 } else {
                     let tally = &mut Tally::default();
                     let sink = &mut std::io::sink();
@@ -2462,12 +2492,14 @@ fn open_message(
 
     // gpg --decrypt of a message that is only signed puts out its content and
     // checks the signature. It streams too, and reaches the output only once
-    // the whole message has been read.
+    // the whole message has been read, or once it is larger than is held back.
     if head.kind != Kind::Encrypted {
         let (_, pack) = package.get()?;
         let clear = head.kind == Kind::ClearSigned;
-        let (signatures, length) = with_output(args, io, out, op, "", |mut sink| {
+        let mut unverified = false;
+        let verified = with_output(args, io, out, op, "", |mut sink| {
             let mut tally = Tally::default();
+            let piped = matches!(sink, Sink::Stream(_));
             let signatures = verify_message(
                 file,
                 len,
@@ -2477,6 +2509,7 @@ fn open_message(
                 Some(pack),
                 &mut tally,
             );
+            unverified = piped && tally.streamed && signatures.is_err();
             if tally.exceeded {
                 return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
             }
@@ -2485,7 +2518,11 @@ fn open_message(
                 op.error("", &engine_error(e), code::gpg(code::BAD_DATA))
             })?;
             Ok((signatures, tally.written))
-        })?;
+        });
+        if unverified {
+            say_unverified_output(io);
+        }
+        let (signatures, length) = verified?;
         plaintext(status, b'b', 0, "", length);
         return report_all(&signatures, Some(pack), status, io);
     }
@@ -2692,7 +2729,8 @@ fn open_message(
     // The engine asks for the passphrase of a key in the package by
     // fingerprint; it is looked up there.
     let _unlock = unlock::use_package(pack);
-    let (result, length) = with_output(args, io, out, op, "", |sink| match sink {
+    let mut unverified = false;
+    let decrypted = with_output(args, io, out, op, "", |sink| match sink {
         // The output is a stage already: the plaintext goes there directly,
         // and the decryption stops at --max-output, as gpg's does.
         Sink::Stage(stage) => {
@@ -2718,10 +2756,12 @@ fn open_message(
             if status_with_data {
                 begin(status);
             }
-            // Staged first, so nothing reaches the stream that was not
-            // authenticated; limited as it is staged, not as it is copied out.
+            // Held back first, so nothing reaches the stream that was not
+            // authenticated, unless the plaintext is larger than is held:
+            // then it streams, and a failure says what was written is
+            // worthless. Limited as it is held, not as it is put out.
             let mut tally = Tally::default();
-            let result = crate::crypto::through_anonymous_stage(out, "decrypted", |stage| {
+            let held = crate::crypto::through_held_stage(out, "decrypted", |stage| {
                 let mut counted = Counting::new(stage, args.max_output);
                 let result = crate::crypto::decrypt_and_verify_stream_into_stage_internal(
                     CHANNEL,
@@ -2737,13 +2777,27 @@ fn open_message(
                 tally = counted.tally();
                 result
             });
+            unverified = held.streamed && held.result.is_err();
             if tally.exceeded {
                 return Err(max_output_exceeded(args.max_output.unwrap_or(0)));
             }
-            let result = result.map_err(|e| failed(e, status))?;
+            let streamed = held.streamed;
+            let result = held.result.map_err(|e| {
+                let mut error = failed(e, status);
+                if streamed {
+                    // The engine's words for what it kept: part of this
+                    // output had left already, and is spoken for above.
+                    error.message = error.message.replace(", no decrypted output was kept", "");
+                }
+                error
+            })?;
             Ok((result, tally.written))
         }
-    })?;
+    });
+    if unverified {
+        say_unverified_output(io);
+    }
+    let (result, length) = decrypted?;
 
     let used = result
         .recipients

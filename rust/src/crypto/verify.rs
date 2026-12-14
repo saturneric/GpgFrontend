@@ -121,8 +121,8 @@ where
 /// The message is read once, in bounded memory: rPGP hashes the content as it
 /// passes, and the signatures that trail it are checked at its end. `output`
 /// therefore sees the content before the verdict, and the caller discards it
-/// unless this returns `Ok` (a staged file, or
-/// [`super::decrypt::through_anonymous_stage`]). `input_len` sizes the guard
+/// unless this returns `Ok` (a staged file, or as much of it as
+/// [`super::decrypt::through_held_stage`] holds back). `input_len` sizes the guard
 /// against compression bombs, as it does for a staged decryption. Armored and
 /// binary input are told apart by the first byte that is not whitespace.
 ///
@@ -211,11 +211,12 @@ fn unsigned_is_no_verified_content(
 }
 
 /// [`verify_inline_stream_internal`] into a writer that cannot take anything
-/// back, such as a pipe: the content is staged (in memory, or past
-/// [`super::decrypt::STAGE_MEMORY_LIMIT`] in an anonymous temporary file)
-/// and reaches `output` only once the whole message has been read and its
-/// signatures checked, so a damaged message puts nothing into it. What gfpipe
-/// does, with its own limit on the stage; kept for the tests of it.
+/// back, such as a pipe: content up to
+/// [`super::decrypt::STAGE_MEMORY_LIMIT`] is held in memory and reaches
+/// `output` only once the whole message has been read and its signatures
+/// checked, so a damaged message of that size puts nothing into it. A larger
+/// one streams. What gfpipe does, with its own limit on the output; kept for
+/// the tests of it.
 #[cfg(test)]
 pub fn verify_inline_stream_staged_internal<R, W>(
     channel: i32,
@@ -229,9 +230,10 @@ where
     R: Read + Send + Sync,
     W: Write,
 {
-    super::decrypt::through_anonymous_stage(output, "verified", |stage| {
+    super::decrypt::through_held_stage(output, "verified", |stage| {
         verify_inline_stream_internal(channel, input, input_len, stage, fetch_pubkey_cb, user_data)
     })
+    .result
 }
 
 /// Whether `input` starts, after any whitespace, with ASCII armor rather than

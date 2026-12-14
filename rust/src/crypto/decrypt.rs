@@ -1485,8 +1485,8 @@ fn decrypt_archive_staged(
 
 /// Decrypt (and optionally verify) the ciphertext `input` into `stage`, a
 /// file the caller deletes unless this returns `Ok` (or
-/// [`through_anonymous_stage`] for a writer that cannot take anything back,
-/// such as a pipe).
+/// [`through_held_stage`] for a writer that cannot take anything back, such
+/// as a pipe: it holds back what it can).
 ///
 /// Streamed like a file, so messages of any size decrypt in bounded memory:
 /// SEIPD v1 plaintext is released before its integrity check, which is why
@@ -1525,33 +1525,50 @@ where
     )
 }
 
-/// How much output [`through_anonymous_stage`] keeps in memory before it
-/// moves it to a temporary file: enough for any ordinary message, small
-/// enough that a large one cannot exhaust memory.
+/// How much output [`through_held_stage`] holds back in memory: enough for
+/// any ordinary message, small enough that a large one cannot exhaust memory.
 pub(crate) const STAGE_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
 
-/// The output of a run [`through_anonymous_stage`] holds back: in memory up
-/// to its limit, and past it in an anonymous temporary file, which gets
-/// everything written so far. A small message never touches a disk.
-pub(crate) struct SpillStage {
-    memory: Zeroizing<Vec<u8>>,
-    file: Option<File>,
-    limit: usize,
+#[cfg(test)]
+thread_local! {
+    /// A smaller limit on this thread, for a test of what happens past it.
+    pub(crate) static TEST_STAGE_MEMORY_LIMIT: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
 }
 
-impl SpillStage {
-    pub(crate) fn new(limit: usize) -> Self {
+fn stage_memory_limit() -> usize {
+    #[cfg(test)]
+    if let Some(limit) = TEST_STAGE_MEMORY_LIMIT.get() {
+        return limit;
+    }
+    STAGE_MEMORY_LIMIT
+}
+
+/// The output of a run [`through_held_stage`] holds back: in memory up to
+/// its limit, so that a run that fails puts nothing out. Past the limit
+/// there is no holding it: what is held goes to the output, and everything
+/// after it straight through, before the run has ended. Nothing is written
+/// to a disk either way.
+pub(crate) struct HeldStage<W: Write> {
+    output: W,
+    memory: Zeroizing<Vec<u8>>,
+    limit: usize,
+    streaming: bool,
+}
+
+impl<W: Write> HeldStage<W> {
+    pub(crate) fn new(output: W, limit: usize) -> Self {
         Self {
+            output,
             memory: Zeroizing::new(Vec::new()),
-            file: None,
             limit,
+            streaming: false,
         }
     }
 
-    /// Whether the output went to a temporary file.
-    #[cfg(test)]
-    pub(crate) fn spilled(&self) -> bool {
-        self.file.is_some()
+    /// Whether the output went past the limit, and so to the output already.
+    pub(crate) fn streaming(&self) -> bool {
+        self.streaming
     }
 
     /// Room for `more` bytes in memory, grown into a new buffer so the old
@@ -1568,107 +1585,100 @@ impl SpillStage {
         self.memory = grown;
     }
 
-    /// Everything written so far, to `output`.
-    fn copy_to(&mut self, output: &mut impl Write) -> std::io::Result<()> {
-        match &mut self.file {
-            Some(file) => {
-                file.seek(SeekFrom::Start(0))?;
-                std::io::copy(file, output).map(|_| ())
-            }
-            None => output.write_all(&self.memory),
+    /// The run is over and went well: what is still held, to the output.
+    fn release(&mut self) -> std::io::Result<()> {
+        if !self.streaming {
+            self.output.write_all(&self.memory)?;
+            self.memory = Zeroizing::new(Vec::new());
         }
+        self.output.flush()
     }
 }
 
-impl Write for SpillStage {
+impl<W: Write> Write for HeldStage<W> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if self.file.is_none() {
+        if !self.streaming {
             if self.memory.len() + buf.len() <= self.limit {
                 self.reserve(buf.len());
                 self.memory.extend_from_slice(buf);
                 return Ok(buf.len());
             }
-            // A failure here reaches the run as a write error; say why.
-            let mut file = anonymous_stage_file().inspect_err(|e| {
-                log::error!("cannot create a temporary file for the staged output: {e}");
-            })?;
-            file.write_all(&self.memory)?;
+            // From here on the output has bytes of a run that may still fail.
+            self.streaming = true;
+            self.output.write_all(&self.memory)?;
             self.memory = Zeroizing::new(Vec::new());
-            self.file = Some(file);
         }
-        self.file.as_mut().map_or(Ok(0), |file| file.write(buf))
+        self.output.write(buf)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.file.as_mut().map_or(Ok(()), |file| file.flush())
+        if self.streaming {
+            self.output.flush()
+        } else {
+            Ok(())
+        }
     }
 }
 
-impl Restage for SpillStage {
+impl<W: Write> Restage for HeldStage<W> {
+    /// Only while everything is still held. A wrong session key normally
+    /// fails before it puts anything out, so one that fails after more than
+    /// the limit is not tried again with another: the run ends there.
     fn restage(&mut self) -> std::io::Result<()> {
-        // The temporary file has no name, so dropping it removes it.
-        self.file = None;
+        if self.streaming {
+            return Err(std::io::Error::other(
+                "the output already written cannot be taken back",
+            ));
+        }
         self.memory.restage()
     }
 }
 
-/// Where an anonymous stage file goes: `XDG_RUNTIME_DIR` when it names a
-/// directory (on Linux a per-user tmpfs, which never reaches a disk), else
-/// the OS temporary directory (`TMPDIR` on Unix).
-fn stage_dirs(runtime_dir: Option<std::ffi::OsString>) -> Vec<std::path::PathBuf> {
-    let mut dirs: Vec<std::path::PathBuf> = runtime_dir
-        .map(std::path::PathBuf::from)
-        .filter(|dir| dir.is_absolute() && dir.is_dir())
-        .into_iter()
-        .collect();
-    dirs.push(std::env::temp_dir());
-    dirs
+/// How a run [`through_held_stage`] ended.
+pub(crate) struct Held<T> {
+    pub result: Result<T, GfrStatus>,
+    /// Output went past the limit, and so out before the run had ended:
+    /// after a failure, what was written is not verified.
+    pub streamed: bool,
 }
 
-/// A file with no name, in the first of [`stage_dirs`] that takes one, so
-/// it disappears on every exit path, including a crash.
-fn anonymous_stage_file() -> std::io::Result<File> {
-    let mut last = None;
-    for dir in stage_dirs(std::env::var_os("XDG_RUNTIME_DIR")) {
-        match tempfile::tempfile_in(&dir) {
-            Ok(file) => return Ok(file),
-            Err(e) => last = Some(e),
-        }
-    }
-    Err(last.unwrap_or_else(|| std::io::Error::other("no temporary directory")))
-}
-
-/// Run `write` into a [`SpillStage`], and copy what it wrote to `output`
-/// only once it has returned `Ok`, so `output` never sees a byte of a run
-/// that failed. For a writer such as a pipe, which cannot take anything back
-/// and has no directory of its own.
-pub(crate) fn through_anonymous_stage<W, T>(
+/// Run `write` into a [`HeldStage`] in front of `output`, for a writer such
+/// as a pipe, which cannot take anything back and has no directory of its
+/// own. Up to [`STAGE_MEMORY_LIMIT`] bytes reach `output` only once `write`
+/// has returned `Ok`, so it never sees a byte of a run that failed. A larger
+/// output is not held: it streams, and when the run then fails, `output` has
+/// the part written until then and the caller has to say it is worthless.
+pub(crate) fn through_held_stage<W, T>(
     output: W,
     what: &str,
-    write: impl FnOnce(&mut SpillStage) -> Result<T, GfrStatus>,
-) -> Result<T, GfrStatus>
+    write: impl FnOnce(&mut HeldStage<W>) -> Result<T, GfrStatus>,
+) -> Held<T>
 where
     W: Write,
 {
-    through_stage_with_limit(output, what, STAGE_MEMORY_LIMIT, write)
+    through_stage_with_limit(output, what, stage_memory_limit(), write)
 }
 
 fn through_stage_with_limit<W, T>(
-    mut output: W,
+    output: W,
     what: &str,
     limit: usize,
-    write: impl FnOnce(&mut SpillStage) -> Result<T, GfrStatus>,
-) -> Result<T, GfrStatus>
+    write: impl FnOnce(&mut HeldStage<W>) -> Result<T, GfrStatus>,
+) -> Held<T>
 where
     W: Write,
 {
-    let mut stage = SpillStage::new(limit);
-    let result = write(&mut stage)?;
-    stage
-        .copy_to(&mut output)
-        .and_then(|_| output.flush())
-        .map_err(|e| stage_error(&format!("cannot write the {what} output"), e))?;
-    Ok(result)
+    let mut stage = HeldStage::new(output, limit);
+    let result = write(&mut stage).and_then(|value| {
+        stage
+            .release()
+            .map(|_| value)
+            .map_err(|e| stage_error(&format!("cannot write the {what} output"), e))
+    });
+    Held {
+        result,
+        streamed: stage.streaming(),
+    }
 }
 
 /// Decrypt (and optionally verify) a file into `out_file_path`.
@@ -2474,11 +2484,12 @@ mod decrypt_tests {
         stage.seek(SeekFrom::Start(0)).unwrap();
         stage.read_to_end(&mut staged).unwrap();
         assert_eq!(staged, b"a stream");
-        // Standard output, staged in memory first.
+        // Standard output, held in memory first.
         let mut out = Vec::new();
-        through_anonymous_stage(&mut out, "decrypted", |stage| {
+        through_held_stage(&mut out, "decrypted", |stage| {
             decrypt_into_stage(&input, stage)
         })
+        .result
         .unwrap_or_else(|e| panic!("{e:?} {}", crate::err::last_error()));
         assert_eq!(out, b"a stream");
     }
@@ -5148,62 +5159,127 @@ mod skesk_container_tests {
 }
 
 #[cfg(test)]
-mod spill_stage_tests {
+mod held_stage_tests {
     use super::*;
 
-    fn put(stage: &mut SpillStage, bytes: &[u8]) -> Result<(), GfrStatus> {
+    fn put<W: Write>(stage: &mut HeldStage<W>, bytes: &[u8]) -> Result<(), GfrStatus> {
         stage.write_all(bytes).map_err(|_| GfrStatus::ErrorIo)
     }
 
     #[test]
     fn the_memory_limit_is_64_mib() {
         assert_eq!(STAGE_MEMORY_LIMIT, 64 << 20);
+        assert_eq!(stage_memory_limit(), STAGE_MEMORY_LIMIT);
     }
 
     #[test]
-    fn output_up_to_the_limit_stays_in_memory() {
+    fn output_up_to_the_limit_is_held_until_the_run_went_well() {
         let mut out = Vec::new();
-        through_stage_with_limit(&mut out, "test", 16, |stage| {
+        let held = through_stage_with_limit(&mut out, "test", 16, |stage| {
             put(stage, b"0123456789")?;
             put(stage, b"abcdef")?;
-            assert!(!stage.spilled(), "16 bytes fit a 16-byte limit");
+            stage.flush().map_err(|_| GfrStatus::ErrorIo)?;
+            assert!(!stage.streaming(), "16 bytes fit a 16-byte limit");
+            assert!(stage.output.is_empty(), "nothing is out yet");
             Ok(())
-        })
-        .expect("staged");
+        });
+        assert!(held.result.is_ok());
+        assert!(!held.streamed);
         assert_eq!(out, b"0123456789abcdef");
     }
 
     #[test]
-    fn output_past_the_limit_goes_to_a_file_whole() {
+    fn output_past_the_limit_streams_whole_and_in_order() {
         let expected: Vec<u8> = (0..200u8).collect();
         let mut out = Vec::new();
-        through_stage_with_limit(&mut out, "test", 16, |stage| {
+        let held = through_stage_with_limit(&mut out, "test", 16, |stage| {
             put(stage, &expected[..10])?;
-            assert!(!stage.spilled());
-            // Crosses the limit: what is in memory moves to the file first.
+            assert!(!stage.streaming());
+            assert!(stage.output.is_empty());
+            // Crosses the limit: what is held goes out first, then this.
             put(stage, &expected[10..30])?;
-            assert!(stage.spilled());
+            assert!(stage.streaming());
+            assert_eq!(**stage.output, expected[..30]);
+            assert!(stage.memory.is_empty(), "nothing is held twice");
             put(stage, &expected[30..])?;
+            assert_eq!(**stage.output, expected[..]);
             Ok(())
-        })
-        .expect("staged");
+        });
+        assert!(held.result.is_ok());
+        assert!(held.streamed);
         assert_eq!(out, expected);
     }
 
     #[test]
+    fn a_failed_run_under_the_limit_puts_nothing_out() {
+        let mut out = Vec::new();
+        let held: Held<()> = through_stage_with_limit(&mut out, "test", 1024, |stage| {
+            put(stage, b"never released")?;
+            Err(GfrStatus::ErrorBadSignature)
+        });
+        assert_eq!(held.result, Err(GfrStatus::ErrorBadSignature));
+        assert!(!held.streamed);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_failed_run_past_the_limit_fails_with_its_first_part_out() {
+        // Not held back: the caller is told, and says the output is worthless.
+        let mut out = Vec::new();
+        let held: Held<()> = through_stage_with_limit(&mut out, "test", 4, |stage| {
+            put(stage, b"not verified")?;
+            Err(GfrStatus::ErrorBadSignature)
+        });
+        assert_eq!(held.result, Err(GfrStatus::ErrorBadSignature));
+        assert!(held.streamed);
+        assert_eq!(out, b"not verified");
+    }
+
+    #[test]
     fn a_restaged_stage_puts_out_only_what_followed() {
-        // In memory, and spilled to a file.
-        for limit in [1024, 4] {
-            let mut out = Vec::new();
-            through_stage_with_limit(&mut out, "test", limit, |stage| {
-                put(stage, b"from a wrong key")?;
-                stage.restage().map_err(|_| GfrStatus::ErrorIo)?;
-                assert!(!stage.spilled(), "limit {limit}");
-                put(stage, b"right")
-            })
-            .expect("staged");
-            assert_eq!(out, b"right", "limit {limit}");
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 1024, |stage| {
+            put(stage, b"from a wrong key")?;
+            stage.restage().map_err(|_| GfrStatus::ErrorIo)?;
+            put(stage, b"right")
+        });
+        assert!(held.result.is_ok());
+        assert_eq!(out, b"right");
+    }
+
+    #[test]
+    fn a_stage_that_streamed_cannot_be_restaged() {
+        let mut out = Vec::new();
+        let held = through_stage_with_limit(&mut out, "test", 4, |stage| {
+            put(stage, b"from a wrong key")?;
+            assert!(stage.restage().is_err(), "the bytes are out");
+            Ok(())
+        });
+        assert!(held.result.is_ok());
+        assert!(held.streamed);
+        assert_eq!(out, b"from a wrong key");
+    }
+
+    #[test]
+    fn an_output_that_refuses_fails_the_run() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
         }
+        // As it streams, and when what was held is released at the end.
+        let held = through_stage_with_limit(Closed, "test", 4, |stage| {
+            assert!(put(stage, b"past the limit").is_err());
+            Ok(())
+        });
+        assert!(held.result.is_ok(), "the run's own answer");
+        let held = through_stage_with_limit(Closed, "test", 1024, |stage| put(stage, b"held"));
+        assert_eq!(held.result, Err(GfrStatus::ErrorIo));
+        assert!(!held.streamed);
     }
 
     #[test]
@@ -5220,42 +5296,5 @@ mod spill_stage_tests {
         let mut buffer = b"from a wrong key".to_vec();
         buffer.restage().unwrap();
         assert!(buffer.is_empty());
-    }
-
-    #[test]
-    fn a_failed_run_puts_nothing_out() {
-        for limit in [1024, 4] {
-            let mut out = Vec::new();
-            let result: Result<(), GfrStatus> =
-                through_stage_with_limit(&mut out, "test", limit, |stage| {
-                    put(stage, b"never released")?;
-                    Err(GfrStatus::ErrorBadSignature)
-                });
-            assert_eq!(result, Err(GfrStatus::ErrorBadSignature));
-            assert!(out.is_empty(), "limit {limit}");
-        }
-    }
-
-    #[test]
-    fn the_runtime_dir_comes_before_the_temporary_dir() {
-        let runtime = tempfile::tempdir().expect("tempdir");
-        let dirs = stage_dirs(Some(runtime.path().as_os_str().to_owned()));
-        assert_eq!(
-            dirs,
-            vec![runtime.path().to_path_buf(), std::env::temp_dir()]
-        );
-    }
-
-    #[test]
-    fn an_unusable_runtime_dir_is_skipped() {
-        let runtime = tempfile::tempdir().expect("tempdir");
-        let missing = runtime.path().join("missing");
-        for dir in [
-            None,
-            Some("relative".into()),
-            Some(missing.into_os_string()),
-        ] {
-            assert_eq!(stage_dirs(dir), vec![std::env::temp_dir()]);
-        }
     }
 }
