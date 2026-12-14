@@ -45,6 +45,42 @@
 
 namespace GpgFrontend::Test {
 
+namespace {
+
+/// The libgcrypt GnuPG runs with, as `gpgconf --show-versions` names it; null
+/// when it cannot be read.
+auto GnuPGLibgcryptVersion() -> QVersionNumber {
+  const auto gpgconf = Module::RetrieveRTValueTypedOrDefault<>(
+      "core", "gpgme.ctx.gpgconf_path", QString{});
+  if (gpgconf.isEmpty()) return {};
+
+  QProcess process;
+  process.start(gpgconf, {"--show-versions"});
+  if (!process.waitForFinished(10000)) {
+    process.kill();
+    process.waitForFinished();
+    return {};
+  }
+
+  static const QRegularExpression k_line(R"(^\*\s*Libgcrypt\s+(\d+\.\d+\.\d+))",
+                                         QRegularExpression::MultilineOption);
+  const auto match =
+      k_line.match(QString::fromUtf8(process.readAllStandardOutput()));
+  return match.hasMatch() ? QVersionNumber::fromString(match.captured(1))
+                          : QVersionNumber{};
+}
+
+/// libgcrypt before 1.12.5 computes a wrong keygrip for about 1 Ed448 key in
+/// 85 (GnuPG T8561), and GnuPG then cannot sign with the key it has just
+/// made: "No secret key". The tests that generate one do not run there. A
+/// version that cannot be read counts as new: the failure stays visible.
+auto LibgcryptMakesUnusableEd448Keys() -> bool {
+  const auto version = GnuPGLibgcryptVersion();
+  return !version.isNull() && version < QVersionNumber(1, 12, 5);
+}
+
+}  // namespace
+
 TEST_F(GpgCoreTest, SearchPrimaryKeyAlgoTest) {
   auto [find, algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo("rsa2048");
   ASSERT_TRUE(find);
@@ -759,6 +795,11 @@ TEST_F(GpgCoreTest, GenerateKeyNISTP256Test) {
 }
 
 TEST_F(GpgCoreTest, GenerateKeyED448Test) {
+  if (LibgcryptMakesUnusableEd448Keys()) {
+    GTEST_SKIP() << "libgcrypt before 1.12.5 makes Ed448 keys GnuPG cannot "
+                    "sign with (T8561)";
+  }
+
   auto p_info = QSharedPointer<KeyGenerateInfo>::create();
   p_info->SetName("foo_4");
   p_info->SetEmail("bar_ed@gpgfrontend.bktus.com");
@@ -978,7 +1019,15 @@ TEST_F(GpgCoreTest, GenerateKeyWithSubkeyCurveNamesTest) {
       {"ed448", "x448", "ED448", "CV448"},
   };
 
+  // See LibgcryptMakesUnusableEd448Keys(): the other pairs still run.
+  const bool skip_ed448 = LibgcryptMakesUnusableEd448Keys();
+
   for (const auto& [algo_id, sub_algo_id, algo, sub_algo] : pairs) {
+    if (skip_ed448 && algo_id == "ed448") {
+      LOG_I() << "ed448 / x448 not generated: libgcrypt before 1.12.5 (T8561)";
+      continue;
+    }
+
     auto [p_info, s_info] =
         MakeKeyWithSubkeyInfo("foo_curve", algo_id, sub_algo_id);
 
