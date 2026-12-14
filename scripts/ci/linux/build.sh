@@ -46,7 +46,7 @@ export LD_LIBRARY_PATH="/usr/local/lib:/usr/local/lib64:${LD_LIBRARY_PATH:-}"
 # pick the multiarch lib/<triplet>, which put the modules under
 # usr/lib/aarch64-linux-gnu/ -- where neither the deployment nor the AppImage
 # runtime ($APPDIR/usr/lib/gpgfrontend/modules) looks for them.
-# SCREENSHOT_CMAKE_FLAG is unquoted on purpose: empty, or two separate -D flags.
+# SCREENSHOT_CMAKE_FLAG is unquoted on purpose: empty, or separate -D flags.
 # shellcheck disable=SC2086
 cmake -B "$ROOT/build" -S "$ROOT" -G Ninja \
   -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \

@@ -47,8 +47,13 @@ FIELDS = ("version", "artifact_version", "build_number", "build_mode",
           "play_upload", "android_package")
 PUBLISH_KINDS = {"main": "nightly-main", "release-branch": "beta",
                  "rc-tag": "rc", "release-tag": "final"}
+# The screenshot mode needs the tests, which CMake refuses in any packaged
+# install kind. A screenshot build is packaged only to be rendered and battle
+# tested, never shipped, so it is built as a "source" build: the build
+# scripts put these flags after their own install kind, and the last wins.
 SCREENSHOT_FLAGS = ("-DGPGFRONTEND_BUILD_SCREENSHOT_MODE=ON "
-                    "-DGPGFRONTEND_BUILD_TESTS=ON")
+                    "-DGPGFRONTEND_BUILD_TESTS=ON "
+                    "-DGPGFRONTEND_INSTALL_KIND=source")
 _FILESAFE = re.compile(r"[0-9A-Za-z.-]+")
 _BUILD_NUMBER = re.compile(r"[1-9][0-9]*")
 

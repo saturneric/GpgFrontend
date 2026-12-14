@@ -36,7 +36,7 @@ cd "$ROOT"
 )
 
 echo "::group::Build GpgFrontend"
-# Unquoted on purpose: empty, or two separate -D flags.
+# Unquoted on purpose: empty, or separate -D flags.
 # shellcheck disable=SC2086
 cmake -G "Ninja" -S . -B build \
   -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
