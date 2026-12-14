@@ -37,6 +37,12 @@ on:
     paths-ignore:
       - "resource/lfs/locale/**"
       - "**.md"
+
+# A newer push to the same ref supersedes the run still going: its result
+# would be out of date, and it holds the runner the new run waits for.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 env:
   BUILD_TYPE: RelWithDebInfo
   # Every target compiles with a precompiled header, and ccache refuses those
