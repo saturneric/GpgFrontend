@@ -75,7 +75,9 @@ auto IsScreenshotRun(const QCommandLineParser& parser) -> bool;
 
 /**
  * @brief Refuse a render or probe of a profile that is not a temporary one,
- *        before main() mounts and opens it.
+ *        before main() mounts and opens it. A battle run is left to
+ *        RunScreenshotMode(): a scenario of several stages needs a lasting
+ *        profile.
  *
  * @return the exit code, reported as RunScreenshotMode() reports it, when the
  * run is refused

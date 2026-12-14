@@ -1278,7 +1278,10 @@ auto IsScreenshotRun(const QCommandLineParser& parser) -> bool {
 
 auto RefuseRealProfile(const ProfileSelection& selection,
                        const QCommandLineParser& parser) -> std::optional<int> {
-  if (!IsScreenshotRun(parser) || selection.kind == ProfileKind::kEPHEMERAL) {
+  // A battle scenario of several stages needs a lasting profile, in a home
+  // the runner made for it: RunBattleMode() checks the kind per scenario.
+  if (!IsScreenshotRun(parser) || parser.isSet(kOptBattle) ||
+      selection.kind == ProfileKind::kEPHEMERAL) {
     return std::nullopt;
   }
   // Refused in RunScreenshotMode() only, the real profile had already been
