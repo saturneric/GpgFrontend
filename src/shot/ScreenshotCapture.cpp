@@ -94,10 +94,12 @@ constexpr int kMacLightLeft = 8;
 constexpr int kMacTitlePixels = 13;
 
 // GNOME (libadwaita): a header bar with a bold centred title and the
-// default button layout, a round close button alone on the right.
-constexpr int kGnomeCaptionHeight = 46;
+// default button layout, a round close button alone on the right. Kept
+// lower than libadwaita's 46 px, so the window, not its frame, fills the
+// picture.
+constexpr int kGnomeCaptionHeight = 38;
 constexpr int kGnomeButton = 24;
-constexpr int kGnomeButtonMargin = 11;
+constexpr int kGnomeButtonMargin = 7;
 constexpr qreal kGnomeGlyph = 7.0;
 constexpr int kGnomeTitlePixels = 14;
 
