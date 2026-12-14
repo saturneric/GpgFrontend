@@ -219,15 +219,28 @@ jobs:
           bash scripts/run_tests.sh "${args[@]}" || rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
 
-      # A crash leaves only its exit code in the log; macOS keeps a report.
+      # A crash leaves only its exit code in the log. macOS may keep a report;
+      # the runner wrote none, so a run that crashed is also run once more
+      # under lldb, for its backtrace.
       - name: Keep macOS Crash Reports
         if: always() && matrix.platform == 'macos' && steps.battle.outputs.rc != '0'
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           crash="build/test-results/battle/crash"
           mkdir -p "$crash"
           find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'GpgFrontend*' \
             -exec cp {} "$crash/" \; 2>/dev/null || true
+          for log in build/test-results/battle/runs/*/attempt-1/stderr.log; do
+            grep -qsx 'exit: -11' "$log" || continue
+            name="$(basename "$(dirname "$(dirname "$log")")")"
+            read -r -a cmd <<< "$(sed -n 's/^command: //p' "$log")"
+            for i in "${!cmd[@]}"; do
+              if [ "${cmd[$i]}" = --battle-out ]; then mkdir -p "${cmd[$((i + 1))]}"; fi
+            done
+            lldb --batch -o run -k 'thread backtrace all' -k quit -- "${cmd[@]}" \
+              > "$crash/$name.lldb.txt" 2>&1 || true
+          done
           ls "$crash"
 
       - name: Upload Battle Report
