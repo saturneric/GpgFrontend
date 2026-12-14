@@ -44,9 +44,19 @@ schema = 1
 # index were imported into it once, on their original signatures. Every release must carry the signatures its kind requires.
 legacy_unsigned_before = "2.1.5"
 
-[series."2.3"]
+[series."2.4"]
 status = "mainline"
 branch = "main"
+
+[series."2.4".platforms]
+windows = "10.0.17763"
+macos = "15.0"
+linux_glibc = "2.35"
+android_api = 28
+
+[series."2.3"]
+status = "stable"
+branch = "release/2.3"
 
 [series."2.3".platforms]
 windows = "10.0.17763"

@@ -15,7 +15,8 @@ run `scripts/gfrelease policy render-security`, never the table itself.
 <!-- policy:versions:begin -->
 | Version | Status                                  | Supported | Until      |
 | ------- | --------------------------------------- | --------- | ---------- |
-| 2.3.x   | In development: nightly builds          | Yes       |            |
+| 2.4.x   | In development: nightly builds          | Yes       |            |
+| 2.3.x   | Current release: bug and security fixes | Yes       |            |
 | 2.2.x   | Current release: bug and security fixes | Yes       |            |
 | 2.1.x   | Security fixes only; move to 2.2.x      | Yes       | 2027-12-31 |
 | 2.0.x   | End of life; move to 2.2.x              | No        |            |
