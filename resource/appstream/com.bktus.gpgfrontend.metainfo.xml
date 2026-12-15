@@ -53,27 +53,35 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://img.bktus.com/EhRmavW2.png</image>
+      <image>https://img.bktus.com/DW4xLUAY.png</image>
       <caption>Main Window</caption>
     </screenshot>
     <screenshot>
-      <image>https://img.bktus.com/hRyRFSQR.png</image>
+      <image>https://img.bktus.com/ZeRu1bmx.png</image>
       <caption>Main Window (Dark Mode)</caption>
     </screenshot>
     <screenshot>
-      <image>https://img.bktus.com/T9JelThK.png</image>
-      <caption>Verify Signature</caption>
+      <image>https://img.bktus.com/80SDsO5q.png</image>
+      <caption>Decrypt and Verify</caption>
     </screenshot>
     <screenshot>
-      <image>https://img.bktus.com/mbx8mrDe.png</image>
+      <image>https://img.bktus.com/4FtaPmCJ.png</image>
       <caption>Key Management</caption>
     </screenshot>
     <screenshot>
-      <image>https://img.bktus.com/dS5kFC3J.png</image>
-      <caption>Key Generation</caption>
+      <image>https://img.bktus.com/ECbG7WEL.png</image>
+      <caption>File Operations</caption>
     </screenshot>
     <screenshot>
-      <image>https://img.bktus.com/WrKZtd0z.png</image>
+      <image>https://img.bktus.com/doGow4xy.png</image>
+      <caption>Mailbox</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://img.bktus.com/bLOMOqer.png</image>
+      <caption>Encrypted Notes</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://img.bktus.com/jhFZpkfC.png</image>
       <caption>Key Details</caption>
     </screenshot>
   </screenshots>
