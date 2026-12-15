@@ -66,8 +66,15 @@ auto KeyImportExportOperation::ExportKey(const GpgAbstractKeyPtr& key,
                                          bool secret, bool ascii,
                                          bool shortest) const
     -> std::tuple<GFError, GFBuffer> {
-  return RunRegisteredForward<ExportKeysOpTag>(ctx_, GpgAbstractKeyPtrList{key},
-                                               secret, ascii, shortest);
+  return ExportKeys(GpgAbstractKeyPtrList{key}, secret, ascii, shortest);
+}
+
+auto KeyImportExportOperation::ExportKeys(const GpgAbstractKeyPtrList& keys,
+                                          bool secret, bool ascii,
+                                          bool shortest) const
+    -> std::tuple<GFError, GFBuffer> {
+  return RunRegisteredForward<ExportKeysOpTag>(ctx_, keys, secret, ascii,
+                                               shortest);
 }
 
 void KeyImportExportOperation::ExportKeyAsOpenSSH(

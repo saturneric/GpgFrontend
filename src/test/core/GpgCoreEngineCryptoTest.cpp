@@ -2181,6 +2181,37 @@ TEST_P(GpgCoreEngineTest, ExportingAllOfPublicOnlyKeysGivesThePublicKeys) {
   DeleteKey(public_only);
 }
 
+TEST_P(GpgCoreEngineTest, ExportingSeveralPublicKeysGivesThemAll) {
+  auto& repo = GpgKeyRepository::GetInstance(Channel());
+  auto& io = KeyImportExportOperation::GetInstance(Channel());
+
+  auto first = GenerateFullKey("export_several_first");
+  auto second = GenerateFullKey("export_several_second");
+  ASSERT_TRUE(first != nullptr && second != nullptr);
+  const auto first_fpr = first->Fingerprint();
+  const auto second_fpr = second->Fingerprint();
+
+  auto [err, buffer] = io.ExportKeys({first, second}, false, true, false);
+  ASSERT_TRUE(err.Ok());
+  const auto exported = buffer.ConvertToQByteArray();
+  EXPECT_TRUE(exported.startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----"));
+  EXPECT_FALSE(exported.contains("PRIVATE KEY BLOCK"));
+  DeleteKey(first);
+  DeleteKey(second);
+
+  ASSERT_TRUE(io.ImportKey(buffer) != nullptr);
+  repo.FlushKeyCache();
+  auto first_back = repo.GetKeyPtr(first_fpr);
+  auto second_back = repo.GetKeyPtr(second_fpr);
+  ASSERT_TRUE(first_back != nullptr);
+  ASSERT_TRUE(second_back != nullptr);
+  EXPECT_FALSE(first_back->IsPrivateKey());
+  EXPECT_FALSE(second_back->IsPrivateKey());
+
+  DeleteKey(first_back);
+  DeleteKey(second_back);
+}
+
 TEST_P(GpgCoreEngineTest, SecretSubkeysExportWithoutThePrimarySecret) {
   auto& generation = KeyGenerationOperation::GetInstance(Channel());
   auto& repo = GpgKeyRepository::GetInstance(Channel());

@@ -164,24 +164,25 @@ void MainWindow::slot_find() {
 }
 
 /*
- * Append the public key of the selected (not checked) key to the current
- * tab; with several selected, the first one's.
+ * Append the public keys to the current tab, all in one armor: the checked
+ * keys, or the selected ones when none is checked, as the key manager's
+ * export takes them.
  */
 void MainWindow::slot_append_selected_keys() {
-  auto keys = m_key_list_->GetSelectedKeys();
+  auto keys = m_key_list_->GetCheckedKeys();
+  if (keys.empty()) keys = m_key_list_->GetSelectedKeys();
   if (keys.empty()) return;
 
   // On the GPG runner: under GnuPG the export is a gpg run, which waits on
   // the keyring lock.
   const auto channel = m_key_list_->GetCurrentGpgContextChannel();
-  const auto key = keys.front();
   auto gf_buffer = std::make_shared<GFBuffer>();
   const QPointer<MainWindow> self(this);
   const auto err = GpgOperaHelper::RunOffGuiThread(
       this, tr("Exporting"), channel, [=]() -> GFError {
         auto [err, buffer] =
-            KeyImportExportOperation::GetInstance(channel).ExportKey(
-                key, false, true, false);
+            KeyImportExportOperation::GetInstance(channel).ExportKeys(
+                keys, false, true, false);
         *gf_buffer = buffer;
         return err;
       });
@@ -196,7 +197,8 @@ void MainWindow::slot_append_selected_keys() {
   // A structured document has a proper place for a key -- an
   // application/pgp-keys part -- so its view is offered the key first. Only a
   // tab that has no opinion about where a key goes gets the armor pasted in.
-  const auto name = QString("%1.asc").arg(keys.front()->ID());
+  const auto name = keys.size() == 1 ? QString("%1.asc").arg(keys.front()->ID())
+                                     : QString("public-keys.asc");
   if (edit_->AttachPublicKeyToCurPage(key_text, name) == 0) {
     edit_->SlotAppendText2CurTextPage(key_text);
   }
