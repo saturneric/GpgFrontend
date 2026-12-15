@@ -408,6 +408,62 @@ void PreInitGpgFrontendUI() {
   RegisterPlatformWebEditorEngine();
 }
 
+namespace {
+
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+/// Whether the application palette is the dark one set below.
+bool g_dark_palette_set = false;
+
+/**
+ * @brief Darkens the palette when the system asks for dark colours and the
+ *        platform theme still hands out light ones.
+ *
+ * The Flatpak on GNOME reads the dark scheme from the portal, while its GTK
+ * theme keeps the light Adwaita colours: the window stayed light under a dark
+ * title bar. Safe to call again at any time.
+ */
+void FollowSystemColorScheme() {
+  const bool want_dark =
+      QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+
+  if (want_dark && !IsDarkPalette(QApplication::palette())) {
+    // Fusion's own palette follows the scheme, with disabled and bevel colours
+    // to match. A style whose palette does not gets the fixed dark one.
+    auto palette = QApplication::style()->standardPalette();
+    if (!IsDarkPalette(palette)) palette = DarkFusionPalette();
+    QApplication::setPalette(palette);
+    g_dark_palette_set = true;
+  } else if (!want_dark && g_dark_palette_set) {
+    // An empty palette hands the colours back to the platform theme.
+    QApplication::setPalette(QPalette());
+    g_dark_palette_set = false;
+  } else {
+    return;
+  }
+
+  // Qt passes the application palette from parent to child only, and never
+  // into a widget a style sheet applies to, whose palette() colours are also
+  // fixed when it is polished: after a live switch the views and tool bars
+  // kept the old colours. Every widget is told directly instead, parents
+  // first, so one that takes colours from an ancestor gets the new ones, and
+  // each one under a style sheet is polished again.
+  QEvent change(QEvent::ApplicationPaletteChange);
+  const auto refresh = [&change](QWidget* widget) {
+    QCoreApplication::sendEvent(widget, &change);
+    if (widget->testAttribute(Qt::WA_StyleSheet)) {
+      widget->style()->unpolish(widget);
+      widget->style()->polish(widget);
+    }
+  };
+  for (auto* window : QApplication::topLevelWidgets()) {
+    refresh(window);
+    for (auto* widget : window->findChildren<QWidget*>()) refresh(widget);
+  }
+}
+#endif
+
+}  // namespace
+
 void InitGpgFrontendUI(QApplication* app) {
   // init locale
   InitUITranslations();
@@ -421,6 +477,16 @@ void InitGpgFrontendUI(QApplication* app) {
   if (style == nullptr) style = QStyleFactory::create("Fusion");
 #endif
   if (style != nullptr) QApplication::setStyle(style);
+
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+  // After the style, which brings its own palette. Again whenever the system
+  // switches between light and dark, once Qt has finished its own theme update,
+  // which is what sends the signal.
+  FollowSystemColorScheme();
+  QObject::connect(
+      QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp,
+      [](Qt::ColorScheme) { FollowSystemColorScheme(); }, Qt::QueuedConnection);
+#endif
 
   // init signal station
   UISignalStation::GetInstance();
