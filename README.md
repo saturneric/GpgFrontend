@@ -11,28 +11,31 @@ more trustworthy in everyday privacy workflows.
 
 **Key Features**
 
-- Easy: Encrypt and sign your texts, files and more in just a few clicks.
-- Cross-platform: Native support for Windows, macOS and Linux.
-- Portable: On Windows and Linux, run it from a USB drive and carry your keys
-  with you.
-- Profiles: Keep separate sets of keys and settings, switch between them, and
-  carry one in a single passphrase-protected file.
-- Key databases: Keep keys apart, such as work and personal keys, each in its
-  own key database.
-- Email: Write, sign, encrypt and send email, and read it from your mail
-  server.
-- Dual-engine: Use the mature GnuPG or the Rust rPGP engine. Each key database
-  uses one of them.
-- Future-proof: Explore OpenPGP v6 (RFC 9580) and post-quantum OpenPGP (RFC
-  9980).
-- Smart cards: Use an OpenPGP smart card such as a YubiKey or Nitrokey, with
-  GnuPG in the official downloads.
-- Memory-safe: Sensitive data is guarded in secure memory while in use.
-- Privacy-focused: Everything runs locally, with no accounts, telemetry or
-  tracking. The app only goes online for features you use, such as key
-  servers, email or the update check.
+These follow the main line of development. See [Editions and Builds][builds].
+
+- Easy: Make strong keys, then encrypt and sign text, files and folders in a
+  few clicks.
+- Cross-platform: Runs on Windows, macOS, Linux and Android.
+- Mailbox: Read, write and answer your [OpenPGP mail][email] in one place.
+- Encrypted notes: Write rich notes that only the people you pick can open.
+- Chat: Encrypt short messages for any chat app, as codes that don't look
+  encrypted.
+- Future-proof: Try OpenPGP v6 (RFC 9580) and [post-quantum OpenPGP][pqc]
+  (RFC 9980).
+- Dual-engine: Use GnuPG or the Rust rPGP engine, one per key database.
+- Organized keys: Key groups for teams, coloured categories, and separate
+  [key databases][key-db].
+- Private: No accounts, telemetry or tracking. See the [Privacy
+  Policy][privacy].
 - Free: No paid version, no locked features, and no donations. See [Free of
   Charge, No Donations][free].
+- gfpipe: A [command-line companion][gfpipe] that uses your GpgFrontend keys
+  in git and scripts.
+- [Profiles][profiles]: Travel bags for your keys and settings. Switch
+  between them, or pack one up to take along.
+- Portable: On Windows and Linux, run it from a USB drive and take your keys
+  with you.
+- Smart cards: Use a YubiKey, Nitrokey or other OpenPGP card with GnuPG.
 
 > If you like GpgFrontend, give it a ⭐ on GitHub. A star helps more people
 > find the project.
@@ -88,49 +91,26 @@ GpgFrontend Lite on the Mac App Store uses only the rPGP engine. It has no
 GnuPG and no smart cards. See [Editions and Builds][builds] for what differs
 between builds.
 
-GpgFrontend runs on 64-bit Windows 10 (version 1809) or later, macOS 15 or
-later, and Linux (x86_64 with glibc 2.35 or newer, such as Ubuntu 22.04; arm64
-on Ubuntu 24.04 or later). See [System Requirements][requirements].
+GpgFrontend runs on recent 64-bit Windows, macOS, Linux and Android. See
+[System Requirements][requirements] for the exact versions.
 
 ## Supported Languages
 
-GpgFrontend currently supports an array of languages including:
+GpgFrontend is written in English, and [our community][translators] has
+translated it into:
 
-- English
-- Chinese (Simplified/Traditional)
-- French
-- German
-- Italian
-- Spanish
-- Russian
-- Polish
-- Turkish
+Français · 简体中文 · Deutsch · 繁體中文 · Italiano · Español · Русский · Polski ·
+Türkçe
 
-And these translations are contributed by our community: [SHOW][translators]
-
-If you find an error in any of the translations or need to add a new one, we
-welcome you to [join our translation work][translate].
+Found a mistake, or want a new language? [Join the translation
+work][translate].
 
 ## Modules
 
-GpgFrontend can be extended with modules, so you only enable the features you
-need. These come with GpgFrontend:
-
-- **Email**: write, read and protect email.
-- **KeyServerSync**: find, publish and refresh keys on key servers.
-- **InstantMessaging**: short encrypted messages for chat apps.
-- **PGPInspect**: show what is inside OpenPGP data.
-- **VersionChecking**: check for a newer GpgFrontend.
-- **GatherGnupgInfo**: show details about your GnuPG installation.
-
-Turn them on or off in the [Module Controller][module-controller]. Some builds
-leave a few of them out (see [Editions and Builds][builds-parts]).
-
-Modules ship as signed packages and are verified before they load. A module can
-only use the features it declares, and third-party modules run only after you
-approve their publisher. Modules can add their own menus, tabs, views and
-settings pages. Adding modules made by others works in the Windows and Linux
-downloads, not in the Flatpak or Mac App Store builds.
+Much of GpgFrontend comes as modules, such as the Mailbox, encrypted notes,
+chat messages and key servers, so you only turn on what you need in the
+[Module Controller][module-controller]. Some builds leave a few of them out
+(see [Editions and Builds][builds-parts]).
 
 To write your own module, read [Write Your Own Module][write-modules], then
 start from the [Module Repository][modules-repo] and the [SDK
@@ -147,19 +127,23 @@ to register, you are welcome to communicate with me via email.
 The [Contributing Guide][contribute] covers the whole path: set up, build,
 test, and send your changes.
 
-You may use AI tools, but you must understand every line you send, and you
-must have built and run it yourself. See the [AI Policy][ai-policy].
-
 ### For Developers
 
-Although GpgFrontend's UI looks simple, its architecture is not trivial,
-especially for developers unfamiliar with C++, Qt, asynchronous workflows, and
-multithreading. An [AI-assisted Wiki][deepwiki] built from the source code can
-help you find your way around, but it may be wrong in details. Use it together
-with the source code, not instead of it.
+GpgFrontend looks simple on purpose, and keeping it simple is the hard part.
+It has to get every corner of OpenPGP right, keep heavy work off the window
+with careful threading, stay flexible enough for new engines and platforms,
+and make every feature look and behave the same way. The complexity is there
+so that users never have to see it.
 
-For setting up the development environment, please refer to [Set Up Your
-Environment][setup-env] in the Contributing Guide.
+The project grows by evolving its architecture, not by piling on features. A
+new feature comes only when the design underneath can carry it. Every change
+follows the same discipline: it has one clear goal, comes with its tests, is
+built and tested automatically, and goes out in a nightly build first. A
+version becomes stable only after its release candidates have been tried.
+
+AI tools are welcome to make you faster, but do not let them make your
+decisions, and do not send work you do not understand. Know what your change
+does and why, and keep to the same discipline. See the [AI Policy][ai-policy].
 
 ## Project's Logo
 
@@ -195,6 +179,11 @@ GpgFrontend itself is licensed under the [GPLv3][license].
 [badge-codacy]: https://app.codacy.com/project/badge/Grade/d1750e052a85430a8f1f84e58a0fceda
 [codacy]: https://www.codacy.com/gh/saturneric/GpgFrontend/dashboard?utm_source=github.com&utm_medium=referral&utm_content=saturneric/GpgFrontend&utm_campaign=Badge_Grade
 [free]: https://www.gpgfrontend.bktus.com/appendix/free-no-donation/
+[profiles]: https://www.gpgfrontend.bktus.com/advanced/profiles/
+[key-db]: https://www.gpgfrontend.bktus.com/advanced/key-database/
+[email]: https://www.gpgfrontend.bktus.com/email/overview/
+[pqc]: https://www.gpgfrontend.bktus.com/guides/post-quantum/
+[privacy]: PrivacyPolicy.md
 [manual]: https://www.gpgfrontend.bktus.com/overview/glance/
 [getting-started]: https://www.gpgfrontend.bktus.com/overview/getting-started/
 [faq]: https://www.gpgfrontend.bktus.com/overview/faq/
@@ -215,11 +204,10 @@ GpgFrontend itself is licensed under the [GPLv3][license].
 [write-modules]: https://www.gpgfrontend.bktus.com/advanced/write-modules/
 [modules-repo]: https://github.com/saturneric/GpgFrontend-Modules.git
 [sdk]: src/sdk/README.md
+[gfpipe]: https://github.com/saturneric/gfpipe
 [new-issue]: https://github.com/saturneric/GpgFrontend/issues/new
 [contribute]: https://www.gpgfrontend.bktus.com/appendix/contribute/
 [ai-policy]: https://www.gpgfrontend.bktus.com/appendix/ai-policy/
-[deepwiki]: https://deepwiki.com/saturneric/GpgFrontend
-[setup-env]: https://www.gpgfrontend.bktus.com/appendix/contribute/#set-up-your-environment
 [gpg4usb]: https://git.bktus.com/gpgfrontend/gpg4usb/
 [blog]: https://blog.bktus.com/en/archives/u8hywl/
 [maintainer]: https://github.com/saturneric
