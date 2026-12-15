@@ -28,13 +28,18 @@
       and more trustworthy in everyday privacy workflows.
     </p>
     <ul>
-      <li>Easy: Encrypt and sign your texts, files and more.</li>
-      <li>Cross-platform: Native support for Windows, macOS and Linux.</li>
-      <li>Profiles: Keep separate sets of keys and settings, and switch between them.</li>
-      <li>Portable: Run from a USB drive, or carry a profile in one encrypted file.</li>
-      <li>Dual-engine: Switch freely between the mature GnuPG and the Rust rPGP backend.</li>
-      <li>Future-ready: OpenPGP v6 (RFC 9580) and post-quantum OpenPGP (RFC 9980).</li>
-      <li>Private: No telemetry, tracking, ads or accounts.</li>
+      <li>Easy: Make strong keys, then encrypt and sign text, files and folders in a few clicks.</li>
+      <li>Cross-platform: Runs on Windows, macOS, Linux and Android.</li>
+      <li>Mailbox: Read, write and answer your OpenPGP mail in one place.</li>
+      <li>Encrypted notes: Write rich notes that only the people you pick can open.</li>
+      <li>Chat: Encrypt short messages for any chat app, as codes that don't look encrypted.</li>
+      <li>Future-proof: Try OpenPGP v6 (RFC 9580) and post-quantum OpenPGP (RFC 9980).</li>
+      <li>Dual-engine: Use GnuPG or the Rust rPGP engine, one per key database.</li>
+      <li>Organized keys: Key groups for teams, coloured categories, and separate key databases.</li>
+      <li>Private: No accounts, telemetry or tracking.</li>
+      <li>Free: No paid version, no locked features, and no donations.</li>
+      <li>gfpipe: A command-line companion that uses your GpgFrontend keys in git and scripts.</li>
+      <li>Profiles: Travel bags for your keys and settings. Switch between them, or pack one up to take along.</li>
     </ul>
   </description>
 
