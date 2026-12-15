@@ -16055,6 +16055,11 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <translation>Açık Sekmeleri Göster...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Tam ekran</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Açık sekmelerde ara ve birine geç</translation>

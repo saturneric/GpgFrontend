@@ -17205,6 +17205,11 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <translation>Afficher les onglets ouverts...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Plein écran</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Rechercher parmi les onglets ouverts et basculer vers l&apos;un d&apos;eux</translation>

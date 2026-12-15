@@ -16870,6 +16870,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation>顯示已開啟的分頁...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>全螢幕</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>搜尋已開啟的分頁並切換至其中一個</translation>

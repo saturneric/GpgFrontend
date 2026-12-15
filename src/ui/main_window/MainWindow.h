@@ -737,6 +737,7 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   QAction* next_tab_act_{};         ///<  Ctrl+PgDown: next tab, left to right
   QAction* previous_tab_act_{};     ///<  Ctrl+PgUp: previous tab
   QAction* show_open_tabs_act_{};   ///<  the searchable list of open tabs
+  QAction* full_screen_act_{};      ///<  enters or leaves full screen
   QAction* browser_file_act_{};          ///<  Action to open file browser
   QAction* browser_dir_act_{};           ///<  Action to open file browser
   QAction* browser_act_{};               ///<  Action to open file browser

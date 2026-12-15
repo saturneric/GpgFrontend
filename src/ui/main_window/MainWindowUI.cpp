@@ -492,6 +492,14 @@ void MainWindow::create_actions() {
                     {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A)});
   connect(show_open_tabs_act_, &QAction::triggered, edit_,
           &TextEdit::SlotShowOpenTabs);
+
+  // F11 everywhere but macOS, whose window already offers full screen. The
+  // flag is flipped on the state the window has now, so leaving restores a
+  // maximized window and the window manager's own toggle never desyncs it.
+  full_screen_act_ = create_action("full_screen", tr("Full Screen"), "", "",
+                                   {QKeySequence(Qt::Key_F11)});
+  connect(full_screen_act_, &QAction::triggered, this,
+          [this]() { setWindowState(windowState() ^ Qt::WindowFullScreen); });
 }
 
 void MainWindow::create_menus() {
@@ -646,6 +654,10 @@ void MainWindow::create_menus() {
   text_direction_menu_ = view_menu_->addMenu(QString{});
   view_menu_->addSeparator();
   view_menu_->addAction(show_open_tabs_act_);
+#if !defined(Q_OS_MACOS)
+  // macOS adds its own "Enter Full Screen" to a menu called View.
+  view_menu_->addAction(full_screen_act_);
+#endif
   view_menu_->addSeparator();
 
   help_menu_ = menuBar()->addMenu(tr("Help"));

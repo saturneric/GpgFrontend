@@ -16623,6 +16623,11 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
         <translation>Pokaż otwarte karty...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Pełny ekran</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Przeszukaj otwarte karty i przełącz się na jedną</translation>
