@@ -17128,6 +17128,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation>显示打开的标签页...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>全屏</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>搜索打开的标签页并切换到其中一个</translation>

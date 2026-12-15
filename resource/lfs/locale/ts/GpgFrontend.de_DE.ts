@@ -17204,6 +17204,11 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <translation>Geöffnete Tabs anzeigen...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Vollbild</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Geöffnete Tabs durchsuchen und zu einem wechseln</translation>

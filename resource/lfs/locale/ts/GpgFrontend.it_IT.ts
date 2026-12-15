@@ -17209,6 +17209,11 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <translation>Mostra schede aperte...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Schermo intero</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Cerca tra le schede aperte e passa a una</translation>

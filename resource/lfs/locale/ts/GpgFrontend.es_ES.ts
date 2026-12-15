@@ -17223,6 +17223,11 @@ Faltan las siguientes huellas:
         <translation>Mostrar pestañas abiertas...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Pantalla completa</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Buscar entre las pestañas abiertas y cambiar a una</translation>

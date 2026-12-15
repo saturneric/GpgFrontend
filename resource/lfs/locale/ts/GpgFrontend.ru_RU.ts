@@ -17281,6 +17281,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation>Показать открытые вкладки...</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="499"/>
+        <source>Full Screen</source>
+        <translation>Полноэкранный режим</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="476"/>
         <source>Search the open tabs and switch to one</source>
         <translation>Искать среди открытых вкладок и переключаться на нужную</translation>
