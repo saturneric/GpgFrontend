@@ -89,6 +89,19 @@ class GF_CORE_EXPORT KeyImportExportOperation
       -> std::tuple<GFError, GFBuffer>;
 
   /**
+   * @brief Export several keys to one buffer.
+   *
+   * @param keys keys to export
+   * @param secret if true, include secret key material
+   * @param ascii if true, produce ASCII-armored output
+   * @param shortest if true, export minimal representations
+   * @return tuple of (GFError, GFBuffer containing the exported keys)
+   */
+  [[nodiscard]] auto ExportKeys(const GpgAbstractKeyPtrList& keys, bool secret,
+                                bool ascii, bool shortest) const
+      -> std::tuple<GFError, GFBuffer>;
+
+  /**
    * @brief Export a public key as one OpenSSH public key line (async).
    *
    * Only the GnuPG engine writes this format: ask
