@@ -50,6 +50,14 @@ auto GFGpgFindKeys(GFSDKContext* ctx, int channel, const char* email,
   return g->find_keys(hctx, channel, email, out);
 }
 
+auto GFGpgKeyBriefOf(GFSDKContext* ctx, int channel, const char* spec,
+                     GFGpgKeyBriefListRef* out) -> int {
+  gf_sdk_api::ClearOut(out);
+  GF_SDK_REQUIRE(ctx, gpg, "GFGpgKeyBriefOf", -1);
+  if (!GF_SDK_GROUP_HAS(g, key_brief_of)) return -1;
+  return g->key_brief_of(hctx, channel, spec, out);
+}
+
 auto GFGpgKeyBriefCount(GFSDKContext* ctx, GFGpgKeyBriefListRef l) -> size_t {
   GF_SDK_REQUIRE(ctx, gpg, "GFGpgKeyBriefCount", 0);
   return g->key_brief_count(hctx, l);

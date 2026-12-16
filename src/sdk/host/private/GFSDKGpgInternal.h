@@ -83,6 +83,11 @@ struct KeyBriefRow {
   /// has itself been revoked. Identity-binding facts, not usability ones.
   int matched_uid_is_primary = 0;
   int matched_uid_revoked = 0;
+  /// The secret half is held.
+  int has_secret = 0;
+  /// The named subkey, or else the key, can sign here now: usable, a signing
+  /// capability and its secret held.
+  int sign_usable = 0;
 };
 
 struct RecipientRow {
@@ -111,6 +116,13 @@ struct RecipientRow {
 /// Every key with a UID whose address is @p email. Nullopt when the request
 /// is unusable -- an empty address -- as opposed to matching nothing.
 auto FindKeyBriefRows(int channel, const QString& email)
+    -> std::optional<QList<KeyBriefRow>>;
+
+/// The one key @p spec names: a key ID, a fingerprint, or a subkey's followed
+/// by `!`. The row describes the primary key, except @ref
+/// KeyBriefRow::sign_usable, which answers for the subkey when one is named.
+/// An empty list when no such key is here; nullopt when the spec is unusable.
+auto KeyBriefRowsOf(int channel, const QString& spec)
     -> std::optional<QList<KeyBriefRow>>;
 
 /// Who @p data is encrypted to, as far as this channel's keys can tell.

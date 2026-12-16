@@ -200,6 +200,8 @@ auto GFGpgKeyPrimaryUidParts(int channel, const char* key_id)
 
 auto GFGpgFindKeys(int channel, const char* email, GFGpgKeyBriefListRef* out)
     -> int;
+auto GFGpgKeyBriefOf(int channel, const char* spec, GFGpgKeyBriefListRef* out)
+    -> int;
 auto GFGpgKeyBriefListCount(GFGpgKeyBriefListRef l) -> size_t;
 void GFGpgKeyBriefListRelease(GFGpgKeyBriefListRef l);
 
