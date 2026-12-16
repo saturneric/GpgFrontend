@@ -87,7 +87,9 @@ class GF_UI_EXPORT TextEdit : public QWidget {
    *
    * If text-editor page restoration is enabled, unsaved text editors are cached
    * and the method returns true. Otherwise, the user is asked whether to save,
-   * discard or cancel depending on the number of modified tabs.
+   * discard or cancel depending on the number of modified tabs. While a tab
+   * close is still under way (waiting for a save), nothing is asked and the
+   * answer is false: that close decides first.
    *
    * @return true if closing can continue, false if it should be aborted.
    */
@@ -100,7 +102,8 @@ class GF_UI_EXPORT TextEdit : public QWidget {
    * the open-tabs list. Nothing is closed or wiped until every question has
    * been answered and every save asked for has succeeded; Cancel leaves every
    * tab open, and a tab whose save failed stays open with its content. Ids of
-   * tabs already gone are ignored.
+   * tabs already gone are ignored; a tab another close is still under way for
+   * is left to it, and reported kept.
    */
   auto CloseTabs(const QList<quint64>& ids) -> TabCloseOutcome;
 
@@ -607,6 +610,10 @@ class GF_UI_EXPORT TextEdit : public QWidget {
   EditorEmptyView* empty_view_ = nullptr;
   QPointer<OpenTabsPopup> open_tabs_popup_;
   std::unique_ptr<TabClosePrompter> prompter_;
+  /// Tabs a close is under way for. Its questions and its saves run the event
+  /// loop (a module's view waits for its save there), so another close or a
+  /// quit can arrive meanwhile; it must not ask about them or tear them down.
+  QSet<quint64> closing_tabs_;
 
   /// Write @p page to @p file_name; false when nothing was written.
   auto save_page(PlainTextEditorPage* page, const QString& file_name) -> bool;

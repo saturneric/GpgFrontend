@@ -101,6 +101,10 @@ auto TextEdit::CloseTabs(const QList<quint64>& ids) -> TabCloseOutcome {
 }
 
 auto TextEdit::MaybeSaveAnyTab() -> bool {
+  // Quitting from inside a close (its save runs the event loop) would ask
+  // about that tab again and leave the window under it.
+  if (!closing_tabs_.isEmpty()) return false;
+
   // Quitting: the same questions, but the tabs stay until the window goes.
   // With restore enabled, unsaved work goes to the recovery cache instead of
   // being asked about: plain text always, a module's document when its view
@@ -130,6 +134,12 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
   for (const auto id : ids) {
     auto* page = tab_widget_->PageForTab(id);
     if (page == nullptr) continue;
+    // Another close is under way for it, inside whose wait this one runs: it
+    // asks, saves and tears down, once.
+    if (closing_tabs_.contains(id)) {
+      if (!outcome.kept.contains(id)) outcome.kept.append(id);
+      continue;
+    }
     const bool listed =
         std::any_of(targets.cbegin(), targets.cend(),
                     [id](const CloseTarget& t) { return t.id == id; });
@@ -140,6 +150,13 @@ auto TextEdit::run_close(const QList<quint64>& ids, bool teardown,
     targets.append(t);
   }
   if (targets.isEmpty()) return outcome;
+  // Released whatever becomes of the targets below.
+  QList<quint64> taken;
+  for (const auto& t : targets) taken.append(t.id);
+  for (const auto id : taken) closing_tabs_.insert(id);
+  const auto released = qScopeGuard([this, taken] {
+    for (const auto id : taken) closing_tabs_.remove(id);
+  });
 
   // A dialog, a module's callback or a save may run the event loop; a target
   // is only ever touched again after checking it is still one of the tabs.
