@@ -82,6 +82,20 @@ inline auto operator~(KeyMenuAbility hs) -> KeyMenuAbility {
 }
 
 /**
+ * @brief Whether KeyList::CheckOnly() shows the primary tab before it sets
+ * the ticks: some of the @p wanted fingerprints are not listed on the tab in
+ * view (the Key Group tab lists no single key), so ticks set there would not
+ * be the ones the next operation reads. Clearing needs no switch.
+ *
+ * @param wanted the fingerprints to tick
+ * @param listed the fingerprints listed on the tab in view
+ * @param on_primary the tab in view is the primary one already
+ */
+auto GF_UI_EXPORT CheckOnlyShowsPrimaryTab(const QStringList& wanted,
+                                           const QStringList& listed,
+                                           bool on_primary) -> bool;
+
+/**
  * @brief
  *
  */
@@ -274,7 +288,8 @@ class KeyList : public QWidget {
 
   /**
    * @brief Check exactly the keys with these primary fingerprints on the page
-   * on screen, and uncheck the rest.
+   * on screen, and uncheck the rest. When the page on screen does not list
+   * them all, the primary page is shown first (CheckOnlyShowsPrimaryTab()).
    *
    * @return how many of @p fingerprints were found there
    */

@@ -37,6 +37,7 @@
 #include "core/model/GpgSubKey.h"
 #include "ui/dialog/KeysPicker.h"
 #include "ui/widgets/KeyCategoryRail.h"
+#include "ui/widgets/KeyList.h"
 
 namespace GpgFrontend::Test {
 
@@ -356,6 +357,22 @@ TEST(KeyCategoryRailTest, TheCheckedKeysDotKeepsItsRing) {
     EXPECT_EQ(ring.alpha(), 255);
     EXPECT_EQ(ring, window.palette().color(QPalette::Window));
   });
+}
+
+// An answer's ticks go where the next operation reads them: a tab that does
+// not list every key to tick (the Key Group tab, say) gives way to the
+// primary one first.
+TEST(KeyListCheckOnlyTest, KeysNotListedHereShowThePrimaryTabFirst) {
+  const QStringList group_tab = {u"GROUP1"_s, u"GROUP2"_s};
+  EXPECT_TRUE(UI::CheckOnlyShowsPrimaryTab({u"BOB"_s}, group_tab, false));
+  // Every key listed where the user is: they stay there.
+  EXPECT_FALSE(UI::CheckOnlyShowsPrimaryTab({u"group1"_s}, group_tab, false));
+  // One of two missing is enough.
+  EXPECT_TRUE(
+      UI::CheckOnlyShowsPrimaryTab({u"GROUP1"_s, u"BOB"_s}, group_tab, false));
+  // Clearing needs no switch, and the primary tab never switches away.
+  EXPECT_FALSE(UI::CheckOnlyShowsPrimaryTab({}, group_tab, false));
+  EXPECT_FALSE(UI::CheckOnlyShowsPrimaryTab({u"BOB"_s}, {}, true));
 }
 
 }  // namespace GpgFrontend::Test
