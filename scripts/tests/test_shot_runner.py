@@ -200,6 +200,39 @@ class WorkRootTest(unittest.TestCase):
         self.assertEqual(list(work.iterdir()), [])
 
 
+class RemoveTreeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="gf"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tree = self.tmp / "t"
+        (self.tree / "Network").mkdir(parents=True)
+        (self.tree / "Network" / "Cookies").write_text("x")
+
+    def test_a_file_let_go_of_late_is_waited_for(self):
+        real = shutil.rmtree
+        calls = []
+
+        def rmtree(path):
+            calls.append(path)
+            if len(calls) == 1:
+                raise PermissionError(32, "in use")
+            real(path)
+
+        with mock.patch.object(shotrun.shutil, "rmtree", side_effect=rmtree), \
+                mock.patch.object(shotrun.time, "sleep"):
+            shotrun.remove_tree(self.tree)
+        self.assertFalse(self.tree.exists())
+
+    def test_a_file_kept_open_fails_after_the_wait(self):
+        with mock.patch.object(shotrun.shutil, "rmtree",
+                               side_effect=PermissionError(32, "in use")):
+            with self.assertRaises(PermissionError):
+                shotrun.remove_tree(self.tree, wait_s=0)
+
+    def test_a_missing_tree_is_nothing_to_do(self):
+        shotrun.remove_tree(self.tmp / "absent")
+
+
 FAKE = r"""#!/bin/sh
 if [ "$1" = "--screenshot-list" ]; then printf 'a\tauto\tdialog\n'; exit 0; fi
 while [ $# -gt 0 ]; do
