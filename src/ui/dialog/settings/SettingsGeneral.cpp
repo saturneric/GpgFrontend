@@ -43,6 +43,7 @@
 #include "shell/present/KeyStatus.h"
 #include "ui/function/FilePanelPath.h"
 #include "ui/function/LanguageOptions.h"
+#include "ui/lua/LuaPlacements.h"
 #include "ui_GeneralSettings.h"
 
 namespace GpgFrontend::UI {
@@ -73,12 +74,20 @@ GeneralTab::GeneralTab(QWidget* parent)
   ui_->importConfirmationBox->setTitle(tr("Operation"));
 
   ui_->defaultWorkspaceAsLabel->setText(tr("Default Workspace As:"));
-  ui_->filePanelRadioButton->setText(tr("File Panel"));
-  ui_->textEditorRadioButton->setText(tr("Text Editor"));
-
-  auto* workspace_button_group = new QButtonGroup(this);
-  workspace_button_group->addButton(ui_->filePanelRadioButton);
-  workspace_button_group->addButton(ui_->textEditorRadioButton);
+  // The Host's two, then what modules offer on File > Workspace, such as
+  // the Mailbox. The file panel is not offered where the sandbox keeps it
+  // from working.
+  if (!IsRunningInSandBox()) {
+    ui_->defaultWorkspaceComboBox->addItem(QIcon(":/icons/file-operator.png"),
+                                           tr("File Panel"), "file_panel");
+  }
+  ui_->defaultWorkspaceComboBox->addItem(QIcon(":/icons/misc_doc.png"),
+                                         tr("Text Editor"), "text_editor");
+  for (const auto& workspace : Lua::LuaPlacements::Workspaces()) {
+    ui_->defaultWorkspaceComboBox->addItem(
+        workspace.icon.isEmpty() ? QIcon() : QIcon(workspace.icon),
+        workspace.title, workspace.id);
+  }
 
   ui_->filePanelDefaultPathLabel->setText(tr("File Panel Opens At:"));
 
@@ -149,9 +158,10 @@ GeneralTab::GeneralTab(QWidget* parent)
     ui_->dataBox->setHidden(true);
     // Module discovery is all the Base box holds.
     ui_->baseBox->setHidden(true);
-    ui_->defaultWorkspaceAsLabel->setHidden(true);
-    ui_->filePanelRadioButton->setHidden(true);
-    ui_->textEditorRadioButton->setHidden(true);
+    // With the file panel gone, a choice only when a module offers one.
+    const bool choice = ui_->defaultWorkspaceComboBox->count() > 1;
+    ui_->defaultWorkspaceAsLabel->setVisible(choice);
+    ui_->defaultWorkspaceComboBox->setVisible(choice);
     ui_->filePanelDefaultPathLabel->setHidden(true);
     ui_->filePanelDefaultPathComboBox->setHidden(true);
   }
@@ -194,11 +204,23 @@ void GeneralTab::SetSettings() {
   auto settings = GetSettings();
 
   auto default_workspace_as = SettingItems::kDefaultWorkspaceAs.Read(settings);
-  if (default_workspace_as == "file_panel") {
-    ui_->filePanelRadioButton->setChecked(true);
-  } else {
-    ui_->textEditorRadioButton->setChecked(true);
+  // What the editor opens in its place in a sandbox.
+  if (default_workspace_as == "file_panel" && IsRunningInSandBox()) {
+    default_workspace_as = "text_editor";
   }
+  auto workspace_index =
+      ui_->defaultWorkspaceComboBox->findData(default_workspace_as);
+  if (workspace_index < 0 && !default_workspace_as.isEmpty()) {
+    // A module's entry whose module is not loaded now: kept, so saving
+    // other settings does not quietly change it.
+    ui_->defaultWorkspaceComboBox->addItem(
+        tr("%1 (not loaded)").arg(default_workspace_as), default_workspace_as);
+    workspace_index = ui_->defaultWorkspaceComboBox->count() - 1;
+  }
+  ui_->defaultWorkspaceComboBox->setCurrentIndex(
+      workspace_index >= 0
+          ? workspace_index
+          : ui_->defaultWorkspaceComboBox->findData("text_editor"));
   // Populated here rather than in the .ui so the workspace entry can carry the
   // profile's actual folder in its tooltip, and so it can be hidden for a
   // classic profile, which has no workspace of its own.
@@ -291,8 +313,7 @@ void GeneralTab::ApplySettings() {
   auto settings = GpgFrontend::GetSettings();
 
   SettingItems::kDefaultWorkspaceAs.Write(
-      settings,
-      ui_->filePanelRadioButton->isChecked() ? "file_panel" : "text_editor");
+      settings, ui_->defaultWorkspaceComboBox->currentData().toString());
 
   SettingItems::kFilePanelDefaultPathMode.Write(
       settings, ui_->filePanelDefaultPathComboBox->currentData().toString());
