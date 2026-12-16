@@ -98,6 +98,17 @@ void WebEditorService::SetAssetRootForTest(const QString& consumer,
     test_asset_roots_.insert(consumer, dir);
   }
 }
+
+auto WebEditorService::PostWithinForTest(const QWidget* within,
+                                         const QByteArray& json) -> int {
+  if (!OnGuiThread() || within == nullptr) return kINVALID;
+  for (const auto& e : std::as_const(editors_)) {
+    if (e->frame != nullptr && within->isAncestorOf(e->frame)) {
+      return Post(e->consumer, e->id, json);
+    }
+  }
+  return kDENIED;
+}
 #endif
 
 /* --- engines ------------------------------------------------------------- */

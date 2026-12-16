@@ -438,6 +438,28 @@ TEST_F(WebEditorTest, MessagesAreCheckedBothWays) {
   EXPECT_EQ(g_heard[0].text, R"({"type":"dirty","gen":1})");
 }
 
+TEST_F(WebEditorTest, ATestPostsToTheEditorShownInsideAWidget) {
+  QWidget* slot = nullptr;
+  const auto instance = make_instance(consumer_, kConsumer, &slot);
+  RunOnMainThread([&] {
+    uint64_t editor = 0;
+    ASSERT_EQ(GFWebEditorCreate(consumer_(), instance, slot, &OnEvent, nullptr,
+                                &editor),
+              GF_HTML_VIEW_OK);
+    auto& service = UI::WebEditorService::Instance();
+    EXPECT_EQ(service.PostWithinForTest(slot, R"({"type":"type"})"),
+              UI::WebEditorService::kOK);
+    // Checked as the consumer's own post is.
+    EXPECT_EQ(service.PostWithinForTest(slot, "[]"),
+              UI::WebEditorService::kINVALID);
+    QWidget elsewhere;
+    EXPECT_EQ(service.PostWithinForTest(&elsewhere, R"({"type":"type"})"),
+              UI::WebEditorService::kDENIED);
+  });
+  ASSERT_EQ(g_engine.posted.size(), 1);
+  EXPECT_EQ(g_engine.posted[0], R"({"type":"type"})");
+}
+
 TEST_F(WebEditorTest, LinksGoToTheHostNotThePage) {
   const auto editor = make_editor();
   RunOnMainThread([&] {

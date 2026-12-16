@@ -148,6 +148,9 @@ class GF_UI_EXPORT WebEditorService : public QObject {
   /// Tests only: read @p consumer's assets from @p dir (ending in '/');
   /// empty restores the embedded root.
   void SetAssetRootForTest(const QString& consumer, const QString& dir);
+  /// Tests only: post @p json to the page of the editor shown inside
+  /// @p within, as its consumer would. kDENIED when there is none.
+  auto PostWithinForTest(const QWidget* within, const QByteArray& json) -> int;
 #endif
 
  private:
