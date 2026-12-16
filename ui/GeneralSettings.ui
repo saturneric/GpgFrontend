@@ -77,18 +77,20 @@
              </widget>
             </item>
             <item>
-             <widget class="QRadioButton" name="filePanelRadioButton">
-              <property name="text">
-               <string>File Panel</string>
-              </property>
-             </widget>
+             <widget class="QComboBox" name="defaultWorkspaceComboBox"/>
             </item>
             <item>
-             <widget class="QRadioButton" name="textEditorRadioButton">
-              <property name="text">
-               <string>Text Editor</string>
+             <spacer name="defaultWorkspaceSpacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
               </property>
-             </widget>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
             </item>
            </layout>
           </item>

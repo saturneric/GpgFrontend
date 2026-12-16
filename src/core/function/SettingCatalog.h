@@ -417,6 +417,8 @@ inline constexpr BoolSetting kRestoreTextEditorPage{
      .inheritable = true},
     true};
 
+/// "file_panel", "text_editor", or the full id of a module's entry on
+/// File > Workspace, such as "com.bktus.gpgfrontend.module.email.mailbox".
 inline constexpr StringSetting kDefaultWorkspaceAs{
     {.key = "basic/default_workspace_as",
      .group = kBEHAVIOUR,

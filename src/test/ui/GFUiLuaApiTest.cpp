@@ -37,8 +37,10 @@
 #include <QShortcut>
 #include <QShortcutEvent>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <atomic>
 #include <functional>
+#include <memory>
 
 #include "GpgFrontendTest.h"
 #include "core/function/GlobalSettingStation.h"
@@ -770,6 +772,94 @@ ui.action { id = "e", anchor = ui.anchor("main.menu.help"), command = echo }
   EXPECT_TRUE(UI::Lua::LuaPlacements::AttentionOn({"main.menu.operations"}, {})
                   .isEmpty());
   g_beacon = false;
+}
+
+// A module's entry on File > Workspace can be the default workspace. At
+// startup it is asked for before its module has placed it: it opens once it
+// is there, once, and only for a waiter whose owner is still alive.
+TEST_F(LuaApiTest, ADefaultWorkspaceOpensOnceItsModulePlacesIt) {
+  const QString module = "com.example.luaws";
+  const auto id = module + ".start";
+  const auto no_ctx = [] { return UiContext{}; };
+  g_counted = 0;
+
+  int fallbacks = 0;
+  QObject owner;
+  UI::Lua::LuaPlacements::OpenWorkspace(id, &owner, no_ctx,
+                                        [&fallbacks] { ++fallbacks; });
+  auto gone = std::make_unique<QObject>();
+  UI::Lua::LuaPlacements::OpenWorkspace(id, gone.get(), no_ctx,
+                                        [&fallbacks] { ++fallbacks; });
+  gone.reset();
+  QCoreApplication::processEvents();
+  EXPECT_EQ(g_counted.load(), 0) << "not placed yet";
+
+  QString error;
+  ASSERT_TRUE(UI::Lua::LuaHost::Instance().Load(module, GF_HOST_CAP_UI,
+                                                QByteArray(R"lua(
+ui.action { id = "start", anchor = ui.anchor("main.menu.file.workspace"),
+            command = commands.get("com.example.luat.count") }
+ui.action { id = "help", anchor = ui.anchor("main.menu.help"),
+            command = commands.get("com.example.luat.count") }
+)lua"),
+                                                "ws", &error))
+      << error.toStdString();
+  const auto teardown = qScopeGuard(
+      [&module]() { UI::Lua::LuaHost::Instance().Teardown(module); });
+
+  // Offered by its title; an entry on another menu is not a workspace.
+  const auto workspaces = UI::Lua::LuaPlacements::Workspaces();
+  const auto offered = std::find_if(
+      workspaces.begin(), workspaces.end(),
+      [&id](const UI::Lua::WorkspaceItem& item) { return item.id == id; });
+  ASSERT_NE(offered, workspaces.end());
+  EXPECT_EQ(offered->title, "Count");
+  EXPECT_FALSE(std::any_of(workspaces.begin(), workspaces.end(),
+                           [&module](const UI::Lua::WorkspaceItem& item) {
+                             return item.id == module + ".help";
+                           }));
+
+  EXPECT_TRUE(Pump([] { return g_counted.load() == 1; }));
+  // Further changes to the placements open nothing again.
+  UI::Lua::LuaHost::Instance().Teardown(module);
+  ASSERT_TRUE(UI::Lua::LuaHost::Instance().Load(module, GF_HOST_CAP_UI,
+                                                QByteArray(R"lua(
+ui.action { id = "start", anchor = ui.anchor("main.menu.file.workspace"),
+            command = commands.get("com.example.luat.count") }
+)lua"),
+                                                "ws2", &error))
+      << error.toStdString();
+  QElapsedTimer settle;
+  settle.start();
+  while (settle.elapsed() < 200) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  EXPECT_EQ(g_counted.load(), 1);
+  EXPECT_EQ(fallbacks, 0);
+}
+
+TEST_F(LuaApiTest, ADefaultWorkspaceThatNeverComesFallsBack) {
+  g_counted = 0;
+  int fallbacks = 0;
+  QObject owner;
+  UI::Lua::LuaPlacements::OpenWorkspace(
+      "com.example.absent.start", &owner, [] { return UiContext{}; },
+      [&fallbacks] { ++fallbacks; }, 50);
+  EXPECT_TRUE(Pump([&fallbacks] { return fallbacks == 1; }));
+  EXPECT_EQ(g_counted.load(), 0);
+
+  // An owner gone before the wait is over: no fallback either.
+  auto gone = std::make_unique<QObject>();
+  UI::Lua::LuaPlacements::OpenWorkspace(
+      "com.example.absent.start", gone.get(), [] { return UiContext{}; },
+      [&fallbacks] { ++fallbacks; }, 50);
+  gone.reset();
+  QElapsedTimer settle;
+  settle.start();
+  while (settle.elapsed() < 200) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  EXPECT_EQ(fallbacks, 1);
 }
 
 TEST_F(LuaApiTest, OnlyACommandsOwnerSaysItsStateChanged) {

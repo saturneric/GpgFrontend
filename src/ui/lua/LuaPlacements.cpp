@@ -37,7 +37,9 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QShortcut>
+#include <QTimer>
 #include <algorithm>
+#include <memory>
 
 #include "core/utils/RustUtils.h"
 #include "ui/UISignalStation.h"
@@ -53,6 +55,9 @@
 namespace GpgFrontend::UI::Lua {
 
 namespace {
+
+/// Where the ways to start a workspace are.
+constexpr auto kWorkspaceAnchor = "main.menu.file.workspace";
 
 /// Past this, "is it OpenPGP" is not worth reading a document to answer on
 /// the GUI thread before a menu opens.
@@ -535,6 +540,50 @@ auto LuaPlacements::FileContext(const QStringList& paths) -> UiContext {
   if (!info.isFile() || !info.isReadable()) return ctx;
   ctx.file = UiFile{info.absoluteFilePath(), info.fileName(), info.size()};
   return ctx;
+}
+
+auto LuaPlacements::Workspaces() -> QList<WorkspaceItem> {
+  QList<WorkspaceItem> items;
+  for (const auto& p : LuaHost::Instance().ActionsOn(kWorkspaceAnchor)) {
+    if (p.runtime.isNull() || p.info.disabled) continue;
+    items.append({p.info.id, Title(p.info.command), p.info.icon});
+  }
+  return items;
+}
+
+void LuaPlacements::OpenWorkspace(const QString& id, QObject* owner,
+                                  ContextFn ctx, std::function<void()> fallback,
+                                  int wait_ms) {
+  // Lives until the workspace opened or the wait is over; owned by @p owner,
+  // so nothing runs once that is gone.
+  auto* waiter = new QObject(owner);
+  auto done = std::make_shared<bool>(false);
+  const auto finish = [waiter, done]() {
+    *done = true;
+    waiter->deleteLater();
+  };
+
+  const auto try_open = [id, ctx = std::move(ctx), done, finish]() {
+    if (*done) return;
+    for (const auto& p : LuaHost::Instance().ActionsOn(kWorkspaceAnchor)) {
+      if (p.info.id != id || p.runtime.isNull() || p.info.disabled) continue;
+      finish();
+      p.runtime->Trigger(id, ctx());
+      return;
+    }
+  };
+
+  QObject::connect(&LuaHost::Instance(), &LuaHost::SignalChanged, waiter,
+                   try_open, Qt::QueuedConnection);
+  QTimer::singleShot(wait_ms, waiter,
+                     [done, finish, fallback = std::move(fallback)]() {
+                       if (*done) return;
+                       finish();
+                       if (fallback) fallback();
+                     });
+  // Not from inside the caller: at startup that is the editor's constructor,
+  // before the window that shows what the module opens is complete.
+  QTimer::singleShot(0, waiter, try_open);
 }
 
 auto LuaPlacements::EditorContext(TextEdit* edit) -> UiContext {

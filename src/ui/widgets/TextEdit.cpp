@@ -92,7 +92,7 @@ void TextEdit::SlotNewDefaultWorkspaceTab() {
   const auto default_workspace_as =
       SettingItems::kDefaultWorkspaceAs.Read(GetSettings());
 
-  if (IsRunningInSandBox()) {
+  if (default_workspace_as == "file_panel" && IsRunningInSandBox()) {
     // In a sandbox the file panel may not work properly because of the
     // sandbox's restrictions, so the text editor is used as the default
     // workspace instead.
@@ -102,8 +102,21 @@ void TextEdit::SlotNewDefaultWorkspaceTab() {
 
   } else if (default_workspace_as == "file_panel") {
     tab_widget_->SlotOpenDefaultPath();
-  } else {
+  } else if (default_workspace_as == "text_editor" ||
+             default_workspace_as.isEmpty()) {
     tab_widget_->SlotNewPlainTextTab();
+  } else {
+    // A module's entry on File > Workspace, such as the Mailbox. Its module
+    // places it only after this window is built; if it never does, the text
+    // editor, unless restored pages already fill the window.
+    Lua::LuaPlacements::OpenWorkspace(
+        default_workspace_as, this,
+        [this]() { return Lua::LuaPlacements::EditorContext(this); },
+        [this]() {
+          LOG_W() << "the default workspace is not available; opening the "
+                     "text editor";
+          if (tab_widget_->count() == 0) tab_widget_->SlotNewPlainTextTab();
+        });
   }
 
   tab_widget_->SlotRestoreTextEditorsCache();

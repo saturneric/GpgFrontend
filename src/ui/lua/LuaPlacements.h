@@ -64,8 +64,36 @@ struct AttentionItem {
  * run rather than a dangling pointer, and a script never touches the widget
  * at all. Titles, tooltips and categories come from the command registry.
  */
+/// A module's entry on File > Workspace, which can open as the default
+/// workspace when the application starts.
+struct WorkspaceItem {
+  QString id;  ///< the action's full id, what the setting stores
+  QString title;
+  QString icon;
+};
+
 class GF_UI_EXPORT LuaPlacements {
  public:
+  /// The module entries on File > Workspace, in menu order.
+  static auto Workspaces() -> QList<WorkspaceItem>;
+
+  /**
+   * @brief Open the module workspace @p id once its module has placed it.
+   *
+   * Modules load their scripts after the window is built, so this waits for
+   * the entry to appear, never inside the caller. When it has not appeared
+   * within @p wait_ms (the module is off, or gone), @p fallback runs
+   * instead. Either happens at most once, and neither after @p owner is
+   * destroyed.
+   */
+  static void OpenWorkspace(const QString& id, QObject* owner, ContextFn ctx,
+                            std::function<void()> fallback,
+                            int wait_ms = kWorkspaceWaitMs);
+
+  /// How long a module workspace chosen as the default may take to appear
+  /// at startup.
+  static constexpr int kWorkspaceWaitMs = 15000;
+
   /**
    * @brief Keep @p menu's module actions for @p anchor current.
    *
