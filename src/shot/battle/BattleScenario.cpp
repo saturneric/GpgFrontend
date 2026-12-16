@@ -36,7 +36,8 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-/// What an expectation's pattern is matched against.
+/// What an expectation's pattern is matched against. A message box's title
+/// is not part of it on macOS, where Qt drops it: match a box by its text.
 auto WindowText(QWidget* window) -> QString {
   auto text = window->windowTitle();
   if (auto* box = qobject_cast<QMessageBox*>(window); box != nullptr) {

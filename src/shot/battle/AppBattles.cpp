@@ -195,7 +195,7 @@ auto ThemeChanged(BattleContext& ctx) -> bool {
   themes->setCurrentIndex(index);
 
   ctx.Expect({u"restart-required"_s, u"QMessageBox"_s,
-              QRegularExpression(u"Restart Required"_s), [](QWidget* w) {
+              QRegularExpression(u"only take effect after"_s), [](QWidget* w) {
                 auto* box = qobject_cast<QMessageBox*>(w);
                 for (auto* button : box != nullptr
                                         ? box->buttons()
