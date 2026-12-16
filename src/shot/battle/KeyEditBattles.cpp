@@ -444,7 +444,8 @@ auto AddSubkey(BattleContext& ctx) -> bool {
                   generate->click();
                 }
               }});
-  const auto done = ExpectDone(ctx, u"subkey-added"_s, u"Subkey Added"_s);
+  const auto done =
+      ExpectDone(ctx, u"subkey-added"_s, u"generated and added"_s);
   action->trigger();
   return WaitFor(
              ctx, [done]() { return *done; }, u"subkey-reported"_s) &&
