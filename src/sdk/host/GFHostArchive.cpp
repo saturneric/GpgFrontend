@@ -36,6 +36,7 @@
 #include "GFSDKHostApi.h"
 #include "core/function/ArchiveFileOperator.h"
 #include "core/model/GFBuffer.h"
+#include "core/utils/MemoryUtils.h"
 #include "private/GFHostGate.h"
 #include "private/GFHostTransfer.h"
 #include "private/GFHostVersioned.h"
@@ -143,6 +144,9 @@ auto ZipRead(GFHostContextRef ctx, GFBufferView in,
             gf_host::GFBufferNewFromBytes(body.constData(), body.size());
         const auto rc = fn(user, path.toUtf8().constData(), view);
         gf_host::GFBufferRelease(view);
+        // The reader's own entry, used for nothing after this: a module's
+        // archive can be a decrypted note, so it is not left in the heap.
+        GpgFrontend::WipeByteArray(const_cast<QByteArray&>(body));
         if (rc != 0) stopped = true;
         return rc == 0;
       },
