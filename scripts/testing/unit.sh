@@ -484,3 +484,28 @@ part_scripts() {
   PART_COUNTS="$(sed -E 's/.* passed=([0-9]+) failed=([0-9]+) skipped=([0-9]+).*/\1 \2 \3/' <<<"$total")"
   return "$rc"
 }
+
+# The notes editor page (modules/src/m_notes/web): its JavaScript tests, and
+# its committed dist/ and notices against what its sources build to. Offline:
+# it needs Node and the packages its package-lock.json pins (npm ci there);
+# without them it ran nothing, and says so.
+part_web() {
+  local dir="$REPO_ROOT/modules/src/m_notes/web" log="$RESULTS_DIR/web.log" rc
+  banner "web: the notes editor page's tests and its dist/ check"
+  : > "$log"
+  if [[ ! -f "$dir/package.json" ]]; then
+    PART_SKIP="no notes editor page in this checkout"
+  elif ! command -v node >/dev/null 2>&1; then
+    PART_SKIP="no node"
+  elif [[ ! -d "$dir/node_modules" ]]; then
+    PART_SKIP="its packages are not installed (npm ci in modules/src/m_notes/web)"
+  fi
+  if [[ -n "$PART_SKIP" ]]; then
+    echo "$PART_SKIP" | tee -a "$log"
+    return 0
+  fi
+  ( cd "$dir" && with_timeout "$(part_timeout web)" node tools/check.mjs ) 2>&1 | tee "$log"
+  rc="${PIPESTATUS[0]}"
+  PART_COUNTS="$(node_counts "$log")"
+  return "$rc"
+}

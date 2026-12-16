@@ -12,6 +12,8 @@
 #             modules  the modules' own GoogleTest binaries
 #             rust     cargo test, then the slow #[ignore]d tests
 #             scripts  the tooling's tests in scripts/tests
+#             web      the notes editor page's tests, and its dist/ against its
+#                      sources (needs node and npm ci there; else SKIPPED)
 #   battle  the major use cases end to end in the real application, on a
 #           screenshot-mode build (scripts/testing/battle.sh)
 #
@@ -196,8 +198,8 @@ if [[ "$ASAN" != "no" ]]; then
   PHASES=("asan:modules,cpp")
 else
   case "$MODE" in
-    all)        PHASES=("unit:${tree_parts},rust,scripts" "battle:battle") ;;
-    unit)       PHASES=("unit:${tree_parts},rust,scripts") ;;
+    all)        PHASES=("unit:${tree_parts},rust,scripts,web" "battle:battle") ;;
+    unit)       PHASES=("unit:${tree_parts},rust,scripts,web") ;;
     cpp)        PHASES=("unit:${tree_parts}") ;;
     battle)     PHASES=("battle:battle") ;;
     filter)     PHASES=("filter:cpp") ;;

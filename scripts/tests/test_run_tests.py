@@ -132,12 +132,13 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         phases, parts = self.summary(output)
         self.assertEqual(phases, {"unit": "ok"})
-        self.assertEqual(list(parts), ["cpp", "modules", "rust", "scripts"])
+        self.assertEqual(list(parts), ["cpp", "modules", "rust", "scripts", "web"])
         self.assertEqual(parts["cpp"][:1] + parts["cpp"][2:5],
                          ["ok", "passed=4", "failed=0", "skipped=0"])
         self.assertEqual(parts["modules"][0], "SKIPPED")
         self.assertEqual(parts["rust"][2:5], ["passed=4", "failed=0", "skipped=1"])
         self.assertEqual(parts["scripts"][2:5], ["passed=2", "failed=0", "skipped=1"])
+        self.assertEqual(parts["web"][0], "SKIPPED", "no editor page in the copy")
         self.assertIn("RESULT: PASS", output)
 
     def test_a_failing_part_fails_its_phase_and_the_run(self):

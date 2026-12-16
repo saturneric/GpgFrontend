@@ -56,7 +56,7 @@ part_timeout() {
     cpp*) echo 2400 ;;
     rust) echo 1800 ;;
     modules|mobile) echo 900 ;;
-    scripts) echo 600 ;;
+    scripts|web) echo 600 ;;
     # Each battle run has its own budget; this bounds the whole tier.
     battle) echo 7200 ;;
     *) echo 0 ;;
@@ -159,6 +159,16 @@ gtest_failure_blocks() {
 # "test result: ok. N passed; M failed; K ignored; ..." lines, one per test
 # binary. Only those lines: a log line such as "unlocking key ...8497 failed"
 # counted its fingerprint's last digits as failures.
+# node_counts <log>: "passed failed skipped" from node --test's summary.
+node_counts() {
+  local what out=""
+  for what in pass fail skipped; do
+    out+="$(grep -oE "^ℹ $what [0-9]+" "$1" 2>/dev/null | tail -n1 | grep -oE '[0-9]+$' ||
+      echo 0) "
+  done
+  echo "${out% }"
+}
+
 cargo_counts() {
   local what out=""
   for what in passed failed ignored; do
