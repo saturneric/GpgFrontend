@@ -166,6 +166,8 @@ void BuildViews(GFGpgKeyBriefListImpl* impl) {
     view.can_sign = r.can_sign;
     view.matched_uid_is_primary = r.matched_uid_is_primary;
     view.matched_uid_revoked = r.matched_uid_revoked;
+    view.has_secret = r.has_secret;
+    view.sign_usable = r.sign_usable;
     impl->views.append(view);
   }
 }
@@ -213,6 +215,31 @@ auto GFGpgFindKeys(int channel, const char* email, GFGpgKeyBriefListRef* out)
     return 0;
   } catch (...) {
     LOG_E() << "GFGpgFindKeys: unexpected exception";
+    return -1;
+  }
+}
+
+auto GFGpgKeyBriefOf(int channel, const char* spec, GFGpgKeyBriefListRef* out)
+    -> int {
+  if (out == nullptr) return -1;
+  *out = nullptr;
+  // Refused, as in GFGpgFindKeys, before a stale handle reaches GetInstance().
+  const auto lease = GpgFrontend::TryAcquireEngineLease(channel, nullptr, true);
+  if (!lease) return -1;
+  if (spec == nullptr) return -1;
+
+  try {
+    auto rows = KeyBriefRowsOf(channel, QString::fromUtf8(spec));
+    if (!rows.has_value()) return -1;
+
+    auto* impl = NewList<GFGpgKeyBriefListImpl>("GFGpgKeyBriefOf");
+    if (impl == nullptr) return -1;
+    impl->rows = std::move(*rows);
+    BuildViews(impl);
+    *out = impl;
+    return 0;
+  } catch (...) {
+    LOG_E() << "GFGpgKeyBriefOf: unexpected exception";
     return -1;
   }
 }

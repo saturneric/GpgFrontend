@@ -302,7 +302,7 @@ inline auto PrimaryUid(GFSDKContext* ctx, int channel, const QString& key_id)
  * ask" alike.
  */
 
-/// One key whose UID e-mail matched, as GFGpgFindKeys() gives it.
+/// One key, as GFGpgFindKeys() or GFGpgKeyBriefOf() gives it.
 struct KeyBrief {
   QString fingerprint;
   QString key_id;
@@ -314,35 +314,68 @@ struct KeyBrief {
   bool can_sign = false;
   bool matched_uid_is_primary = false;
   bool matched_uid_revoked = false;
+  bool has_secret = false;   ///< the secret half is held
+  bool sign_usable = false;  ///< the key, or the subkey named, can sign here
 };
+
+namespace detail {
+
+/// Copies every row of @p list and releases it, whatever happened.
+inline auto TakeKeyBriefs(GFSDKContext* ctx, GFGpgKeyBriefListRef list)
+    -> QList<KeyBrief> {
+  QList<KeyBrief> out;
+  const auto count = GFGpgKeyBriefCount(ctx, list);
+  out.reserve(static_cast<qsizetype>(count));
+  for (size_t i = 0; i < count; ++i) {
+    const auto* row = GFGpgKeyBriefAt(ctx, list, i);
+    if (row == nullptr) continue;
+    KeyBrief k;
+    k.fingerprint = QString::fromUtf8(row->fingerprint);
+    k.key_id = QString::fromUtf8(row->key_id);
+    k.uid = QString::fromUtf8(row->uid);
+    k.matched_email = QString::fromUtf8(row->matched_email);
+    k.expires_at = row->expires_at;
+    k.usability = row->usability;
+    k.can_encrypt = row->can_encrypt != 0;
+    k.can_sign = row->can_sign != 0;
+    k.matched_uid_is_primary = row->matched_uid_is_primary != 0;
+    k.matched_uid_revoked = row->matched_uid_revoked != 0;
+    if (row->struct_size >=
+        offsetof(GFGpgKeyBriefRow, sign_usable) + sizeof(row->sign_usable)) {
+      k.has_secret = row->has_secret != 0;
+      k.sign_usable = row->sign_usable != 0;
+    }
+    out.append(k);
+  }
+  GFGpgKeyBriefRelease(ctx, list);
+  return out;
+}
+
+}  // namespace detail
 
 /// @return the keys whose UID e-mail is @p email; empty when none or refused
 inline auto FindKeys(GFSDKContext* ctx, int channel, const QString& email)
     -> QList<KeyBrief> {
-  QList<KeyBrief> out;
   GFGpgKeyBriefListRef list = nullptr;
-  if (GFGpgFindKeys(ctx, channel, email.toUtf8().constData(), &list) == 0) {
-    const auto count = GFGpgKeyBriefCount(ctx, list);
-    out.reserve(static_cast<qsizetype>(count));
-    for (size_t i = 0; i < count; ++i) {
-      const auto* row = GFGpgKeyBriefAt(ctx, list, i);
-      if (row == nullptr) continue;
-      KeyBrief k;
-      k.fingerprint = QString::fromUtf8(row->fingerprint);
-      k.key_id = QString::fromUtf8(row->key_id);
-      k.uid = QString::fromUtf8(row->uid);
-      k.matched_email = QString::fromUtf8(row->matched_email);
-      k.expires_at = row->expires_at;
-      k.usability = row->usability;
-      k.can_encrypt = row->can_encrypt != 0;
-      k.can_sign = row->can_sign != 0;
-      k.matched_uid_is_primary = row->matched_uid_is_primary != 0;
-      k.matched_uid_revoked = row->matched_uid_revoked != 0;
-      out.append(k);
-    }
+  if (GFGpgFindKeys(ctx, channel, email.toUtf8().constData(), &list) != 0) {
+    GFGpgKeyBriefRelease(ctx, list);
+    return {};
   }
-  GFGpgKeyBriefRelease(ctx, list);
-  return out;
+  return detail::TakeKeyBriefs(ctx, list);
+}
+
+/// @return the key @p spec names (a key ID, a fingerprint or `SUBFPR!`);
+///         nullopt when it is not in this key database or the call is refused
+inline auto KeyBriefOf(GFSDKContext* ctx, int channel, const QString& spec)
+    -> std::optional<KeyBrief> {
+  GFGpgKeyBriefListRef list = nullptr;
+  if (GFGpgKeyBriefOf(ctx, channel, spec.toUtf8().constData(), &list) != 0) {
+    GFGpgKeyBriefRelease(ctx, list);
+    return std::nullopt;
+  }
+  const auto rows = detail::TakeKeyBriefs(ctx, list);
+  if (rows.isEmpty()) return std::nullopt;
+  return rows.front();
 }
 
 /// A key a message names, as GFGpgSniffRecipients() and GFGpgSniffSigners()

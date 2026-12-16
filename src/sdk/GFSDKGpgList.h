@@ -62,6 +62,20 @@ extern "C" {
 int GFGpgFindKeys(GFSDKContext* ctx, int channel, const char* email,
                   GFGpgKeyBriefListRef* out);
 
+/**
+ * @brief The one key @p spec names, as a list of zero or one rows.
+ *
+ * @p spec is a key ID, a fingerprint, or a subkey's fingerprint followed by
+ * `!`, as the signing-key pickers give it. A subkey's own ID or fingerprint
+ * finds the key carrying it. The row always describes that key, the primary,
+ * except `sign_usable`, which answers for the subkey when one is named.
+ * Nothing found is success with an empty list. `matched_*` are not set.
+ *
+ * @return 0 on success with @p out owned
+ */
+int GFGpgKeyBriefOf(GFSDKContext* ctx, int channel, const char* spec,
+                    GFGpgKeyBriefListRef* out);
+
 size_t GFGpgKeyBriefCount(GFSDKContext* ctx, GFGpgKeyBriefListRef l);
 
 /** @return borrowed, valid until release; NULL when @p i is out of range */

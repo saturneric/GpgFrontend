@@ -382,6 +382,11 @@ typedef struct GFHostGpgApi {
    *  GFGpgDecryptVerify. */
   int (*decrypt_verify)(GFHostContextRef ctx, int channel, GFBufferView in,
                         GFGpgResultRef* out);
+
+  /** The one key a key ID, fingerprint or `SUBFPR!` names, as a key-brief
+   *  list of zero or one rows. See GFGpgKeyBriefOf. */
+  int (*key_brief_of)(GFHostContextRef ctx, int channel, const char* spec,
+                      GFGpgKeyBriefListRef* out);
 } GFHostGpgApi;
 
 /**

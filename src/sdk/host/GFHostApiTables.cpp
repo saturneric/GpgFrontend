@@ -581,6 +581,13 @@ auto GpgFindKeys(GFHostContextRef ctx, int channel, const char* email,
   return GFGpgFindKeys(channel, email, out);
 }
 
+auto GpgKeyBriefOf(GFHostContextRef ctx, int channel, const char* spec,
+                   GFGpgKeyBriefListRef* out) -> int {
+  if (out != nullptr) *out = nullptr;
+  GATE(ctx, GF_HOST_CAP_GPG, "gpg.key_brief_of", -1);
+  return GFGpgKeyBriefOf(channel, spec, out);
+}
+
 auto GpgKeyBriefCount(GFHostContextRef ctx, GFGpgKeyBriefListRef l) -> size_t {
   GATE(ctx, GF_HOST_CAP_GPG, "gpg.key_brief_count", 0);
   return GFGpgKeyBriefListCount(l);
@@ -674,6 +681,7 @@ const GFHostGpgApi kGpgApi = {
     &GpgImportKeysMatching,
     &GpgSniffSigners,
     &GpgDecryptVerify,
+    &GpgKeyBriefOf,
 };
 
 /* --- list ---------------------------------------------------------------- */

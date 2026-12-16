@@ -67,6 +67,7 @@
 #include "shell/result_analyse/GpgOperaOutcome.h"
 #include "shell/result_analyse/GpgSignResultAnalyse.h"
 #include "shell/result_analyse/GpgVerifyResultAnalyse.h"
+#include "shell/rules/RecipientRules.h"
 #include "ui/UIModuleManager.h"
 #include "ui/function/ImportKey.h"
 
@@ -447,6 +448,37 @@ auto GFAnalyseDecryptResultInfoByCapsule(int channel, uint32_t err,
       channel, err, capsule_id, analyse, cards, info_json);
 }
 
+namespace {
+
+/// Usable means it may still be used: expiring soon is a warning, not a stop.
+auto StatusUsable(int status) -> bool {
+  return status == GF_KEY_USABLE || status == GF_KEY_EXPIRING_SOON;
+}
+
+/// The row facts every lookup shares, all about the key as a whole.
+auto BriefRowOfKey(const GpgFrontend::GpgKey& key) -> KeyBriefRow {
+  KeyBriefRow row;
+  row.fingerprint = key.Fingerprint().toUtf8();
+  row.key_id = key.ID().toUtf8();
+  row.uid = key.UID().toUtf8();
+  const auto expires = key.ExpirationTime();
+  row.expires_at =
+      expires.isValid() ? static_cast<int64_t>(expires.toSecsSinceEpoch()) : 0;
+  // Usability only. Whether this key belongs to whoever claimed an address is
+  // a separate question, answered by the matched_uid_* fields and by the
+  // caller -- never folded into this number.
+  row.usability = static_cast<int>(GpgFrontend::GetKeyStatus(&key));
+  row.can_encrypt = key.IsHasEncrCap() ? 1 : 0;
+  // The key's own capability getters already answer "can THIS computer do
+  // it": signing needs a secret subkey able to sign.
+  row.can_sign = key.IsHasSignCap() ? 1 : 0;
+  row.has_secret = key.IsPrivateKey() ? 1 : 0;
+  row.sign_usable = row.can_sign != 0 && StatusUsable(row.usability) ? 1 : 0;
+  return row;
+}
+
+}  // namespace
+
 auto FindKeyBriefRows(int channel, const QString& email)
     -> std::optional<QList<KeyBriefRow>> {
   const auto wanted = email.trimmed();
@@ -471,21 +503,8 @@ auto FindKeyBriefRows(int channel, const QString& email)
       const auto& uid = uids[i];
       if (uid.GetEmail().compare(wanted, Qt::CaseInsensitive) != 0) continue;
 
-      KeyBriefRow row;
-      row.fingerprint = key->Fingerprint().toUtf8();
-      row.key_id = key->ID().toUtf8();
-      row.uid = key->UID().toUtf8();
+      auto row = BriefRowOfKey(*key);
       row.matched_email = uid.GetEmail().toUtf8();
-      const auto expires = key->ExpirationTime();
-      row.expires_at = expires.isValid()
-                           ? static_cast<int64_t>(expires.toSecsSinceEpoch())
-                           : 0;
-      // Usability only. Whether this key belongs to whoever claimed the
-      // address is a separate question, answered by the matched_uid_* fields
-      // and by the caller -- never folded into this number.
-      row.usability = static_cast<int>(GpgFrontend::GetKeyStatus(key.get()));
-      row.can_encrypt = key->IsHasEncrCap() ? 1 : 0;
-      row.can_sign = key->IsHasSignCap() ? 1 : 0;
       row.matched_uid_is_primary = i == 0 ? 1 : 0;
       row.matched_uid_revoked = uid.GetRevoked() ? 1 : 0;
       rows.append(row);
@@ -493,6 +512,41 @@ auto FindKeyBriefRows(int channel, const QString& email)
     }
   }
   return rows;
+}
+
+auto KeyBriefRowsOf(int channel, const QString& spec)
+    -> std::optional<QList<KeyBriefRow>> {
+  auto wanted = spec.trimmed();
+  // A subkey picked on its own, as the signing-key pickers give it.
+  const bool subkey_named = wanted.endsWith(u'!');
+  if (subkey_named) wanted.chop(1);
+  if (wanted.isEmpty()) return std::nullopt;
+
+  auto found =
+      GpgFrontend::GpgKeyRepository::GetInstance(channel).GetKeyORSubkeyPtr(
+          wanted);
+  if (found == nullptr) return QList<KeyBriefRow>{};
+
+  if (found->KeyType() == GpgFrontend::GpgAbstractKeyType::kGPG_KEY) {
+    auto key = qSharedPointerDynamicCast<GpgFrontend::GpgKey>(found);
+    if (key == nullptr || !key->IsGood()) return QList<KeyBriefRow>{};
+    return QList<KeyBriefRow>{BriefRowOfKey(*key)};
+  }
+
+  auto s_key = qSharedPointerDynamicCast<GpgFrontend::GpgSubKey>(found);
+  if (s_key == nullptr) return QList<KeyBriefRow>{};
+  auto key = s_key->Convert2GpgKey();
+  if (key == nullptr || !key->IsGood()) return QList<KeyBriefRow>{};
+
+  auto row = BriefRowOfKey(*key);
+  // The subkey answers for itself, by the rule the signing-key picker offers
+  // subkeys by: its key may sign through another subkey while this one has
+  // expired, and the reverse.
+  row.sign_usable =
+      GpgFrontend::IsUsableSigningSubkey(*s_key) && StatusUsable(row.usability)
+          ? 1
+          : 0;
+  return QList<KeyBriefRow>{row};
 }
 
 auto ListKeyAddressRows(int channel, bool secret_only) -> QList<QByteArray> {

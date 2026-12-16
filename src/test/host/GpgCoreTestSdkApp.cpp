@@ -191,6 +191,13 @@ TEST(SdkAppTest, AppendedMembersAreNotReadFromAnOlderTable) {
                   return GFGpgSniffSigners(ctx, 0, nullptr, &recipients);
                 }),
             -1);
+  GFGpgKeyBriefListRef briefs = nullptr;
+  EXPECT_EQ(
+      CallWithAnOlderGroup(live, &GFHostApi::gpg, &GFHostGpgApi::key_brief_of,
+                           [&](GFSDKContext* ctx) {
+                             return GFGpgKeyBriefOf(ctx, 0, "", &briefs);
+                           }),
+      -1);
 
   EXPECT_EQ(CallWithAnOlderGroup(
                 live, &GFHostApi::storage, &GFHostStorageApi::setting_get,

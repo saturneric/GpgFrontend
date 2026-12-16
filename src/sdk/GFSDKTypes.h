@@ -203,6 +203,13 @@ typedef struct GFGpgKeyBriefRow {
   /** Identity-binding facts, not usability ones. */
   int matched_uid_is_primary;
   int matched_uid_revoked;
+  /* --- appended; check struct_size before reading --- */
+  /** The secret half is held, so this computer can sign or decrypt with it. */
+  int has_secret;
+  /** What this row names can make a signature here now: the subkey a
+   *  GFGpgKeyBriefOf() spec picked, or else the key as a whole. Usable (not
+   *  expired, revoked or disabled), able to sign, and its secret held. */
+  int sign_usable;
 } GFGpgKeyBriefRow;
 
 /**
