@@ -138,6 +138,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ccache
             mingw-w64-ucrt-x86_64-rust
             mingw-w64-ucrt-x86_64-libsodium
+            mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-openssl
 
       # Windows builds with msys2's own rustc, which moves with the msys2
