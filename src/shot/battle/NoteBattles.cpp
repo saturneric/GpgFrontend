@@ -31,10 +31,7 @@
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputMethodEvent>
-#include <QKeyEvent>
 #include <QLabel>
-#include <QMouseEvent>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTabWidget>
@@ -52,6 +49,7 @@
 #include "shot/battle/BattleSteps.h"
 #include "shot/scenarios/ScenarioHelpers.h"
 #include "ui/command/CommandRegistry.h"
+#include "ui/html/WebEditorService.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/widgets/TextEdit.h"
 
@@ -63,8 +61,8 @@
  * The note's tab (m_notes' NotePageView) is not exported: it is found by
  * class name and read through the properties it publishes for this
  * ("noteState", "notePageReady", "noteEdits"), its save-state label and its
- * status button. Text goes into the editor page as typed input; what the page
- * holds is checked in the files Save writes.
+ * status button. Text goes into the editor page as its "type" message; what
+ * the page holds is checked in the files Save writes.
  */
 
 namespace GpgFrontend::Screenshot {
@@ -191,33 +189,23 @@ auto NewNote(BattleContext& ctx, MainWindow* window) -> QWidget* {
       OpenForEditing, u"note-new-ready"_s);
 }
 
-/// The widget of the editor page that takes keyboard input.
-auto PageInput(QWidget* view) -> QWidget* {
-  auto* slot = view->findChild<QWidget*>(QString::fromLatin1(kEditorSlot));
-  if (slot == nullptr) return nullptr;
-  for (auto* w : slot->findChildren<QWidget*>()) {
-    if (w->inherits("QWebEngineView")) {
-      return w->focusProxy() != nullptr ? w->focusProxy() : w;
-    }
-  }
-  return nullptr;
-}
-
-void SendKey(QWidget* target, int key, Qt::KeyboardModifiers modifiers) {
-  QKeyEvent press(QEvent::KeyPress, key, modifiers);
-  QKeyEvent release(QEvent::KeyRelease, key, modifiers);
-  QCoreApplication::sendEvent(target, &press);
-  QCoreApplication::sendEvent(target, &release);
+/// The editor's slot in the note tab: the page is shown inside it.
+auto EditorSlot(QWidget* view) -> QWidget* {
+  return view->findChild<QWidget*>(QString::fromLatin1(kEditorSlot));
 }
 
 /**
- * @brief Type @p text at the end of the note, as input committed by the
- *        keyboard, and wait for the note to count it as an edit.
+ * @brief Type @p text at the end of the note and wait for the note to count
+ *        it as an edit.
+ *
+ * The page gets it as its "type" message, which edits the note as typing
+ * does: only Qt's web view takes synthetic keys, WKWebView and WebView2 do
+ * not, and a battle runs on all three.
  */
 auto TypeAtEnd(BattleContext& ctx, QWidget* view, const QString& text,
                const QString& label) -> bool {
-  auto* input = PageInput(view);
-  if (!ctx.Check(input != nullptr, label + u"-page-found"_s, Describe(view))) {
+  auto* slot = EditorSlot(view);
+  if (!ctx.Check(slot != nullptr, label + u"-page-found"_s, Describe(view))) {
     return false;
   }
   ctx.Step(label);
@@ -229,21 +217,13 @@ auto TypeAtEnd(BattleContext& ctx, QWidget* view, const QString& text,
   const auto before = edits();
   return ctx.WaitUntil(
       [&]() {
-        view->window()->activateWindow();
-        input->setFocus(Qt::OtherFocusReason);
-        // Into the text, below the toolbar, then to its very end.
-        const QPointF at(input->width() / 2.0, input->height() * 0.6);
-        QMouseEvent press(QEvent::MouseButtonPress, at, input->mapToGlobal(at),
-                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-        QMouseEvent release(QEvent::MouseButtonRelease, at,
-                            input->mapToGlobal(at), Qt::LeftButton,
-                            Qt::NoButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(input, &press);
-        QCoreApplication::sendEvent(input, &release);
-        SendKey(input, Qt::Key_End, Qt::ControlModifier);
-        QInputMethodEvent commit;
-        commit.setCommitString(text);
-        QCoreApplication::sendEvent(input, &commit);
+        const auto json = QJsonDocument(QJsonObject{{u"type"_s, u"type"_s},
+                                                    {u"text"_s, text}})
+                              .toJson(QJsonDocument::Compact);
+        const auto status =
+            UI::WebEditorService::Instance().PostWithinForTest(slot, json);
+        ctx.Check(status == UI::WebEditorService::kOK, label + u"-posted"_s,
+                  QString::number(status));
       },
       [&]() {
         // After a failed save the header keeps saying so.
