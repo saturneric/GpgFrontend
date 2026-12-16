@@ -716,6 +716,13 @@ auto PlainTextEditorPage::PrimaryViewPrepareSave(const QByteArray &bytes)
   return answer->has_value() ? **answer : bytes;
 }
 
+auto PlainTextEditorPage::PrimaryViewTakeSave() -> bool {
+  if (module_persisted_ || native_instance_ == 0) return false;
+  const auto e = NativeInstances::Instance().Entry(native_instance_);
+  return e.has_value() && e->document.save_requested &&
+         e->document.save_requested(native_instance_, false);
+}
+
 auto PlainTextEditorPage::PrimaryViewRecoveryState() const -> QByteArray {
   if (native_instance_ == 0) return {};
   const auto e = NativeInstances::Instance().Entry(native_instance_);
@@ -927,7 +934,15 @@ auto PlainTextEditorPage::ModuleSaveAllowed() const -> bool {
 
 void PlainTextEditorPage::module_saved(const QString &path,
                                        const QString &title) {
-  if (!module_persisted_) return;
+  // A document this page persists, whose view kept it elsewhere when offered
+  // Save (PrimaryViewTakeSave): no file was written, so the path and title
+  // stay. The page takes what was kept, and is no longer modified.
+  if (!module_persisted_) {
+    if (native_instance_ == 0) return;
+    FlushPrimaryView();
+    NotifyFileSaved();
+    return;
+  }
   if (!path.isEmpty()) SetFilePath(path);
   NotifyFileSaved();
   emit SignalModuleSaved(full_file_path_, title);

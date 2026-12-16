@@ -1144,6 +1144,65 @@ TEST(NativeWidgetTest,
   GFNativeWidgetUnregister(owner(), "dialog");
 }
 
+// A document the Host persists: Save is offered to the view first, and the
+// Host goes on to a file only when the view leaves it. Save As is never
+// offered, and a view without the op is never asked.
+TEST(NativeWidgetTest, AHostPersistedDocumentsViewMayTakeSave) {
+  g_persisted = {};
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  static const auto kTaking = PersistedOps();
+  static const auto kPlain = [] {
+    GFDocumentWidgetOps ops{};
+    ops.struct_size = sizeof(ops);
+    ops.load = &DocLoad;
+    return ops;
+  }();
+  auto taking = Spec("takes_save", GF_NATIVE_DOCUMENT);
+  taking.document = &kTaking;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &taking), 0);
+  auto plain = Spec("leaves_save", GF_NATIVE_DOCUMENT);
+  plain.document = &kPlain;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &plain), 0);
+
+  RunOnMainThread([&] {
+    const std::unique_ptr<UI::PlainTextEditorPage> page(
+        new UI::PlainTextEditorPage());
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".takes_save"));
+    EXPECT_TRUE(page->PrimaryViewTakeSave());
+    EXPECT_EQ(g_persisted.saves, 1);
+    EXPECT_EQ(g_persisted.save_as, 0);
+
+    // Once the view has kept it, the tab is clean, with no file behind it.
+    auto* document = page->GetTextPage()->document();
+    EXPECT_EQ(GFNativeDocumentModified(owner(), page->NativeInstanceId()), 0);
+    EXPECT_TRUE(document->isModified());
+    EXPECT_EQ(GFNativeDocumentSaved(owner(), page->NativeInstanceId(), "", ""),
+              0);
+    EXPECT_FALSE(document->isModified());
+    EXPECT_TRUE(page->GetFilePath().isEmpty());
+    // A later edit makes it modified again.
+    EXPECT_EQ(GFNativeDocumentModified(owner(), page->NativeInstanceId()), 0);
+    EXPECT_TRUE(document->isModified());
+
+    // Persisting its own document, it is asked the other way, not here.
+    page->SetModulePersisted(true);
+    EXPECT_FALSE(page->PrimaryViewTakeSave());
+    EXPECT_EQ(g_persisted.saves, 1);
+
+    const std::unique_ptr<UI::PlainTextEditorPage> other(
+        new UI::PlainTextEditorPage());
+    ASSERT_TRUE(other->MountNativeView(QString(kOwner) + ".leaves_save"));
+    EXPECT_FALSE(other->PrimaryViewTakeSave());
+
+    const std::unique_ptr<UI::PlainTextEditorPage> text(
+        new UI::PlainTextEditorPage());
+    EXPECT_FALSE(text->PrimaryViewTakeSave());
+  });
+
+  GFNativeWidgetUnregister(owner(), "takes_save");
+  GFNativeWidgetUnregister(owner(), "leaves_save");
+}
+
 TEST(NativeWidgetTest, AnOperationsNameAndBitAreOneTable) {
   // The menu speaks in names, a module's view in bits: both read one table.
   EXPECT_EQ(

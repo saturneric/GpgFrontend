@@ -165,6 +165,10 @@ void TextEdit::SlotSave() {
     return;
   }
 
+  // A view may keep its document elsewhere when asked to save it; Save As
+  // always means a file.
+  if (text_page != nullptr && text_page->PrimaryViewTakeSave()) return;
+
   // A plain text tab, or a document whose view is a module's native widget:
   // either way the Host saves it, asking the view to prepare the bytes.
   if (type == "text" ||

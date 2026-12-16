@@ -464,7 +464,11 @@ typedef struct GFDocumentWidgetOps {
   /** Open the file at @p path; the Host has not read it. 0: taken. */
   int (*open_path)(void* user, uint64_t instance, const char* path);
   /** Save (Save As when @p save_as). 0: taken -- it may finish later and
-   *  says so with document_saved. */
+   *  says so with document_saved. A document the Host persists is offered
+   *  Save (never Save As) here too, before the Host asks for a file: 0, the
+   *  view kept it elsewhere itself, and once it is kept says so with
+   *  document_saved (path and title ignored), which leaves the tab
+   *  unmodified; non-zero, the Host saves to a file. */
   int (*save_requested)(void* user, uint64_t instance, int save_as);
   /** The tab, or the application, is closing. 0: it may; positive: keep it.
    *  May ask the user, modally, before answering. Negative: the view failed
