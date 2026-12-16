@@ -134,6 +134,9 @@ class DocumentWidget : public NativeWidgetBase {
   /// Open the file at @p path; the Host has not read it. false: refused.
   virtual auto OpenPath(const QString& /*path*/) -> bool { return false; }
   /// Save, or Save As. true: taken; NotifySaved() says when it is done.
+  /// A document the Host persists is offered Save too, before the Host asks
+  /// for a file: true, the view kept it elsewhere, and NotifySaved() once it
+  /// is kept leaves the tab unmodified; false, the Host saves it.
   virtual auto SaveRequested(bool /*save_as*/) -> bool { return false; }
   /// The tab or the application is closing. false keeps it open. May ask.
   virtual auto CloseRequested() -> bool { return true; }
@@ -186,6 +189,8 @@ class DocumentWidget : public NativeWidgetBase {
   /// CryptoOperations() would now answer differently.
   void NotifyOpsChanged();
   /// Saved to @p path; the tab now reads @p title and is no longer modified.
+  /// For a document the Host persists, kept elsewhere by the view: the tab is
+  /// no longer modified, and @p path and @p title are ignored.
   void NotifySaved(const QString& path, const QString& title);
   /// A crypto operation the view ran itself, for the Status Panel.
   struct CryptoReport {
