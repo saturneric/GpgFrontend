@@ -246,6 +246,13 @@ void ExpectSaveDialog(BattleContext& ctx, const QString& label,
                 auto* dialog = qobject_cast<QFileDialog*>(w);
                 if (dialog == nullptr) return;
                 dialog->selectFile(path);
+                // selectFile() leaves the name box alone while it has the
+                // focus, as it has where the dialog is the active window
+                // (macOS): type the path there.
+                if (auto* name =
+                        dialog->findChild<QLineEdit*>(u"fileNameEdit"_s)) {
+                  name->setText(path);
+                }
                 QMetaObject::invokeMethod(dialog, "accept");
               }});
 }
