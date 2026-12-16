@@ -134,6 +134,9 @@ struct ViewLog {
   int prepared = 0;
   bool dirty = false;
   QByteArray loaded;  ///< what the view was last handed by load()
+  /// Run while close_decided(save) works, as a view waiting for its save
+  /// runs the event loop.
+  std::function<void()> while_saving;
 };
 ViewLog g_view;
 GFSDKContext* g_view_ctx = nullptr;
@@ -157,6 +160,7 @@ auto ViewCloseRequested(void*, uint64_t) -> int {
 auto ViewCloseDecided(void*, uint64_t, int save) -> int {
   if (save != 0) {
     ++g_view.decided_save;
+    if (g_view.while_saving) g_view.while_saving();
     return g_view.save_result;
   }
   ++g_view.decided_discard;
@@ -504,6 +508,37 @@ TEST_F(TabCloseTest, ANoteSavedFromAnOlderCiphertextStaysOpenAndModified) {
   });
   EXPECT_EQ(g_view.decided_save, 1);
   EXPECT_EQ(g_view.wiped, 0) << "kept, so never wiped";
+}
+
+TEST_F(TabCloseTest, ACloseOrQuitWhileANoteSavesLeavesItToThatClose) {
+  SetRestore(false);  // a quit asks, rather than caching
+  RunOnMainThread([&] {
+    const auto n = Note(u"n.textpack"_s);
+    const auto p = Plain(u"p.txt"_s, u"other"_s);
+    answers_->one = UI::SaveChoice::kSAVE;
+    UI::TabCloseOutcome again;
+    bool quit = true;
+    g_view.while_saving = [&] {
+      // Closed again and quit while the note saves.
+      again = edit_->CloseTabs({n});
+      quit = edit_->MaybeSaveAnyTab();
+    };
+
+    const auto outcome = edit_->CloseTabs({n});
+
+    EXPECT_EQ(again.kept, QList<quint64>{n}) << "left to the close under way";
+    EXPECT_TRUE(again.closed.isEmpty());
+    EXPECT_FALSE(quit) << "the quit waits for that close";
+    EXPECT_EQ(outcome.closed, QList<quint64>{n});
+    EXPECT_NE(Page(p), nullptr) << "the quit asked about and closed nothing";
+    // Done: the tab is no longer under way, and a quit asks again.
+    answers_->one = UI::SaveChoice::kCANCEL;
+    EXPECT_FALSE(edit_->MaybeSaveAnyTab());
+  });
+  EXPECT_EQ(answers_->asked_one, 2)
+      << "the close, then the last quit; once each";
+  EXPECT_EQ(g_view.decided_save, 1);
+  EXPECT_GE(g_view.wiped, 1) << "wiped once it is really closing";
 }
 
 TEST_F(TabCloseTest, ATabThatDisappearsDuringTheQuestionIsLeftAlone) {
