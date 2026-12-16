@@ -1037,6 +1037,10 @@ auto RunBattleMode(const GFCxtSPtr& ctx, const QCommandLineParser& parser)
     if (battle.out_dir.isEmpty()) return Report(run, f);
     return fail(f);
   }
+  // The dialogs a scenario answers are Qt's own, as on Linux: the macOS and
+  // Windows file dialogs run a loop of their own that takes no answer from
+  // it. The native ones are on the list to try by hand.
+  QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
   battle.scenario = FindBattleScenario(run.options.scenario);
   if (battle.scenario == nullptr) {
     return fail({kEXIT_USAGE, "unknown-scenario", run.options.scenario});
