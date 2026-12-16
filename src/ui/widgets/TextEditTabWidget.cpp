@@ -892,6 +892,9 @@ void TextEditTabWidget::SlotCacheTextEditors() {
     // restart could never verify again. It reads as a forgery, which is the
     // worst possible way to lose a byte.
     auto content = target_page->DocumentBytes();
+    // What the view knows beyond the bytes (a mail being written, its Bcc),
+    // kept with them and encrypted like them.
+    auto view_state = target_page->PrimaryViewRecoveryState();
 
     auto page_type = target_page->property("type").toString().trimmed();
     if (page_type.isEmpty()) {
@@ -922,6 +925,7 @@ void TextEditTabWidget::SlotCacheTextEditors() {
     hash.addData(QJsonDocument(page_json).toJson(QJsonDocument::Compact));
     hash.addData(key_id.toLatin1());
     hash.addData(content);
+    hash.addData(view_state);
     const auto digest = hash.result();
 
     const auto cached = recovery_memo_.constFind(target_page);
@@ -938,13 +942,26 @@ void TextEditTabWidget::SlotCacheTextEditors() {
                                 : std::nullopt;
       if (!base64_content) {
         WipeByteArray(content);
+        WipeByteArray(view_state);
         continue;
       }
       page_json["content"] = base64_content->ConvertToQString();
+      if (!view_state.isEmpty()) {
+        auto encrypted_state = GFBufferFactory::EncryptLite(
+            key_mgr.ActiveKey(), GFBuffer(view_state));
+        auto base64_state = encrypted_state
+                                ? GFBufferFactory::ToBase64(*encrypted_state)
+                                : std::nullopt;
+        // Without it the tab still comes back, as its bytes say.
+        if (base64_state) {
+          page_json["view_state"] = base64_state->ConvertToQString();
+        }
+      }
       page_json["key_id"] = key_id;
       page_json["cipher"] = kRecoveryCipherLite;
     }
     WipeByteArray(content);
+    WipeByteArray(view_state);
 
     memo.insert(target_page, {digest, page_json});
     page_json["index"] = i;
@@ -1192,6 +1209,24 @@ void TextEditTabWidget::SlotRestoreTextEditorsCacheNow() {
           // the view from the document: doing it first would hand the view an
           // empty page.
           mount_module_view(page, page_type);
+
+          // And told what it was beyond its bytes: a draft whose bytes look
+          // like a received message, say, is still a draft.
+          if (json.contains("view_state")) {
+            const auto encrypted_state = GFBufferFactory::FromBase64(
+                GFBuffer(json["view_state"].toString()));
+            GFBufferOrNone state;
+            if (encrypted_state) {
+              state = json["cipher"].toString() == kRecoveryCipherLite
+                          ? GFBufferFactory::DecryptLite(key, *encrypted_state)
+                          : GFBufferFactory::Decrypt(key, *encrypted_state);
+            }
+            if (state) {
+              auto bytes = state->ConvertToQByteArray();
+              page->PrimaryViewRestoreRecoveryState(bytes);
+              WipeByteArray(bytes);
+            }
+          }
 
           // A module's own document whose module is not running yet: its
           // record is held, not shown as text, until the module returns.

@@ -333,6 +333,22 @@ auto DocPreferredSigner(void*, uint64_t i) -> GFBufferRef {
         return fpr.isEmpty() ? nullptr : Buffer(fpr.toUtf8());
       });
 }
+auto DocRecoveryState(void*, uint64_t i) -> GFBufferRef {
+  return gf::runtime::Contain(
+      "document.recovery_state", GFBufferRef{nullptr}, [&]() -> GFBufferRef {
+        auto* d = As<DocumentWidget>(i);
+        if (d == nullptr) return nullptr;
+        const auto state = d->RecoveryState();
+        return state.isEmpty() ? nullptr : Buffer(state);
+      });
+}
+void DocRestoreRecoveryState(void*, uint64_t i, GFBufferView state) {
+  gf::runtime::Contain("document.restore_recovery_state", [&]() {
+    if (auto* d = As<DocumentWidget>(i)) {
+      d->RestoreRecoveryState(gf::runtime::ViewBytes(state));
+    }
+  });
+}
 
 const GFDocumentWidgetOps kDocumentOps = {
     sizeof(GFDocumentWidgetOps),
@@ -359,6 +375,8 @@ const GFDocumentWidgetOps kDocumentOps = {
     &DocCloseDecided,
     &DocPrepareRecovery,
     &DocPreferredSigner,
+    &DocRecoveryState,
+    &DocRestoreRecoveryState,
 };
 
 // --- settings

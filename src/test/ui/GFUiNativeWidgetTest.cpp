@@ -650,6 +650,76 @@ TEST(NativeWidgetTest, AViewMayNameTheKeyToSignItWith) {
   g_signer_ctx = nullptr;
 }
 
+namespace {
+
+GFSDKContext* g_recovery_ctx = nullptr;
+QByteArray g_recovered;
+
+auto RecoveryViewState(void*, uint64_t) -> GFBufferRef {
+  static constexpr std::string_view kState = R"({"written":true})";
+  return GFBufferNewFromBytes(g_recovery_ctx, kState.data(), kState.size());
+}
+
+void RecoveryViewRestore(void*, uint64_t, GFBufferView state) {
+  const auto* data =
+      static_cast<const char*>(GFBufferData(g_recovery_ctx, state));
+  g_recovered = QByteArray(
+      data, static_cast<qsizetype>(GFBufferSize(g_recovery_ctx, state)));
+}
+
+}  // namespace
+
+// What a view keeps beyond its bytes goes into the Host's recovery cache and
+// comes back to the view after a restart. A view without the ops keeps
+// nothing, and an empty state is never handed back.
+TEST(NativeWidgetTest, AViewsRecoveryStateComesBackToIt) {
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  g_recovery_ctx = owner();
+  g_recovered.clear();
+  static const GFDocumentWidgetOps kRecoveryOps = [] {
+    GFDocumentWidgetOps ops{};
+    ops.struct_size = sizeof(ops);
+    ops.load = &DocLoad;
+    ops.recovery_state = &RecoveryViewState;
+    ops.restore_recovery_state = &RecoveryViewRestore;
+    return ops;
+  }();
+  auto with = Spec("recovery_view", GF_NATIVE_DOCUMENT);
+  with.document = &kRecoveryOps;
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &with), 0);
+  auto without = Spec("forgetful_view", GF_NATIVE_DOCUMENT);
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &without), 0);
+
+  RunOnMainThread([&] {
+    const std::unique_ptr<UI::PlainTextEditorPage> page(
+        new UI::PlainTextEditorPage());
+    ASSERT_TRUE(page->MountNativeView(QString(kOwner) + ".recovery_view"));
+    const auto state = page->PrimaryViewRecoveryState();
+    EXPECT_EQ(state, QByteArray(R"({"written":true})"));
+
+    page->PrimaryViewRestoreRecoveryState({});
+    EXPECT_TRUE(g_recovered.isEmpty());
+    page->PrimaryViewRestoreRecoveryState(state);
+    EXPECT_EQ(g_recovered, state);
+
+    const std::unique_ptr<UI::PlainTextEditorPage> other(
+        new UI::PlainTextEditorPage());
+    ASSERT_TRUE(other->MountNativeView(QString(kOwner) + ".forgetful_view"));
+    EXPECT_TRUE(other->PrimaryViewRecoveryState().isEmpty());
+    g_recovered.clear();
+    other->PrimaryViewRestoreRecoveryState(state);
+    EXPECT_TRUE(g_recovered.isEmpty());
+
+    const std::unique_ptr<UI::PlainTextEditorPage> text(
+        new UI::PlainTextEditorPage());
+    EXPECT_TRUE(text->PrimaryViewRecoveryState().isEmpty());
+  });
+
+  GFNativeWidgetUnregister(owner(), "recovery_view");
+  GFNativeWidgetUnregister(owner(), "forgetful_view");
+}
+
+
 TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
   SdkTestContext other(kOther, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);

@@ -716,6 +716,21 @@ auto PlainTextEditorPage::PrimaryViewPrepareSave(const QByteArray &bytes)
   return answer->has_value() ? **answer : bytes;
 }
 
+auto PlainTextEditorPage::PrimaryViewRecoveryState() const -> QByteArray {
+  if (native_instance_ == 0) return {};
+  const auto e = NativeInstances::Instance().Entry(native_instance_);
+  if (!e.has_value() || !e->document.recovery_state) return {};
+  return e->document.recovery_state(native_instance_);
+}
+
+void PlainTextEditorPage::PrimaryViewRestoreRecoveryState(
+    const QByteArray &state) {
+  if (native_instance_ == 0 || state.isEmpty()) return;
+  const auto e = NativeInstances::Instance().Entry(native_instance_);
+  if (!e.has_value() || !e->document.restore_recovery_state) return;
+  e->document.restore_recovery_state(native_instance_, state);
+}
+
 auto PlainTextEditorPage::PrimaryViewDefaultSuffix() const -> QString {
   if (native_instance_ == 0) return {};
   const auto e = NativeInstances::Instance().Entry(native_instance_);
