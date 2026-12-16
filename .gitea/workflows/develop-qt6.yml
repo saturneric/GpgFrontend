@@ -435,9 +435,9 @@ jobs:
         run: python3 scripts/check_ui_catalog.py
 
       # The m_notes editor page: its JavaScript tests, and the committed
-      # dist/ rebuilt from the sources and the pinned package-lock.json and
-      # compared byte for byte. The runner's Node runs the JavaScript actions
-      # already; the tests need 18 or later (node --test).
+      # dist/ and third-party notices rebuilt from the sources and the pinned
+      # package-lock.json and compared byte for byte. The runner's Node runs
+      # the JavaScript actions already; the tests need 18 or later (node --test).
       - name: Check The Notes Editor
         timeout-minutes: 10
         run: |
