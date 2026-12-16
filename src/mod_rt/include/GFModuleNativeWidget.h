@@ -168,6 +168,13 @@ class DocumentWidget : public NativeWidgetBase {
   /// followed by "!" to sign with that subkey only, offered ticked in the
   /// Host's signing-key picker. Empty (the default): none.
   [[nodiscard]] virtual auto PreferredSigner() const -> QString { return {}; }
+  /// What this view needs, beyond the document's bytes, to come back as it
+  /// was after a restart. Kept by the Host beside the recovered document,
+  /// encrypted like it. Empty (the default): nothing.
+  [[nodiscard]] virtual auto RecoveryState() const -> QByteArray { return {}; }
+  /// RecoveryState() as it was, handed back after a restart once the
+  /// document has been loaded.
+  virtual void RestoreRecoveryState(const QByteArray& /*state*/) {}
 
  protected:
   /// An edit happened; the tab now has unsaved changes.

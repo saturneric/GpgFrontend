@@ -513,6 +513,15 @@ typedef struct GFDocumentWidgetOps {
    *  Sign and Encrypt and Sign open their signing-key picker with it
    *  already ticked; the user still confirms. Absent: no preference. */
   GFBufferRef (*preferred_signer)(void* user, uint64_t instance);
+  /** What the view needs, beyond the document's bytes, to come back as it
+   *  was after a restart: whether a mail is being written or was received,
+   *  say. Opaque to the Host, which keeps it beside the recovered document
+   *  and encrypted like it. NULL: nothing to keep. */
+  GFBufferRef (*recovery_state)(void* user, uint64_t instance);
+  /** A recovered document's state, as recovery_state gave it, handed back
+   *  once the view has loaded the document. */
+  void (*restore_recovery_state)(void* user, uint64_t instance,
+                                 GFBufferView state);
 } GFDocumentWidgetOps;
 
 /** Where a document view's own crypto operation put its output. */

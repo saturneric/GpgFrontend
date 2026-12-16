@@ -147,6 +147,11 @@ class GF_UI_EXPORT PlainTextEditorPage : public QWidget {
   /// The default file suffix a mounted native view declared, or empty.
   [[nodiscard]] auto PrimaryViewDefaultSuffix() const -> QString;
 
+  /// What the mounted view keeps beside a recovered document; empty: none.
+  [[nodiscard]] auto PrimaryViewRecoveryState() const -> QByteArray;
+  /// Hands a recovered document's view state back to the mounted view.
+  void PrimaryViewRestoreRecoveryState(const QByteArray& state);
+
   /**
    * @brief Offers an exported public key to the mounted view.
    *

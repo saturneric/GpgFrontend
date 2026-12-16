@@ -322,6 +322,24 @@ void AdaptDocument(NativeWidgetEntry& e, const GFDocumentWidgetOps ops,
       return fpr;
     };
   }
+  if (ops.recovery_state != nullptr) {
+    d.recovery_state = [=](quint64 i) {
+      QByteArray state;
+      EnterModule(m, [&] {
+        auto b = Take(ops.recovery_state(user, i));
+        if (b.has_value()) state = std::move(*b);
+      });
+      return state;
+    };
+  }
+  if (ops.restore_recovery_state != nullptr) {
+    d.restore_recovery_state = [=](quint64 i, const QByteArray& state) {
+      EnterModule(m, [&] {
+        const Lent lent(state, module);
+        ops.restore_recovery_state(user, i, lent.ref);
+      });
+    };
+  }
   if (ops.prepare_recovery != nullptr) {
     d.prepare_recovery = [=](quint64 i) {
       // A module that cannot be entered any more cannot hand anything over:

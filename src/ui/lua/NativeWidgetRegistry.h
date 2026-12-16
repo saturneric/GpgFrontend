@@ -94,6 +94,10 @@ struct GF_UI_EXPORT NativeDocumentOps {
   /// The key (fingerprint, or a subkey's followed by "!") to tick in the
   /// signing-key picker, or empty.
   std::function<QString(quint64)> preferred_signer;
+  /// What the view keeps beside a recovered document, opaque; empty: none.
+  std::function<QByteArray(quint64)> recovery_state;
+  /// That state, handed back after a restart once the document is loaded.
+  std::function<void(quint64, const QByteArray&)> restore_recovery_state;
 };
 
 struct GF_UI_EXPORT NativeSettingsOps {
