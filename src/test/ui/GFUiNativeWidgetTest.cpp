@@ -46,11 +46,13 @@
 #include "sdk/GFSDKUI.h"
 #include "ui/command/ModuleUiTeardown.h"
 #include "ui/function/CryptoOperationNames.h"
+#include "ui/lua/LuaHost.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/lua/NativeInstances.h"
 #include "ui/lua/NativeWidgetRegistry.h"
 #include "ui/struct/settings_object/WindowStateSO.h"
 #include "ui/widgets/PlainTextEditorPage.h"
+#include "ui/widgets/TextEditTabWidget.h"
 
 /**
  * @file GFUiNativeWidgetTest.cpp
@@ -719,6 +721,40 @@ TEST(NativeWidgetTest, AViewsRecoveryStateComesBackToIt) {
   GFNativeWidgetUnregister(owner(), "forgetful_view");
 }
 
+// A tab shows the icon its view declares, and records the icon it shows:
+// the recovery cache brings back the recorded one, and a mail tab came
+// back as a plain file. A tab with no view and no icon records the file
+// icon it shows.
+TEST(NativeWidgetTest, ATabShowsAndRecordsItsViewsIcon) {
+  SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);
+  auto spec = Spec("iconed_view", GF_NATIVE_DOCUMENT);
+  spec.multi_instance = 1;
+  spec.icon = ":/icons/email.png";
+  ASSERT_EQ(GFNativeWidgetRegister(owner(), &spec), 0);
+  QString error;
+  ASSERT_TRUE(UI::Lua::LuaHost::Instance().Load(
+      kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM,
+      "ui.mount{ id='e', anchor=ui.anchor.editor{document_type='iconed'}, "
+      "widget=native.factory('iconed_view') }",
+      "icons", &error))
+      << error.toStdString();
+
+  RunOnMainThread([&] {
+    UI::TextEditTabWidget tabs;
+    auto* mail = tabs.SlotNewTab(u"iconed"_s, u"m.eml"_s, QIcon(), {});
+    ASSERT_NE(mail, nullptr);
+    EXPECT_EQ(mail->property("icon_name").toString(), u":/icons/email.png"_s);
+    EXPECT_FALSE(tabs.tabIcon(tabs.indexOf(mail)).isNull());
+
+    auto* text = tabs.SlotNewTab(u"text"_s, u"t.txt"_s, QIcon(), {});
+    ASSERT_NE(text, nullptr);
+    EXPECT_EQ(text->property("icon_name").toString(), u":/icons/file.png"_s);
+    EXPECT_FALSE(tabs.tabIcon(tabs.indexOf(text)).isNull());
+  });
+
+  UI::Lua::LuaHost::Instance().Teardown(kOwner);
+  GFNativeWidgetUnregister(owner(), "iconed_view");
+}
 
 TEST(NativeWidgetTest, AnInstanceAnswersOnlyToItsOwnerAndItsKind) {
   SdkTestContext owner(kOwner, GF_HOST_CAP_UI | GF_HOST_CAP_UI_CUSTOM);

@@ -727,6 +727,15 @@ void TextEditTabWidget::mount_module_view(PlainTextEditorPage* page,
     }
     page->SetPrefersCompactStatusDock(m.info.compact_status);
     page->SetModulePersisted(m.info.module_persisted);
+    // The view's own icon, the same on a new tab and on one restored from
+    // the recovery cache, which records it.
+    if (const auto entry = NativeWidgetRegistry::Instance().Find(m.info.widget);
+        entry.has_value() && !entry->icon.isEmpty()) {
+      page->setProperty("icon_name", entry->icon);
+      if (const int index = indexOf(page); index >= 0) {
+        setTabIcon(index, QIcon(entry->icon));
+      }
+    }
     if (page == currentWidget()) emit SignalCurrentPageViewMounted();
     return;
   }
@@ -1322,8 +1331,11 @@ auto TextEditTabWidget::create_plain_text_tab(const QString& title,
   const auto effective_icon_name =
       has_explicit_icon_name ? icon_name.trimmed() : u":/icons/file.png"_s;
 
-  const QIcon effective_icon =
-      has_explicit_icon_name ? QIcon(effective_icon_name) : icon;
+  // Shown as recorded: a tab given no icon shows the one its icon name says,
+  // which is what the recovery cache brings back.
+  const QIcon effective_icon = has_explicit_icon_name || icon.isNull()
+                                   ? QIcon(effective_icon_name)
+                                   : icon;
 
   auto* page = new PlainTextEditorPage(file_path);
   // Never reused, so a stale id finds nothing instead of the wrong document.
