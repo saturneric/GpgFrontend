@@ -1561,9 +1561,31 @@ auto CheckRows(KeyTable& table, Wanted wanted) -> int {
 
 }  // namespace
 
+auto CheckOnlyShowsPrimaryTab(const QStringList& wanted,
+                              const QStringList& listed, bool on_primary)
+    -> bool {
+  if (on_primary) return false;
+  return std::any_of(wanted.cbegin(), wanted.cend(), [&](const QString& fpr) {
+    return !listed.contains(fpr, Qt::CaseInsensitive);
+  });
+}
+
 auto KeyList::CheckOnly(const QStringList& fingerprints) -> int {
   auto* key_table = current_page();
   if (key_table == nullptr) return 0;
+
+  auto* primary = page_for_id(pinned_first_id_);
+  QStringList listed;
+  for (int i = 0; i < key_table->GetRowCount(); i++) {
+    const auto key = key_table->GetKeyByIndex(key_table->model()->index(i, 0));
+    if (key != nullptr) listed.append(key->Fingerprint());
+  }
+  if (primary != nullptr &&
+      CheckOnlyShowsPrimaryTab(fingerprints, listed, key_table == primary)) {
+    select_category(pinned_first_id_);
+    key_table = primary;
+  }
+
   key_table->UncheckAll();
   return CheckRows(*key_table, [&](const auto& key) {
     return fingerprints.contains(key->Fingerprint(), Qt::CaseInsensitive);
