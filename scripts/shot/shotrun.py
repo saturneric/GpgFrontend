@@ -40,6 +40,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -182,11 +183,29 @@ def check_socket_budget(base: Path, tail: str = SESSION_SOCKET_TAIL) -> None:
             "Use a shorter work root.")
 
 
+# On Windows a file still open cannot be removed, and WebView2's helper
+# processes can hold their profile in the work folder for a moment after the
+# application exited.
+REMOVE_WAIT_S = 20.0
+
+
+def remove_tree(path: Path, wait_s: float = REMOVE_WAIT_S) -> None:
+    """Remove @p path, trying again for up to @p wait_s while a file in it is
+    in use."""
+    deadline = time.monotonic() + wait_s
+    while path.exists():
+        try:
+            shutil.rmtree(path)
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.25)
+
+
 def fresh_dir(path: Path) -> Path:
     """@p path, emptied and made private."""
     check_owned_dir(path)
-    if path.exists():
-        shutil.rmtree(path)
+    remove_tree(path)
     path.mkdir(parents=True, mode=0o700)
     return path
 
