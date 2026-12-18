@@ -143,6 +143,17 @@ inline constexpr IntSetting kFolderBatchResults{
      .inheritable = true},
     0};
 
+/// What the desktop packs a folder into before encrypting it: "tar", or
+/// "zip" as the phone writes by default. Either is unpacked whatever this
+/// says; older versions unpack only a tar.
+inline constexpr StringSetting kDesktopFolderArchiveFormat{
+    {.key = "general/folder_archive_format",
+     .group = kBEHAVIOUR,
+     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
+                                "Archive for encrypted folders"),
+     .inheritable = true},
+    "tar"};
+
 inline constexpr BoolSetting kForbidAllGnuPGConnection{
     {.key = "network/forbid_all_gnupg_connection",
      .group = kENGINE,
@@ -660,7 +671,7 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 67> kAll = {
+inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kDefaultEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
@@ -669,6 +680,7 @@ inline constexpr std::array<const SettingMeta *, 67> kAll = {
     &kNonAsciiAtFileOperation,
     &kParallelFileOperations,
     &kFolderBatchResults,
+    &kDesktopFolderArchiveFormat,
     &kForbidAllGnuPGConnection,
     &kClearGpgPasswordCache,
     &kPasswordCacheTtl,

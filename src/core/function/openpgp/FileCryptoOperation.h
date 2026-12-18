@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/function/ArchiveFileOperator.h"
 #include "core/function/basic/GpgFunctionObject.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/typedef/GpgTypedef.h"
@@ -91,10 +92,12 @@ class GF_CORE_EXPORT FileCryptoOperation
    * @param ascii if true, produce ASCII-armored output
    * @param out_path destination path for the encrypted archive
    * @param cb callback invoked on completion
+   * @param format container the directory is packed into
    */
   void EncryptDirectory(const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
-                        const QString& out_path, const GFOperationCallback& cb);
+                        const QString& out_path, const GFOperationCallback& cb,
+                        ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED);
 
   /**
    * @brief Encrypt a file symmetrically (password-based, async).
@@ -158,10 +161,12 @@ class GF_CORE_EXPORT FileCryptoOperation
    * @param ascii if true, produce ASCII-armored output
    * @param out_path destination path for the encrypted archive
    * @param cb callback invoked on completion
+   * @param format container the directory is packed into
    */
-  void EncryptDirectorySymmetric(const QString& in_path, bool ascii,
-                                 const QString& out_path,
-                                 const GFOperationCallback& cb);
+  void EncryptDirectorySymmetric(
+      const QString& in_path, bool ascii, const QString& out_path,
+      const GFOperationCallback& cb,
+      ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED);
 
   /**
    * @brief Pack and encrypt a directory symmetrically with a password given
@@ -172,11 +177,12 @@ class GF_CORE_EXPORT FileCryptoOperation
    * @param out_path destination path for the encrypted archive
    * @param passphrase the password to encrypt with; empty asks for one
    * @param cb callback invoked on completion
+   * @param format container the directory is packed into
    */
-  void EncryptDirectorySymmetric(const QString& in_path, bool ascii,
-                                 const QString& out_path,
-                                 const GFBuffer& passphrase,
-                                 const GFOperationCallback& cb);
+  void EncryptDirectorySymmetric(
+      const QString& in_path, bool ascii, const QString& out_path,
+      const GFBuffer& passphrase, const GFOperationCallback& cb,
+      ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED);
 
   /**
    * @brief Decrypt a file (async).
@@ -296,12 +302,13 @@ class GF_CORE_EXPORT FileCryptoOperation
    * @param ascii if true, produce ASCII-armored output
    * @param out_path destination path for the encrypted+signed archive
    * @param cb callback invoked on completion
+   * @param format container the directory is packed into
    */
-  void EncryptSignDirectory(const GpgAbstractKeyPtrList& keys,
-                            const GpgAbstractKeyPtrList& signer_keys,
-                            const QString& in_path, bool ascii,
-                            const QString& out_path,
-                            const GFOperationCallback& cb);
+  void EncryptSignDirectory(
+      const GpgAbstractKeyPtrList& keys,
+      const GpgAbstractKeyPtrList& signer_keys, const QString& in_path,
+      bool ascii, const QString& out_path, const GFOperationCallback& cb,
+      ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED);
 
   /**
    * @brief Decrypt and verify a file simultaneously (async).

@@ -100,9 +100,10 @@ auto FileCryptoOperation::EncryptFileSync(const GpgAbstractKeyPtrList& keys,
 void FileCryptoOperation::EncryptDirectory(const GpgAbstractKeyPtrList& keys,
                                            const QString& in_path, bool ascii,
                                            const QString& out_path,
-                                           const GFOperationCallback& cb) {
+                                           const GFOperationCallback& cb,
+                                           ArchiveFormat format) {
   RunGuardedForward<DirEncryptOpTag>(ctx_, cb, EncryptGuard(GetChannel(), keys),
-                                     keys, in_path, ascii, out_path);
+                                     keys, in_path, ascii, out_path, format);
 }
 
 void FileCryptoOperation::DecryptFile(const QString& in_path,
@@ -172,10 +173,10 @@ auto FileCryptoOperation::EncryptSignFileSync(
 void FileCryptoOperation::EncryptSignDirectory(
     const GpgAbstractKeyPtrList& keys, const GpgAbstractKeyPtrList& signer_keys,
     const QString& in_path, bool ascii, const QString& out_path,
-    const GFOperationCallback& cb) {
+    const GFOperationCallback& cb, ArchiveFormat format) {
   RunGuardedForward<DirEncryptSignOpTag>(
       ctx_, cb, EncryptSignGuard(GetChannel(), keys), keys, signer_keys,
-      in_path, ascii, out_path);
+      in_path, ascii, out_path, format);
 }
 
 void FileCryptoOperation::DecryptVerifyFile(const QString& in_path,
@@ -230,15 +231,16 @@ auto FileCryptoOperation::EncryptFileSymmetricSync(const QString& in_path,
 
 void FileCryptoOperation::EncryptDirectorySymmetric(
     const QString& in_path, bool ascii, const QString& out_path,
-    const GFOperationCallback& cb) {
-  EncryptDirectorySymmetric(in_path, ascii, out_path, GFBuffer{}, cb);
+    const GFOperationCallback& cb, ArchiveFormat format) {
+  EncryptDirectorySymmetric(in_path, ascii, out_path, GFBuffer{}, cb, format);
 }
 
 void FileCryptoOperation::EncryptDirectorySymmetric(
     const QString& in_path, bool ascii, const QString& out_path,
-    const GFBuffer& passphrase, const GFOperationCallback& cb) {
+    const GFBuffer& passphrase, const GFOperationCallback& cb,
+    ArchiveFormat format) {
   RunRegisteredForward<DirEncryptSymmetricOpTag>(ctx_, in_path, ascii, out_path,
-                                                 passphrase, cb);
+                                                 passphrase, format, cb);
 }
 
 }  // namespace GpgFrontend

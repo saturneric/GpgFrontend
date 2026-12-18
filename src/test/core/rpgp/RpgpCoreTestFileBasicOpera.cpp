@@ -193,6 +193,29 @@ TEST_F(RpgpCoreTest, CoreFileEncryptSymmetricGivenPassphraseTest) {
     EXPECT_EQ(f.readAll(), QByteArray("Batch folder C"));
   }
 
+  // Packed as a zip instead, as Settings may choose: it opens the same way.
+  const QString zip_path = work_dir.path() + "/src.zip.gpg";
+  const auto [zip_err, zip_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.EncryptDirectorySymmetric(src_dir, false, zip_path, passphrase,
+                                        done, ArchiveFormat::kZIP);
+      },
+      10000);
+  ASSERT_TRUE(zip_err.Ok());
+  const QString zip_out = work_dir.path() + "/zip_out";
+  ASSERT_TRUE(QDir().mkpath(zip_out));
+  const auto [unzip_err, unzip_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        opera.DecryptArchive(zip_path, zip_out, done);
+      },
+      10000);
+  ASSERT_TRUE(unzip_err.Ok());
+  {
+    QFile f(zip_out + "/C.txt");
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_EQ(f.readAll(), QByteArray("Batch folder C"));
+  }
+
   // The given password does not outlive its operation: the next one without
   // it asks again.
   asked = 0;

@@ -1003,6 +1003,14 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
                                     QList<SafeOutputPath>& safe_outputs,
                                     const QStringList& outputs) -> bool {
   assert(outputs.isEmpty() || outputs.size() == paths.size());
+  // A folder is packed into what Settings chooses, and named after it.
+  const bool zip = SettingItems::kDesktopFolderArchiveFormat.Read(
+                       GetSettings()) == QStringLiteral("zip");
+  contexts.archive_format =
+      zip ? ArchiveFormat::kZIP : ArchiveFormat::kPAX_RESTRICTED;
+  const auto archive_suffix =
+      zip ? QStringLiteral("zip") : QStringLiteral("tar");
+
   QStringList final_output_paths;
   for (qsizetype i = 0; i < paths.size(); ++i) {
     const auto& path = paths.at(i);
@@ -1016,7 +1024,8 @@ auto MainWindow::stage_file_outputs(const QStringList& paths, GpgOperation op,
     if (!outputs.isEmpty()) {
       final_path = outputs.at(i);
     } else if (archive) {
-      final_path = SetExtensionOfOutputFileForArchive(path, op, contexts.ascii);
+      final_path = SetExtensionOfOutputFileForArchive(path, op, contexts.ascii,
+                                                      archive_suffix);
     } else {
       final_path = SetExtensionOfOutputFile(path, op, contexts.ascii);
     }

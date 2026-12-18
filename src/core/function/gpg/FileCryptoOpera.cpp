@@ -97,9 +97,15 @@ auto JoinArchiveTask(GpgError gpg_err,
 
 void CreateArchiveHelper(const QString& in_path,
                          const QSharedPointer<GFDataExchanger>& ex,
+                         ArchiveFormat format,
                          std::function<void(GFOperaStatus)> on_done) {
   auto w_ex = QWeakPointer<GFDataExchanger>(ex);
 
+  // A zip deflates each entry, as every zip tool and the phone write it; a
+  // pax stream is left as it was, since what is encrypted does not compress.
+  const auto compression = format == ArchiveFormat::kZIP
+                               ? ArchiveCompression::kDEFLATE
+                               : ArchiveCompression::kNONE;
   ArchiveFileOperator::NewArchive2DataExchanger(
       in_path, ex,
       [w_ex, on_done = std::move(on_done)](GFOperaStatus err,
@@ -112,7 +118,8 @@ void CreateArchiveHelper(const QString& in_path,
           p_ex->CloseWrite();
         }
         if (on_done) on_done(err);
-      });
+      },
+      compression, {}, format);
 }
 
 using ArchiveReadingOpera =
@@ -121,7 +128,7 @@ using ArchiveReadingOpera =
 /// Encrypts an archive of @p in_path that is packed on a separate IO task
 /// while gpg reads it, the mirror image of DecryptIntoArchive().
 auto EncryptFromArchive(OpenPGPContext& ctx, const QString& in_path,
-                        const GFOperationCallback& cb,
+                        ArchiveFormat format, const GFOperationCallback& cb,
                         const ArchiveReadingOpera& opera, const QString& name,
                         const QList<EngineSupportIf>& support_ifs) -> GpgError {
   auto ex = CreateStandardGFDataExchanger();
@@ -151,7 +158,7 @@ auto EncryptFromArchive(OpenPGPContext& ctx, const QString& in_path,
       },
       name, support_ifs);
 
-  CreateArchiveHelper(in_path, ex, [archive_done](GFOperaStatus err) {
+  CreateArchiveHelper(in_path, ex, format, [archive_done](GFOperaStatus err) {
     archive_done->set_value(err);
   });
   return GPG_ERR_NO_ERROR;  // The actual result will be delivered via callback
@@ -209,10 +216,10 @@ auto EncryptFileGnuPGImpl(OpenPGPContext& ctx_,
 
 auto EncryptDirGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                          const QString& in_path, bool ascii,
-                         const QString& out_path, const GFOperationCallback& cb)
-    -> GpgError {
+                         const QString& out_path, ArchiveFormat format,
+                         const GFOperationCallback& cb) -> GpgError {
   return EncryptFromArchive(
-      ctx, in_path, cb,
+      ctx, in_path, format, cb,
       [keys, ascii, out_path](OpenPGPContext& c, GpgData& data_in,
                               const DataObjectPtr& data_object) -> GpgError {
         GpgData data_out(out_path, false);
@@ -238,9 +245,10 @@ auto EncryptSymmetricFileGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto EncryptSymmetricDirGnuPGImpl(OpenPGPContext& ctx, const QString& in_path,
                                   bool ascii, const QString& out_path,
                                   const GFBuffer& passphrase,
+                                  ArchiveFormat format,
                                   const GFOperationCallback& cb) -> GpgError {
   return EncryptFromArchive(
-      ctx, in_path, cb,
+      ctx, in_path, format, cb,
       [ascii, out_path, passphrase](
           OpenPGPContext& c, GpgData& data_in,
           const DataObjectPtr& data_object) -> GpgError {
@@ -510,10 +518,10 @@ auto EncryptSignDirGnuPGImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys,
                              const GpgAbstractKeyPtrList& signer_keys,
                              const QString& in_path, bool ascii,
-                             const QString& out_path,
+                             const QString& out_path, ArchiveFormat format,
                              const GFOperationCallback& cb) -> GpgError {
   return EncryptFromArchive(
-      ctx, in_path, cb,
+      ctx, in_path, format, cb,
       [keys, signer_keys, ascii, out_path](
           OpenPGPContext& c, GpgData& data_in,
           const DataObjectPtr& data_object) -> GpgError {

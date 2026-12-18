@@ -49,9 +49,9 @@
 namespace GpgFrontend {
 
 namespace {
-/// A folder archive decrypted as a file, waiting to be unpacked: it is
-/// decrypted into a private directory beside the destination, which goes with
-/// this object on every path.
+/// A folder archive as a file in a private directory beside the destination,
+/// which goes with this object on every path: one decrypted and waiting to be
+/// unpacked, or one packed and waiting to be encrypted.
 ///
 /// Unpacked as the phone unpacks one, by libarchive under the policy GnuPG's
 /// streamed extraction uses, so a tar from the desktop and a zip from the
@@ -65,7 +65,26 @@ class StagedFolderArchive {
   /// Whether the private directory could be made.
   [[nodiscard]] auto Ok() const -> bool { return dir_.isValid(); }
 
-  /// Where the engine writes the decrypted archive.
+  /// Pack the folder @p in_path into it as @p format, the way GnuPG's
+  /// streamed packing and the phone write one.
+  [[nodiscard]] auto Pack(const QString& in_path, ArchiveFormat format) const
+      -> GFError {
+    QFile file(Path());
+    if (!file.open(QIODevice::WriteOnly)) return RpgpError(GFErrorCode::kIO);
+    const auto err = ArchiveFileOperator::NewArchiveFromDirectoryToSink(
+        in_path,
+        [&file](const char* data, qint64 size) {
+          return file.write(data, size) == size;
+        },
+        ArchiveCompression::kDEFLATE, format);
+    if (err != 0 || !file.flush()) {
+      LOG_W() << "could not pack the folder, err:" << err;
+      return RpgpError(GFErrorCode::kIO);
+    }
+    return {};
+  }
+
+  /// Where the engine reads or writes the archive.
   [[nodiscard]] auto Path() const -> QString {
     return dir_.filePath(u"archive"_s);
   }
@@ -90,6 +109,21 @@ class StagedFolderArchive {
  private:
   QTemporaryDir dir_;
 };
+
+/// Run @p encrypt on @p in_path. A folder going out as a zip is packed first
+/// and the zip encrypted as a file; a tar is still packed by the engine.
+auto EncryptFolderAs(const QString& in_path, const QString& out_path,
+                     ArchiveFormat format,
+                     const std::function<GFError(const QString&)>& encrypt)
+    -> GFError {
+  if (format != ArchiveFormat::kZIP || !QFileInfo(in_path).isDir()) {
+    return encrypt(in_path);
+  }
+  const StagedFolderArchive archive(out_path);
+  if (!archive.Ok()) return RpgpError(GFErrorCode::kIO);
+  if (auto err = archive.Pack(in_path, format); !err.Ok()) return err;
+  return encrypt(archive.Path());
+}
 
 }  // namespace
 
@@ -153,14 +187,17 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
 
 auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
-                        const QString& out_path, const GFOperationCallback& cb)
-    -> GFError {
+                        const QString& out_path, ArchiveFormat format,
+                        const GFOperationCallback& cb) -> GFError {
   RunGpgOperaAsync(
       ctx_.GetChannel(),
-      [ctx_ptr = &ctx_, keys, in_path, ascii,
-       out_path](const DataObjectPtr& data_object) -> GFError {
-        return EncryptFileRpgpImpl(*ctx_ptr, keys, in_path, ascii, out_path,
-                                   data_object);
+      [ctx_ptr = &ctx_, keys, in_path, ascii, out_path,
+       format](const DataObjectPtr& data_object) -> GFError {
+        return EncryptFolderAs(
+            in_path, out_path, format, [&](const QString& path) {
+              return EncryptFileRpgpImpl(*ctx_ptr, keys, path, ascii, out_path,
+                                         data_object);
+            });
       },
       cb, OpSupportTraits<DirEncryptOpTag>::kOpName,
       OpSupportTraits<DirEncryptOpTag>::Versions());
@@ -458,14 +495,18 @@ auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
                             const GpgAbstractKeyPtrList& enc_keys,
                             const GpgAbstractKeyPtrList& sign_keys,
                             const QString& in_path, bool ascii,
-                            const QString& out_path,
+                            const QString& out_path, ArchiveFormat format,
                             const GFOperationCallback& cb) -> GFError {
   RunGpgOperaAsync(
       ctx.GetChannel(),
-      [ctx_ptr = &ctx, enc_keys, sign_keys, in_path, ascii,
-       out_path](const DataObjectPtr& data_object) -> GFError {
-        return EncryptSignFileRpgpImpl(*ctx_ptr, enc_keys, sign_keys, in_path,
-                                       ascii, out_path, data_object);
+      [ctx_ptr = &ctx, enc_keys, sign_keys, in_path, ascii, out_path,
+       format](const DataObjectPtr& data_object) -> GFError {
+        return EncryptFolderAs(
+            in_path, out_path, format, [&](const QString& path) {
+              return EncryptSignFileRpgpImpl(*ctx_ptr, enc_keys, sign_keys,
+                                             path, ascii, out_path,
+                                             data_object);
+            });
       },
       cb, OpSupportTraits<DirEncryptSignOpTag>::kOpName,
       OpSupportTraits<DirEncryptSignOpTag>::Versions());
@@ -594,13 +635,17 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto EncryptSymmetricDirRpgpImpl(OpenPGPContext& ctx, const QString& in_path,
                                  bool ascii, const QString& out_path,
                                  const GFBuffer& passphrase,
+                                 ArchiveFormat format,
                                  const GFOperationCallback& cb) -> GFError {
   RunGpgOperaAsync(
       ctx.GetChannel(),
-      [ctx_ptr = &ctx, in_path, ascii, out_path,
-       passphrase](const DataObjectPtr& data_object) -> GFError {
-        return EncryptSymmetricFileRpgpImpl(*ctx_ptr, in_path, ascii, out_path,
-                                            passphrase, data_object);
+      [ctx_ptr = &ctx, in_path, ascii, out_path, passphrase,
+       format](const DataObjectPtr& data_object) -> GFError {
+        return EncryptFolderAs(
+            in_path, out_path, format, [&](const QString& path) {
+              return EncryptSymmetricFileRpgpImpl(
+                  *ctx_ptr, path, ascii, out_path, passphrase, data_object);
+            });
       },
       cb, OpSupportTraits<DirEncryptSymmetricOpTag>::kOpName,
       OpSupportTraits<DirEncryptSymmetricOpTag>::Versions());

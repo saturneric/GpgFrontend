@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/function/ArchiveFileOperator.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/typedef/GpgErrorTypedef.h"
 #include "core/typedef/GpgTypedef.h"
@@ -64,8 +65,8 @@ auto EncryptFileGnuPGImpl(OpenPGPContext& ctx_,
  */
 auto EncryptDirGnuPGImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
                          const QString& in_path, bool ascii,
-                         const QString& out_path, const GFOperationCallback& cb)
-    -> GpgError;
+                         const QString& out_path, ArchiveFormat format,
+                         const GFOperationCallback& cb) -> GpgError;
 
 /**
  * @brief Encrypt a file symmetrically.
@@ -100,6 +101,7 @@ auto EncryptSymmetricFileGnuPGImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto EncryptSymmetricDirGnuPGImpl(OpenPGPContext& ctx, const QString& in_path,
                                   bool ascii, const QString& out_path,
                                   const GFBuffer& passphrase,
+                                  ArchiveFormat format,
                                   const GFOperationCallback& cb) -> GpgError;
 
 /**
@@ -218,6 +220,6 @@ auto EncryptSignDirGnuPGImpl(OpenPGPContext& ctx,
                              const GpgAbstractKeyPtrList& keys,
                              const GpgAbstractKeyPtrList& signer_keys,
                              const QString& in_path, bool ascii,
-                             const QString& out_path,
+                             const QString& out_path, ArchiveFormat format,
                              const GFOperationCallback& cb) -> GpgError;
 }  // namespace GpgFrontend

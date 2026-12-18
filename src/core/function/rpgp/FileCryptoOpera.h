@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/function/ArchiveFileOperator.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/typedef/GpgTypedef.h"
 
@@ -67,8 +68,8 @@ auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
  */
 auto EncryptDirRpgpImpl(OpenPGPContext& ctx_, const GpgAbstractKeyPtrList& keys,
                         const QString& in_path, bool ascii,
-                        const QString& out_path, const GFOperationCallback& cb)
-    -> GFError;
+                        const QString& out_path, ArchiveFormat format,
+                        const GFOperationCallback& cb) -> GFError;
 
 /**
  * @brief Decrypt @p in_path into the file @p out_path.
@@ -170,7 +171,7 @@ auto EncryptSignDirRpgpImpl(OpenPGPContext& ctx,
                             const GpgAbstractKeyPtrList& enc_keys,
                             const GpgAbstractKeyPtrList& sign_keys,
                             const QString& in_path, bool ascii,
-                            const QString& out_path,
+                            const QString& out_path, ArchiveFormat format,
                             const GFOperationCallback& cb) -> GFError;
 
 /**
@@ -237,6 +238,7 @@ auto EncryptSymmetricFileRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
 auto EncryptSymmetricDirRpgpImpl(OpenPGPContext& ctx_, const QString& in_path,
                                  bool ascii, const QString& out_path,
                                  const GFBuffer& passphrase,
+                                 ArchiveFormat format,
                                  const GFOperationCallback& cb) -> GFError;
 
 }  // namespace GpgFrontend

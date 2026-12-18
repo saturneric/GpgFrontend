@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "core/function/ArchiveFileOperator.h"
 #include "core/typedef/CoreTypedef.h"
 #include "core/typedef/GpgTypedef.h"
 #include "shell/present/GpgOperaResult.h"
@@ -66,6 +67,8 @@ struct GF_UI_EXPORT GpgOperaContextBasement {
   // The password every symmetric encryption of a batch uses, asked for once
   // up front; empty lets each operation ask for its own.
   GFBuffer symmetric_passphrase;
+  // What a folder is packed into before it is encrypted.
+  ArchiveFormat archive_format = ArchiveFormat::kPAX_RESTRICTED;
   // Whether the operations may ask for a passphrase (decrypting, signing): a
   // batch of them runs its first one alone, so the answer is cached before
   // several ask at once.
