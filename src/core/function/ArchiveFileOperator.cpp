@@ -260,6 +260,14 @@ auto IsRefusedEntryType(mode_t filetype) -> bool {
   return filetype != AE_IFREG && filetype != AE_IFDIR && filetype != AE_IFLNK;
 }
 
+/// Whether libarchive's name for the zip entry it just read ("ZIP 2.0
+/// (deflation)") says it is stored or deflated: the two methods a folder's zip
+/// is written with, and the only ones read from one.
+auto IsPlainZipMethod(const char *format_name) -> bool {
+  const auto name = QByteArray(format_name == nullptr ? "" : format_name);
+  return name.endsWith("(uncompressed)") || name.endsWith("(deflation)");
+}
+
 /// The form two entry names share when one file system would store them as
 /// one file: case folded, Unicode-normalised (macOS does not tell NFC from
 /// NFD), and without the trailing periods and spaces Windows drops.
@@ -406,7 +414,7 @@ auto ArchiveExtractPolicy::DecryptedFolder(qint64 ciphertext_bytes)
   constexpr qint64 kRatio = 4096;
 
   ArchiveExtractPolicy p;
-  p.plain_tar_only = true;
+  p.folder_formats_only = true;
   const auto bytes = std::max<qint64>(ciphertext_bytes, 0);
   p.max_total_bytes = bytes > std::numeric_limits<qint64>::max() / kRatio
                           ? std::numeric_limits<qint64>::max()
@@ -1101,16 +1109,27 @@ auto ExtractArchiveSync(
   };
 
   // With no filter registered, only uncompressed input is read.
-  auto r = policy.plain_tar_only ? ARCHIVE_OK
-                                 : archive_read_support_filter_all(archive);
+  auto r = policy.folder_formats_only
+               ? ARCHIVE_OK
+               : archive_read_support_filter_all(archive);
   if (r != ARCHIVE_OK) {
     FLOG_W("archive_read_support_filter_all(), ret: %d, reason: %s", r,
            archive_error_string(archive));
     return fail(r);
   }
 
-  r = policy.plain_tar_only ? archive_read_support_format_tar(archive)
-                            : archive_read_support_format_all(archive);
+  if (policy.folder_formats_only) {
+    // A zip by its local headers only, as a pipe can be read: a file and a
+    // pipe then see the same entries. The central directory is a second
+    // account of the contents, which can disagree with the first and can
+    // point many entries at one stretch of compressed data.
+    r = archive_read_support_format_tar(archive);
+    if (r == ARCHIVE_OK) {
+      r = archive_read_support_format_zip_streamable(archive);
+    }
+  } else {
+    r = archive_read_support_format_all(archive);
+  }
   if (r != ARCHIVE_OK) {
     FLOG_W("archive_read_support_format_all(), ret: %d, reason: %s", r,
            archive_error_string(archive));
@@ -1229,9 +1248,32 @@ auto ExtractArchiveSync(
       break;
     }
 
+    // A zip is held to what the phone writes, which is all a zip of a folder
+    // needs: entries stored or deflated (each other method is a decompressor
+    // untrusted bytes would reach), none encrypted, every name UTF-8 and
+    // given once, no two that one filesystem would store as one file.
+    const bool strict_zip = policy.folder_formats_only &&
+                            (archive_format(archive) &
+                             ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_ZIP;
+    if (strict_zip && archive_entry_is_encrypted(entry) != 0) {
+      FLOG_W("refusing archive entry: it is encrypted");
+      note(ArchiveRefusal::kUNSUPPORTED, "an entry in it is encrypted");
+      ret = -1;
+      break;
+    }
+    if (strict_zip && !IsPlainZipMethod(archive_format_name(archive))) {
+      FLOG_W("refusing archive entry: compressed as %s",
+             archive_format_name(archive));
+      note(ArchiveRefusal::kUNSUPPORTED,
+           QString("an entry in it is compressed in a way never read (%1)")
+               .arg(QString::fromUtf8(archive_format_name(archive))));
+      ret = -1;
+      break;
+    }
+
 #ifndef Q_OS_WINDOWS
     const auto *raw_path_name = archive_entry_pathname(entry);
-    if (policy.require_utf8_paths) {
+    if (policy.require_utf8_paths || strict_zip) {
       // Decoding never fails on its own -- a bad sequence becomes U+FFFD,
       // so two different entries can arrive as one string. A stateless
       // decoder is the only thing here that can tell the difference.
@@ -1266,6 +1308,13 @@ auto ExtractArchiveSync(
     QString relative_path;
     const auto verdict =
         ValidateArchiveEntryPath(path_name, policy, relative_path);
+    // The folder the archive is the root of ("./", as the tar crate and
+    // `tar -C dir .` write it): it is the destination itself, so there is
+    // nothing to make. Only a folder; anything else named so is refused.
+    if (verdict == ArchiveEntryVerdict::kREJECT_EMPTY && !path_name.isEmpty() &&
+        archive_entry_filetype(entry) == AE_IFDIR) {
+      continue;
+    }
     if (verdict != ArchiveEntryVerdict::kACCEPT) {
       FLOG_W("refusing archive entry '%s': %s", qPrintable(path_name),
              ArchiveEntryVerdictToString(verdict));
@@ -1277,7 +1326,7 @@ auto ExtractArchiveSync(
       break;
     }
 
-    if (policy.reject_duplicate_paths) {
+    if (policy.reject_duplicate_paths || strict_zip) {
       if (seen_paths.contains(relative_path)) {
         FLOG_W("refusing archive entry '%s': named twice",
                qPrintable(relative_path));
@@ -1288,7 +1337,7 @@ auto ExtractArchiveSync(
       }
       seen_paths.insert(relative_path);
     }
-    if (policy.reject_case_colliding_paths) {
+    if (policy.reject_case_colliding_paths || strict_zip) {
       const auto folded = CollisionKey(relative_path);
       if (seen_paths_folded.contains(folded)) {
         FLOG_W(

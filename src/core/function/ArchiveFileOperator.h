@@ -175,11 +175,19 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
   qint64 max_compression_ratio = -1;
 
   /**
-   * @brief Read an uncompressed tar only: no decompression filter, no other
-   * format. Each filter and format is a decompressor or parser that untrusted
-   * bytes would reach, and a filter turns a few bytes into gigabytes.
+   * @brief Read the two containers a folder is packed into only: an
+   * uncompressed tar or a zip, and no decompression filter. Each filter and
+   * format is a decompressor or parser that untrusted bytes would reach, and
+   * a filter turns a few bytes into gigabytes.
+   *
+   * A zip carries what a tar cannot, so it is held to more: read by its local
+   * headers alone (a second account of the contents, the central directory,
+   * is never consulted); each entry stored or deflated, never encrypted;
+   * names valid UTF-8, none given twice, none two that one file system
+   * stores as one file. Its deflate is bounded by the size limits, counted
+   * on what is written.
    */
-  bool plain_tar_only = false;
+  bool folder_formats_only = false;
 
   /**
    * @brief Asked as file data is written to the destination, with the bytes
@@ -203,10 +211,11 @@ struct GF_CORE_EXPORT ArchiveExtractPolicy {
    * @brief The policy for a folder decrypted from a message, which whoever
    * encrypted it chose.
    *
-   * Folders are encrypted as an uncompressed tar, so nothing else is read.
-   * OpenPGP's own compression is undone by the engine before the tar is seen,
-   * so the files may hold at most 4096 times @p ciphertext_bytes, and never
-   * less than 4 GiB: the bound the rPGP engine puts on what it decompresses.
+   * Folders are encrypted as an uncompressed tar, or as a zip on the phone,
+   * so nothing else is read. OpenPGP's own compression is undone by the engine
+   * before the archive is seen, so the files may hold at most 4096 times
+   * @p ciphertext_bytes, and never less than 4 GiB: the bound the rPGP engine
+   * puts on what it decompresses.
    *
    * @param ciphertext_bytes size of the encrypted file
    */

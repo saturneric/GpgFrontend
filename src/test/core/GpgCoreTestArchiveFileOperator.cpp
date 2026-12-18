@@ -1333,11 +1333,12 @@ TEST(ArchiveZipTest, ACompressionBombIsRefusedByRatio) {
   EXPECT_NE(WalkWithPolicy(gz, generous), 0U);
 }
 
-// A folder decrypted from a message is an uncompressed tar, as every engine
-// writes one. Its sender chose the bytes: a decompression filter would turn a
-// small message into a full disk, so only a plain tar is read, and the files
-// may hold no more than the rPGP engine would decompress from it.
-TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOnly) {
+// A folder decrypted from a message is an uncompressed tar, as the desktop
+// writes one, or a zip, as the phone does. Its sender chose the bytes: a
+// decompression filter would turn a small message into a full disk, so no
+// filter is read, and the files may hold no more than the rPGP engine would
+// decompress from it.
+TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOrZip) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
   const QList<QPair<QString, QByteArray>> members = {
@@ -1345,7 +1346,7 @@ TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOnly) {
 
   constexpr qint64 kGiB = 1024LL * 1024 * 1024;
   const auto policy = GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024);
-  EXPECT_TRUE(policy.plain_tar_only);
+  EXPECT_TRUE(policy.folder_formats_only);
   EXPECT_EQ(policy.max_total_bytes, 4 * kGiB);
   const auto large =
       GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(8 * kGiB);
@@ -1364,14 +1365,187 @@ TEST(ArchiveZipTest, ADecryptedFolderIsAPlainTarOnly) {
             0U);
   EXPECT_NE(WalkWithPolicy(gz, policy), 0U);
 
+  // The phone's zip, its entries deflated.
   const auto zip = dir.path() + "/packed.zip";
-  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kZIP, zip));
-  EXPECT_NE(WalkWithPolicy(zip, policy), 0U);
+  ASSERT_TRUE(PackMembers(members, GpgFrontend::ArchiveFormat::kZIP, zip,
+                          GpgFrontend::ArchiveCompression::kDEFLATE));
+  EXPECT_EQ(WalkWithPolicy(zip, policy), 0U);
 
-  // A plain tar with more file data than allowed is refused as it streams.
+  // Either one with more file data than allowed is refused as it streams:
+  // for the zip, what it inflates to is counted, not what it says.
   auto small = policy;
   small.max_total_bytes = 1024;
   EXPECT_NE(WalkWithPolicy(tar, small), 0U);
+  EXPECT_NE(WalkWithPolicy(zip, small), 0U);
+}
+
+namespace {
+
+/// The CRC-32 a zip records for @p data.
+auto ZipCrc32(const QByteArray& data) -> quint32 {
+  quint32 crc = 0xFFFFFFFFU;
+  for (const auto byte : data) {
+    crc ^= static_cast<quint8>(byte);
+    for (int bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ (0xEDB88320U & (0U - (crc & 1U)));
+    }
+  }
+  return ~crc;
+}
+
+/// A zip of one entry stored as given, written by hand: what no zip writer
+/// here produces (another method, an encrypted entry) can be tried. Local
+/// header and end record only, as a streamed zip is read.
+auto HandMadeZip(const QString& path, const QByteArray& name,
+                 const QByteArray& data, quint16 method, quint16 flags)
+    -> bool {
+  QByteArray zip;
+  const auto u16 = [&zip](quint16 v) {
+    zip.append(static_cast<char>(v & 0xFF));
+    zip.append(static_cast<char>(v >> 8));
+  };
+  const auto u32 = [&](quint32 v) {
+    u16(static_cast<quint16>(v & 0xFFFF));
+    u16(static_cast<quint16>(v >> 16));
+  };
+  u32(0x04034B50U);  // local file header
+  u16(20);           // version needed
+  u16(flags);
+  u16(method);
+  u16(0);  // time
+  u16(0);  // date
+  u32(ZipCrc32(data));
+  u32(static_cast<quint32>(data.size()));
+  u32(static_cast<quint32>(data.size()));
+  u16(static_cast<quint16>(name.size()));
+  u16(0);  // extra length
+  zip.append(name);
+  zip.append(data);
+  u32(0x06054B50U);  // end of central directory, empty
+  zip.append(QByteArray(18, '\0'));
+
+  QFile out(path);
+  return out.open(QIODevice::WriteOnly) && out.write(zip) == zip.size();
+}
+
+auto ExtractRefusal(const QString& archive) -> GpgFrontend::ArchiveRefusal {
+  QTemporaryDir out;
+  auto refusal = GpgFrontend::ArchiveRefusal::kNONE;
+  QString reason;
+  if (GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+          archive, out.path() + "/x",
+          GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024), {}, {},
+          &reason, &refusal) == 0) {
+    return GpgFrontend::ArchiveRefusal::kNONE;
+  }
+  return refusal == GpgFrontend::ArchiveRefusal::kNONE
+             ? GpgFrontend::ArchiveRefusal::kUNREADABLE
+             : refusal;
+}
+
+}  // namespace
+
+// A zip carries what a tar cannot: other compression methods, encryption, a
+// name twice. A decrypted folder's zip is held to what the phone writes.
+TEST(ArchiveZipTest, ADecryptedFolderZipIsHeldToWhatThePhoneWrites) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  using GpgFrontend::ArchiveRefusal;
+
+  // Stored, as written by hand: read.
+  const auto stored = dir.path() + "/stored.zip";
+  ASSERT_TRUE(HandMadeZip(stored, "a.txt", "alpha", 0, 0));
+  EXPECT_EQ(ExtractRefusal(stored), ArchiveRefusal::kNONE);
+
+  // Another method (bzip2) is never handed to its decompressor.
+  const auto bzip2 = dir.path() + "/bzip2.zip";
+  ASSERT_TRUE(HandMadeZip(bzip2, "a.txt", "alpha", 12, 0));
+  EXPECT_EQ(ExtractRefusal(bzip2), ArchiveRefusal::kUNSUPPORTED);
+
+  // Nor is an encrypted entry.
+  const auto encrypted = dir.path() + "/encrypted.zip";
+  ASSERT_TRUE(HandMadeZip(encrypted, "a.txt", "alpha", 0, 0x0001));
+  EXPECT_EQ(ExtractRefusal(encrypted), ArchiveRefusal::kUNSUPPORTED);
+
+  // A name twice, and two names one file system stores as one file.
+  const auto twice = dir.path() + "/twice.zip";
+  ASSERT_TRUE(PackMembers({{"a.txt", "one"}, {"a.txt", "two"}},
+                          GpgFrontend::ArchiveFormat::kZIP, twice,
+                          GpgFrontend::ArchiveCompression::kDEFLATE));
+  EXPECT_EQ(ExtractRefusal(twice), ArchiveRefusal::kNAME_TWICE);
+  const auto cased = dir.path() + "/cased.zip";
+  ASSERT_TRUE(PackMembers({{"A.txt", "one"}, {"a.txt", "two"}},
+                          GpgFrontend::ArchiveFormat::kZIP, cased,
+                          GpgFrontend::ArchiveCompression::kDEFLATE));
+  EXPECT_EQ(ExtractRefusal(cased), ArchiveRefusal::kNAME_TWICE);
+
+  // A tar keeps its own rules: the same names twice are a tar's to overwrite.
+  const auto tar_twice = dir.path() + "/twice.tar";
+  ASSERT_TRUE(PackMembers({{"a.txt", "one"}, {"a.txt", "two"}},
+                          GpgFrontend::ArchiveFormat::kPAX_RESTRICTED,
+                          tar_twice));
+  EXPECT_EQ(ExtractRefusal(tar_twice), ArchiveRefusal::kNONE);
+}
+
+// The tar crate, which the rPGP engine packed folders with, and `tar -C dir .`
+// both start with "./", the folder itself. It is the destination, so there is
+// nothing to make; only a folder may be named so.
+TEST(ArchiveZipTest, TheRootFolderEntryIsTheDestination) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+
+  const auto pack = [](const QString& path, bool root_is_folder) {
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly)) return false;
+    int next = 0;
+    return GpgFrontend::ArchiveFileOperator::NewArchiveFromMembersToSink(
+               [&](GpgFrontend::ArchiveMemberEntry& entry) {
+                 switch (next++) {
+                   case 0:
+                     entry.relative_path = "./";
+                     if (root_is_folder) {
+                       entry.directory = true;
+                     } else {
+                       entry.bytes = GpgFrontend::GFBuffer(QByteArray("x"));
+                     }
+                     return true;
+                   case 1:
+                     entry.relative_path = "./a.txt";
+                     entry.bytes = GpgFrontend::GFBuffer(QByteArray("alpha"));
+                     return true;
+                   default:
+                     return false;
+                 }
+               },
+               [&](const char* data, qint64 size) {
+                 return out.write(data, size) == size;
+               },
+               GpgFrontend::ArchiveCompression::kNONE,
+               GpgFrontend::ArchiveFormat::kPAX_RESTRICTED) == 0 &&
+           out.flush();
+  };
+
+  const auto tar = dir.path() + "/rooted.tar";
+  ASSERT_TRUE(pack(tar, true));
+  for (const auto& policy :
+       {GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024),
+        GpgFrontend::ArchiveExtractPolicy::Strict()}) {
+    QTemporaryDir out;
+    ASSERT_TRUE(out.isValid());
+    EXPECT_EQ(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                  tar, out.path() + "/x", policy),
+              0U);
+    EXPECT_TRUE(QFile::exists(out.path() + "/x/a.txt"));
+  }
+
+  const auto file_root = dir.path() + "/file-root.tar";
+  ASSERT_TRUE(pack(file_root, false));
+  QTemporaryDir out;
+  ASSERT_TRUE(out.isValid());
+  EXPECT_NE(GpgFrontend::ArchiveFileOperator::ExtractArchiveFromFileSync(
+                file_root, out.path() + "/x",
+                GpgFrontend::ArchiveExtractPolicy::DecryptedFolder(1024)),
+            0U);
 }
 
 TEST(ArchiveZipTest, NamesOneFileSystemStoresAsOneFileCollide) {

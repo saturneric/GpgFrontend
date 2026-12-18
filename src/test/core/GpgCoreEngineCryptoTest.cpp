@@ -47,6 +47,7 @@
 #include "core/function/gpg/GpgContext.h"
 #endif
 #include "core//function/openpgp/FileCryptoOperation.h"
+#include "core/function/ArchiveFileOperator.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGenerationOperation.h"
@@ -1105,6 +1106,96 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveOfNonArchiveFails) {
   }
   EXPECT_LT(AnalyseDecrypt(Channel(), decrypt_err, decrypt_result).status, 0);
   EXPECT_TRUE(ReadTree(out_dir).isEmpty());
+
+  DeleteKey(key);
+}
+
+// A folder the phone encrypted: packed as a zip, its entries deflated, then
+// encrypted as any file and named x.zip.gpg. The desktop unpacks it on every
+// engine, empty folders and all, and refuses one whose entry leaves the folder
+// without writing anything.
+TEST_P(GpgCoreEngineTest, DecryptArchiveOfAPhoneZipFolder) {
+  auto key = GenerateFullKey("phone-zip");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+
+  // As src/mob/files/FolderArchive.cpp packs one.
+  const auto pack = [](const QString& zip_path,
+                       const QList<QPair<QString, QByteArray>>& members,
+                       const QStringList& folders) -> bool {
+    QFile out(zip_path);
+    if (!out.open(QIODevice::WriteOnly)) return false;
+    qsizetype next = 0;
+    const auto status = ArchiveFileOperator::NewArchiveFromMembersToSink(
+        [&](ArchiveMemberEntry& entry) {
+          if (next < folders.size()) {
+            entry.relative_path = folders.at(next++);
+            entry.directory = true;
+            return true;
+          }
+          const auto file = next - folders.size();
+          if (file >= members.size()) return false;
+          ++next;
+          entry.relative_path = members.at(file).first;
+          entry.bytes = GFBuffer(members.at(file).second);
+          return true;
+        },
+        [&](const char* data, qint64 size) {
+          return out.write(data, size) == size;
+        },
+        ArchiveCompression::kDEFLATE, ArchiveFormat::kZIP);
+    return status == 0 && out.flush();
+  };
+  const auto encrypt = [&](const QString& in_path, const QString& out_path) {
+    const auto [err, object] =
+        FileCryptoOperation::GetInstance(Channel()).EncryptFileSync(
+            {key}, in_path, false, out_path);
+    return err.Ok();
+  };
+  const auto decrypt = [&](const QString& in_path, const QString& out_dir) {
+    return RunOperationWithin(
+        [&](const GFOperationCallback& done) {
+          FileCryptoOperation::GetInstance(Channel()).DecryptArchive(
+              in_path, out_dir, done);
+        },
+        10000);
+  };
+
+  const QMap<QString, QByteArray> files = {
+      {"top.txt", "top level"},
+      {"sub/b.bin", QByteArray(64 * 1024, '\x07')},
+      {"sub/deeper/c.txt", "nested two levels down"},
+      {QString::fromUtf8("sub/caf\xc3\xa9.txt"), "a UTF-8 name"},
+  };
+  QList<QPair<QString, QByteArray>> members;
+  for (auto it = files.cbegin(); it != files.cend(); ++it) {
+    members.append({it.key(), it.value()});
+  }
+  const auto zip_path = work_dir.filePath("photos.zip");
+  ASSERT_TRUE(pack(zip_path, members, {"empty"}));
+  const auto cipher_path = work_dir.filePath("photos.zip.gpg");
+  ASSERT_TRUE(encrypt(zip_path, cipher_path));
+
+  const auto out_dir = work_dir.filePath("out");
+  ASSERT_TRUE(QDir().mkpath(out_dir));
+  const auto [decrypt_err, decrypt_object] = decrypt(cipher_path, out_dir);
+  ASSERT_TRUE(decrypt_err.Ok());
+  EXPECT_EQ(ReadTree(out_dir), files);
+  EXPECT_TRUE(QFileInfo(out_dir + "/empty").isDir());
+
+  // An entry that climbs out of the folder fails the whole archive.
+  const auto evil_zip = work_dir.filePath("evil.zip");
+  ASSERT_TRUE(pack(evil_zip,
+                   {{"fine.txt", "fine"}, {"../escaped.txt", "outside"}}, {}));
+  const auto evil_cipher = work_dir.filePath("evil.zip.gpg");
+  ASSERT_TRUE(encrypt(evil_zip, evil_cipher));
+  const auto evil_out = work_dir.filePath("nest/evil");
+  ASSERT_TRUE(QDir().mkpath(evil_out));
+  const auto [evil_err, evil_object] = decrypt(evil_cipher, evil_out);
+  EXPECT_FALSE(evil_err.Ok());
+  EXPECT_FALSE(QFile::exists(work_dir.filePath("nest/escaped.txt")));
 
   DeleteKey(key);
 }

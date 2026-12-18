@@ -29,6 +29,7 @@
 #include "FileCryptoOpera.h"
 
 #include "core/GFCoreRust.h"
+#include "core/function/ArchiveFileOperator.h"
 #include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
 #include "core/function/rpgp/KeyStorage.h"
@@ -46,6 +47,51 @@
 #include "utils/GpgUtils.h"
 
 namespace GpgFrontend {
+
+namespace {
+/// A folder archive decrypted as a file, waiting to be unpacked: it is
+/// decrypted into a private directory beside the destination, which goes with
+/// this object on every path.
+///
+/// Unpacked as the phone unpacks one, by libarchive under the policy GnuPG's
+/// streamed extraction uses, so a tar from the desktop and a zip from the
+/// phone are told apart by their bytes and held to the same limits.
+class StagedFolderArchive {
+ public:
+  explicit StagedFolderArchive(const QString& out_path)
+      : dir_(QDir(QFileInfo(out_path).absolutePath())
+                 .filePath(u".gf-archive-XXXXXX"_s)) {}
+
+  /// Whether the private directory could be made.
+  [[nodiscard]] auto Ok() const -> bool { return dir_.isValid(); }
+
+  /// Where the engine writes the decrypted archive.
+  [[nodiscard]] auto Path() const -> QString {
+    return dir_.filePath(u"archive"_s);
+  }
+
+  /// Unpack it into @p out_path; @p in_path is the encrypted file, whose size
+  /// bounds what the archive may unpack to. On failure @p detail says why,
+  /// for the log.
+  auto Unpack(const QString& in_path, const QString& out_path,
+              QString& detail) const -> GFError {
+    QString reason;
+    const auto policy =
+        ArchiveExtractPolicy::DecryptedFolder(QFileInfo(in_path).size());
+    if (ArchiveFileOperator::ExtractArchiveFromFileSync(
+            Path(), out_path, policy, {}, {}, &reason) != 0) {
+      LOG_W() << "the decrypted folder archive was refused:" << reason;
+      detail = u"decrypted data is not a valid archive: "_s + reason;
+      return RpgpError(GFErrorCode::kINVALID_DATA);
+    }
+    return {};
+  }
+
+ private:
+  QTemporaryDir dir_;
+};
+
+}  // namespace
 
 auto EncryptFileRpgpImpl(OpenPGPContext& ctx_,
                          const GpgAbstractKeyPtrList& keys,
@@ -168,26 +214,30 @@ auto DecryptFileGeneralRpgpImpl(OpenPGPContext& ctx_, bool is_archive,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
+  // A folder archive is decrypted as a file first, then unpacked.
+  std::optional<StagedFolderArchive> archive;
+  if (is_archive) {
+    archive.emplace(out_path);
+    if (!archive->Ok()) {
+      LOG_E() << "cannot stage the decrypted archive beside:" << out_path;
+      return RpgpError(GFErrorCode::kIO);
+    }
+  }
+
   auto in_file_path_utf8 = in_path.toUtf8();
-  auto out_file_path_utf8 = out_path.toUtf8();
+  auto out_file_path_utf8 = (archive ? archive->Path() : out_path).toUtf8();
 
   RustDecryptResult decrypt_result;
-  Rust::GfrStatus err;
-
-  if (is_archive) {
-    err = Rust::gfr_crypto_decrypt_archive(
-        ctx_.GetChannel(), in_file_path_utf8.constData(),
-        out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, key_db.data(), decrypt_result.Out());
-  } else {
-    err = Rust::gfr_crypto_decrypt_file(
-        ctx_.GetChannel(), in_file_path_utf8.constData(),
-        out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, key_db.data(), decrypt_result.Out());
-  }
+  const auto err = Rust::gfr_crypto_decrypt_file(
+      ctx_.GetChannel(), in_file_path_utf8.constData(),
+      out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
+      FetchPasswordCallback, key_db.data(), decrypt_result.Out());
 
   auto [gf_err, result] = HandleDecryptResult(
       *key_db, ReadRecipientSniffWindow(err, in_path), err, *decrypt_result);
+  if (archive && gf_err.Ok()) {
+    gf_err = archive->Unpack(in_path, out_path, result.error_detail);
+  }
 
   data_object->Swap({GpgDecryptResult(result)});
   return gf_err;
@@ -434,25 +484,25 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
     return RpgpError(GFErrorCode::kGENERAL);
   }
 
-  auto in_file_path_utf8 = in_path.toUtf8();
-  auto out_file_path_utf8 = out_path.toUtf8();
-
-  Rust::GfrStatus err;
-  RustDecryptAndVerifyResult decrypt_verify_result;
-
+  // A folder archive is decrypted as a file first, then unpacked.
+  std::optional<StagedFolderArchive> archive;
   if (is_archive) {
-    err = Rust::gfr_crypto_decrypt_and_verify_archive(
-        ctx.GetChannel(), in_file_path_utf8.constData(),
-        out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, FetchPublicKeyCallback, key_db.data(),
-        decrypt_verify_result.Out());
-  } else {
-    err = Rust::gfr_crypto_decrypt_and_verify_file(
-        ctx.GetChannel(), in_file_path_utf8.constData(),
-        out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
-        FetchPasswordCallback, FetchPublicKeyCallback, key_db.data(),
-        decrypt_verify_result.Out());
+    archive.emplace(out_path);
+    if (!archive->Ok()) {
+      LOG_E() << "cannot stage the decrypted archive beside:" << out_path;
+      return RpgpError(GFErrorCode::kIO);
+    }
   }
+
+  auto in_file_path_utf8 = in_path.toUtf8();
+  auto out_file_path_utf8 = (archive ? archive->Path() : out_path).toUtf8();
+
+  RustDecryptAndVerifyResult decrypt_verify_result;
+  const auto err = Rust::gfr_crypto_decrypt_and_verify_file(
+      ctx.GetChannel(), in_file_path_utf8.constData(),
+      out_file_path_utf8.constData(), false, FetchSecretKeyCallback,
+      FetchPasswordCallback, FetchPublicKeyCallback, key_db.data(),
+      decrypt_verify_result.Out());
 
   auto [gf_err, decrypt_result] =
       HandleDecryptResult(*key_db, ReadRecipientSniffWindow(err, in_path), err,
@@ -465,6 +515,10 @@ auto DecryptVerifyFileGeneralRpgpImpl(OpenPGPContext& ctx, bool is_archive,
   auto [gf_err_2, verify_result] = HandleVerifyResult(
       err,
       Rust::GfrVerifyResultC{.meta = decrypt_verify_result->verify_meta});
+
+  if (archive && gf_err.Ok()) {
+    gf_err = archive->Unpack(in_path, out_path, decrypt_result.error_detail);
+  }
 
   // Both halves share one engine status, and the first handler drained the
   // engine's error detail; hand the same reason to the second.
