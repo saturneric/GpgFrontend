@@ -4364,6 +4364,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Ergebnisse der Dateien eines Ordners</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Archiv für verschlüsselte Ordner</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7905,6 +7910,16 @@ This will result in the loss of all cached form positions, statuses, key servers
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Wohin die Ergebnisse gehen, wenn Sie einen Ordner entschlüsseln, signieren oder prüfen oder Datei für Datei verschlüsseln. Ein neuer Ordner daneben wird nach dem Vorgang benannt, etwa „Fotos (verschlüsselt)“. Eine Datei, die Sie selbst gewählt haben, erhält ihr Ergebnis immer daneben.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Archiv für verschlüsselte Ordner:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>Worin ein Ordner gepackt wird, bevor er verschlüsselt wird. Beide lassen sich hier und auf dem Telefon öffnen; ältere Versionen öffnen nur TAR.</translation>
     </message>
 </context>
 <context>
@@ -16774,6 +16789,11 @@ Möchten Sie diese Schlüssel vom Schlüsselserver abrufen</translation>
         <translation>Einen Texteditor oder Dateibereich öffnen</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Neuen Tab öffnen</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>Importieren</translation>
@@ -24514,6 +24534,16 @@ Im Browser öffnen?</translation>
         <translation>Sie können den Schlüsselbund entsperren und die Anwendung neu starten. Alternativ können Sie den Schlüssel zurücksetzen, damit die Anwendung startet, aber alles, was sie zuvor verschlüsselt hat, wird dauerhaft unlesbar.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Das Geheimnis befindet sich nicht mehr im System-Schlüsselbund. Dies bedeutet normalerweise, dass der Schlüsselbund zurückgesetzt wurde oder dass dieses Profil von einem anderen Computer oder Benutzerkonto kopiert wurde.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Ein Zurücksetzen des Schlüssels ermöglicht den Start der Anwendung, aber alles, was zuvor verschlüsselt wurde, wird dauerhaft unlesbar.</translation>
+    </message>
+    <message>
         <source>Keychain backend: %1</source>
         <translation type="vanished">Schlüsselbund-Backend: %1</translation>
     </message>
@@ -26198,6 +26228,11 @@ Der Link wurde in die Zwischenablage kopiert:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Es verwies auf Schlüssel außerhalb des Profils, die nicht mitwandern. Verorten Sie es irgendwo auf diesem Computer, um es zu verwenden.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Es verwies auf Schlüssel außerhalb des Profils, die auf dem anderen Gerät bleiben.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>

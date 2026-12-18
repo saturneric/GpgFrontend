@@ -4345,6 +4345,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Bir klasördeki dosyaların sonuçları</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Şifrelenmiş klasörler için arşiv</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7664,6 +7669,16 @@ Bu, önbelleğe alınmış tüm form konumlarının, durumların, anahtar sunucu
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Bir klasörün şifresini çözdüğünüzde, onu imzaladığınızda, doğruladığınızda veya dosya dosya şifrelediğinizde sonuçların nereye gideceği. Yanındaki yeni klasör, yapılan işleme göre adlandırılır, örneğin &quot;Fotoğraflar (şifreli)&quot;. Doğrudan seçtiğiniz bir dosyanın sonucu her zaman yanına kaydedilir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Şifrelenmiş klasörler için arşiv:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>Bir klasörün şifrelenmeden önce paketlendiği biçim. Her ikisi de burada ve telefonda açılır; eski sürümler yalnızca TAR açar.</translation>
     </message>
 </context>
 <context>
@@ -16124,6 +16139,11 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <translation>Bir metin düzenleyici veya dosya paneli aç</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Yeni bir sekme aç</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>İçe aktar</translation>
@@ -23998,6 +24018,16 @@ Bağlantı panonuza kopyalandı:
         <translation>Anahtar zincirinin kilidini açıp uygulamayı yeniden başlatabilirsiniz. Bunun yerine anahtarı sıfırlamak uygulamanın başlamasını sağlar, ancak daha önce şifrelediği her şey kalıcı olarak okunamaz hale gelir.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Sır artık sistem anahtar zincirinde değil. Bu genellikle anahtar zincirinin sıfırlandığı veya bu profilin başka bir bilgisayardan ya da kullanıcı hesabından kopyalandığı anlamına gelir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Anahtarı sıfırlamak uygulamanın başlamasını sağlar, ancak daha önce şifrelediği her şey kalıcı olarak okunamaz hale gelir.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="233"/>
         <source>Reset Secure Key</source>
         <translation>Güvenli anahtarı sıfırla</translation>
@@ -24646,6 +24676,11 @@ Bağlantı panonuza kopyalandı:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Profilin dışında tutulan ve birlikte taşınmayan anahtarları gösteriyordu. Kullanmak için onu bu bilgisayarda bir yere yöneltin.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Profilin dışında tutulan ve diğer cihazda kalan anahtarları gösteriyordu.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="202"/>

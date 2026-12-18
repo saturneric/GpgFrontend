@@ -3977,6 +3977,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -6934,6 +6939,16 @@ This will result in the loss of all cached form positions, statuses, key servers
     <message>
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -13982,6 +13997,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation type="unfinished"></translation>
@@ -20586,6 +20606,16 @@ Open it in your browser?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="197"/>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="232"/>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="259"/>
@@ -22030,6 +22060,11 @@ The link has been copied to your clipboard:
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -4364,6 +4364,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Résultats des fichiers d&apos;un dossier</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Archive pour les dossiers chiffrés</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7906,6 +7911,16 @@ Cela entraînera la perte de toutes les positions de formulaires mises en cache,
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Où vont les résultats lorsque vous déchiffrez, signez ou vérifiez un dossier, ou le chiffrez fichier par fichier. Un nouveau dossier à côté porte le nom de l&apos;opération, par exemple « Photos (chiffré) ». Un fichier que vous avez choisi lui-même reçoit toujours son résultat à côté de lui.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Archive pour les dossiers chiffrés :</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>Ce dans quoi un dossier est emballé avant d'être chiffré. Les deux s'ouvrent ici et sur le téléphone ; les anciennes versions n'ouvrent que TAR.</translation>
     </message>
 </context>
 <context>
@@ -16775,6 +16790,11 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <translation>Ouvrir un éditeur de texte ou un panneau de fichiers</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Ouvrir un nouvel onglet</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>Importer</translation>
@@ -24515,6 +24535,16 @@ L&apos;ouvrir dans votre navigateur ?</translation>
         <translation>Vous pouvez déverrouiller le trousseau et redémarrer l&apos;application. Réinitialiser la clé permet à l&apos;application de démarrer, mais tout ce qu&apos;elle a précédemment chiffré devient définitivement illisible.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Le secret ne se trouve plus dans le trousseau système. Cela signifie généralement que le trousseau a été réinitialisé, ou que ce profil a été copié depuis un autre ordinateur ou compte utilisateur.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Réinitialiser la clé permet à l&apos;application de démarrer, mais tout ce qu&apos;elle a chiffré auparavant devient définitivement illisible.</translation>
+    </message>
+    <message>
         <source>Keychain backend: %1</source>
         <translation type="vanished">Backend du trousseau : %1</translation>
     </message>
@@ -26199,6 +26229,11 @@ Le lien a été copié dans votre presse-papiers :
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Il pointait vers des clés conservées en dehors du profil, qui ne voyagent pas. Pointez-le vers un emplacement sur cet ordinateur pour l&apos;utiliser.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Il pointait vers des clés conservées en dehors du profil, qui restent sur l&apos;autre appareil.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>
