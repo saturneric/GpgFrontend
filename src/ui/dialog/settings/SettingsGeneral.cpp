@@ -117,6 +117,12 @@ GeneralTab::GeneralTab(QWidget* parent)
 
   ui_->parallelFilesLabel->setText(tr("Files processed at the same time:"));
   ui_->parallelFilesSpinBox->setSpecialValueText(tr("Auto"));
+  // Laid out for its numbers before "Auto" (longer in most languages) is set,
+  // the box keeps that width, and even "Auto" fills it to the last pixel in
+  // some styles: room for the text and a character to spare either side.
+  ui_->parallelFilesSpinBox->setMinimumWidth(
+      ui_->parallelFilesSpinBox->sizeHint().width() +
+      (2 * ui_->parallelFilesSpinBox->fontMetrics().averageCharWidth()));
   ui_->parallelFilesSpinBox->setToolTip(
       tr("How many files of a batch are worked on at once. Auto uses about "
          "half of this computer's processor cores; 1 works on one file at a "
