@@ -4379,6 +4379,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Результаты файлов папки</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Архив для зашифрованных папок</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7936,6 +7941,16 @@ This will result in the loss of all cached form positions, statuses, key servers
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Куда помещаются результаты, когда вы расшифровываете, подписываете или проверяете папку либо шифруете её по файлам. Новая папка рядом называется по выполненной операции, например «Фото (зашифровано)». Файл, выбранный вами напрямую, всегда получает результат рядом с собой.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Архив для зашифрованных папок:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>Во что упаковывается папка перед шифрованием. Оба формата открываются здесь и на телефоне; старые версии открывают только TAR.</translation>
     </message>
 </context>
 <context>
@@ -16783,6 +16798,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation>Открыть текстовый редактор или панель файлов</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Открыть новую вкладку</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>Импорт</translation>
@@ -24610,6 +24630,16 @@ Open it in your browser?</source>
         <translation>Вы можете разблокировать связку ключей и запустить приложение снова. Сброс ключа вместо этого позволит приложению запуститься, но всё, что оно ранее зашифровало, станет навсегда нечитаемым.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Секрет больше не находится в системной связке ключей. Обычно это означает, что связка ключей была сброшена или этот профиль был скопирован с другого компьютера или учётной записи.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Сброс ключа позволяет запустить приложение, но всё, что было ранее зашифровано, станет навсегда нечитаемым.</translation>
+    </message>
+    <message>
         <source>Keychain backend: %1</source>
         <translation type="vanished">Бэкенд связки ключей: %1</translation>
     </message>
@@ -26294,6 +26324,11 @@ The link has been copied to your clipboard:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Он указывал на ключи, хранящиеся вне профиля, которые не переносятся. Укажите на него где-нибудь на этом компьютере, чтобы использовать его.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Он указывал на ключи, хранящиеся вне профиля, которые остаются на другом устройстве.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>

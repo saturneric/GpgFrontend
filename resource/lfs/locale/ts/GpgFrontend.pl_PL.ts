@@ -4375,6 +4375,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Wyniki plików z folderu</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Archiwum dla zaszyfrowanych folderów</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7760,6 +7765,16 @@ Spowoduje to utratę wszystkich zapamiętanych pozycji okien, statusów, serwer�
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Gdzie trafiają wyniki przy odszyfrowywaniu, podpisywaniu lub weryfikowaniu folderu albo szyfrowaniu go plik po pliku. Nowy folder obok otrzymuje nazwę od wykonanej operacji, np. „Zdjęcia (zaszyfrowane)”. Plik wybrany bezpośrednio zawsze otrzymuje wynik obok siebie.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Archiwum dla zaszyfrowanych folderów:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>Do czego folder jest pakowany przed zaszyfrowaniem. Oba formaty otwierają się tutaj i na telefonie; starsze wersje otwierają tylko TAR.</translation>
     </message>
 </context>
 <context>
@@ -16291,6 +16306,11 @@ Czy chcesz pobrać te klucze z serwera kluczy?</translation>
         <translation>Otwórz edytor tekstu lub panel plików</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Otwórz nową kartę</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>Importuj</translation>
@@ -23670,6 +23690,16 @@ Otworzyć go w przeglądarce?</translation>
         <translation>Możesz odblokować brelok kluczy i uruchomić aplikację ponownie. Resetowanie klucza pozwala aplikacji wystartować, ale wszystko, co wcześniej zaszyfrowała, stanie się trwale nieczytelne.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Sekret nie znajduje się już w systemowym breloku kluczy. Zwykle oznacza to, że brelok kluczy został zresetowany albo ten profil został skopiowany z innego komputera lub konta użytkownika.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Resetowanie klucza pozwala aplikacji wystartować, ale wszystko, co wcześniej zaszyfrowała, stanie się trwale nieczytelne.</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="197"/>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="232"/>
         <location filename="../../../../src/ui/function/GuiProfileLoaderDelegate.cpp" line="259"/>
@@ -25218,6 +25248,11 @@ Link został skopiowany do schowka:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Wskazuje na klucze przechowywane poza profilem, a takie klucze nie są przenoszone. Wskaż inne miejsce na tym komputerze, aby móc go używać.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Wskazywał na klucze przechowywane poza profilem, które pozostają na drugim urządzeniu.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>

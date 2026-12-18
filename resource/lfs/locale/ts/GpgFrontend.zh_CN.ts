@@ -4349,6 +4349,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>文件夹中文件的结果</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>加密文件夹的归档</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7875,6 +7880,16 @@ This will result in the loss of all cached form positions, statuses, key servers
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>解密、签名或验证文件夹，或逐个文件加密文件夹时，结果存放的位置。旁边的新文件夹以所做的操作命名，例如“照片 (已加密)”。您直接选择的文件，其结果始终放在它旁边。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>加密文件夹的归档：</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>文件夹在加密前被打包成的格式。两者在本机和手机上都能打开；旧版本只能打开 TAR。</translation>
     </message>
 </context>
 <context>
@@ -16698,6 +16713,11 @@ Would you like to fetch these keys from the key server?</source>
         <translation>打开文本编辑器或文件面板</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>打开新标签页</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>导入</translation>
@@ -24411,6 +24431,16 @@ Open it in your browser?</source>
         <translation>您可以解锁钥匙链并重新启动应用程序。或者重置密钥以启动应用程序，但之前加密的所有内容将永久不可读。</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>机密已不在系统钥匙链中。这通常意味着钥匙链已被重置，或者此配置文件是从另一台计算机或用户账户复制的。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>重置密钥可让应用启动，但之前用它加密的所有内容都将永久无法读取。</translation>
+    </message>
+    <message>
         <source>Keychain backend: %1</source>
         <translation type="vanished">钥匙链后端：%1</translation>
     </message>
@@ -26095,6 +26125,11 @@ The link has been copied to your clipboard:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>它指向配置文件外部的密钥，这些密钥不会随配置文件移动。要使用它，请将其指向此计算机上的某个位置。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>它指向了保存在配置文件之外的密钥，这些密钥会留在另一台设备上。</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>

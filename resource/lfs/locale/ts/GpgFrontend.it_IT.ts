@@ -4364,6 +4364,11 @@
         <source>Results of a folder&apos;s files</source>
         <translation>Risultati dei file di una cartella</translation>
     </message>
+    <message>
+        <location filename="../../../../src/core/function/SettingCatalog.h" line="153"/>
+        <source>Archive for encrypted folders</source>
+        <translation>Archivio per le cartelle cifrate</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::Shell::EncryptBlockReason</name>
@@ -7907,6 +7912,16 @@ This will result in the loss of all cached form positions, statuses, key servers
         <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="121"/>
         <source>Where the results go when you decrypt, sign or verify a folder, or encrypt it file by file. A new folder beside it is named after what was done, such as &quot;Photos (encrypted)&quot;. A file you chose itself always gets its result beside it.</source>
         <translation>Dove vanno i risultati quando decifri, firmi o verifichi una cartella, o la cifri file per file. Una nuova cartella accanto prende il nome dell&apos;operazione, ad esempio &quot;Foto (cifrato)&quot;. Un file scelto direttamente riceve sempre il suo risultato accanto a sé.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="141"/>
+        <source>Archive for encrypted folders:</source>
+        <translation>Archivio per le cartelle cifrate:</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/settings/SettingsGeneral.cpp" line="147"/>
+        <source>What a folder is packed into before it is encrypted. Both open here and on the phone; older versions open TAR only.</source>
+        <translation>In cosa viene raccolta una cartella prima di essere cifrata. Entrambi si aprono qui e sul telefono; le versioni precedenti aprono solo TAR.</translation>
     </message>
 </context>
 <context>
@@ -16779,6 +16794,11 @@ Vuoi recuperare queste chiavi dal server delle chiavi?</translation>
         <translation>Apri un editor di testo o un pannello file</translation>
     </message>
     <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="700"/>
+        <source>Open a new tab</source>
+        <translation>Apri una nuova scheda</translation>
+    </message>
+    <message>
         <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="693"/>
         <source>Import</source>
         <translation>Importa</translation>
@@ -24519,6 +24539,16 @@ Aprirlo nel browser?</translation>
         <translation>Puoi sbloccare il portachiavi e riavviare l&apos;applicazione. In alternativa, reimpostare la chiave consente all&apos;applicazione di avviarsi, ma tutto ciò che è stato precedentemente cifrato diventerà permanentemente illeggibile.</translation>
     </message>
     <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="271"/>
+        <source>The secret is no longer in the system keychain. This usually means the keychain was reset, or this profile was copied from another computer or user account.</source>
+        <translation>Il segreto non è più nel portachiavi di sistema. Di solito significa che il portachiavi è stato reimpostato o che questo profilo è stato copiato da un altro computer o account utente.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/ProfileLoadErrorText.cpp" line="276"/>
+        <source>Resetting the key lets the application start, but everything it previously encrypted becomes permanently unreadable.</source>
+        <translation>Reimpostare la chiave consente all&apos;applicazione di avviarsi, ma tutto ciò che ha cifrato in precedenza diventa permanentemente illeggibile.</translation>
+    </message>
+    <message>
         <source>Keychain backend: %1</source>
         <translation type="vanished">Backend portachiavi: %1</translation>
     </message>
@@ -26203,6 +26233,11 @@ Il collegamento è stato copiato negli appunti:
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="195"/>
         <source>It pointed at keys kept outside the profile, which do not travel. Point it somewhere on this computer to use it.</source>
         <translation>Puntava a chiavi conservate al di fuori del profilo, che non vengono trasportate. Puntalo da qualche parte su questo computer per usarlo.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/mob/model/ProfilesController.cpp" line="457"/>
+        <source>It pointed at keys kept outside the profile, which stay on the other device.</source>
+        <translation>Puntava a chiavi conservate al di fuori del profilo, che restano sull&apos;altro dispositivo.</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/function/ProfileController.cpp" line="203"/>
