@@ -361,7 +361,8 @@ fn no_passphrase(fpr: &str, failure: Failure) -> String {
         Failure::NotGiven => format!(
             "the secret key {fpr} has a passphrase, and none was given. Give it with \
              --passphrase-file or --passphrase-fd, save it with \"gfpipe passphrase set \
-             {fpr}\", or export the package again with \"Remove the passphrase\"."
+             {fpr}\", or export the package again with \"Remove the passphrase from the \
+             private keys\"."
         ),
     }
 }
