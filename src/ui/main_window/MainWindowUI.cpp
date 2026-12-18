@@ -697,7 +697,7 @@ void MainWindow::create_tool_bars() {
   workspace_button_->setObjectName(u"workspaceButton"_s);
   SetupMenuToolButton(workspace_button_, workspace_menu_,
                       QIcon(":/icons/workspace.png"), tr("Workspace"),
-                      tr("Open a text editor or file panel"), icon_style_,
+                      tr("Open a new tab"), icon_style_,
                       icon_size_);
   file_tool_bar_->addWidget(workspace_button_);
 

@@ -134,7 +134,14 @@ TEST(ProfileKeyResetTextTest, EachLostKeyIsExplainedBeforeItIsReset) {
       DescribeProfileKeyReset(ProfileKeyResetReason::kKEYCHAIN_SECRET_LOST);
   ASSERT_TRUE(lost.has_value());
   EXPECT_EQ(lost->title, "Secure Key Unavailable");
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+  // A locked store is asked again there and never gets here: only a secret
+  // that is gone does, so a locked keychain is not offered as the reason.
+  EXPECT_FALSE(lost->informative.contains("locked"));
+  EXPECT_TRUE(lost->informative.contains("no longer in the system keychain"));
+#else
   EXPECT_TRUE(lost->informative.contains("keychain is locked"));
+#endif
   EXPECT_TRUE(lost->informative.contains("permanently unreadable"));
   EXPECT_EQ(lost->reset_label, "Reset Secure Key");
 
