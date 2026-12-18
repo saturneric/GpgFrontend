@@ -446,8 +446,9 @@ void ProfilesController::adopt(const QString& name) {
           finish_import(false, imported->error);
           return;
         }
-        // Keys kept outside the profile never travel: said once, as the
-        // desktop says it.
+        // Keys kept outside the profile never travel: said once. Not with
+        // the desktop's advice to point it elsewhere, which a phone cannot
+        // follow: its key databases live in the profile only.
         QString note;
         if (!imported->unavailable_database.isEmpty()) {
           note = QObject::tr("\"%1\" is unavailable")
@@ -455,8 +456,7 @@ void ProfilesController::adopt(const QString& name) {
                  "\n" +
                  QObject::tr(
                      "It pointed at keys kept outside the profile, "
-                     "which do not travel. Point it somewhere on this "
-                     "computer to use it.");
+                     "which stay on the other device.");
         }
         finish_import(true, {}, imported->id, name, note);
       });

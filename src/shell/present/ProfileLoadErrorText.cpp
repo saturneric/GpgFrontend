@@ -258,6 +258,28 @@ auto DescribeProfileKeyReset(ProfileKeyResetReason reason)
           .reset_label = QObject::tr("Reset Secure Key"),
       };
 #endif
+#if defined(Q_OS_WINDOWS) || defined(Q_OS_MACOS)
+      // A store that is locked, or does not answer, is asked again and never
+      // reaches this prompt (ProfileLoader, kASK_RETRY): here the secret is
+      // really gone, and unlocking it is no way out.
+      return ProfileKeyResetText{
+          .title = QObject::tr("Secure Key Unavailable"),
+          .text = QObject::tr("The application key is protected by a secret "
+                              "kept in the system keychain, and that secret "
+                              "could not be read."),
+          .informative =
+              QObject::tr("The secret is no longer in the system keychain. "
+                          "This usually means the keychain was reset, or this "
+                          "profile was copied from another computer or user "
+                          "account.") +
+              "\n\n" +
+              QObject::tr("Resetting the key lets the application start, but "
+                          "everything it previously encrypted becomes "
+                          "permanently unreadable."),
+          .detail = SystemSecretStoreReason(),
+          .reset_label = QObject::tr("Reset Secure Key"),
+      };
+#endif
       // The store's own message is the only thing that tells a keyring that
       // refused to unlock from a profile carried over from another machine.
       return ProfileKeyResetText{
