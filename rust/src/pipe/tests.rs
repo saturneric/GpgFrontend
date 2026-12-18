@@ -3671,6 +3671,12 @@ mod key_store {
                 .text()
                 .contains("has a passphrase, and none was given")
         );
+        // The box as the export wizard labels it.
+        assert!(
+            out.stderr
+                .text()
+                .contains("\"Remove the passphrase from the private keys\"")
+        );
         assert!(system.calls.lock().unwrap().is_empty());
 
         // gpg's pinentry modes that never ask, and --no-tty.
