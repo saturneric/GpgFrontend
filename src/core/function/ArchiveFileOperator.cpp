@@ -791,13 +791,13 @@ void ArchiveFileOperator::NewArchive2DataExchanger(
     const QString &target_directory,
     const QSharedPointer<GFDataExchanger> &exchanger,
     const OperationCallback &cb, ArchiveCompression compression,
-    const ArchiveEntryFilter &filter) {
-  auto *task =
-      new Thread::Task{[=](const DataObjectPtr &) -> GFOperaStatus {
-                         return NewArchive2DataExchangerSync(
-                             target_directory, exchanger, compression, filter);
-                       },
-                       "new_archive_2_data_exchanger", TransferParams(), cb};
+    const ArchiveEntryFilter &filter, ArchiveFormat format) {
+  auto *task = new Thread::Task{
+      [=](const DataObjectPtr &) -> GFOperaStatus {
+        return NewArchive2DataExchangerSync(target_directory, exchanger,
+                                            compression, filter, format);
+      },
+      "new_archive_2_data_exchanger", TransferParams(), cb};
 
   Thread::TaskRunnerGetter::GetInstance()
       .GetTaskRunner(Thread::TaskRunnerGetter::kTaskRunnerType_IO)
@@ -1001,6 +1001,35 @@ auto ArchiveFileOperator::NewArchiveFromMembersToSink(
         NewArchiveFromMembersSync(next, exchanger, compression, format);
   });
 
+  QByteArray chunk(static_cast<int>(kChunk), Qt::Uninitialized);
+  bool kept = true;
+  while (true) {
+    const auto n =
+        exchanger->Read(reinterpret_cast<std::byte *>(chunk.data()), kChunk);
+    if (n <= 0) break;
+    if (kept) kept = sink(chunk.constData(), n);
+  }
+  producer.join();
+
+  if (archive_error != 0) return archive_error;
+  return kept ? 0 : -1;
+}
+
+auto ArchiveFileOperator::NewArchiveFromDirectoryToSink(
+    const QString &target_directory, const ArchiveChunkSink &sink,
+    ArchiveCompression compression, ArchiveFormat format) -> GFOperaStatus {
+  constexpr qint64 kChunk = 64 * 1024;
+  auto exchanger = CreateStandardGFDataExchanger();
+
+  // Set by the producer, read after it is joined.
+  GFOperaStatus archive_error = 0;
+  std::thread producer([&]() {
+    archive_error = NewArchive2DataExchangerSync(target_directory, exchanger,
+                                                 compression, {}, format);
+  });
+
+  // Drained to the end even once the sink has failed: the producer blocks on
+  // a full pipe, and joining it then would never return.
   QByteArray chunk(static_cast<int>(kChunk), Qt::Uninitialized);
   bool kept = true;
   while (true) {

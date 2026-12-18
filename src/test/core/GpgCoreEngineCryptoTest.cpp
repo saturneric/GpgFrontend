@@ -1200,6 +1200,94 @@ TEST_P(GpgCoreEngineTest, DecryptArchiveOfAPhoneZipFolder) {
   DeleteKey(key);
 }
 
+// A folder packed as a zip, as Settings may choose on the desktop: what is
+// encrypted is a zip, deflated as the phone writes one, and it unpacks again,
+// alone or signed.
+TEST_P(GpgCoreEngineTest, EncryptDirectoryAsZipRoundTrip) {
+  auto key = GenerateFullKey("dir-zip");
+  ASSERT_TRUE(key != nullptr);
+
+  QTemporaryDir work_dir;
+  ASSERT_TRUE(work_dir.isValid());
+  const auto src_dir = work_dir.filePath("Photos");
+  const QMap<QString, QByteArray> files = {
+      {"top.txt", "top level"},
+      {"sub/b.bin", QByteArray(64 * 1024, '\x07')},
+      {QString::fromUtf8("sub/caf\xc3\xa9.txt"), "a UTF-8 name"},
+  };
+  for (auto it = files.cbegin(); it != files.cend(); ++it) {
+    const auto path = src_dir + "/" + it.key();
+    ASSERT_TRUE(QDir().mkpath(QFileInfo(path).absolutePath()));
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    ASSERT_EQ(f.write(it.value()), it.value().size());
+  }
+  ASSERT_TRUE(QDir().mkpath(src_dir + "/empty"));
+
+  auto& op = FileCryptoOperation::GetInstance(Channel());
+
+  // Encrypted only.
+  const auto cipher = work_dir.filePath("Photos.zip.gpg");
+  const auto [enc_err, enc_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        op.EncryptDirectory({key}, src_dir, false, cipher, done,
+                            ArchiveFormat::kZIP);
+      },
+      10000);
+  ASSERT_TRUE(enc_err.Ok());
+  // Nothing staged beside the output stays behind.
+  EXPECT_EQ(
+      QDir(work_dir.path())
+          .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)
+          .size(),
+      2);
+
+  const auto plain = work_dir.filePath("Photos.zip");
+  ASSERT_TRUE(std::get<0>(op.DecryptFileSync(cipher, plain)).Ok());
+  QFile zip(plain);
+  ASSERT_TRUE(zip.open(QIODevice::ReadOnly));
+  EXPECT_TRUE(zip.read(4) == QByteArray("PK\x03\x04", 4));
+  zip.close();
+
+  const auto out_dir = work_dir.filePath("out");
+  ASSERT_TRUE(QDir().mkpath(out_dir));
+  const auto [dec_err, dec_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        op.DecryptArchive(cipher, out_dir, done);
+      },
+      10000);
+  ASSERT_TRUE(dec_err.Ok());
+  EXPECT_EQ(ReadTree(out_dir), files);
+  EXPECT_TRUE(QFileInfo(out_dir + "/empty").isDir());
+
+  // Encrypted and signed.
+  const auto signed_cipher = work_dir.filePath("Signed.zip.gpg");
+  const auto [es_err, es_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        op.EncryptSignDirectory({key}, {key}, src_dir, false, signed_cipher,
+                                done, ArchiveFormat::kZIP);
+      },
+      10000);
+  ASSERT_TRUE(es_err.Ok());
+
+  const auto signed_out = work_dir.filePath("signed_out");
+  ASSERT_TRUE(QDir().mkpath(signed_out));
+  const auto [dv_err, dv_object] = RunOperationWithin(
+      [&](const GFOperationCallback& done) {
+        op.DecryptVerifyArchive(signed_cipher, signed_out, done);
+      },
+      10000);
+  ASSERT_TRUE(dv_err.Ok());
+  EXPECT_EQ(ReadTree(signed_out), files);
+  ASSERT_TRUE((dv_object->Check<GpgDecryptResult, GpgVerifyResult>()));
+  const auto verify = ExtractParams<GpgVerifyResult>(dv_object, 1);
+  ASSERT_FALSE(verify.Signatures().empty());
+  EXPECT_EQ(verify.Signatures().at(0).GetFingerprint().toUpper(),
+            key->Fingerprint().toUpper());
+
+  DeleteKey(key);
+}
+
 // ---------------------------------------------------------------------------
 // Binary Encrypt & Sign, as the Host hands it to an output encoder: the bytes
 // an encoder gets back from a decoder are exactly these, and they must still

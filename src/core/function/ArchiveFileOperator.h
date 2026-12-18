@@ -394,12 +394,14 @@ class GF_CORE_EXPORT ArchiveFileOperator {
    * @param cb completion callback
    * @param compression compression filter to apply
    * @param filter optional predicate deciding what is included
+   * @param format container format to write
    */
   static void NewArchive2DataExchanger(
       const QString &target_directory, const QSharedPointer<GFDataExchanger> &,
       const OperationCallback &cb,
       ArchiveCompression compression = ArchiveCompression::kNONE,
-      const ArchiveEntryFilter &filter = {});
+      const ArchiveEntryFilter &filter = {},
+      ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED);
 
   /**
    * @brief Pack a directory tree into a stream, on the calling thread.
@@ -577,5 +579,22 @@ class GF_CORE_EXPORT ArchiveFileOperator {
       const ArchiveMemberProvider &next, const ArchiveChunkSink &sink,
       ArchiveCompression compression,
       ArchiveFormat format = ArchiveFormat::kPAX_RESTRICTED) -> GFOperaStatus;
+
+  /**
+   * @brief NewArchive2DataExchangerSync(), with the archive handed to @p sink
+   * as it is produced: a directory packed into a file, say. Owns the pipe and
+   * the producer thread as NewArchiveFromMembersToSink() does.
+   *
+   * @param target_directory directory to pack; becomes the archive root
+   * @param sink receives the archive bytes in order
+   * @param compression compression filter to apply
+   * @param format container format to write
+   * @return 0 when the archive was built and every chunk was kept
+   */
+  static auto NewArchiveFromDirectoryToSink(const QString &target_directory,
+                                            const ArchiveChunkSink &sink,
+                                            ArchiveCompression compression,
+                                            ArchiveFormat format)
+      -> GFOperaStatus;
 };
 }  // namespace GpgFrontend

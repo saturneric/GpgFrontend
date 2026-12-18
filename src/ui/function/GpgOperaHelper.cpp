@@ -593,12 +593,14 @@ auto GpgOperaHelper::BuildOperasDirectoryEncrypt(
                          const auto& callback) {
         FileCryptoOperation::GetInstance(channel).EncryptDirectorySymmetric(
             path, context->base->ascii, o_path,
-            context->base->symmetric_passphrase, callback);
+            context->base->symmetric_passphrase, callback,
+            context->base->archive_format);
       },
       [context, channel](const QString& path, const QString& o_path,
                          const auto& callback) {
         FileCryptoOperation::GetInstance(channel).EncryptDirectory(
-            context->base->keys, path, context->base->ascii, o_path, callback);
+            context->base->keys, path, context->base->ascii, o_path, callback,
+            context->base->archive_format);
       });
 }
 
@@ -679,7 +681,8 @@ auto GpgOperaHelper::BuildOperasDirectoryEncryptSign(
                          const auto& callback) {
         FileCryptoOperation::GetInstance(channel).EncryptSignDirectory(
             context->base->keys, context->base->singer_keys, path,
-            context->base->ascii, o_path, callback);
+            context->base->ascii, o_path, callback,
+            context->base->archive_format);
       });
 }
 

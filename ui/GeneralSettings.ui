@@ -241,6 +241,33 @@
            </layout>
           </item>
           <item>
+           <layout class="QHBoxLayout" name="folderArchiveLayout">
+            <item>
+             <widget class="QLabel" name="folderArchiveLabel">
+              <property name="text">
+               <string>Archive for encrypted folders:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="folderArchiveComboBox"/>
+            </item>
+            <item>
+             <spacer name="folderArchiveSpacer">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
            <layout class="QHBoxLayout" name="expiringSoonLayout">
             <item>
              <widget class="QLabel" name="expiringSoonLabel">
