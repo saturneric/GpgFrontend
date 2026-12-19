@@ -70,6 +70,21 @@ auto SwitchDatabaseIn(BattleContext& ctx, QWidget* root, QTableView* table,
                       const QString& name, const QString& email) -> bool;
 
 /**
+ * @brief Open Key Management on the engine's database and wait for
+ *        @p listed_email to be listed there.
+ * @return its "All" table, or null after recording the failure
+ */
+auto OpenKeyMgmtTable(BattleContext& ctx, UI::MainWindow* window,
+                      const QString& listed_email) -> QTableView*;
+
+/**
+ * @brief Answer the next file dialog titled @p title with @p path, typed as
+ *        a person would: a save dialog, an open dialog or a folder dialog.
+ */
+void ExpectFileDialog(BattleContext& ctx, const QString& label,
+                      const QString& title, const QString& path);
+
+/**
  * @brief Tick @p email's row in the main window's key list, and only it.
  */
 auto CheckOnly(BattleContext& ctx, UI::MainWindow* window, const QString& email)
