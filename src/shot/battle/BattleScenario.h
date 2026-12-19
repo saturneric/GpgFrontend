@@ -198,6 +198,7 @@ void RegisterKeyBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyEditBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyMgmtBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyGenBattles(QList<BattleScenario>& scenarios);
+void RegisterGroupBattles(QList<BattleScenario>& scenarios);
 void RegisterPassphraseBattles(QList<BattleScenario>& scenarios);
 void RegisterProfileBattles(QList<BattleScenario>& scenarios);
 void RegisterInteropBattles(QList<BattleScenario>& scenarios);
