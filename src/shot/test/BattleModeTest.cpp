@@ -133,8 +133,10 @@ TEST(BattleModeTest, TheSmokeTierCoversEveryArea) {
       areas.insert(s.name.section(u'-', 0, 0));
     }
   }
-  for (const auto* area : {"text", "file", "key", "passphrase", "profile",
-                           "interop", "settings", "modules"}) {
+  for (const auto* area :
+       {"text", "file", "key", "group", "keydb", "workspace", "passphrase",
+        "profile", "interop", "settings", "modules", "wizard", "about",
+        "inspect", "im", "mail"}) {
     EXPECT_TRUE(areas.contains(QString::fromLatin1(area))) << area;
   }
 }
