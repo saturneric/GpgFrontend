@@ -386,8 +386,10 @@
 
     <!-- The finish page's optional checkbox, ticked: launch the application on Finish
          (WiX's "run the installed application after setup"). Not offered on a repair or
-         a removal, and a silent install shows no finish page. -->
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch [ProductName]" />
+         a removal, and a silent install shows no finish page. The name is put in at
+         build time: the dialog formats this property once, so a [ProductName] inside
+         it would be shown as written. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch $(ProductName)" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[INSTALLFOLDER]bin\GpgFrontend.exe" />
     <CustomAction Id="LaunchApplication" DllEntry="WixShellExec" Impersonate="yes"
