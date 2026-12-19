@@ -117,6 +117,20 @@
       MigrateFeatures="yes"
       Schedule="afterInstallValidate" />
 
+    <!-- Copy every file, whatever is on disk. Costing decides which files to copy
+         before RemoveExistingProducts runs, judging them against the OLD install's
+         files. Under the default "omus", a file on disk with a higher version, or
+         any version against an unversioned one, wins, and the new file is marked
+         "do not copy". RemoveExistingProducts then deletes the old file and nothing
+         takes its place. That happened when MSYS2 rebuilt lz4 without a version
+         resource: liblz4.dll 1.11.1.0 was replaced by an unversioned one, and every
+         upgrade lost the DLL while a repair restored it.
+         "a" is what the AIP's fake file versions did. It is safe here: the old tree
+         is removed before anything is copied, and the whole payload is this
+         product's own, under AppData, so no shared or system file can be
+         downgraded. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+
     <!-- MaximumUncompressedMediaSize overrides the 200 MB default: the payload (Qt closure +
          GnuPG + modules) is larger than that, so the default silently splits it across
          cab1/cab2/..., and a file landing on a media boundary is a known source of extraction
@@ -191,8 +205,8 @@
          189 files, one component per file, all in MainFeature. <Files> reproduces exactly that
          (one component with a stable generated GUID per file, tree preserved).
          The AIP's fake file versions (65535.65535.65535.65535, AI's overwrite-always trick) are
-         unnecessary here: RemoveExistingProducts runs early (afterInstallValidate), so upgrades
-         always lay down fresh files.
+         replaced by REINSTALLMODE "amus" above: an early RemoveExistingProducts alone is not
+         enough, because costing has already run against the old files by then.
          bin\ENV.ini used to be excluded here (it was on disk but not in the AIP's file
          table). The payload no longer contains one: portable vs installed is decided at
          compile time by GPGFRONTEND_BUILD_FLAVOR, and this package is always built
