@@ -119,10 +119,25 @@ TEST(BattleModeTest, StagesRunInOrder) {
 // platform without one can skip exactly those.
 TEST(BattleModeTest, PassphraseScenariosNeedThePinentry) {
   for (const auto& s : BattleScenarios()) {
-    if (s.name.startsWith(u"passphrase-"_s)) {
+    // A key package with a private key asks GnuPG's agent for the key's
+    // passphrase before it exports it.
+    if (s.name.startsWith(u"passphrase-"_s) ||
+        s.name.startsWith(u"key-package-"_s)) {
       EXPECT_TRUE(s.tags.contains(u"needs:pinentry"_s)) << s.name.toStdString();
     }
   }
+}
+
+// Key packages once went out in a stable release unable to export at all
+// (#297): the round trip through the wizards' own buttons runs on every
+// release candidate, on both engines.
+TEST(BattleModeTest, TheSmokeTierMovesKeysInAKeyPackage) {
+  const auto* s = FindBattleScenario(u"key-package-roundtrip"_s);
+  ASSERT_NE(s, nullptr);
+  EXPECT_TRUE(s->listed);
+  EXPECT_TRUE(s->tags.contains(u"smoke"_s));
+  EXPECT_TRUE(s->engines.contains(BattleEngine::kGNUPG));
+  EXPECT_TRUE(s->engines.contains(BattleEngine::kRPGP));
 }
 
 // The smoke tier, run on every release candidate, reaches each major area.

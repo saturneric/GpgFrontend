@@ -203,6 +203,7 @@ void RegisterKeyDbBattles(QList<BattleScenario>& scenarios);
 void RegisterWorkspaceBattles(QList<BattleScenario>& scenarios);
 void RegisterAppToolBattles(QList<BattleScenario>& scenarios);
 void RegisterModuleBattles(QList<BattleScenario>& scenarios);
+void RegisterKeyPackageBattles(QList<BattleScenario>& scenarios);
 void RegisterPassphraseBattles(QList<BattleScenario>& scenarios);
 void RegisterProfileBattles(QList<BattleScenario>& scenarios);
 void RegisterInteropBattles(QList<BattleScenario>& scenarios);
