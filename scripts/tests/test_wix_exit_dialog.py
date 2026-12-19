@@ -21,8 +21,10 @@ PACKAGE = ET.parse(ROOT / "resource" / "wix" / "Package.wxs").getroot().find(
 class WixExitDialogTest(unittest.TestCase):
     def test_launch_checkbox_is_offered_and_ticked(self):
         props = {p.get("Id"): p.get("Value") for p in PACKAGE.iter(NS + "Property")}
+        # A preprocessor variable, not [ProductName]: the dialog formats the
+        # property once and would show a nested property reference as written.
         self.assertEqual(props["WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"],
-                         "Launch [ProductName]")
+                         "Launch $(ProductName)")
         self.assertEqual(props["WIXUI_EXITDIALOGOPTIONALCHECKBOX"], "1")
         self.assertEqual(props["WixShellExecTarget"],
                          r"[INSTALLFOLDER]bin\GpgFrontend.exe")
