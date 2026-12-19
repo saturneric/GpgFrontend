@@ -727,12 +727,12 @@ mod rfc9580_ecdh_v6_kdf {
 
     #[test]
     fn a_recipient_the_engine_cannot_encrypt_to_is_skipped_not_fatal() {
-        // Round four, sibling of R3-7: rPGP 0.21 has no ElGamal encryption
-        // and no ECDH over the Brainpool curves. Such a recipient must be
-        // reported as unusable, and every other recipient still served.
+        // Round four, sibling of R3-7: rPGP has no ElGamal encryption and no
+        // ECDH over Brainpool P-512. Such a recipient must be reported as
+        // unusable, and every other recipient still served.
         for (what, cert) in [
             ("ElGamal", keys::ELGAMAL_SUBKEY_CERT),
-            ("Brainpool ECDH", keys::BRAINPOOL_SUBKEY_CERT),
+            ("Brainpool P-512 ECDH", keys::BRAINPOOL_P512_SUBKEY_CERT),
         ] {
             let res = crate::crypto::encrypt_internal(
                 0,
@@ -1918,5 +1918,143 @@ mod rfc9580_signature_validity {
         let cert = cert_with_backsigs(fx, &[(false, None), (true, None)]);
         let res = verify(DATA, &subkey_sig(fx), GfrSignMode::Detached, &cert).expect("verify");
         ta::only_status(&res.signatures, GfrSignatureStatus::Valid);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Brainpool P-256 and P-384 (RFC 9580 §9.2): rPGP makes, uses and reads keys
+// on them since 0.23, and GnuPG reads what such a key made.
+// ---------------------------------------------------------------------------
+
+mod brainpool {
+    use super::*;
+    use crate::testutil::interop;
+    use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrSignMode};
+    use pgp::crypto::ecc_curve::ECCCurve;
+    use pgp::types::{KeyDetails, PublicParams};
+
+    const TEXT: &[u8] = b"brainpool text\n";
+    const CURVES: [(GfrKeyAlgo, ECCCurve); 2] = [
+        (GfrKeyAlgo::BRAINPOOLP256, ECCCurve::BrainpoolP256r1),
+        (GfrKeyAlgo::BRAINPOOLP384, ECCCurve::BrainpoolP384r1),
+    ];
+
+    /// A v4 key on `algo`: an ECDSA primary and an ECDH subkey. v4, so its
+    /// certificate claims no SEIPD v2 and GnuPG 2.4 can read what is sent
+    /// to it.
+    fn generate(algo: GfrKeyAlgo) -> (String, String, String) {
+        let sk = keys::generate(
+            "Brainpool <brainpool@example.test>",
+            &keys::cfg(algo, true, false, GfrOpenPGPKeyVersion::V4),
+            &[keys::cfg(algo, false, true, GfrOpenPGPKeyVersion::V4)],
+        );
+        let opts = crate::utils::key_armor_opts(sk.primary_key.version());
+        let secret = sk.to_armored_string(opts.clone()).unwrap();
+        let public = SignedPublicKey::from(sk.clone())
+            .to_armored_string(opts)
+            .unwrap();
+        let fpr = sk.primary_key.fingerprint().to_string().to_uppercase();
+        (secret, public, fpr)
+    }
+
+    fn sign(secret: &str) -> Vec<u8> {
+        crate::crypto::sign_internal(0, "", TEXT, &[secret], None, GfrSignMode::Detached, true)
+            .expect("sign")
+            .data
+    }
+
+    fn verifies(public: &str, sig: &[u8]) -> bool {
+        cb::set_pubkey_answer(public);
+        crate::crypto::verify_internal(
+            TEXT,
+            sig,
+            GfrSignMode::Detached,
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("verify returns a result")
+        .is_verified
+    }
+
+    fn decrypt(secret: &str, data: &[u8]) -> Vec<u8> {
+        cb::set_seckey_answer(secret);
+        crate::crypto::decrypt_internal(0, data, Some(cb::seckey_fetch), None, std::ptr::null_mut())
+            .expect("decrypt")
+            .data
+    }
+
+    #[test]
+    fn p256_and_p384_keys_are_made_on_their_curves() {
+        for (algo, curve) in CURVES {
+            let sk = keys::generate(
+                "Brainpool <brainpool@example.test>",
+                &keys::cfg(algo, true, false, GfrOpenPGPKeyVersion::V4),
+                &[keys::cfg(algo, false, true, GfrOpenPGPKeyVersion::V4)],
+            );
+            match sk.primary_key.public_params() {
+                PublicParams::ECDSA(p) => assert_eq!(p.curve(), curve, "{algo:?}"),
+                other => panic!("{algo:?}: primary is {other:?}"),
+            }
+            match sk.secret_subkeys[0].key.public_params() {
+                PublicParams::ECDH(p) => assert_eq!(p.curve_params.curve(), curve, "{algo:?}"),
+                other => panic!("{algo:?}: subkey is {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_brainpool_key_signs_verifies_encrypts_and_decrypts() {
+        for (algo, _) in CURVES {
+            let (secret, public, _) = generate(algo);
+            assert!(verifies(&public, &sign(&secret)), "{algo:?}: verify");
+            let data = crate::crypto::encrypt_internal(0, "", TEXT, &[&public], false)
+                .unwrap_or_else(|e| panic!("{algo:?}: encrypt: {e:?}"))
+                .data;
+            assert_eq!(decrypt(&secret, &data), TEXT, "{algo:?}: decrypt");
+        }
+    }
+
+    #[test]
+    fn the_gnupg_made_brainpool_p256_subkey_is_encrypted_to() {
+        let res = crate::crypto::encrypt_internal(
+            0,
+            "",
+            b"x",
+            &[
+                &keys::V4_SIGN.public_armored,
+                keys::BRAINPOOL_P256_SUBKEY_CERT,
+            ],
+            false,
+        )
+        .expect("encrypt");
+        assert_eq!(res.recipients.len(), 2);
+        assert!(res.invalid_recipients.is_empty());
+    }
+
+    #[test]
+    fn gnupg_and_rpgp_read_each_other_with_a_brainpool_key() {
+        let Some(gpg) = interop::Gnupg::new() else {
+            return;
+        };
+        for (algo, _) in CURVES {
+            let (secret, public, fpr) = generate(algo);
+            gpg.import(&secret);
+
+            let sig = sign(&secret);
+            let out = gpg.verify(&sig, Some(TEXT));
+            assert!(
+                out.status.success(),
+                "{algo:?}: gpg --verify: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+
+            let data = crate::crypto::encrypt_internal(0, "", TEXT, &[&public], false)
+                .expect("encrypt")
+                .data;
+            assert_eq!(gpg.decrypt(&data), TEXT, "{algo:?}: gpg --decrypt");
+
+            let from_gpg = gpg.encrypt(&fpr, TEXT, "none", false);
+            assert_eq!(decrypt(&secret, &from_gpg), TEXT, "{algo:?}: from gpg");
+        }
     }
 }

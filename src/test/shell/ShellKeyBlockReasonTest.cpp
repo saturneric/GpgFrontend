@@ -76,7 +76,7 @@ TEST(ShellKeyBlockReasonTest, TheNoteGivesTheKeysOwnConditionFirst) {
 
 TEST(ShellKeyBlockReasonTest, WhatTheRpgpEngineRefusesIsNamed) {
   // rPGP clears every capability of a certificate with a DSA or short RSA
-  // primary, and the encryption flag of an ElGamal or Brainpool subkey.
+  // primary, and the encryption flag of an ElGamal or Brainpool P-512 subkey.
   EncryptKeyFacts key;
   key.label = u"Old"_s;
   key.rpgp = true;
@@ -96,9 +96,17 @@ TEST(ShellKeyBlockReasonTest, WhatTheRpgpEngineRefusesIsNamed) {
   key.subkeys[0].algo_id = u"ed25519"_s;
   key.subkeys[0].key_length = 255;
   key.subkeys[0].other_caps = true;
-  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool"_s));
-  key.subkeys[1].algo_id = u"brainpoolp256r1"_s;
-  EXPECT_TRUE(DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool"_s));
+  EXPECT_TRUE(
+      DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool P-512"_s));
+  key.subkeys[1].algo_id = u"brainpoolp512r1"_s;
+  EXPECT_TRUE(
+      DescribeEncryptBlock(key).contains(u"ElGamal or Brainpool P-512"_s));
+  // The engine encrypts to Brainpool P-256 and P-384: a subkey on them left
+  // without a use was not refused for its curve.
+  for (const auto* id : {"brainpoolp256r1", "brainpoolp384r1"}) {
+    key.subkeys[1].algo_id = QString::fromLatin1(id);
+    EXPECT_FALSE(DescribeEncryptBlock(key).contains(u"Brainpool"_s)) << id;
+  }
 
   // A signing-only subkey is no refused encryption subkey.
   key.subkeys[1].other_caps = true;

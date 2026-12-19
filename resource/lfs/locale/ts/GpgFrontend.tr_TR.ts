@@ -4359,9 +4359,9 @@
         <translation>%1 anahtarı 2048 bitin altında DSA veya RSA; bu motor bunu kullanmayı reddediyor (RFC 9580).</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>%1 anahtarının şifreleme alt anahtarı ElGamal veya Brainpool; bu motor bunlara şifreleme yapamıyor.</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>%1 anahtarının şifreleme alt anahtarı ElGamal veya Brainpool P-512; bu motor bunlara şifreleme yapamıyor.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>

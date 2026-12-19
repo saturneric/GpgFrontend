@@ -6216,14 +6216,14 @@ mod key_tests {
     #[test]
     fn metadata_never_offers_what_the_engine_will_refuse() {
         // Round four: the GUI offers keys by these flags. A DSA key may not
-        // sign (§12.5) and rPGP cannot encrypt to ElGamal or Brainpool ECDH,
-        // so none of them may be offered for that use.
+        // sign (§12.5) and rPGP cannot encrypt to ElGamal or ECDH over
+        // Brainpool P-512, so none of them may be offered for that use.
         let dsa = build_public_metadata(&SignedPublicKey::from(keys::V4_DSA2048.secret.clone()));
         assert!(
             !dsa.can_sign && !dsa.can_certify,
             "DSA primary offered for signing"
         );
-        for cert in [keys::ELGAMAL_SUBKEY_CERT, keys::BRAINPOOL_SUBKEY_CERT] {
+        for cert in [keys::ELGAMAL_SUBKEY_CERT, keys::BRAINPOOL_P512_SUBKEY_CERT] {
             let pk = SignedPublicKey::from_string(cert).unwrap().0;
             let meta = build_public_metadata(&pk);
             assert!(meta.can_sign, "control: the Ed25519 primary still signs");
@@ -6232,6 +6232,17 @@ mod key_tests {
                 "an unusable encryption subkey offered"
             );
         }
+        // Control: ECDH over Brainpool P-256 is one rPGP encrypts to.
+        let pk = SignedPublicKey::from_string(keys::BRAINPOOL_P256_SUBKEY_CERT)
+            .unwrap()
+            .0;
+        assert!(
+            build_public_metadata(&pk)
+                .subkeys
+                .iter()
+                .any(|s| s.can_encrypt),
+            "a Brainpool P-256 encryption subkey not offered"
+        );
     }
 
     #[test]

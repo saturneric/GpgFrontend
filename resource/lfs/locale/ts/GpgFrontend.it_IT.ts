@@ -4378,9 +4378,9 @@
         <translation>La chiave di %1 è DSA o RSA sotto i 2048 bit, che questo motore rifiuta di usare (RFC 9580).</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>La sottochiave di cifratura di %1 è ElGamal o Brainpool, a cui questo motore non può cifrare.</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>La sottochiave di cifratura di %1 è ElGamal o Brainpool P-512, a cui questo motore non può cifrare.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>

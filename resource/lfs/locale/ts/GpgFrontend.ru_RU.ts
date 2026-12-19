@@ -4393,9 +4393,9 @@
         <translation>Ключ %1 — DSA или RSA менее 2048 бит, и этот движок отказывается его использовать (RFC 9580).</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>Подключ шифрования %1 — ElGamal или Brainpool; этот движок не может использовать его для шифрования.</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>Подключ шифрования %1 — ElGamal или Brainpool P-512; этот движок не может использовать его для шифрования.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>

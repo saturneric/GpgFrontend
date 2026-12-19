@@ -846,9 +846,9 @@ HnIi6g==
 =uDVC
 -----END PGP PRIVATE KEY BLOCK-----";
 
-    /// Public certificates GnuPG 2.4 made with an encryption subkey rPGP 0.21
-    /// cannot encrypt to: ElGamal (algorithm 16), and ECDH over
-    /// brainpoolP256r1. Each has a usable Ed25519 primary.
+    /// Public certificates GnuPG made with an encryption subkey rPGP cannot
+    /// encrypt to: ElGamal (algorithm 16), and ECDH over brainpoolP512r1
+    /// ([`BRAINPOOL_P512_SUBKEY_CERT`]). Each has a usable Ed25519 primary.
     pub const ELGAMAL_SUBKEY_CERT: &str = r"-----BEGIN PGP PUBLIC KEY BLOCK-----
 
 mDMEati7MBYJKwYBBAHaRw8BAQdA5l4wYaiuVKIFP+YUsakWpCpz3n5UJ81X8OAJ
@@ -873,7 +873,10 @@ g7BVNiKVd3rHvWBbvJ9DDQ==
 =Bw5N
 -----END PGP PUBLIC KEY BLOCK-----";
 
-    pub const BRAINPOOL_SUBKEY_CERT: &str = r"-----BEGIN PGP PUBLIC KEY BLOCK-----
+    /// A public certificate GnuPG 2.4 made with an ECDH encryption subkey
+    /// over brainpoolP256r1, which rPGP encrypts to since 0.23, and a usable
+    /// Ed25519 primary.
+    pub const BRAINPOOL_P256_SUBKEY_CERT: &str = r"-----BEGIN PGP PUBLIC KEY BLOCK-----
 
 mDMEati7MBYJKwYBBAHaRw8BAQdAupk2O20ApKiqN4oaOUOowDyjAWxA+jdF9dNE
 5PD1ZcO0G0xlZ2FjeSBicCA8YnBAZXhhbXBsZS50ZXN0PoiQBBMWCgA4FiEEd0T3
@@ -886,6 +889,24 @@ Egrfd8KBz+RX+gQ1BQJq2LsxAhsMAAoJEMKBz+RX+gQ1nGMBANnyJJd6UH2+hmRJ
 C+T44fCznPD0inkVRckMMZKTe2X1AQD+saZPsBp+JXmsLKfoe9C7JzPXFV8YstWp
 uYmpmBORCA==
 =+OfU
+-----END PGP PUBLIC KEY BLOCK-----";
+
+    /// See [`ELGAMAL_SUBKEY_CERT`]: an ECDH subkey over brainpoolP512r1,
+    /// made with GnuPG 2.4.7.
+    pub const BRAINPOOL_P512_SUBKEY_CERT: &str = r"-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEaybpfBYJKwYBBAHaRw8BAQdA2cTdSAsZYS2LkxORf7JWikRln5Iwy66Rj2FT
++7Eqs1W0IUxlZ2FjeSBicDUxMiA8YnA1MTJAZXhhbXBsZS50ZXN0PoiQBBMWCgA4
+FiEEkdviritCfIOUYl2wfSLMEFWsAfkFAmsm6XwCGwMFCwkIBwIGFQoJCAsCBBYC
+AwECHgECF4AACgkQfSLMEFWsAflOfQEAtJkALYH+cTxAq7jzdRor1SogFZlLbba3
+U6hMFoqwhsYBAOUTijxTupdHCwOPA1izp+NeXOcbN8F5vGsJxDK6zsEEuJcEaybp
+fBIJKyQDAwIIAQENBAMEcNxwkbrJIKUpp3hUOx9V5Tu3zyPgjkREU1Wv8/09V9U4
+QEdTJOE/TshBvwVM3CRTCyNb65/HmU5ikCVtovgTcTe9J7tgbGFffk4mYLbutRsd
+lVx1/Ak2vUe1L93idH68jgpoRc9h68YVdb4qCpQsm1z503RxCpPsNfQKtkmOKtsD
+AQoJiHgEGBYKACAWIQSR2+KuK0J8g5RiXbB9IswQVawB+QUCaybpfAIbDAAKCRB9
+IswQVawB+Y2iAP9l79BWgx3qTxVkWb0iUnN5q9uq2Tsen1FNoto47FzA7wEAzyfR
+TQSNVjo9uRuJVjvWrf03QhprDDVdR6vPNOEkNQc=
+=FLOH
 -----END PGP PUBLIC KEY BLOCK-----";
 
     /// v4 DSA-2048 primary (sign, certify), generated once with GnuPG 2.4

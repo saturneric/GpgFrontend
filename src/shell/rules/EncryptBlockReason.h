@@ -67,7 +67,7 @@ struct EncryptKeyFacts {
   bool empty_group = false;
   /// Listed by the rPGP engine, which clears the capabilities of keys it
   /// refuses: a DSA or short RSA primary (RFC 9580), an ElGamal or Brainpool
-  /// encryption subkey (it cannot encrypt to them).
+  /// P-512 encryption subkey (it cannot encrypt to them).
   bool rpgp = false;
   QDateTime expires;
   QList<EncryptSubkeyFacts> subkeys;  ///< includes the primary

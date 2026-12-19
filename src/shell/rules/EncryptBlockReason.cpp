@@ -88,11 +88,12 @@ auto RpgpRefusal(const EncryptKeyFacts& facts) -> QString {
   for (qsizetype i = 1; i < facts.subkeys.size(); ++i) {
     const auto& s_key = facts.subkeys[i];
     if (s_key.other_caps || s_key.revoked) continue;
-    if (s_key.algo_id.isEmpty() || s_key.algo_id.startsWith(u"brainpool"_s)) {
+    if (s_key.algo_id.isEmpty() ||
+        s_key.algo_id.startsWith(u"brainpoolp512"_s)) {
       return QCoreApplication::translate(
                  "GpgFrontend::Shell::EncryptBlockReason",
-                 "The encryption subkey of %1 is ElGamal or Brainpool, which "
-                 "this engine cannot encrypt to.")
+                 "The encryption subkey of %1 is ElGamal or Brainpool P-512, "
+                 "which this engine cannot encrypt to.")
           .arg(facts.label);
     }
   }
