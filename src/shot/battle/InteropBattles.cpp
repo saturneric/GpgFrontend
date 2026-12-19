@@ -27,9 +27,8 @@
  */
 
 #include "shot/battle/BattleScenario.h"
-#include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/Battle.h"
 #include "shot/scenarios/ScenarioHelpers.h"
-#include "ui/main_window/MainWindow.h"
 
 /**
  * @file InteropBattles.cpp
@@ -41,11 +40,9 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-using UI::MainWindow;
+using Prim::Battle;
+using Prim::Op;
 
-const auto kPeggyEmail = u"peggy@example.org"_s;
-const auto kPeggyPassphrase = u"battle-secret"_s;
-const auto kPeggyKeyFile = u"battle/protected-secret.asc"_s;
 /// The built-in database, in the key list's database menu.
 const auto kGnuPGDatabase = u"Built-in"_s;
 /// A key the built-in database is seeded with.
@@ -53,76 +50,32 @@ const auto kAliceEmail = u"alice@example.com"_s;
 
 const auto kText = u"From one engine to the other.\n"_s;
 
-auto Status(const std::optional<BattleStatus>& status) -> QString {
-  return status ? QString::number(*status) : u"none"_s;
-}
-
-/// Peggy's key pair imported into the database the list shows, and ticked.
-auto ImportPeggyHere(BattleContext& ctx, MainWindow* window,
-                     const QByteArray& data, const QString& where) -> bool {
-  return ImportKeyData(ctx, data) &&
-         WaitKeyListed(ctx, KeyTable(window), kPeggyEmail, true,
-                       u"key-listed-in-"_s + where) &&
-         CheckOnly(ctx, window, kPeggyEmail);
-}
-
-/// Switch to database @p name, which @p only_there tells apart: Peggy is in
-/// both, and a wait on her would end before the list was refilled.
-auto SwitchTo(BattleContext& ctx, MainWindow* window, const QString& name,
-              const QString& only_there) -> bool {
-  if (!SwitchDatabaseIn(ctx, window, KeyTable(window), name, only_there)) {
-    return false;
-  }
-  ctx.Step(u"database:"_s + name);
-  return CheckOnly(ctx, window, kPeggyEmail);
-}
-
 auto AcrossEngines(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kText);
-  const auto data = ReadFixture(ctx, kPeggyKeyFile);
-  if (window == nullptr || data.isEmpty()) return false;
+  const auto peggy = Prim::Peggy();
   const auto rpgp_db = ctx.Keys().database_name;
+  Battle b(ctx, kText);
 
   // The run starts on the rPGP database; the GnuPG one is the built-in.
-  if (!ImportPeggyHere(ctx, window, data, u"rpgp"_s) ||
-      !SwitchDatabaseIn(ctx, window, KeyTable(window), kGnuPGDatabase,
-                        kAliceEmail) ||
-      !ImportPeggyHere(ctx, window, data, u"gnupg"_s)) {
-    return false;
-  }
+  // Peggy is in both, so each switch waits on a key only the other has.
+  b.Import(peggy);
+  b.SwitchDatabase(kGnuPGDatabase, kAliceEmail);
+  b.ImportAndTick(peggy);
 
   // GnuPG encrypts, rPGP decrypts.
-  const auto encrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotEncrypt, u"encrypt"_s);
-  if (!ctx.Check(encrypted == kINFO_ERROR_OK, u"gnupg-encrypt-ok"_s,
-                 Status(encrypted)) ||
-      !SwitchTo(ctx, window, rpgp_db, ctx.Keys().own_email)) {
-    return false;
-  }
-  AnswerPassphrases(ctx, u"rpgp-decrypt-passphrase"_s, {kPeggyPassphrase});
-  const auto decrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotDecrypt, u"decrypt"_s);
-  if (!ctx.Check(decrypted == kINFO_ERROR_OK, u"rpgp-decrypt-ok"_s,
-                 Status(decrypted)) ||
-      !ctx.Check(EditorText(window).contains(kText.trimmed()),
-                 u"rpgp-decrypted-text"_s, EditorText(window).left(80))) {
-    return false;
-  }
+  b.Do(Op::kENCRYPT);
+  b.SwitchDatabase(rpgp_db, b.Own());
+  b.Tick({peggy.email});
+  b.Answer(u"rpgp-decrypt-passphrase"_s, {peggy.passphrase});
+  b.Do(Op::kDECRYPT);
 
   // rPGP signs, GnuPG verifies. Signing unlocks another subkey: rPGP asks
   // again.
-  AnswerPassphrases(ctx, u"rpgp-sign-passphrase"_s, {kPeggyPassphrase});
-  const auto signed_status =
-      RunTextOperation(ctx, window, &MainWindow::SlotSign, u"sign"_s);
-  if (!ctx.Check(signed_status == kINFO_ERROR_OK, u"rpgp-sign-ok"_s,
-                 Status(signed_status)) ||
-      !SwitchTo(ctx, window, kGnuPGDatabase, kAliceEmail)) {
-    return false;
-  }
-  const auto verified =
-      RunTextOperation(ctx, window, &MainWindow::SlotVerify, u"verify"_s);
-  return ctx.Check(verified == kINFO_ERROR_OK, u"gnupg-verify-ok"_s,
-                   Status(verified));
+  b.Answer(u"rpgp-sign-passphrase"_s, {peggy.passphrase});
+  b.Do(Op::kSIGN);
+  b.SwitchDatabase(kGnuPGDatabase, kAliceEmail);
+  b.Tick({peggy.email});
+  b.Do(Op::kVERIFY);
+  return b.Ok();
 }
 
 }  // namespace
