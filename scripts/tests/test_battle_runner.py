@@ -67,7 +67,8 @@ FAKE_BINARY = textwrap.dedent("""\
             sys.exit(2)
     selftests = {{"battle-selftest-respond": 0, "battle-selftest-modal": 5,
                   "battle-selftest-check": 7, "battle-selftest-unmet": 7,
-                  "battle-selftest-timeout": 3}}
+                  "battle-selftest-timeout": 3, "battle-selftest-prim-moves": 0,
+                  "battle-selftest-prim-menu": 2, "battle-selftest-prim-outcome": 7}}
     plan = json.loads(os.environ.get("FAKE_PLAN") or "{{}}")
     counts_dir = Path(os.environ["FAKE_COUNTS"])
     counts_dir.mkdir(exist_ok=True)

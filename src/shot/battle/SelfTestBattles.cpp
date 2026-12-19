@@ -30,6 +30,9 @@
 
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/Battle.h"
+#include "shot/battle/prim/Flows.h"
+#include "shot/battle/prim/Ui.h"
 
 /**
  * @file SelfTestBattles.cpp
@@ -52,8 +55,9 @@ auto ExecMessageBox(const QString& text) -> int {
 
 void RegisterSelfTestBattles(QList<BattleScenario>& scenarios) {
   const QList<BattleEngine> one{BattleEngine::kGNUPG};
-  const auto selftest = [&](const QString& name, auto run) {
-    BattleScenario s{name, {u"selftest"_s}, one, {}, run};
+  const auto selftest = [&](const QString& name, auto run,
+                            const QStringList& windows = {}) {
+    BattleScenario s{name, {u"selftest"_s}, one, windows, run};
     s.listed = false;
     scenarios.append(s);
   };
@@ -82,6 +86,39 @@ void RegisterSelfTestBattles(QList<BattleScenario>& scenarios) {
   selftest(u"battle-selftest-timeout"_s, [](BattleContext& ctx) {
     return ctx.WaitUntil({}, [] { return false; }, {}, u"selftest-never"_s);
   });
+
+  // The primitives, before any scenario leans on them. A move that works
+  // ends clean: exit 0.
+  selftest(
+      u"battle-selftest-prim-moves"_s,
+      [](BattleContext& ctx) {
+        Prim::Battle b(ctx, u"Primitives self-test.\n"_s);
+        b.MenuEntry({u"Keys"_s, u"Import Key"_s, u"Editor"_s});
+        b.Tick({b.Own()});
+        Prim::RoundTripText(b, Prim::Op::kENCRYPT, Prim::Op::kDECRYPT);
+        return b.Ok();
+      },
+      BattleBaseWindows());
+  // A menu path that leads nowhere fails as a usage error, naming it: exit 2.
+  selftest(
+      u"battle-selftest-prim-menu"_s,
+      [](BattleContext& ctx) {
+        Prim::Battle b(ctx);
+        b.Menu({u"Keys"_s, u"No Such Entry Anywhere"_s});
+        return b.Ok();
+      },
+      BattleBaseWindows());
+  // An operation that ends other than asked fails its own check: signing
+  // with the own key works, so "refused" is wrong. Exit 7.
+  selftest(
+      u"battle-selftest-prim-outcome"_s,
+      [](BattleContext& ctx) {
+        Prim::Battle b(ctx, u"Primitives self-test.\n"_s);
+        b.Tick({b.Own()});
+        b.Do(Prim::Op::kSIGN, Prim::Want::kNOT_OK);
+        return b.Ok();
+      },
+      BattleBaseWindows());
 }
 
 }  // namespace GpgFrontend::Screenshot

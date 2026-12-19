@@ -124,6 +124,11 @@ SELFTESTS = {
     "battle-selftest-check": 7,
     "battle-selftest-unmet": 7,
     "battle-selftest-timeout": 3,
+    # The primitives scenarios are built from: one move that works, a menu
+    # path that leads nowhere, an outcome that is not the one asked for.
+    "battle-selftest-prim-moves": 0,
+    "battle-selftest-prim-menu": 2,
+    "battle-selftest-prim-outcome": 7,
 }
 SELFTEST_ENGINE = "gnupg"
 # The timeout self-test waits this long, not a scenario's whole budget.
