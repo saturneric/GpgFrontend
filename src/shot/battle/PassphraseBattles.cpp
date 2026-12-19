@@ -28,8 +28,8 @@
 
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/Battle.h"
 #include "shot/scenarios/ScenarioHelpers.h"
-#include "ui/main_window/MainWindow.h"
 
 /**
  * @file PassphraseBattles.cpp
@@ -41,51 +41,32 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-using UI::MainWindow;
-
-/// Peggy's key pair, from scripts/battle/gen_fixtures.sh.
-const auto kPeggyEmail = u"peggy@example.org"_s;
-const auto kPeggyPassphrase = u"battle-secret"_s;
-const auto kPeggyKeyFile = u"battle/protected-secret.asc"_s;
+using Prim::Battle;
+using Prim::Op;
+using Prim::Want;
 
 const auto kText = u"Signed with a protected key.\n"_s;
+const auto kWrong = u"not-the-passphrase"_s;
 
-auto Snapshot(BattleContext& ctx, const QString& label) {
+void Snapshot(BattleContext& ctx, const QString& label) {
   const auto log = ReadPinentryLog();
   ctx.Step(u"%1 pinentry=%2/%3"_s.arg(label).arg(log.answered).arg(log.asked));
 }
 
-/**
- * @brief The main window with Peggy's protected key pair imported and ticked.
- */
-auto OpenWithPeggy(BattleContext& ctx) -> MainWindow* {
-  auto* window = OpenBattleWindow(ctx, kText);
-  const auto data = ReadFixture(ctx, kPeggyKeyFile);
-  if (window == nullptr || data.isEmpty()) return nullptr;
-  if (!ImportKeyData(ctx, data) ||
-      !WaitKeyListed(ctx, KeyTable(window), kPeggyEmail, true,
-                     u"protected-key-listed"_s) ||
-      !CheckOnly(ctx, window, kPeggyEmail)) {
-    return nullptr;
-  }
-  Snapshot(ctx, u"imported"_s);
-  return window;
-}
-
-auto Sign(BattleContext& ctx, MainWindow* window)
-    -> std::optional<BattleStatus> {
-  auto status = RunTextOperation(ctx, window, &MainWindow::SlotSign, u"sign"_s);
-  Snapshot(ctx, u"signed"_s);
-  return status;
+/// Sign with Peggy's protected key, as @p want says it ends.
+auto Sign(Battle& b, Want want = Want::kOK) -> bool {
+  const auto done = b.Do(Op::kSIGN, want);
+  Snapshot(b.Ctx(), u"signed"_s);
+  return done;
 }
 
 auto SignProtected(BattleContext& ctx) -> bool {
-  auto* window = OpenWithPeggy(ctx);
-  if (window == nullptr) return false;
-  AnswerPassphrases(ctx, u"sign-passphrase"_s, {kPeggyPassphrase});
-  const auto status = Sign(ctx, window);
-  return ctx.Check(status == kINFO_ERROR_OK, u"sign-ok"_s,
-                   status ? QString::number(*status) : u"none"_s);
+  const auto peggy = Prim::Peggy();
+  Battle b(ctx, kText);
+  b.ImportAndTick(peggy);
+  b.Answer(u"sign-passphrase"_s, {peggy.passphrase});
+  Sign(b);
+  return b.Ok();
 }
 
 /**
@@ -96,50 +77,31 @@ auto SignProtected(BattleContext& ctx) -> bool {
  * one works.
  */
 auto WrongThenRight(BattleContext& ctx) -> bool {
-  auto* window = OpenWithPeggy(ctx);
-  if (window == nullptr) return false;
-  const auto wrong = u"not-the-passphrase"_s;
-  if (ctx.Engine() == BattleEngine::kRPGP) {
-    AnswerPassphrases(ctx, u"wrong-passphrase"_s, {wrong});
-    const auto refused = Sign(ctx, window);
-    if (!ctx.Check(refused.has_value() && *refused != kINFO_ERROR_OK,
-                   u"wrong-passphrase-refused"_s,
-                   refused ? QString::number(*refused) : u"none"_s) ||
-        !ctx.Check(EditorText(window) == kText, u"text-unchanged"_s,
-                   EditorText(window).left(80))) {
-      return false;
-    }
-    AnswerPassphrases(ctx, u"right-passphrase"_s, {kPeggyPassphrase});
-    const auto status = Sign(ctx, window);
-    return ctx.Check(status == kINFO_ERROR_OK, u"sign-ok-after-retry"_s,
-                     status ? QString::number(*status) : u"none"_s);
+  const auto peggy = Prim::Peggy();
+  Battle b(ctx, kText);
+  b.ImportAndTick(peggy);
+  if (b.Traits().reprompts_wrong_passphrase) {
+    b.Answer(u"sign-passphrase"_s, {kWrong, peggy.passphrase});
+    Sign(b);
+    const auto log = ReadPinentryLog();
+    b.Expect(log.answered == 2, u"asked-twice"_s,
+             u"%1 answered of %2"_s.arg(log.answered).arg(log.asked));
+    return b.Ok();
   }
-
-  AnswerPassphrases(ctx, u"sign-passphrase"_s, {wrong, kPeggyPassphrase});
-  const auto status = Sign(ctx, window);
-  if (!ctx.Check(status == kINFO_ERROR_OK, u"sign-ok-after-retry"_s,
-                 status ? QString::number(*status) : u"none"_s)) {
-    return false;
-  }
-  const auto log = ReadPinentryLog();
-  return ctx.Check(log.answered == 2, u"asked-twice"_s,
-                   u"%1 answered of %2"_s.arg(log.answered).arg(log.asked));
+  b.Answer(u"wrong-passphrase"_s, {kWrong});
+  Sign(b, Want::kNOT_OK);
+  b.Answer(u"right-passphrase"_s, {peggy.passphrase});
+  Sign(b);
+  return b.Ok();
 }
 
 /// A cancelled prompt fails the signing, and leaves the text as it was.
 auto Cancelled(BattleContext& ctx) -> bool {
-  auto* window = OpenWithPeggy(ctx);
-  if (window == nullptr) return false;
-  AnswerPassphrases(ctx, u"sign-cancelled"_s,
-                    {QString::fromLatin1(kCancelPassphrase)});
-  const auto status = Sign(ctx, window);
-  if (!ctx.Check(status.has_value() && *status != kINFO_ERROR_OK,
-                 u"sign-not-ok"_s,
-                 status ? QString::number(*status) : u"none"_s)) {
-    return false;
-  }
-  return ctx.Check(EditorText(window) == kText, u"text-unchanged"_s,
-                   EditorText(window).left(80));
+  Battle b(ctx, kText);
+  b.ImportAndTick(Prim::Peggy());
+  b.Answer(u"sign-cancelled"_s, {QString::fromLatin1(kCancelPassphrase)});
+  Sign(b, Want::kNOT_OK);
+  return b.Ok();
 }
 
 }  // namespace
