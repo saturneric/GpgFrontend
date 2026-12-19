@@ -245,4 +245,15 @@ TEST(BattleModeTest, AHandlerSkipsAWindowAlreadyGone) {
   });
 }
 
+// The modules' own features are exercised offline: a run without the mock
+// servers still covers mail, instant messages and the inspector.
+TEST(BattleModeTest, ModuleScenariosNeedNoNetwork) {
+  for (const auto& s : BattleScenarios()) {
+    if (s.name.startsWith(u"mail-"_s) || s.name.startsWith(u"im-"_s) ||
+        s.name.startsWith(u"inspect-"_s)) {
+      EXPECT_FALSE(s.tags.contains(u"needs:net"_s)) << s.name.toStdString();
+    }
+  }
+}
+
 }  // namespace GpgFrontend::Test
