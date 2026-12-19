@@ -30,8 +30,9 @@
 
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/Battle.h"
+#include "shot/battle/prim/Ui.h"
 #include "shot/scenarios/ScenarioHelpers.h"
-#include "ui/main_window/MainWindow.h"
 
 /**
  * @file NetworkBattles.cpp
@@ -43,46 +44,35 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-/// On the mock key server and in no database a battle run starts with.
-const auto kGraceEmail = u"grace@example.org"_s;
+using Prim::Battle;
+using Prim::By;
 
 /**
  * @brief Search the key server for Grace and import her key from the
  *        results.
  */
 auto KeyServerImport(BattleContext& ctx) -> bool {
+  // On the mock key server and in no database a battle run starts with.
+  const auto grace = Prim::Grace().email;
   if (!UseDemoKeyServer(ctx)) return false;
-  auto* window = OpenBattleWindow(ctx, QString());
-  if (window == nullptr) return false;
-  auto* frame = SearchKeyServerIn(ctx, window, kGraceEmail);
-  if (frame == nullptr) return false;
-  ctx.Step(u"key-server-searched"_s);
-
-  auto* results = frame->findChild<QTableWidget*>(u"tableWidget"_s);
-  int grace = -1;
-  for (int row = 0; row < results->rowCount() && grace < 0; ++row) {
-    for (int col = 0; col < results->columnCount(); ++col) {
-      if (const auto* item = results->item(row, col);
-          item != nullptr && item->text().contains(kGraceEmail)) {
-        grace = row;
-      }
-    }
-  }
-  if (!ctx.Check(grace >= 0, u"key-server-lists-grace"_s)) return false;
-
-  auto reported = QSharedPointer<bool>::create(false);
-  ctx.Expect({u"import-report"_s, u"GpgFrontend::UI::KeyImportDetailDialog"_s,
-              QRegularExpression(), [reported](QWidget* w) {
-                *reported = true;
-                w->close();
-              }});
-  if (!ctx.WaitUntil([&]() { emit results->cellActivated(grace, 0); },
-                     [reported]() { return *reported; }, {},
-                     u"key-server-import-reported"_s)) {
+  Battle b(ctx);
+  auto* frame = b.Ok() ? SearchKeyServerIn(ctx, b.Window(), grace) : nullptr;
+  auto* results = Prim::Await<QTableWidget>(
+      ctx, frame, By::Name(u"tableWidget"_s), u"key-server-results"_s);
+  const auto row = results != nullptr ? Prim::RowHolding(results, grace) : -1;
+  if (!b.Expect(row >= 0, u"key-server-lists-grace"_s,
+                results != nullptr ? Prim::ViewText(results) : QString())) {
     return false;
   }
-  return WaitKeyListed(ctx, KeyTable(window), kGraceEmail, true,
-                       u"imported-key-listed"_s);
+
+  const auto reported = Prim::OnWindow(
+      ctx, u"import-report"_s, u"GpgFrontend::UI::KeyImportDetailDialog"_s,
+      [](QWidget* w) { w->close(); });
+  emit results->cellActivated(row, 0);
+  Prim::WaitFor(
+      ctx, [reported]() { return *reported; }, u"key-server-import-reported"_s);
+  b.Listed(grace, u"imported-key-listed"_s);
+  return b.Ok();
 }
 
 }  // namespace
