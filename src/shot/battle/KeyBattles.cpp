@@ -59,39 +59,6 @@ auto ReadKeyServerKey(BattleContext& ctx, const QString& name) -> QByteArray {
   return ReadFixture(ctx, u"../keyserver/"_s + name);
 }
 
-/**
- * @brief Open Key Management on the engine's database.
- * @return its "All" table, or null after recording the failure
- */
-auto OpenKeyMgmtTable(BattleContext& ctx, MainWindow* window,
-                      const QString& listed_email) -> QTableView* {
-  auto* action = window->findChild<QAction*>(u"open_key_management"_s);
-  if (action == nullptr) {
-    ctx.Fail(kEXIT_USAGE, u"key-management-unavailable"_s);
-    return nullptr;
-  }
-  auto* mgmt = WaitForTopLevel(
-      ctx, [&]() { action->trigger(); }, kKeyMgmtClass,
-      u"key-management-shown"_s);
-  if (mgmt == nullptr) return nullptr;
-  auto* table = mgmt->findChild<QTableView*>(u"all"_s);
-  if (table == nullptr) {
-    ctx.Fail(kEXIT_USAGE, u"key-management-table-missing"_s, u"all"_s);
-    return nullptr;
-  }
-  const auto& keys = ctx.Keys();
-  if (!keys.database_name.isEmpty() &&
-      !SwitchDatabaseIn(ctx, mgmt, table, keys.database_name, listed_email)) {
-    return nullptr;
-  }
-  if (!WaitKeyListed(ctx, table, listed_email, true,
-                     u"key-management-lists-key"_s)) {
-    return nullptr;
-  }
-  ctx.Step(u"key-management"_s);
-  return table;
-}
-
 auto ImportDelete(BattleContext& ctx) -> bool {
   const auto data = ReadKeyServerKey(ctx, kGraceKeyFile);
   auto* window = OpenBattleWindow(ctx, u"import and delete"_s);

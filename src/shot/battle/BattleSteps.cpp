@@ -34,6 +34,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QMenu>
@@ -111,6 +112,54 @@ auto SwitchDatabaseIn(BattleContext& ctx, QWidget* root, QTableView* table,
                        },
                        {}, u"key-database-switched"_s,
                        [&]() { return u"button=%1"_s.arg(button->text()); });
+}
+
+auto OpenKeyMgmtTable(BattleContext& ctx, UI::MainWindow* window,
+                      const QString& listed_email) -> QTableView* {
+  auto* action = window->findChild<QAction*>(u"open_key_management"_s);
+  if (action == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"key-management-unavailable"_s);
+    return nullptr;
+  }
+  auto* mgmt = WaitForTopLevel(
+      ctx, [&]() { action->trigger(); }, kKeyMgmtClass,
+      u"key-management-shown"_s);
+  if (mgmt == nullptr) return nullptr;
+  auto* table = mgmt->findChild<QTableView*>(u"all"_s);
+  if (table == nullptr) {
+    ctx.Fail(kEXIT_USAGE, u"key-management-table-missing"_s, u"all"_s);
+    return nullptr;
+  }
+  const auto& keys = ctx.Keys();
+  if (!keys.database_name.isEmpty() &&
+      !SwitchDatabaseIn(ctx, mgmt, table, keys.database_name, listed_email)) {
+    return nullptr;
+  }
+  if (!WaitKeyListed(ctx, table, listed_email, true,
+                     u"key-management-lists-key"_s)) {
+    return nullptr;
+  }
+  ctx.Step(u"key-management"_s);
+  return table;
+}
+
+void ExpectFileDialog(BattleContext& ctx, const QString& label,
+                      const QString& title, const QString& path) {
+  ctx.Expect({label, u"QFileDialog"_s,
+              QRegularExpression(QRegularExpression::escape(title)),
+              [path](QWidget* w) {
+                auto* dialog = qobject_cast<QFileDialog*>(w);
+                if (dialog == nullptr) return;
+                dialog->selectFile(path);
+                // selectFile() leaves the name box alone while it has the
+                // focus, as it has where the dialog is the active window
+                // (macOS): type the path there.
+                if (auto* name =
+                        dialog->findChild<QLineEdit*>(u"fileNameEdit"_s)) {
+                  name->setText(path);
+                }
+                QMetaObject::invokeMethod(dialog, "accept");
+              }});
 }
 
 auto CheckOnly(BattleContext& ctx, UI::MainWindow* window, const QString& email)
