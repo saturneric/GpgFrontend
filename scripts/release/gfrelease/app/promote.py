@@ -22,7 +22,9 @@ bundle under build/, the descriptor last, and the commit marker after it.
 Nothing is signed here: the index names the descriptor by its hash, and
 index.admit_nightly checks what promotion checked again before it does.
 Release tags are never promoted here: a stable release passes through the
-offline signing stage.
+offline signing stage. Nor is a build of main or of a release branch whose
+version is exactly a release candidate's: its tag's build is that release
+candidate (refs.candidate_tag_ref), and the two would share one name.
 
 What that stage hands over lies in the staging store too, under signed/,
 laid out as it is to be in the builds store (receive()). The staging store
@@ -126,6 +128,14 @@ def _finish_marker(product: Product, builds: Store, dest: str, staged: dict,
     builds.put_bytes(b"", marker)
 
 
+def _tag_builds_it(staged: dict) -> bool:
+    """A candidate of main or of a release branch, of a commit a release
+    candidate's tag names: it has that candidate's version, which only the
+    tag's build publishes."""
+    tag_ref = refs.candidate_tag_ref(parse_version(staged["version"]))
+    return bool(tag_ref) and staged["ref"] != tag_ref
+
+
 def promote_one(product: Product, staging: Store, builds: Store,
                 prefix: str, staged: dict, *, git_dir: Path,
                 cosign: str) -> dict:
@@ -147,6 +157,9 @@ def promote_one(product: Product, staging: Store, builds: Store,
     if parse_version(staged["version"]).is_final:
         raise ReleaseError(f"{prefix}: {staged['version']} is a final "
                            "version, which a nightly never is")
+    if _tag_builds_it(staged):
+        raise ReleaseError(f"{prefix}: {staged['version']} is published "
+                           "from its release candidate tag's build")
     dest = final_prefix(staged)
     filesafe = dest.rsplit("/", 1)[1]
     if staged["filesafe"] != filesafe:
@@ -222,6 +235,11 @@ def promote(product: Product, staging: Store, builds: Store, *,
                 report.warn(f"{prefix}: {staged['version']} is a final "
                         "version, published as the stable release, never as "
                         "a nightly")
+                continue
+            if _tag_builds_it(staged):
+                report.warn(f"{prefix}: {staged['version']} is a release "
+                        "candidate, published from its tag's build, never "
+                        f"from {staged['ref']}")
                 continue
             try:
                 dest = final_prefix(staged)

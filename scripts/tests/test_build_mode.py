@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 import _paths  # noqa: E402
+from gfrelease.domain import build_mode  # noqa: E402
 from gfrelease.domain import refs  # noqa: E402
 from gfrelease.domain import semver  # noqa: E402
 
@@ -199,6 +200,49 @@ class BuildModeTest(unittest.TestCase):
             with self.subTest(ref=ref):
                 published = classify("push", ref)["publish_kind"] != "none"
                 self.assertEqual(published, refs.publishes_builds(ref))
+
+
+class CandidateVersionTest(unittest.TestCase):
+    """main or release/X.Y pushed at the commit an rc tag names derive the
+    candidate's own version: only the tag's run publishes it."""
+
+    def decide(self, ref, version):
+        return build_mode.decide("push", ref, version=version,
+                                 android=_ANDROID)
+
+    def test_only_the_tag_publishes_a_candidates_version(self):
+        for ref, version, kind in (
+                ("refs/heads/release/2.3", "2.3.0-rc.2", "none"),
+                ("refs/heads/main", "2.3.0-rc.2", "none"),
+                ("refs/tags/v2.3.0-rc.2", "2.3.0-rc.2", "rc"),
+                ("refs/heads/release/2.3", "2.3.0-rc.2.dev.1+g0123456789ab",
+                 "beta"),
+                ("refs/heads/main", "2.4.0-alpha.3+g0123456789ab",
+                 "nightly-main"),
+                ("refs/heads/release/2.2", "2.2.5-beta.1+g0123456789ab",
+                 "beta")):
+            with self.subTest(ref=ref, version=version):
+                out = self.decide(ref, version)
+                self.assertEqual(out["publish_kind"], kind)
+                self.assertEqual(out["publishes"],
+                                 "false" if kind == "none" else "true")
+                self.assertEqual(out["play_upload"], out["publishes"])
+
+    def test_the_build_stays_what_its_ref_makes_it(self):
+        out = self.decide("refs/heads/release/2.3", "2.3.0-rc.2")
+        self.assertEqual(out[build_mode.IDENTITY], "release")
+        self.assertEqual(out["android_package"], RELEASE_APP)
+
+    def test_the_candidate_tag_ref(self):
+        for version, ref in (("2.3.0-rc.2", "refs/tags/v2.3.0-rc.2"),
+                             ("2.3.0-rc.2.dev.1+g0123456789ab", ""),
+                             ("2.3.0-rc.2+meta", ""),
+                             ("2.3.1-rc.1", ""),
+                             ("2.3.0", ""),
+                             ("2.3.0-beta.1", "")):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    refs.candidate_tag_ref(semver.Version.parse(version)), ref)
 
 
 if __name__ == "__main__":

@@ -404,6 +404,75 @@ class ChainTest(unittest.TestCase):
         self.assertIsNone(index_model.summary(index)["beta"])
         self.check()
 
+    def test_a_candidate_tagged_on_its_branch_tip_is_its_tags_build(self):
+        """release/2.3 pushed at the commit v2.3.0-rc.2 names builds that
+        version too: only the tag's build is staged and promoted, and the
+        index lists it as the candidate, not as the beta."""
+        self.commit()
+        self.git("checkout", "-q", "-b", "release/2.3")
+        self.git("tag", "v2.3.0-rc.1")
+        self.commit()
+        self.git("tag", "v2.3.0-rc.2")
+        self.assert_refused(lambda: self.build(ref="refs/heads/release/2.3"),
+                            "published from the build of v2.3.0-rc.2")
+        shutil.rmtree(self.tmp / "cand-2.3.0-rc.2")  # build()'s scratch
+        _, version = self.build(ref="refs/tags/v2.3.0-rc.2")
+        self.assertEqual(version, "2.3.0-rc.2")
+        (descriptor,) = self.promote()
+        self.assertEqual(descriptor["ref"], "refs/tags/v2.3.0-rc.2")
+        index = self.index()
+        self.assertEqual(index["series"]["2.3"]["rc"]["version"], "2.3.0-rc.2")
+        self.assertIsNone(index["series"]["2.3"]["beta"])
+        self.check()
+
+    def test_a_branch_candidate_at_a_candidates_version_is_not_promoted(self):
+        # staged.json is anyone's to write: one saying release/2.3 built
+        # the candidate's version is passed over, and nothing is published.
+        self.commit()
+        self.git("checkout", "-q", "-b", "release/2.3")
+        self.git("tag", "v2.3.0-rc.1")
+        prefix, _ = self.build(ref="refs/tags/v2.3.0-rc.1")
+        staged = self.tmp / "staging" / prefix / layout.STAGED
+        data = json.loads(staged.read_text())
+        data["ref"] = "refs/heads/release/2.3"
+        staged.write_text(json.dumps(data))
+        self.assertEqual(self.promote(), [])
+        self.assertFalse(self.builds.exists(layout.descriptor_of(
+            layout.nightly_dir("2.3.0-rc.1"))))
+        with self.assertRaisesRegex(errors.ReleaseError, "release candidate"):
+            promote_mod.promote_one(self.product, self.staging, self.builds,
+                                    prefix, data, git_dir=self.repo,
+                                    cosign=str(self.cosign))
+
+    def test_a_branch_build_at_a_candidates_version_is_never_its_candidate(self):
+        """What the tooling did before only the tag's build was published:
+        release/2.3's build of the commit v2.3.0-rc.2 names took that
+        version's folder. It stays the beta it was listed as; the candidate
+        is only ever its tag's build, so rc.1 remains the candidate."""
+        self.commit()
+        self.git("checkout", "-q", "-b", "release/2.3")
+        self.git("tag", "v2.3.0-rc.1")
+        self.build(ref="refs/tags/v2.3.0-rc.1")
+        self.promote()
+        self.commit()
+        self.git("tag", "v2.3.0-rc.2")
+        with mock.patch.object(refs, "candidate_tag_ref", lambda v: ""):
+            self.build(ref="refs/heads/release/2.3")
+            (descriptor,) = self.promote()
+        self.assertEqual(descriptor["ref"], "refs/heads/release/2.3")
+        self.assertEqual(descriptor["version"], "2.3.0-rc.2")
+        index = self.index()
+        self.assertEqual(index["series"]["2.3"]["rc"]["version"], "2.3.0-rc.1")
+        self.assertEqual(index["series"]["2.3"]["beta"]["version"],
+                         "2.3.0-rc.2")
+        self.assertEqual(index_model.summary(index)["prerelease"], "2.3.0-rc.1")
+        self.check()
+        # Listed as the candidate, it is refused: not built from its tag.
+        tampered = json.loads(json.dumps(index))
+        tampered["series"]["2.3"]["rc"] = tampered["series"]["2.3"]["beta"]
+        self.resign(tampered)
+        self.assert_refused(self.check, "built from refs/heads/release/2.3")
+
     def test_a_tampered_release_candidate_is_caught(self):
         self.commit()
         _, nightly = self.build()
