@@ -31,6 +31,9 @@
 #   protected-secret.asc  Peggy's key pair, its secret parts protected with
 #                         the passphrase below
 #   protected-public.asc  her public key alone
+#   signed-by-grace.asc   a text Grace clearsigned with her key pair from the
+#                         demo Work database; her public key is on the mock
+#                         key server and in no database a run starts with
 # ---------------------------------------------------------------------------
 
 set -euo pipefail
@@ -58,3 +61,15 @@ mkdir -p "$out"
 gpg_ --armor --export-secret-keys "$fpr" >"$out/protected-secret.asc"
 gpg_ --armor --export "$fpr" >"$out/protected-public.asc"
 echo "Peggy: $fpr"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/gfb-work.XXXXXX")"
+trap 'gpgconf --homedir "$home" --kill all >/dev/null 2>&1 || true
+      gpgconf --homedir "$work" --kill all >/dev/null 2>&1 || true
+      rm -rf "$home" "$work"' EXIT
+cp -R "$root/resource/shot/demo-dbs/work/." "$work"
+chmod 700 "$work"
+printf 'Signed by Grace, whose key only the key server has.\n' |
+  gpg --homedir "$work" --batch --quiet --faked-system-time "$CREATED!" \
+    --pinentry-mode loopback --passphrase '' \
+    --local-user grace@example.org --clearsign >"$out/signed-by-grace.asc"
+echo "Grace's signed text: $out/signed-by-grace.asc"
