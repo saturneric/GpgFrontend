@@ -26,9 +26,11 @@
  *
  */
 
+
 #include "shot/battle/BattleScenario.h"
-#include "shot/battle/BattleSteps.h"
-#include "ui/main_window/MainWindow.h"
+#include "shot/battle/prim/Battle.h"
+#include "shot/battle/prim/Flows.h"
+#include "shot/battle/prim/Ui.h"
 
 /**
  * @file TextBattles.cpp
@@ -39,7 +41,9 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-using UI::MainWindow;
+using Prim::Battle;
+using Prim::Op;
+using Prim::Want;
 
 const auto kPlainText =
     u"Battle test message.\n"
@@ -47,130 +51,46 @@ const auto kPlainText =
 
 const auto kSymmetricPassphrase = u"battle-symmetric-1"_s;
 
-/// The status an operation posted, as the check's detail.
-auto StatusText(const std::optional<BattleStatus>& status) -> QString {
-  return status ? QString::number(*status) : u"none"_s;
-}
-
-auto CheckStatus(BattleContext& ctx, const std::optional<BattleStatus>& status,
-                 BattleStatus want, const QString& label) -> bool {
-  return ctx.Check(status && *status == want, label,
-                   u"status=%1 want=%2"_s.arg(StatusText(status)).arg(want));
-}
-
 auto EncryptDecrypt(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kPlainText);
-  if (window == nullptr || !CheckOnly(ctx, window, ctx.Keys().own_email)) {
-    return false;
-  }
-
-  const auto encrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotEncrypt, u"encrypt"_s);
-  if (!CheckStatus(ctx, encrypted, kINFO_ERROR_OK, u"encrypt-ok"_s)) {
-    return false;
-  }
-  const auto cipher = EditorText(window);
-  if (!ctx.Check(cipher.contains("-----BEGIN PGP MESSAGE-----"_L1) &&
-                     !cipher.contains("Battle test message"_L1),
-                 u"editor-holds-ciphertext"_s, cipher.left(80))) {
-    return false;
-  }
-
-  const auto decrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotDecrypt, u"decrypt"_s);
-  if (!CheckStatus(ctx, decrypted, kINFO_ERROR_OK, u"decrypt-ok"_s)) {
-    return false;
-  }
-  return ctx.Check(EditorText(window).contains(kPlainText.trimmed()),
-                   u"editor-holds-plaintext"_s, EditorText(window).left(80));
+  Battle b(ctx, kPlainText);
+  b.Tick({b.Own()});
+  Prim::RoundTripText(b, Op::kENCRYPT, Op::kDECRYPT);
+  return b.Ok();
 }
 
 auto SignVerify(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kPlainText);
-  if (window == nullptr || !CheckOnly(ctx, window, ctx.Keys().own_email)) {
-    return false;
-  }
-
-  const auto signed_status =
-      RunTextOperation(ctx, window, &MainWindow::SlotSign, u"sign"_s);
-  if (!CheckStatus(ctx, signed_status, kINFO_ERROR_OK, u"sign-ok"_s)) {
-    return false;
-  }
-  if (!ctx.Check(EditorText(window).contains("-----BEGIN PGP"_L1),
-                 u"editor-holds-signature"_s, EditorText(window).left(80))) {
-    return false;
-  }
-
-  const auto verified =
-      RunTextOperation(ctx, window, &MainWindow::SlotVerify, u"verify"_s);
-  return CheckStatus(ctx, verified, kINFO_ERROR_OK, u"verify-ok"_s);
+  Battle b(ctx, kPlainText);
+  b.Tick({b.Own()});
+  b.Do(Op::kSIGN);
+  b.Do(Op::kVERIFY);
+  return b.Ok();
 }
 
 auto EncryptSignDecryptVerify(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kPlainText);
-  if (window == nullptr || !CheckOnly(ctx, window, ctx.Keys().own_email)) {
-    return false;
-  }
-
-  ExpectSigningKeyPicker(ctx, ctx.Keys().own_email);
-  const auto sealed = RunTextOperation(
-      ctx, window, &MainWindow::SlotEncryptSign, u"encrypt-sign"_s);
-  if (!CheckStatus(ctx, sealed, kINFO_ERROR_OK, u"encrypt-sign-ok"_s)) {
-    return false;
-  }
-  const auto opened = RunTextOperation(
-      ctx, window, &MainWindow::SlotDecryptVerify, u"decrypt-verify"_s);
-  if (!CheckStatus(ctx, opened, kINFO_ERROR_OK, u"decrypt-verify-ok"_s)) {
-    return false;
-  }
-  return ctx.Check(EditorText(window).contains(kPlainText.trimmed()),
-                   u"editor-holds-plaintext"_s, EditorText(window).left(80));
+  Battle b(ctx, kPlainText);
+  b.Tick({b.Own()});
+  Prim::RoundTripText(b, Op::kENCRYPT_SIGN, Op::kDECRYPT_VERIFY);
+  return b.Ok();
 }
 
 /// A signed text changed after signing must not verify as good.
 auto TamperedSignature(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kPlainText);
-  if (window == nullptr || !CheckOnly(ctx, window, ctx.Keys().own_email)) {
-    return false;
-  }
-  const auto signed_status =
-      RunTextOperation(ctx, window, &MainWindow::SlotSign, u"sign"_s);
-  if (!CheckStatus(ctx, signed_status, kINFO_ERROR_OK, u"sign-ok"_s)) {
-    return false;
-  }
-  auto text = EditorText(window);
-  if (!ctx.Check(text.contains("Battle test message"_L1),
-                 u"signed-text-is-cleartext"_s, text.left(80))) {
-    return false;
-  }
-  SetEditorText(
-      window, text.replace("Battle test message"_L1, "Battle test messagE"_L1));
-  const auto verified =
-      RunTextOperation(ctx, window, &MainWindow::SlotVerify, u"verify"_s);
-  return ctx.Check(verified && *verified != kINFO_ERROR_OK,
-                   u"tampered-text-not-good"_s, StatusText(verified));
+  Battle b(ctx, kPlainText);
+  b.Tick({b.Own()});
+  b.Do(Op::kSIGN);
+  b.TextHas(u"Battle test message"_s, u"signed-text-is-cleartext"_s);
+  b.SetText(
+      b.Text().replace(u"Battle test message"_s, u"Battle test messagE"_s));
+  b.Do(Op::kVERIFY, Want::kNOT_OK);
+  return b.Ok();
 }
 
 /// No key ticked: the text is encrypted to a passphrase, and opens with it.
 auto Symmetric(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, kPlainText);
-  if (window == nullptr) return false;
-
-  AnswerPassphrases(ctx, u"symmetric-new"_s, {kSymmetricPassphrase});
-  const auto encrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotEncrypt, u"encrypt"_s);
-  if (!CheckStatus(ctx, encrypted, kINFO_ERROR_OK, u"encrypt-ok"_s) ||
-      !ctx.Check(EditorText(window).contains("-----BEGIN PGP MESSAGE-----"_L1),
-                 u"editor-holds-ciphertext"_s, EditorText(window).left(80))) {
-    return false;
-  }
-  // GnuPG's agent may still hold the passphrase and not ask again.
-  AnswerPassphrases(ctx, u"symmetric-open"_s, {kSymmetricPassphrase});
-  const auto decrypted =
-      RunTextOperation(ctx, window, &MainWindow::SlotDecrypt, u"decrypt"_s);
-  return CheckStatus(ctx, decrypted, kINFO_ERROR_OK, u"decrypt-ok"_s) &&
-         ctx.Check(EditorText(window).contains(kPlainText.trimmed()),
-                   u"editor-holds-plaintext"_s, EditorText(window).left(80));
+  Battle b(ctx, kPlainText);
+  b.SymmetricEncrypt(kSymmetricPassphrase);
+  b.SymmetricDecrypt(kSymmetricPassphrase);
+  return b.Ok();
 }
 
 }  // namespace
