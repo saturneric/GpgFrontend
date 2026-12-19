@@ -887,7 +887,8 @@ fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut nonce = [0u8; 8];
-    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut nonce);
+    rand::TryRng::try_fill_bytes(&mut rand::rngs::SysRng, &mut nonce)
+        .expect("the system random number generator failed");
     let temp = dir.join(format!(".{name}.{}.tmp", hex::encode(nonce)));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);

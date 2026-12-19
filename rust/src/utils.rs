@@ -60,24 +60,15 @@ use std::{
 };
 
 /// The KDF hash and key-wrap (KEK) symmetric algorithm of an ECDH key, which
-/// every ECDH variant carries (RFC 9580 §11.5); `None` for any other key.
+/// every ECDH key carries whatever its curve (RFC 9580 §11.5); `None` for any
+/// other key.
 pub(crate) fn ecdh_kdf_params(
     params: &PublicParams,
 ) -> Option<(HashAlgorithm, pgp::crypto::sym::SymmetricKeyAlgorithm)> {
-    use pgp::types::EcdhPublicParams;
     let PublicParams::ECDH(ecdh) = params else {
         return None;
     };
-    match ecdh {
-        EcdhPublicParams::Curve25519Legacy { hash, alg_sym, .. }
-        | EcdhPublicParams::P256 { hash, alg_sym, .. }
-        | EcdhPublicParams::P384 { hash, alg_sym, .. }
-        | EcdhPublicParams::P521 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool256 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool384 { hash, alg_sym, .. }
-        | EcdhPublicParams::Brainpool512 { hash, alg_sym, .. }
-        | EcdhPublicParams::Unsupported { hash, alg_sym, .. } => Some((*hash, *alg_sym)),
-    }
+    Some((ecdh.hash, ecdh.alg_sym))
 }
 
 /// The tag of the first OpenPGP packet in `data` (RFC 9580 §4.2).
@@ -491,7 +482,7 @@ pub fn resolve_key_type(algo: &GfrKeyAlgo, can_encrypt: bool) -> Result<KeyType,
 pub fn determine_algo(public_params: &PublicParams) -> GfrKeyAlgo {
     match public_params {
         PublicParams::RSA(p) => {
-            let bits = p.key.n().bits() as u32;
+            let bits = p.key.n().bit_width();
             if bits >= 4096 {
                 GfrKeyAlgo::RSA4096
             } else if bits >= 3072 {
@@ -503,7 +494,7 @@ pub fn determine_algo(public_params: &PublicParams) -> GfrKeyAlgo {
             }
         }
         PublicParams::DSA(p) => {
-            let bits = p.key.components().p().bits() as u32;
+            let bits = p.key.components().p().bit_width();
             if bits >= 3072 {
                 GfrKeyAlgo::DSA3072
             } else if bits >= 2048 {
@@ -516,7 +507,7 @@ pub fn determine_algo(public_params: &PublicParams) -> GfrKeyAlgo {
         PublicParams::X25519(_) => GfrKeyAlgo::CV25519,
         PublicParams::Ed448(_) => GfrKeyAlgo::ED448,
         PublicParams::X448(_) => GfrKeyAlgo::X448,
-        PublicParams::ECDH(p) => match p.curve() {
+        PublicParams::ECDH(p) => match p.curve_params.curve() {
             ECCCurve::Curve25519Legacy => GfrKeyAlgo::CV25519,
             ECCCurve::P256 => GfrKeyAlgo::NISTP256,
             ECCCurve::P384 => GfrKeyAlgo::NISTP384,
@@ -556,14 +547,14 @@ fn brainpool_algo(curve: &ECCCurve) -> GfrKeyAlgo {
 
 pub fn extract_key_length(public_params: &PublicParams) -> Option<u32> {
     match public_params {
-        PublicParams::RSA(p) => Some(p.key.n().bits() as u32),
-        PublicParams::DSA(p) => Some(p.key.components().p().bits() as u32),
+        PublicParams::RSA(p) => Some(p.key.n().bit_width()),
+        PublicParams::DSA(p) => Some(p.key.components().p().bit_width()),
 
         PublicParams::Ed25519(_) => Some(255),
         PublicParams::Ed448(_) => Some(448),
         PublicParams::X448(_) => Some(448),
 
-        PublicParams::ECDH(p) => Some(p.curve().nbits() as u32),
+        PublicParams::ECDH(p) => Some(p.curve_params.curve().nbits() as u32),
         PublicParams::ECDSA(p) => Some(p.curve().nbits() as u32),
 
         PublicParams::EdDSALegacy(_) => Some(255),
@@ -690,7 +681,7 @@ pub fn refresh_reissued_config(
     let salt_len = cfg.hash_alg.salt_len();
     if let SignatureVersionSpecific::V6 { salt } = &mut cfg.version_specific {
         let mut fresh = vec![0u8; salt_len.ok_or(GfrStatus::ErrorInternal)?];
-        rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut fresh);
+        rand::Rng::fill_bytes(&mut rand::rng(), &mut fresh);
         *salt = fresh;
     }
     Ok(())

@@ -54,7 +54,6 @@ use pgp::{
     packet::{KeyFlags, PublicSubkey, SecretSubkey},
     types::{CompressionAlgorithm, KeyDetails, KeyVersion, Password, Timestamp},
 };
-use rand::thread_rng;
 use zeroize::Zeroizing;
 
 /// Armored key material produced by a generation or modification operation.
@@ -259,7 +258,7 @@ pub fn keygen_dynamic(
         .subkeys(subkeys)
         .build()
         .map_err(keygen_failed)?
-        .generate(thread_rng())
+        .generate(&mut rand::rng())
         .map_err(keygen_failed)?;
 
     Ok(signed)
@@ -352,7 +351,7 @@ pub fn create_key_internal(
         let primary_password = password_from_zeroizing_bytes(primary_pwd_bytes.clone());
         secret_key
             .primary_key
-            .set_password(thread_rng(), &primary_password)
+            .set_password(&mut rand::rng(), &primary_password)
             .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
     }
 
@@ -370,7 +369,7 @@ pub fn create_key_internal(
             subkey
                 .key
                 .set_password(
-                    thread_rng(),
+                    &mut rand::rng(),
                     &password_from_zeroizing_bytes(primary_pwd_bytes.clone()),
                 )
                 .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
@@ -395,7 +394,7 @@ pub fn create_key_internal(
         let sub_password = password_from_zeroizing_bytes(subkey_pwd_bytes);
         subkey
             .key
-            .set_password(thread_rng(), &sub_password)
+            .set_password(&mut rand::rng(), &sub_password)
             .map_err(|_| GfrStatus::ErrorPasswordFailed)?;
     }
 
@@ -494,7 +493,7 @@ pub fn add_subkey_internal(
         return Err(GfrStatus::ErrorInvalidInput);
     }
 
-    let mut rng = thread_rng();
+    let mut rng = rand::rng();
 
     let (public_params, secret_params) = sub_k_type.generate(&mut rng).into_gfr()?;
 

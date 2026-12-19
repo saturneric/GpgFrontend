@@ -234,7 +234,7 @@ fn ecdh_kdf_hash_is_weak(params: &pgp::types::PublicParams) -> bool {
 /// curves or secp256k1) would make the whole encryption fail, so such a key
 /// is an unusable recipient instead.
 pub(crate) fn engine_can_encrypt_to(params: &pgp::types::PublicParams) -> bool {
-    use pgp::types::{EcdhPublicParams, PublicParams};
+    use pgp::types::{EcdhPublicParamsCurve, PublicParams};
     match params {
         PublicParams::RSA(_)
         | PublicParams::X25519(_)
@@ -242,11 +242,11 @@ pub(crate) fn engine_can_encrypt_to(params: &pgp::types::PublicParams) -> bool {
         | PublicParams::MlKem768X25519(_)
         | PublicParams::MlKem1024X448(_) => true,
         PublicParams::ECDH(ecdh) => matches!(
-            ecdh,
-            EcdhPublicParams::Curve25519Legacy { .. }
-                | EcdhPublicParams::P256 { .. }
-                | EcdhPublicParams::P384 { .. }
-                | EcdhPublicParams::P521 { .. }
+            ecdh.curve_params,
+            EcdhPublicParamsCurve::Curve25519Legacy { .. }
+                | EcdhPublicParamsCurve::P256 { .. }
+                | EcdhPublicParamsCurve::P384 { .. }
+                | EcdhPublicParamsCurve::P521 { .. }
         ),
         _ => false,
     }
@@ -745,7 +745,7 @@ where
     R: Read + Send + Sync,
     W: Write + Send + Sync,
 {
-    let mut rng = thread_rng();
+    let mut rng = rand::rng();
     let filename_bytes = name.as_bytes().to_vec();
 
     // 1. Validate every recipient and resolve it to the component that receives
@@ -986,7 +986,7 @@ where
     R: Read + Send + Sync,
     W: Write + Send + Sync,
 {
-    let mut rng = thread_rng();
+    let mut rng = rand::rng();
     let filename_bytes = name.as_bytes().to_vec();
 
     // Wrap the source so a user cancel request aborts the streaming read. A
@@ -1541,7 +1541,7 @@ mod encrypt_tests {
             .expect("a direct key signature")
             .clone();
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), &primary, SignatureType::Key).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), &primary, SignatureType::Key).unwrap();
         cfg.hashed_subpackets = old
             .config()
             .unwrap()

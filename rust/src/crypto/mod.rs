@@ -66,7 +66,6 @@ pub(crate) use pgp::{
     ser::Serialize,
     types::{KeyDetails, Password, SecretParams, StringToKey, Tag},
 };
-pub(crate) use rand::thread_rng;
 pub(crate) use std::{
     ffi::{CStr, CString, c_void},
     fs::File,
@@ -1241,7 +1240,7 @@ pub(crate) fn ecdsa_hash_too_short(
     let pgp::types::PublicParams::ECDSA(ecdsa) = params else {
         return false;
     };
-    let Some(field) = ecdsa.secret_key_length() else {
+    let Some(field) = ecdsa.field_size() else {
         return false;
     };
     let needed = field.min(64);

@@ -1587,7 +1587,7 @@ mod verify_tests {
         ];
         if backsig {
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), &sub.key, SignatureType::KeyBinding)
+                SignatureConfig::from_key(&mut rand::rng(), &sub.key, SignatureType::KeyBinding)
                     .unwrap();
             cfg.hashed_subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
@@ -1602,7 +1602,7 @@ mod verify_tests {
             );
         }
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), &primary, SignatureType::SubkeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), &primary, SignatureType::SubkeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = hashed;
         let binding = cfg
@@ -1626,7 +1626,7 @@ mod verify_tests {
     fn primary_detached_at(fixture: &keys::Fixture, created: u32) -> Vec<u8> {
         let primary = &fixture.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::Binary).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::Binary).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
                 created,
@@ -1647,7 +1647,7 @@ mod verify_tests {
     ) -> String {
         let primary = &fixture.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::KeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
@@ -1727,7 +1727,7 @@ mod verify_tests {
         let primary = &fixture.secret.primary_key;
         let sign_with = |critical: bool| {
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::Binary)
+                SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::Binary)
                     .unwrap();
             let notation = SubpacketData::Notation(pgp::packet::Notation {
                 readable: true,
@@ -1771,7 +1771,7 @@ mod verify_tests {
             ("trust signature", SubpacketData::TrustSignature(1, 120)),
         ] {
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::Binary)
+                SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::Binary)
                     .unwrap();
             cfg.hashed_subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
@@ -1984,9 +1984,10 @@ mod verify_tests {
     #[test]
     fn an_ecdsa_signature_over_a_hash_shorter_than_its_curve_is_never_valid() {
         // RFC 9580 §5.2.3.2: an ECDSA signature's hash is at least as large
-        // as the curve's field. rPGP's own check compares octets with bits
-        // and never refuses, so GF's gate (`ecdsa_hash_too_short`) is what
-        // refuses a P-384 signature over SHA2-256. Assembled here the way
+        // as the curve's field. rPGP checks this itself since 0.23 (before, it
+        // compared octets with bits and never refused); GF's gate
+        // (`ecdsa_hash_too_short`) refuses it too, so a P-384 signature over
+        // SHA2-256 stays invalid either way. Assembled here the way
         // `SignatureHasher::sign` would.
         use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion};
         use pgp::crypto::hash::HashAlgorithm;
@@ -2034,9 +2035,10 @@ mod verify_tests {
             )
             .unwrap();
             let sig = Signature::from_config(cfg, [digest[0], digest[1]], bytes).unwrap();
-            assert!(
+            assert_eq!(
                 sig.verify(primary.public_key(), AUTHZ_DATA).is_ok(),
-                "{hash:?}: rPGP itself accepts it"
+                valid,
+                "{hash:?}: rPGP's own verdict"
             );
 
             let packet = pgp::ser::Serialize::to_bytes(&pgp::packet::Packet::from(sig)).unwrap();
@@ -2475,7 +2477,7 @@ mod verify_tests {
 
         // The victim names the revoker in its self-certification.
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         let mut flags = KeyFlags::default();
         flags.set_sign(true);
@@ -2507,7 +2509,7 @@ mod verify_tests {
 
         // The revoker revokes the victim's key for a compromise.
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), revoker, SignatureType::KeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), revoker, SignatureType::KeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(

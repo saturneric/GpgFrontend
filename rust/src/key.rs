@@ -2074,7 +2074,7 @@ impl ProtectableSecret for pgp::packet::SecretKey {
         self.secret_params()
     }
     fn protect(&mut self, pw: &Password) -> Result<(), GfrStatus> {
-        self.set_password(rand::thread_rng(), pw).into_gfr()
+        self.set_password(&mut rand::rng(), pw).into_gfr()
     }
 }
 
@@ -2083,7 +2083,7 @@ impl ProtectableSecret for pgp::packet::SecretSubkey {
         self.secret_params()
     }
     fn protect(&mut self, pw: &Password) -> Result<(), GfrStatus> {
-        self.set_password(rand::thread_rng(), pw).into_gfr()
+        self.set_password(&mut rand::rng(), pw).into_gfr()
     }
 }
 
@@ -2982,7 +2982,7 @@ pub fn revoke_subkey_internal(
     // produce a v6 signature (RFC 9580 §10.3.2.2), and a non-v6 signature made by
     // a v6 key MUST be ignored by conforming verifiers (§5.2.5). `from_key`
     // selects v4 for a v4 key and v6 (with the required salt) for a v6 key.
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut cfg = SignatureConfig::from_key(
         &mut rng,
         &secret_key.primary_key,
@@ -3046,7 +3046,7 @@ pub fn generate_key_rev_cert_internal(
 
     // Version-aware: v4 key -> v4 signature, v6 key -> v6 signature (RFC 9580
     // §10.3.2.2 / §5.2.5). See `from_key` at pgp::packet::SignatureConfig.
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut cfg =
         SignatureConfig::from_key(&mut rng, &skey.primary_key, SignatureType::KeyRevocation)
             .map_err(|_| GfrStatus::ErrorInternal)?;
@@ -4852,7 +4852,7 @@ mod key_tests {
             ],
         );
         let pw = Password::from(cb::CORRECT_PASSPHRASE);
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         key.primary_key.set_password(&mut rng, &pw).unwrap();
         for sub in &mut key.secret_subkeys {
             sub.key.set_password(&mut rng, &pw).unwrap();
@@ -5441,7 +5441,7 @@ mod key_tests {
         let mut cert = SignedPublicKey::from(fixture.secret.clone());
         let primary = &fixture.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
@@ -5482,7 +5482,7 @@ mod key_tests {
     ) -> Signature {
         let signing = &signer.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::CertGeneric)
+            SignatureConfig::from_key(&mut rand::rng(), signing, SignatureType::CertGeneric)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -5526,7 +5526,7 @@ mod key_tests {
 
         let certified = photo_id(b"\xFF\xD8 certified");
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -5629,7 +5629,7 @@ mod key_tests {
 
         // An older self-certification, superseded by the stored one.
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -5652,7 +5652,7 @@ mod key_tests {
         // A local certification by someone else.
         let signing = &signer.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::CertGeneric)
+            SignatureConfig::from_key(&mut rand::rng(), signing, SignatureType::CertGeneric)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -5843,7 +5843,7 @@ mod key_tests {
         } else {
             SignatureType::CertPositive
         };
-        let mut cfg = SignatureConfig::from_key(rand::thread_rng(), primary, typ).unwrap();
+        let mut cfg = SignatureConfig::from_key(&mut rand::rng(), primary, typ).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
                 created,
@@ -5896,7 +5896,7 @@ mod key_tests {
     ) -> Signature {
         use pgp::types::{Password, Timestamp};
         let key = &sk.primary_key;
-        let mut cfg = SignatureConfig::from_key(rand::thread_rng(), key, typ).unwrap();
+        let mut cfg = SignatureConfig::from_key(&mut rand::rng(), key, typ).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
                 created,
@@ -6107,7 +6107,7 @@ mod key_tests {
         let sk = with_uid_sigs(fixture, |sk| {
             let primary = &sk.primary_key;
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+                SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                     .unwrap();
             cfg.hashed_subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
@@ -6408,7 +6408,7 @@ mod key_tests {
         let fixture = &keys::V4_SIGN;
         let primary = &fixture.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::KeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
@@ -6437,7 +6437,7 @@ mod key_tests {
     fn key_id_only_revocation(primary: &pgp::packet::SecretKey) -> Signature {
         use pgp::types::Timestamp;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::KeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
@@ -6713,7 +6713,7 @@ mod key_tests {
             use pgp::types::{Password, Timestamp};
             let primary = &sk.primary_key;
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+                SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                     .unwrap();
             cfg.hashed_subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
@@ -6764,7 +6764,7 @@ mod key_tests {
         let mut sk = fixture.secret.clone();
         let primary = &sk.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(
@@ -7700,7 +7700,7 @@ mod key_tests {
         created: u32,
     ) -> Signature {
         let signing = &signer.secret.primary_key;
-        let mut cfg = SignatureConfig::from_key(rand::thread_rng(), signing, typ).unwrap();
+        let mut cfg = SignatureConfig::from_key(&mut rand::rng(), signing, typ).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
                 pgp::types::Timestamp::from_secs(created),
@@ -7741,7 +7741,7 @@ mod key_tests {
     ) -> Signature {
         let signing = &signer.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::SubkeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), signing, SignatureType::SubkeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -8154,7 +8154,7 @@ mod key_tests {
         let primary = &target.secret.primary_key;
         let revoker_key = &revoker.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::Key).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::Key).unwrap();
         cfg.hashed_subpackets = vec![
             creation(created),
             issued_by(primary.fingerprint()),
@@ -8179,7 +8179,7 @@ mod key_tests {
     ) -> Signature {
         let signing = &revoker.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::SubkeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), signing, SignatureType::SubkeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![creation(created), issued_by(signing.fingerprint())];
         cfg.unhashed_subpackets.clear();
@@ -8196,7 +8196,7 @@ mod key_tests {
     fn self_key_revocation(target: &keys::Fixture, created: u32) -> Signature {
         let primary = &target.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::KeyRevocation)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::KeyRevocation)
                 .unwrap();
         cfg.hashed_subpackets = vec![creation(created), issued_by(primary.fingerprint())];
         cfg.unhashed_subpackets.clear();
@@ -8308,7 +8308,7 @@ mod key_tests {
             .unwrap();
 
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::SubkeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::SubkeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = vec![creation(created + 7), issued_by(primary.fingerprint())];
         cfg.unhashed_subpackets.clear();
@@ -8317,7 +8317,7 @@ mod key_tests {
             .unwrap();
         let back = |signer: &pgp::packet::SecretSubkey, signer_pub: &PublicSubkey| {
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), signer, SignatureType::KeyBinding)
+                SignatureConfig::from_key(&mut rand::rng(), signer, SignatureType::KeyBinding)
                     .unwrap();
             cfg.hashed_subpackets =
                 vec![creation(created + 7), issued_by(signer_pub.fingerprint())];
@@ -8346,7 +8346,7 @@ mod key_tests {
         // One made by another key does not verify, and is not taken.
         let stranger = &keys::V4_PRIMARY_ONLY.secret.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), stranger, SignatureType::KeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), stranger, SignatureType::KeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = vec![creation(created + 7), issued_by(sub_pub.fingerprint())];
         cfg.unhashed_subpackets.clear();
@@ -8434,7 +8434,7 @@ mod key_tests {
         let created = genuine.primary_key.created_at().as_secs();
         let uid = genuine.details.users[0].id.clone();
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             creation(created + 11),
@@ -8556,7 +8556,7 @@ mod key_tests {
         let mut stored = genuine.clone();
         let new_sub = stored.public_subkeys.pop().unwrap();
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::Key).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::Key).unwrap();
         cfg.hashed_subpackets = vec![creation(created + 13), issued_by(primary.fingerprint())];
         cfg.unhashed_subpackets.clear();
         let direct = cfg
@@ -9314,7 +9314,7 @@ mod key_tests {
         let local = {
             let signing = &signer.secret.primary_key;
             let mut cfg =
-                SignatureConfig::from_key(rand::thread_rng(), signing, SignatureType::CertGeneric)
+                SignatureConfig::from_key(&mut rand::rng(), signing, SignatureType::CertGeneric)
                     .unwrap();
             cfg.hashed_subpackets = vec![
                 Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -9724,7 +9724,7 @@ mod key_tests {
             .expect("the subkey");
         let sub_pub = cert.public_subkeys[at].key.clone();
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::SubkeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::SubkeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = vec![creation(created + 7), issued_by(primary.fingerprint())];
         cfg.hashed_subpackets.extend(hashed);

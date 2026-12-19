@@ -1123,7 +1123,7 @@ fn a_stub_stays_a_stub_when_the_passphrase_goes() {
         &[cfg(GfrKeyAlgo::ED25519, true, false, v4)],
     );
     let pw = Password::from(crate::testutil::cb::CORRECT_PASSPHRASE);
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     key.primary_key.set_password(&mut rng, &pw).unwrap();
     key.secret_subkeys[0]
         .key

@@ -1971,11 +1971,11 @@ mod rfc9580_envelope_tests {
         let mut locked = right.clone();
         let pw = pgp::types::Password::from(cb::CORRECT_PASSPHRASE);
         for sub in &mut locked.secret_subkeys {
-            sub.key.set_password(rand::thread_rng(), &pw).unwrap();
+            sub.key.set_password(&mut rand::rng(), &pw).unwrap();
         }
         locked
             .primary_key
-            .set_password(rand::thread_rng(), &pw)
+            .set_password(&mut rand::rng(), &pw)
             .unwrap();
 
         let mut sealed = Vec::new();
@@ -2219,7 +2219,7 @@ mod decrypt_tests {
         use pgp::crypto::sym::SymmetricKeyAlgorithm;
         use pgp::types::{Password, StringToKey};
         pw_cb!(pw_weak_s2k, b"weak-s2k-password");
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let mut builder = MessageBuilder::from_bytes("", &b"weak s2k"[..]).seipd_v2(
             &mut rng,
             SymmetricKeyAlgorithm::AES256,
@@ -2276,7 +2276,7 @@ mod decrypt_tests {
         use pgp::packet::{Packet, PacketParser};
         use pgp::ser::Serialize;
         use pgp::types::{Password, StringToKey};
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let alg = SymmetricKeyAlgorithm::AES256;
         let s2k_first = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
         let session_key = s2k_first
@@ -3147,7 +3147,7 @@ mod decrypt_tests {
         let mut out = Vec::new();
         let builder = MessageBuilder::from_reader(b"direct.txt".to_vec(), &b"x"[..]);
         builder
-            .to_writer(rand::thread_rng(), &mut out)
+            .to_writer(&mut rand::rng(), &mut out)
             .expect("build");
         let msg = Message::from_bytes(std::io::Cursor::new(out)).expect("parse");
         let name = msg
@@ -3303,7 +3303,7 @@ mod decrypt_tests {
             .iter()
             .find(|s| s.key.algorithm() == pgp::crypto::public_key::PublicKeyAlgorithm::X25519)
             .expect("precondition: an X25519 subkey");
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let long_key = SymmetricKeyAlgorithm::AES256.new_session_key(&mut rng);
         let alg = SymmetricKeyAlgorithm::AES128;
         let literal = packets::literal(b'b', b"", 0, b"mislabelled payload");
@@ -4755,7 +4755,7 @@ mod esk_and_integrity_tests {
         let cert = SignedPublicKey::from_string(&fixture.public_armored)
             .unwrap()
             .0;
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let mut builder = MessageBuilder::from_bytes("", PAYLOAD.to_vec())
             .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
         builder
@@ -5144,7 +5144,7 @@ mod skesk_container_tests {
         use pgp::composed::MessageBuilder;
         use pgp::crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm};
         use pgp::types::{Password, StringToKey};
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let mut builder = MessageBuilder::from_bytes("", b"data".to_vec())
             .seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
         let s2k = StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 96);
