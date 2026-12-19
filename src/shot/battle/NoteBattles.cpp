@@ -237,26 +237,6 @@ auto TypeAtEnd(BattleContext& ctx, QWidget* view, const QString& text,
       });
 }
 
-/// Answer the next save dialog with @p path, typed as a person would.
-void ExpectSaveDialog(BattleContext& ctx, const QString& label,
-                      const QString& title, const QString& path) {
-  ctx.Expect({label, u"QFileDialog"_s,
-              QRegularExpression(QRegularExpression::escape(title)),
-              [path](QWidget* w) {
-                auto* dialog = qobject_cast<QFileDialog*>(w);
-                if (dialog == nullptr) return;
-                dialog->selectFile(path);
-                // selectFile() leaves the name box alone while it has the
-                // focus, as it has where the dialog is the active window
-                // (macOS): type the path there.
-                if (auto* name =
-                        dialog->findChild<QLineEdit*>(u"fileNameEdit"_s)) {
-                  name->setText(path);
-                }
-                QMetaObject::invokeMethod(dialog, "accept");
-              }});
-}
-
 /// Press the button labelled @p button in the next message box that
 /// matches @p pattern.
 void ExpectBoxButton(BattleContext& ctx, const QString& label,
@@ -410,7 +390,7 @@ auto NoteRoundTrip(BattleContext& ctx) -> bool {
   }
 
   const auto sealed = dir + u"/round-trip.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-encrypted-dialog"_s, u"Save Encrypted Note"_s,
+  ExpectFileDialog(ctx, u"save-encrypted-dialog"_s, u"Save Encrypted Note"_s,
                    sealed);
   if (!SaveNote(ctx, window, view, sealed, u"save-encrypted"_s) ||
       !ctx.Check(IsOpenPgpFile(sealed), u"saved-file-is-openpgp"_s) ||
@@ -434,7 +414,7 @@ auto NoteRoundTrip(BattleContext& ctx) -> bool {
   const auto plain = dir + u"/round-trip.textpack"_s;
   ExpectBoxButton(ctx, u"save-unencrypted-asked"_s,
                   u"has no encrypted version now"_s, u"Save Unencrypted"_s);
-  ExpectSaveDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   return SaveNote(ctx, window, view, plain, u"save-plain"_s) &&
          CheckPackHolds(ctx, plain, {u"Battle note alpha"_s, u"and beta"_s},
@@ -457,7 +437,7 @@ auto NotePassphrase(BattleContext& ctx) -> bool {
     return false;
   }
   const auto sealed = dir + u"/passphrase.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
   if (!SaveNote(ctx, window, view, sealed, u"save"_s) ||
       !CloseNote(ctx, window, view, u"close"_s)) {
     return false;
@@ -472,7 +452,7 @@ auto NotePassphrase(BattleContext& ctx) -> bool {
   const auto plain = dir + u"/passphrase.textpack"_s;
   ExpectBoxButton(ctx, u"save-unencrypted-asked"_s,
                   u"has no encrypted version now"_s, u"Save Unencrypted"_s);
-  ExpectSaveDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   return TypeAtEnd(ctx, view, u" again"_s, u"type-again"_s) &&
          SaveNote(ctx, window, view, plain, u"save-plain"_s) &&
@@ -487,7 +467,7 @@ auto NotePlain(BattleContext& ctx) -> bool {
   if (window == nullptr || dir.isEmpty()) return false;
   auto* view = NewNote(ctx, window);
   const auto plain = dir + u"/plain.textpack"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   if (view == nullptr || !TypeAtEnd(ctx, view, u"Plain note"_s, u"type"_s) ||
       !SaveNote(ctx, window, view, plain, u"save"_s) ||
@@ -567,10 +547,10 @@ auto NoteSaveDestination(BattleContext& ctx) -> bool {
   // asked again, refused, and saved under another name.
   const auto named = dir + u"/Tagebuch \u00FC \u65E5\u8BB0 two"_s;
   const auto saved = named + u".textpack"_s;
-  ExpectSaveDialog(ctx, u"dialog-diary"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"dialog-diary"_s, u"Save Note (Not Encrypted)"_s,
                    dir + u"/Diary"_s);
   ExpectBoxButton(ctx, u"replace-asked"_s, u"already exists"_s, u"No"_s);
-  ExpectSaveDialog(ctx, u"dialog-again"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"dialog-again"_s, u"Save Note (Not Encrypted)"_s,
                    named);
   if (!SaveNote(ctx, window, view, saved, u"save-unicode"_s) ||
       !ctx.Check(ReadBattleFile(diary) == other, u"existing-note-kept"_s) ||
@@ -636,7 +616,7 @@ auto NoteSaveDestination(BattleContext& ctx) -> bool {
   const bool permissions_hold = !IgnoresFolderPermissions(locked);
   if (permissions_hold) {
     // A folder that takes no new file.
-    ExpectSaveDialog(ctx, u"dialog-locked"_s, u"Save Note (Not Encrypted)"_s,
+    ExpectFileDialog(ctx, u"dialog-locked"_s, u"Save Note (Not Encrypted)"_s,
                      locked + u"/n"_s);
     if (!SaveRefused(ctx, window, view, u"save-locked"_s, u"save_as"_s) ||
         !ctx.Check(QDir(locked).isEmpty(), u"locked-folder-empty"_s)) {
@@ -648,14 +628,14 @@ auto NoteSaveDestination(BattleContext& ctx) -> bool {
   // Saved plain, then encrypted elsewhere: the plain copy cannot be
   // deleted, and the user is told rather than left believing it gone.
   const auto copy = plain_dir + u"/copy.textpack"_s;
-  ExpectSaveDialog(ctx, u"dialog-copy"_s, u"Save Note (Not Encrypted)"_s, copy);
+  ExpectFileDialog(ctx, u"dialog-copy"_s, u"Save Note (Not Encrypted)"_s, copy);
   if (!SaveNote(ctx, window, view, copy, u"save-copy"_s, u"save_as"_s) ||
       !EncryptNote(ctx, window, view, u"encrypt"_s)) {
     return false;
   }
   QFile::setPermissions(plain_dir, owner_rx);
   const auto sealed = dir + u"/sealed.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"dialog-sealed"_s, u"Save Encrypted Note"_s, sealed);
+  ExpectFileDialog(ctx, u"dialog-sealed"_s, u"Save Encrypted Note"_s, sealed);
   ExpectBoxButton(ctx, u"delete-copy-asked"_s, u"Delete it\\?"_s, u"Yes"_s);
   if (permissions_hold) {
     ExpectMessageBox(ctx, u"delete-copy-failed"_s, u"could not be deleted"_s,
@@ -818,7 +798,7 @@ auto NoteEncryptOrder(BattleContext& ctx) -> bool {
     return false;
   }
   const auto sealed = dir + u"/order.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
   if (!SaveNote(ctx, window, view, sealed, u"save"_s)) return false;
   const auto first = ReadBattleFile(sealed);
 
@@ -872,7 +852,7 @@ auto NoteEncryptedSinceSaved(BattleContext& ctx) -> bool {
   }
   auto* view = NewNote(ctx, window);
   const auto plain = dir + u"/since.textpack"_s;
-  ExpectSaveDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-plain-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   if (view == nullptr || !TypeAtEnd(ctx, view, u"Saved first"_s, u"type"_s) ||
       !SaveNote(ctx, window, view, plain, u"save-plain"_s) ||
@@ -905,7 +885,7 @@ auto NoteEncryptedSinceSaved(BattleContext& ctx) -> bool {
   }
   ExpectMessageBox(ctx, u"close-asks"_s, u"unsaved changes|has been modified"_s,
                    QMessageBox::Save);
-  ExpectSaveDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
+  ExpectFileDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
                    sealed);
   ExpectBoxButton(ctx, u"keep-plain-copy"_s, u"Delete it\\?"_s, u"No"_s);
   return CloseNote(ctx, window, view, u"close"_s) &&
@@ -943,7 +923,7 @@ auto NoteCloseAndFlag(BattleContext& ctx) -> bool {
   }
   auto* view = NewNote(ctx, window);
   const auto plain = dir + u"/flag.textpack"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   if (view == nullptr || !TypeAtEnd(ctx, view, u"Flag"_s, u"type"_s) ||
       !SaveNote(ctx, window, view, plain, u"save"_s)) {
@@ -962,7 +942,7 @@ auto NoteCloseAndFlag(BattleContext& ctx) -> bool {
 
   // Encrypted, saved, then edited: the encrypted version is older.
   const auto sealed = dir + u"/flag.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
+  ExpectFileDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
                    sealed);
   ExpectBoxButton(ctx, u"keep-plain"_s, u"Delete it\\?"_s, u"No"_s);
   if (!EncryptNote(ctx, window, view, u"encrypt"_s) ||
@@ -1069,7 +1049,7 @@ auto NoteAfterCrash(BattleContext& ctx) -> bool {
   // Asked, and saved in plain as the user chose: the text survived.
   ExpectBoxButton(ctx, u"plain-yes"_s, u"has no encrypted version now"_s,
                   u"Save Unencrypted"_s);
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   return SaveNote(ctx, window, view, plain, u"save-plain"_s) &&
          CheckPackHolds(ctx, plain, {u"Kept across"_s},
@@ -1208,7 +1188,7 @@ auto NoteLateReply(BattleContext& ctx) -> bool {
     return false;
   }
   const auto sealed = dir + u"/late.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Encrypted Note"_s, sealed);
   return TypeAtEnd(ctx, view, u" then on time"_s, u"type-again"_s) &&
          EncryptNote(ctx, window, view, u"encrypt-again"_s) &&
          SaveNote(ctx, window, view, sealed, u"save"_s) &&
@@ -1239,7 +1219,7 @@ auto NoteCloseInFlight(BattleContext& ctx) -> bool {
   const auto plain = dir + u"/flight.textpack"_s;
   ExpectMessageBox(ctx, u"close-save"_s, u"unsaved changes|has been modified"_s,
                    QMessageBox::Save);
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   bool second_returned = false;
   bool quit_refused = false;
@@ -1272,7 +1252,7 @@ auto NoteCloseInFlight(BattleContext& ctx) -> bool {
   // Thawed, it closes as asked, once.
   ExpectMessageBox(ctx, u"close-save-again"_s,
                    u"unsaved changes|has been modified"_s, QMessageBox::Save);
-  ExpectSaveDialog(ctx, u"save-dialog-again"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog-again"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   if (!CloseNote(ctx, window, guard, u"close-again"_s) ||
       !CheckPackHolds(ctx, plain, {u"In flight"_s}, u"saved-on-close"_s)) {
@@ -1283,7 +1263,7 @@ auto NoteCloseInFlight(BattleContext& ctx) -> bool {
   // after the tab went shows nothing.
   auto* sealed_view = NewNote(ctx, window);
   const auto sealed = dir + u"/flight.textpack.gpg"_s;
-  ExpectSaveDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
+  ExpectFileDialog(ctx, u"save-sealed-dialog"_s, u"Save Encrypted Note"_s,
                    sealed);
   if (sealed_view == nullptr ||
       !TypeAtEnd(ctx, sealed_view, u"Decrypting"_s, u"type-sealed"_s) ||
@@ -1368,7 +1348,7 @@ auto NoteEditorLost(BattleContext& ctx) -> bool {
     return false;
   }
   const auto plain = dir + u"/lost.textpack"_s;
-  ExpectSaveDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
+  ExpectFileDialog(ctx, u"save-dialog"_s, u"Save Note (Not Encrypted)"_s,
                    plain);
   return SaveNote(ctx, window, view, plain, u"save-lost"_s) &&
          CheckPackHolds(ctx, plain, {u"alpha beta"_s},
