@@ -30,19 +30,16 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QListView>
-#include <QListWidget>
-#include <QPointer>
-#include <QPushButton>
-#include <QStackedWidget>
 #include <QStyle>
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/module/ModuleStatusReport.h"
 #include "shot/battle/BattleScenario.h"
-#include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/App.h"
+#include "shot/battle/prim/Battle.h"
+#include "shot/battle/prim/Ui.h"
 #include "shot/scenarios/ScenarioHelpers.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/widgets/ModuleListView.h"
@@ -56,7 +53,10 @@ namespace GpgFrontend::Screenshot {
 
 namespace {
 
-constexpr auto kSettingsDialogClass = "GpgFrontend::UI::SettingsDialog";
+using Prim::Battle;
+using Prim::By;
+using Prim::kSettingsDialogClass;
+
 constexpr auto kModuleControllerClass =
     "GpgFrontend::UI::ModuleControllerDialog";
 
@@ -65,62 +65,28 @@ constexpr auto kModuleControllerClass =
  *        and Cancel closes it.
  */
 auto SettingsPagesOpen(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, QString());
-  auto* action =
-      window != nullptr ? window->findChild<QAction*>(u"settings"_s) : nullptr;
-  if (!ctx.Check(action != nullptr, u"settings-available"_s)) return false;
-  auto* dialog = WaitForTopLevel(
-      ctx, [&]() { action->trigger(); }, kSettingsDialogClass,
-      u"settings-dialog-shown"_s);
-  if (dialog == nullptr) return false;
-
-  auto* stack =
-      dialog->findChild<QStackedWidget*>(QString(), Qt::FindDirectChildrenOnly);
-  auto* nav =
-      dialog->findChild<QListWidget*>(QString(), Qt::FindDirectChildrenOnly);
-  if (!ctx.Check(stack != nullptr && nav != nullptr, u"settings-layout"_s)) {
-    return false;
-  }
-  int pages = 0;
-  for (int i = 0; i < nav->count(); ++i) {
-    const auto data = nav->item(i)->data(Qt::UserRole);
-    if (!data.isValid()) continue;
-    auto* entry = stack->widget(data.toInt());
-    const auto label = nav->item(i)->text();
-    // A page joins the dialog the first time it is shown.
-    if (!ctx.Check(entry != nullptr, u"page-entry:"_s + label) ||
-        !ctx.WaitUntil([&]() { nav->setCurrentRow(i); },
-                       [&]() {
-                         return entry->isVisible() &&
-                                !entry->findChildren<QWidget*>().isEmpty();
-                       },
-                       {}, u"page-shown:"_s + label)) {
-      return false;
-    }
-    ctx.Step(u"page:"_s + label);
-    ++pages;
-  }
-  if (!ctx.Check(pages >= 5, u"settings-pages"_s, QString::number(pages))) {
-    return false;
-  }
-  auto* settings = qobject_cast<QDialog*>(dialog);
-  // It deletes itself once closed, which may come before the check runs.
-  const QPointer<QWidget> alive(dialog);
-  return ctx.Check(settings != nullptr, u"settings-is-dialog"_s) &&
-         ctx.WaitUntil([&]() { settings->reject(); },
-                       [&]() { return alive.isNull() || !alive->isVisible(); },
-                       {}, u"settings-cancelled"_s);
+  Battle b(ctx);
+  auto settings = b.OpenSettings();
+  const auto pages = settings.ShowEveryPage();
+  b.Expect(pages >= 5, u"settings-pages"_s, QString::number(pages));
+  settings.Cancel();
+  return b.Ok();
 }
+
+/// What the module controller listed, once it came and was closed.
+struct ControllerList {
+  QStringList ids;
+  int active = 0;
+};
 
 /**
  * @brief Every module discovered loaded, and the module controller lists
  *        each one that did.
  */
 auto ModulesLoaded(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, QString());
-  if (window == nullptr) return false;
-  if (!ctx.Check(Module::WaitForModuleLoading(ctx.GetOptions().timeout_ms),
-                 u"module-loading-finished"_s)) {
+  Battle b(ctx);
+  if (!b.Expect(Module::WaitForModuleLoading(ctx.GetOptions().timeout_ms),
+                u"module-loading-finished"_s)) {
     return false;
   }
   const auto report = Module::CollectModuleStatusReport();
@@ -130,47 +96,39 @@ auto ModulesLoaded(BattleContext& ctx) -> bool {
                                                : record.module_id) +
                    u": "_s + record.reason);
   }
-  if (!ctx.Check(report.loaded > 0, u"modules-loaded"_s,
-                 report.integrated_module_path) ||
-      !ctx.Check(report.refused == 0, u"no-module-refused"_s,
-                 refused.join(u"; "_s))) {
-    return false;
-  }
+  b.Expect(report.loaded > 0, u"modules-loaded"_s,
+           report.integrated_module_path);
+  b.Expect(report.refused == 0, u"no-module-refused"_s, refused.join(u"; "_s));
 
-  auto* action = window->findChild<QAction*>(u"module_controller_open"_s);
-  if (!ctx.Check(action != nullptr, u"module-controller-available"_s)) {
-    return false;
-  }
-  auto listed = QSharedPointer<QStringList>::create();
-  auto active = QSharedPointer<int>::create(0);
-  auto seen = QSharedPointer<bool>::create(false);
-  ctx.Expect(
-      {u"module-controller"_s, QString::fromLatin1(kModuleControllerClass),
-       QRegularExpression(), [listed, active, seen](QWidget* w) {
-         auto* view = w->findChild<QListView*>(u"moduleListView"_s);
-         auto* model = view != nullptr ? view->model() : nullptr;
-         for (int row = 0; model != nullptr && row < model->rowCount(); ++row) {
-           const auto index = model->index(row, 0);
-           listed->append(index.data(UI::kModuleIdRole).toString());
-           if (index.data(UI::kModuleActiveRole).toBool()) ++*active;
-         }
-         *seen = true;
-         if (auto* dialog = qobject_cast<QDialog*>(w)) dialog->reject();
-       }});
+  auto listed = QSharedPointer<ControllerList>::create();
   // The controller runs in a nested loop of its own until it closes.
-  action->trigger();
-  if (!ctx.WaitUntil(
-          {}, [&]() { return *seen; }, {}, u"module-controller-shown"_s)) {
+  const auto came = Prim::OnWindow(
+      ctx, u"module-controller"_s, QString::fromLatin1(kModuleControllerClass),
+      [listed](QWidget* w) {
+        auto* view = w->findChild<QListView*>(u"moduleListView"_s);
+        auto* model = view != nullptr ? view->model() : nullptr;
+        for (int row = 0; model != nullptr && row < model->rowCount(); ++row) {
+          const auto index = model->index(row, 0);
+          listed->ids.append(index.data(UI::kModuleIdRole).toString());
+          if (index.data(UI::kModuleActiveRole).toBool()) ++listed->active;
+        }
+        if (auto* dialog = qobject_cast<QDialog*>(w)) dialog->reject();
+      });
+  Prim::Trigger(ctx, b.Action(u"module_controller_open"_s),
+                u"module-controller-open"_s);
+  if (!Prim::WaitFor(
+          ctx, [came]() { return *came; }, u"module-controller-shown"_s)) {
     return false;
   }
   QStringList missing;
   for (const auto& id : report.loaded_modules) {
-    if (!listed->contains(id)) missing.append(id);
+    if (!listed->ids.contains(id)) missing.append(id);
   }
-  return ctx.Check(missing.isEmpty(), u"controller-lists-loaded-modules"_s,
-                   missing.join(u", "_s)) &&
-         ctx.Check(*active > 0, u"some-module-active"_s,
-                   QString::number(*active));
+  b.Expect(missing.isEmpty(), u"controller-lists-loaded-modules"_s,
+           missing.join(u", "_s));
+  b.Expect(listed->active > 0, u"some-module-active"_s,
+           QString::number(listed->active));
+  return b.Ok();
 }
 
 /// A style every Qt build has, and not the one battle runs start with.
@@ -180,58 +138,35 @@ const auto kChosenTheme = u"windows"_s;
  * @brief Stage 1: a new theme, saved with the restart the dialog asks for.
  */
 auto ThemeChanged(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, QString());
-  if (window == nullptr) return false;
-  const auto [dialog, page] =
-      OpenSettingsPage(ctx, window, "GpgFrontend::UI::AppearanceTab");
-  if (page == nullptr) return false;
-  auto* themes = page->findChild<QComboBox*>(u"themeComboBox"_s);
-  const auto index = themes != nullptr ? themes->findText(kChosenTheme) : -1;
-  if (!ctx.Check(index >= 0 && index != themes->currentIndex(),
-                 u"theme-offered"_s,
-                 themes != nullptr ? themes->currentText() : u"none"_s)) {
-    return false;
-  }
-  themes->setCurrentIndex(index);
-
-  ctx.Expect({u"restart-required"_s, u"QMessageBox"_s,
-              QRegularExpression(u"only take effect after"_s), [](QWidget* w) {
-                auto* box = qobject_cast<QMessageBox*>(w);
-                for (auto* button : box != nullptr
-                                        ? box->buttons()
-                                        : QList<QAbstractButton*>{}) {
-                  if (box->buttonRole(button) == QMessageBox::AcceptRole) {
-                    button->click();
-                  }
-                }
-              }});
-  auto* buttons = dialog->findChild<QDialogButtonBox*>();
-  auto* ok =
-      buttons != nullptr ? buttons->button(QDialogButtonBox::Ok) : nullptr;
-  if (!ctx.Check(ok != nullptr, u"settings-ok-button"_s)) return false;
-  if (!ctx.WaitUntil([&]() { ok->click(); },
-                     [&]() { return ctx.RestartRequested().has_value(); }, {},
-                     u"restart-requested"_s)) {
-    return false;
-  }
+  Battle b(ctx);
+  auto settings = b.OpenSettings("GpgFrontend::UI::AppearanceTab");
+  auto* themes = Prim::Await<QComboBox>(
+      ctx, settings.Page(), By::Name(u"themeComboBox"_s), u"theme-offered"_s);
+  b.Expect(themes == nullptr || themes->currentText() != kChosenTheme,
+           u"theme-not-yet-chosen"_s,
+           themes != nullptr ? themes->currentText() : QString());
+  Prim::Choose(ctx, themes, kChosenTheme, u"theme"_s);
+  settings.OkAndRestart();
+  if (!b.Ok()) return false;
   const auto saved = SettingItems::kTheme.Read(GetSettings());
-  return ctx.Check(*ctx.RestartRequested() == kRestartCode,
-                   u"interface-reload-requested"_s,
-                   QString::number(*ctx.RestartRequested())) &&
-         ctx.Check(saved == kChosenTheme, u"theme-saved"_s, saved);
+  b.Expect(*ctx.RestartRequested() == kRestartCode,
+           u"interface-reload-requested"_s,
+           QString::number(*ctx.RestartRequested()));
+  b.Expect(saved == kChosenTheme, u"theme-saved"_s, saved);
+  return b.Ok();
 }
 
 /**
  * @brief Stage 2: the theme is still the one chosen, and in use.
  */
 auto ThemeKept(BattleContext& ctx) -> bool {
-  auto* window = OpenBattleWindow(ctx, QString());
-  if (window == nullptr) return false;
+  Battle b(ctx);
   const auto saved = SettingItems::kTheme.Read(GetSettings());
   const auto style = QApplication::style()->name();
-  return ctx.Check(saved == kChosenTheme, u"theme-kept"_s, saved) &&
-         ctx.Check(style.compare(kChosenTheme, Qt::CaseInsensitive) == 0,
-                   u"theme-in-use"_s, style);
+  b.Expect(saved == kChosenTheme, u"theme-kept"_s, saved);
+  b.Expect(style.compare(kChosenTheme, Qt::CaseInsensitive) == 0,
+           u"theme-in-use"_s, style);
+  return b.Ok();
 }
 
 }  // namespace
