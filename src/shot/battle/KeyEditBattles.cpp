@@ -175,6 +175,67 @@ auto ChangePassphrase(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
+/// A revocation certificate made, then imported: the key pair is revoked.
+auto RevocationCertificate(BattleContext& ctx) -> bool {
+  Battle b(ctx);
+  const auto file = b.NewPath(u"own.rev"_s);
+  auto details = b.OpenDetails(b.Own());
+  details.GenerateRevocation(file);
+  details.ImportRevocation(file);
+  return b.Ok();
+}
+
+/**
+ * @brief The encryption subkey's secret part alone to a file; the key pair
+ *        deleted and brought back from it has no primary secret.
+ */
+auto ExportSubkeys(BattleContext& ctx) -> bool {
+  Battle b(ctx);
+  const auto file = b.NewPath(u"own-subkey.asc"_s);
+  auto details = b.OpenDetails(b.Own());
+  details.ExportSubkey(1, file);
+  details.Close();
+  auto kpm = b.OpenKeyMgmt(b.Own());
+  kpm.Delete(b.Own());
+  kpm.Close();
+  b.ImportFrom(Prim::From::kFILE, b.ReadFile(file), b.Own());
+  b.Expect(b.TypeOf(b.Own()).contains(u'#'), u"primary-secret-left-out"_s,
+           b.TypeOf(b.Own()));
+  return b.Ok();
+}
+
+/// The encryption subkey given an expiry, revoked, then deleted.
+auto SubkeyLifecycle(BattleContext& ctx) -> bool {
+  Battle b(ctx);
+  auto details = b.OpenDetails(b.Own());
+  details.SubkeyExpiry(1, 300);
+  details.RevokeSubkey(1);
+  details.DeleteSubkey(1);
+  return b.Ok();
+}
+
+/**
+ * @brief A second user ID made the primary one; the first is deleted.
+ *
+ * A key with a second user ID already uses that one: GnuPG's clock is frozen
+ * for the run, and a user ID added in this second could not be made primary
+ * in the same second ("Time conflict").
+ */
+auto UidPrimaryDelete(BattleContext& ctx) -> bool {
+  Battle b(ctx);
+  auto details = b.OpenDetails(b.Own());
+  auto others = b.UidEmailsOf(b.Own());
+  others.removeAll(b.Own());
+  auto second = others.value(0);
+  if (second.isEmpty()) {
+    second = kSecondEmail;
+    details.AddUid(u"Battle Second Identity"_s, second);
+  }
+  details.SetPrimaryUid(second);
+  details.DeleteUid(b.Own());
+  return b.Ok();
+}
+
 }  // namespace
 
 void RegisterKeyEditBattles(QList<BattleScenario>& scenarios) {
@@ -207,6 +268,22 @@ void RegisterKeyEditBattles(QList<BattleScenario>& scenarios) {
                     both,
                     windows,
                     ChangePassphrase});
+  scenarios.append({u"key-revocation-certificate"_s,
+                    {u"full"_s},
+                    both,
+                    windows,
+                    RevocationCertificate});
+  auto with_kpm = windows;
+  with_kpm.append(QString::fromLatin1(kKeyMgmtClass));
+  scenarios.append(
+      {u"key-export-subkeys"_s, {u"full"_s}, both, with_kpm, ExportSubkeys});
+  scenarios.append(
+      {u"key-subkey-lifecycle"_s, {u"full"_s}, both, windows, SubkeyLifecycle});
+  scenarios.append({u"key-uid-primary-delete"_s,
+                    {u"full"_s},
+                    both,
+                    windows,
+                    UidPrimaryDelete});
 }
 
 }  // namespace GpgFrontend::Screenshot
