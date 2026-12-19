@@ -19,13 +19,13 @@ crate-type = ["staticlib"]
 # The key package v3 container (src/keypack): XChaCha20-Poly1305 parts,
 # a CBOR (RFC 8949) header and key metadata, Argon2id for the PIN, BLAKE2b
 # for the random wrap secret.
-argon2 = "0.5.3"
-blake2 = "0.10.6"
-chacha20poly1305 = "0.10.1"
+argon2 = "0.6.0"
+blake2 = "0.11.0"
+chacha20poly1305 = "0.11.0"
 ciborium = "0.2.2"
 hex = "0.4.3"
 serde_bytes = "0.11"
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 base64 = "0.22.1"
 # A fixed-format logger: timestamps, but no colours and no regex filters.
 env_logger = { version = "0.11.10", default-features = false, features = [

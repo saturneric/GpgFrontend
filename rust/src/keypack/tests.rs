@@ -1582,3 +1582,51 @@ fn a_file_without_keys_is_no_key_file() {
         );
     }
 }
+
+#[test]
+fn the_package_crypto_gives_known_answers() {
+    // Fixed inputs through every primitive a package is built from: the
+    // Argon2id PIN wrap, the keyed BLAKE2b wraps, XChaCha20-Poly1305 and
+    // SHA-256. A package written by one build must open in another, so a
+    // crate update that changes any of these bytes is a format break.
+    let salt = [0x5au8; 16];
+    let pin = pin_wrap_key(b"123456", &salt, 64, 1, 1).unwrap();
+    let secret = secret_wrap_key(&[0x11u8; KEY_LEN], &salt).unwrap();
+    let public = public_data_key(b"package-id").unwrap();
+    let nonce = [0x24u8; NONCE_LEN];
+    let sealed = seal(&secret, &nonce, b"message", b"aad").unwrap();
+    let digest = Sha256::digest(b"message");
+    for (name, got, want) in [
+        (
+            "argon2id",
+            hex::encode(*pin),
+            "b2a1f6bc16ed0151ce3c9d2aa19886095ee18b1c73522246eafb0c0df89677e9",
+        ),
+        (
+            "blake2b wrap",
+            hex::encode(*secret),
+            "7f13ef115d7a5a8e9164e03b1478405e753c60ffbe5218cbe81342c641827b66",
+        ),
+        (
+            "blake2b public",
+            hex::encode(*public),
+            "4adc5d276007f05a4633e2e84c8c7e0c84c3992bd943c287276e9b5795f720a8",
+        ),
+        (
+            "xchacha20-poly1305",
+            hex::encode(&sealed),
+            "7c9fb4b71f40912b120f430b4b12b70054f374261b0b77",
+        ),
+        (
+            "sha-256",
+            hex::encode(digest),
+            "ab530a13e45914982b79f9b7e3fba994cfd1f3fb22f71cea1afbf02b460c6d1d",
+        ),
+    ] {
+        assert_eq!(got, want, "{name}");
+    }
+    assert_eq!(
+        &open(&secret, &nonce, &sealed, b"aad").unwrap()[..],
+        b"message"
+    );
+}
