@@ -418,7 +418,7 @@ pub fn certify_user_ids_internal(
         for idx in &user_indexes {
             let user = &target.details().users[*idx];
             let mut cfg = SignatureConfig::from_key(
-                rand::thread_rng(),
+                &mut rand::rng(),
                 &signer.primary_key,
                 SignatureType::CertGeneric,
             )
@@ -887,7 +887,7 @@ mod certify_tests {
         hash: Option<HashAlgorithm>,
     ) -> Signature {
         let signing = &signer.primary_key;
-        let mut cfg = SignatureConfig::from_key(rand::thread_rng(), signing, typ).unwrap();
+        let mut cfg = SignatureConfig::from_key(&mut rand::rng(), signing, typ).unwrap();
         if let Some(hash) = hash {
             cfg.hash_alg = hash;
         }
@@ -1053,7 +1053,7 @@ mod certify_tests {
         let target = public(&keys::V4_PRIMARY_ONLY.public_armored);
         let at = now();
         let mut cfg = SignatureConfig::from_key(
-            rand::thread_rng(),
+            &mut rand::rng(),
             &keys::V6_SIGN.secret.primary_key,
             SignatureType::CertGeneric,
         )
@@ -1206,7 +1206,7 @@ mod certify_tests {
             .primary_user_id("Signs Only <signs@example.test>".into())
             .build()
             .unwrap()
-            .generate(rand::thread_rng())
+            .generate(&mut rand::rng())
             .unwrap();
         let signer = key
             .to_armored_string(key_armor_opts(key.primary_key.version()))
@@ -1278,7 +1278,7 @@ mod certify_tests {
         let mut locked = key.clone();
         locked
             .primary_key
-            .set_password(rand::thread_rng(), &Password::from(cb::CORRECT_PASSPHRASE))
+            .set_password(&mut rand::rng(), &Password::from(cb::CORRECT_PASSPHRASE))
             .unwrap();
         let locked = locked
             .to_armored_string(key_armor_opts(locked.primary_key.version()))
@@ -1365,7 +1365,7 @@ mod certify_tests {
             .created_at(Timestamp::from_secs(in_2021))
             .build()
             .unwrap()
-            .generate(rand::thread_rng())
+            .generate(&mut rand::rng())
             .unwrap();
         let target: SignedPublicKey = keys::generate_created_at(in_2021).into();
         let signer_public = SignedPublicKey::from(signer.clone())
@@ -1413,7 +1413,7 @@ mod certify_tests {
         assert!(listed(&block, 0, now(), &[&signer_public]).is_empty());
 
         let mut cfg = SignatureConfig::from_key(
-            rand::thread_rng(),
+            &mut rand::rng(),
             &signer.primary_key,
             SignatureType::CertGeneric,
         )

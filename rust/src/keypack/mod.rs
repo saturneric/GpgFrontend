@@ -113,7 +113,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
 use pgp::ser::Serialize as PgpSerialize;
 use pgp::types::KeyDetails;
-use rand::RngCore;
+use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -2063,7 +2063,9 @@ fn email_of(s: &str) -> Option<String> {
 
 fn random_bytes<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
-    rand::rngs::OsRng.fill_bytes(&mut out);
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut out)
+        .expect("the system random number generator failed");
     out
 }
 

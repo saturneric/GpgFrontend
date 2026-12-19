@@ -151,7 +151,7 @@ where
         name
     );
 
-    let mut rng = thread_rng();
+    let mut rng = rand::rng();
     let mut created_signatures = Vec::new();
 
     // Helper closure to record successful signatures, with the creation time
@@ -540,7 +540,7 @@ fn builder_subpackets(
 
 /// Choose each signer's key, ask for its passphrase and make its hasher, all
 /// before any data is read, so one pass over the data feeds every signer.
-fn prepare_signers<'a, R: rand::CryptoRng + rand::Rng>(
+fn prepare_signers<'a, R: rand::CryptoRng + ?Sized>(
     parsed_keys: &'a [ParsedSigner],
     typ: SignatureType,
     rng: &mut R,
@@ -605,8 +605,8 @@ fn finish_signers(
 /// subpackets rPGP's own signers give one: issuer fingerprint and creation
 /// time hashed (in the order rPGP's detached and clear-text signers use), and
 /// for a v4 key its key ID unhashed. Also the creation time it hashes.
-fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
-    rng: R,
+fn signature_hasher<R: rand::CryptoRng + ?Sized>(
+    rng: &mut R,
     key: &impl SigningKey,
     typ: SignatureType,
 ) -> Result<(pgp::packet::SignatureHasher, u32), GfrStatus> {
@@ -631,8 +631,8 @@ fn signature_hasher<R: rand::CryptoRng + rand::Rng>(
 /// is built because a v6 salt is sized for it (RFC 9580 §5.2.3, Table 23):
 /// overriding `hash_alg` afterwards would keep the salt of the key's default
 /// hash and produce a malformed signature.
-fn sha512_signature_config<R: rand::CryptoRng + rand::Rng>(
-    rng: R,
+fn sha512_signature_config<R: rand::CryptoRng + ?Sized>(
+    rng: &mut R,
     key: &impl SigningKey,
     typ: SignatureType,
 ) -> pgp::errors::Result<SignatureConfig> {

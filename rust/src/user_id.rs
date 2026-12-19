@@ -263,7 +263,7 @@ fn build_updated_self_sig_config(
     let build_fallback = || -> Result<SignatureConfig, GfrStatus> {
         match primary_key_version {
             KeyVersion::V6 => {
-                let mut rng = rand::thread_rng();
+                let mut rng = rand::rng();
                 SignatureConfig::v6(
                     &mut rng,
                     SignatureType::CertPositive,
@@ -443,7 +443,7 @@ pub fn revoke_user_id_internal(
 
     // Version-aware: a v6 key MUST emit a v6 revocation signature, else conforming
     // verifiers ignore it and the revocation silently fails (RFC 9580 §5.2.5).
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut cfg =
         SignatureConfig::from_key(&mut rng, &skey.primary_key, SignatureType::CertRevocation)
             .map_err(|_| GfrStatus::ErrorInternal)?;
@@ -608,7 +608,7 @@ mod user_id_tests {
         use pgp::types::Password;
         let primary = &sk.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::CertPositive)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::CertPositive)
                 .unwrap();
         let mut flags = pgp::packet::KeyFlags::default();
         flags.set_sign(true);

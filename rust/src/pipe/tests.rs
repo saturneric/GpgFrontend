@@ -1099,7 +1099,7 @@ fn locked(fixture: &crate::testutil::keys::Fixture, passphrase: &str) -> Vec<u8>
     use pgp::types::Password;
     let pw = Password::from(passphrase);
     let mut key = fixture.secret.clone();
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     key.primary_key.set_password(&mut rng, &pw).unwrap();
     for sub in key.secret_subkeys.iter_mut() {
         sub.key.set_password(&mut rng, &pw).unwrap();
@@ -1263,7 +1263,7 @@ fn a_bad_passphrase_names_the_signer_it_did_not_open() {
     let key = |uid: &str, passphrase: &str| {
         let mut key = generate(uid, &cfg(GfrKeyAlgo::ED25519, true, false, v4), &[]);
         key.primary_key
-            .set_password(rand::thread_rng(), &Password::from(passphrase))
+            .set_password(&mut rand::rng(), &Password::from(passphrase))
             .unwrap();
         key
     };
@@ -1322,10 +1322,10 @@ fn a_bad_passphrase_names_the_recipient_key_it_did_not_open() {
     let x = key("X <x@example.test>");
     let mut y = key("Y <y@example.test>");
     let pw = Password::from("y passphrase");
-    y.primary_key.set_password(rand::thread_rng(), &pw).unwrap();
+    y.primary_key.set_password(&mut rand::rng(), &pw).unwrap();
     y.secret_subkeys[0]
         .key
-        .set_password(rand::thread_rng(), &pw)
+        .set_password(&mut rand::rng(), &pw)
         .unwrap();
     let public = |k: &SignedSecretKey| {
         SignedPublicKey::from(k.clone())

@@ -250,7 +250,7 @@ fn rebind_subkey(
     let sub = &mut sk.secret_subkeys[idx];
     let created = sub.key.created_at();
     let mut cfg =
-        SignatureConfig::from_key(rand::thread_rng(), &primary, SignatureType::SubkeyBinding)
+        SignatureConfig::from_key(&mut rand::rng(), &primary, SignatureType::SubkeyBinding)
             .unwrap();
     cfg.hashed_subpackets = vec![
         Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap(),
@@ -621,7 +621,9 @@ mod rfc9580_ecdh_v6_kdf {
     use pgp::crypto::public_key::PublicKeyAlgorithm;
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::packet::PublicSubkey;
-    use pgp::types::{EcdhPublicParams, KeyDetails, KeyVersion, PublicParams};
+    use pgp::types::{
+        EcdhPublicParams, EcdhPublicParamsCurve, KeyDetails, KeyVersion, PublicParams,
+    };
 
     /// `V6_SIGN` with its encryption subkey replaced by a v6 ECDH P-256 key
     /// announcing (`hash`, `kek`), validly bound by the primary.
@@ -640,27 +642,30 @@ mod rfc9580_ecdh_v6_kdf {
         use pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
         use pgp::types::Password;
         let donor = &keys::V4_NISTP256.secret.secret_subkeys[0].key;
-        let p = match donor.public_params() {
-            PublicParams::ECDH(EcdhPublicParams::P256 { p, .. }) => *p,
+        let mut ecdh = match donor.public_params() {
+            PublicParams::ECDH(
+                ecdh @ EcdhPublicParams {
+                    curve_params: EcdhPublicParamsCurve::P256 { .. },
+                    ..
+                },
+            ) => ecdh.clone(),
             other => panic!("donor is not ECDH P-256: {other:?}"),
         };
+        ecdh.hash = hash;
+        ecdh.alg_sym = kek;
         let subkey = PublicSubkey::new(
             version,
             PublicKeyAlgorithm::ECDH,
             pgp::types::Timestamp::now(),
             None,
-            PublicParams::ECDH(EcdhPublicParams::P256 {
-                p,
-                hash,
-                alg_sym: kek,
-            }),
+            PublicParams::ECDH(ecdh),
         )
         .expect("ECDH subkey");
 
         let sk = &owner.secret;
         let primary = &sk.primary_key;
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), primary, SignatureType::SubkeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), primary, SignatureType::SubkeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(
@@ -983,7 +988,7 @@ mod rfc9580_compression {
     fn compressed(alg: CompressionAlgorithm, payload: &[u8]) -> Vec<u8> {
         let mut b = MessageBuilder::from_bytes("", payload.to_vec());
         b.compression(alg);
-        let out = b.to_vec(rand::thread_rng()).expect("compress");
+        let out = b.to_vec(&mut rand::rng()).expect("compress");
         let p = first(&out, 8);
         assert_eq!(p.body[0], u8::from(alg), "precondition: algorithm octet");
         out
@@ -1047,7 +1052,7 @@ mod rfc9580_text_signatures {
             .find(|s| s.key.fingerprint().to_string().to_uppercase() == fx.sign_subkey_fpr())
             .expect("signing subkey");
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), &sub.key, SignatureType::Text).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), &sub.key, SignatureType::Text).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now())).unwrap(),
             Subpacket::regular(SubpacketData::IssuerFingerprint(sub.key.fingerprint())).unwrap(),
@@ -1238,18 +1243,22 @@ mod rfc9980_key_version_binding {
         assert_eq!(control.len(), 1);
 
         let armored = with_subkey(v4_rewrite(&v6_mlkem1024_subkey_packet(), 14));
-        // The whole certificate is refused, not just the subkey.
-        assert_eq!(
-            crate::key::extract_metadata_many_internal(&armored).err(),
-            Some(GfrStatus::ErrorInvalidInput)
+        // Since rPGP 0.23 a subkey that fails to parse is skipped, as sq does:
+        // the certificate is read without it.
+        let read = crate::key::extract_metadata_many_internal(&armored)
+            .expect("the certificate is read without the subkey");
+        assert_eq!(read.len(), 1);
+        assert!(
+            read[0].subkeys.is_empty(),
+            "the v4 ML-KEM-1024 subkey is dropped"
         );
 
-        // No usable recipient; the certificate itself is the invalid data.
+        // No usable recipient: nothing is left to encrypt to.
         let res = crate::crypto::encrypt_internal(0, "", b"x", &[&armored], false);
         assert_eq!(res.err(), Some(GfrStatus::ErrorUnusableKey));
         let rejected = crate::crypto::take_rejected_recipients();
         assert_eq!(rejected.len(), 1);
-        assert_eq!(rejected[0].reason, GfrStatus::ErrorInvalidData);
+        assert_eq!(rejected[0].reason, GfrStatus::ErrorNoKey);
     }
 
     #[test]
@@ -1697,7 +1706,7 @@ mod rfc9580_signature_validity {
         K: pgp::types::SigningKey + KeyDetails,
     {
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), key, SignatureType::Binary).unwrap();
+            SignatureConfig::from_key(&mut rand::rng(), key, SignatureType::Binary).unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap(),
             Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint())).unwrap(),
@@ -1822,7 +1831,7 @@ mod rfc9580_signature_validity {
             }
             let back = if by_subkey {
                 let mut cfg =
-                    SignatureConfig::from_key(rand::thread_rng(), &sub, SignatureType::KeyBinding)
+                    SignatureConfig::from_key(&mut rand::rng(), &sub, SignatureType::KeyBinding)
                         .unwrap();
                 cfg.hashed_subpackets = hashed;
                 cfg.sign_primary_key_binding(
@@ -1833,7 +1842,7 @@ mod rfc9580_signature_validity {
                 )
             } else {
                 let mut cfg = SignatureConfig::from_key(
-                    rand::thread_rng(),
+                    &mut rand::rng(),
                     &primary,
                     SignatureType::KeyBinding,
                 )
@@ -1854,7 +1863,7 @@ mod rfc9580_signature_validity {
         let mut flags = pgp::packet::KeyFlags::default();
         flags.set_sign(true);
         let mut cfg =
-            SignatureConfig::from_key(rand::thread_rng(), &primary, SignatureType::SubkeyBinding)
+            SignatureConfig::from_key(&mut rand::rng(), &primary, SignatureType::SubkeyBinding)
                 .unwrap();
         cfg.hashed_subpackets = vec![
             Subpacket::regular(SubpacketData::SignatureCreationTime(created)).unwrap(),

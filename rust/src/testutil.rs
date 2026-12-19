@@ -572,7 +572,7 @@ pub mod keys {
         /// `password`.
         pub fn protected(&self, password: &str) -> SignedSecretKey {
             let mut sk = self.secret.clone();
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             let pw = pgp::types::Password::from(password);
             sk.primary_key.set_password(&mut rng, &pw).unwrap();
             for sub in &mut sk.secret_subkeys {
@@ -989,7 +989,7 @@ kNl6eEN+fsTGbm+i2S1SGleCuh6yLEONt4TkhMjYIg==
             .subkeys(vec![encryption])
             .build()
             .expect("backdated key parameters")
-            .generate(rand::thread_rng())
+            .generate(&mut rand::rng())
             .expect("backdated key generation")
     }
 
@@ -1868,7 +1868,7 @@ pub mod seipd {
             .iter()
             .find(|s| s.key.algorithm().can_encrypt())
             .expect("an encryption subkey");
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let mut builder = MessageBuilder::from_reader("", payload);
         builder.partial_chunk_size(512 * 1024).expect("chunk size");
         let mut builder = builder.seipd_v1(&mut rng, SymmetricKeyAlgorithm::AES256);
@@ -1900,7 +1900,7 @@ pub mod seipd {
             .find(|s| s.key.algorithm().can_encrypt())
             .expect("an encryption subkey");
         let pw = Password::from(password);
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let builder = MessageBuilder::from_bytes("", payload.to_vec());
         if v2 {
             let mut b = builder.seipd_v2(
@@ -1956,7 +1956,7 @@ pub mod seipd {
             .iter()
             .find(|s| s.key.algorithm().can_encrypt())
             .expect("an encryption subkey");
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         let session_key = alg.new_session_key(&mut rng);
         let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v3(
             &mut rng,
