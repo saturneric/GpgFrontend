@@ -181,4 +181,22 @@ TEST_F(GpgCoreTest, CoreConcurrentAgentRestartsLeaveAnAgentTest) {
   EXPECT_FALSE(manager.GetGpgAgentVersion().isEmpty());
 }
 
+// A connection made before the agent was restarted reports the dead socket
+// as a transport error, not in the command's own result. The one reconnect
+// looked only at the latter, so every later command failed with a broken
+// pipe: "Forget Cached Passphrases" could no longer reach the agent.
+TEST_F(GpgCoreTest, CoreAssuanReconnectsAfterAgentRestart) {
+  auto& helper = GpgAssuanHelper::GetInstance(kGpgChannelForUnitTest);
+  auto [before, pid] =
+      helper.SendStatusCommand(GpgComponentType::kGPG_AGENT, "GETINFO pid");
+  if (before != GPG_ERR_NO_ERROR) GTEST_SKIP() << "gpg-agent cannot be asked";
+
+  auto& ctx = GpgCtx(OpenPGPContext::GetInstance(kGpgChannelForUnitTest));
+  ASSERT_TRUE(ctx.RestartGpgAgent());
+
+  auto [after, lines] =
+      helper.SendStatusCommand(GpgComponentType::kGPG_AGENT, "RELOADAGENT");
+  EXPECT_EQ(after, GPG_ERR_NO_ERROR) << gpgme_strerror(after);
+}
+
 }  // namespace GpgFrontend::Test

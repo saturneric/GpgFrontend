@@ -237,10 +237,14 @@ auto GpgAssuanHelper::send_command(GpgComponentType type,
             << "op err: " << CheckGpgError(op_err);
 
     // Broken pipe: the cached connection died, so drop it and try once more on
-    // a fresh one. Bounded, because an agent that keeps dropping the pipe used
-    // to recurse here until the stack ran out.
+    // a fresh one. A dead socket is reported as the transport error, and the
+    // component as the command's own; either means the same. Bounded, because
+    // an agent that keeps dropping the pipe used to recurse here until the
+    // stack ran out.
     constexpr int kMaxReconnects = 1;
-    if (gpgme_err_code(op_err) == GPG_ERR_EPIPE && depth < kMaxReconnects) {
+    const bool broken_pipe = gpgme_err_code(err) == GPG_ERR_EPIPE ||
+                             gpgme_err_code(op_err) == GPG_ERR_EPIPE;
+    if (broken_pipe && depth < kMaxReconnects) {
       ctx_map_.remove(type);
       return send_command(type, command, data_cb, inquery_cb, status_cb,
                           depth + 1);
