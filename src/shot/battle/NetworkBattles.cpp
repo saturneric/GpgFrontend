@@ -26,6 +26,8 @@
  *
  */
 
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QTableWidget>
 
 #include "shot/battle/BattleScenario.h"
@@ -46,6 +48,8 @@ namespace {
 
 using Prim::Battle;
 using Prim::By;
+using Prim::Op;
+using Prim::Want;
 
 /**
  * @brief Search the key server for Grace and import her key from the
@@ -75,6 +79,90 @@ auto KeyServerImport(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
+/// The key server's search, opened by the app for a missing signer: search
+/// for the fingerprint it filled in, and import the one result.
+auto ImportFromOfferedSearch(Battle& b, const QString& email) -> bool {
+  auto& ctx = b.Ctx();
+  QWidget* frame = nullptr;
+  Prim::WaitFor(
+      ctx,
+      [&]() {
+        frame = FrameHolding(u"SearchKeyDialog"_s);
+        return frame != nullptr;
+      },
+      u"key-server-search-offered"_s);
+  auto* edit = Prim::Await<QLineEdit>(ctx, frame, By::Name(u"searchEdit"_s),
+                                      u"search-edit"_s);
+  auto* results = Prim::Await<QTableWidget>(
+      ctx, frame, By::Name(u"tableWidget"_s), u"key-server-results"_s);
+  if (!b.Expect(edit != nullptr && !edit->text().isEmpty(),
+                u"fingerprint-filled-in"_s)) {
+    return false;
+  }
+  Prim::Click(ctx, frame, By::Name(u"searchButton"_s), u"search"_s);
+  Prim::WaitFor(
+      ctx, [&]() { return Prim::RowHolding(results, email) >= 0; },
+      u"key-server-lists-signer"_s, [&]() { return Prim::ViewText(results); });
+  if (!b.Ok()) return false;
+  const auto reported = Prim::OnWindow(
+      ctx, u"import-report"_s, u"GpgFrontend::UI::KeyImportDetailDialog"_s,
+      [](QWidget* w) { w->close(); });
+  emit results->cellActivated(Prim::RowHolding(results, email), 0);
+  Prim::WaitFor(
+      ctx, [reported]() { return *reported; }, u"signer-import-reported"_s);
+  return b.Listed(email, u"signer-listed"_s);
+}
+
+/**
+ * @brief Publish the own key to the key server, then refresh Grace's from
+ *        it: each reports back.
+ */
+auto PublishRefresh(BattleContext& ctx) -> bool {
+  const auto grace = Prim::Grace();
+  if (!UseDemoKeyServer(ctx)) return false;
+  Battle b(ctx);
+  b.Select(b.Own());
+  // The mock server speaks HKP only.
+  Prim::OnMessageBox(ctx, u"publish-without-verification"_s,
+                     u"does not support verified publishing"_s,
+                     QMessageBox::Ok);
+  const auto published =
+      Prim::OnDone(ctx, u"published"_s, u"uploaded to the key server"_s);
+  Prim::Trigger(ctx, b.ModuleAction(u"publish_selected"_s), u"publish"_s);
+  Prim::Came(ctx, published, u"publish-reported"_s);
+
+  b.Import(grace);
+  b.Select(grace.email);
+  const auto refreshed = Prim::OnWindow(
+      ctx, u"refresh-report"_s, u"GpgFrontend::UI::KeyImportDetailDialog"_s,
+      [](QWidget* w) { w->close(); });
+  Prim::Trigger(ctx, b.ModuleAction(u"refresh_selected"_s), u"refresh"_s);
+  Prim::WaitFor(
+      ctx, [refreshed]() { return *refreshed; }, u"refresh-reported"_s);
+  b.Listed(grace.email, u"refreshed-key-listed"_s);
+  return b.Ok();
+}
+
+/**
+ * @brief A text signed by Grace, whose key is not here: the app offers the
+ *        key server, finds her key there, and the text verifies.
+ */
+auto MissingSigner(BattleContext& ctx) -> bool {
+  const auto grace = Prim::Grace();
+  if (!UseDemoKeyServer(ctx)) return false;
+  Battle b(ctx);
+  b.SetText(QString::fromUtf8(b.Fixture(u"battle/signed-by-grace.asc"_s)));
+  b.TickNone();
+  Prim::OnMessageBox(ctx, u"missing-keys"_s, u"keys are missing"_s,
+                     QMessageBox::Yes);
+  b.Do(Op::kVERIFY, Want::kSIGNER_MISSING);
+  // Verified again from the signed text as it was.
+  b.SetText(QString::fromUtf8(b.Fixture(u"battle/signed-by-grace.asc"_s)));
+  ImportFromOfferedSearch(b, grace.email);
+  b.Do(Op::kVERIFY);
+  return b.Ok();
+}
+
 }  // namespace
 
 void RegisterNetworkBattles(QList<BattleScenario>& scenarios) {
@@ -85,6 +173,16 @@ void RegisterNetworkBattles(QList<BattleScenario>& scenarios) {
                     {BattleEngine::kGNUPG, BattleEngine::kRPGP},
                     windows,
                     KeyServerImport});
+  scenarios.append({u"key-server-publish-refresh"_s,
+                    {u"full"_s, u"needs:net"_s},
+                    {BattleEngine::kGNUPG, BattleEngine::kRPGP},
+                    windows,
+                    PublishRefresh});
+  scenarios.append({u"key-server-missing-signer"_s,
+                    {u"full"_s, u"needs:net"_s},
+                    {BattleEngine::kGNUPG, BattleEngine::kRPGP},
+                    windows,
+                    MissingSigner});
 }
 
 }  // namespace GpgFrontend::Screenshot
