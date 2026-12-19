@@ -2092,8 +2092,8 @@ fn pin_wrap_key(
 }
 
 fn secret_wrap_key(secret: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, GfrStatus> {
-    use blake2::digest::Mac;
     use blake2::digest::consts::U32;
+    use blake2::digest::{KeyInit, Mac};
 
     if secret.len() != KEY_LEN {
         return fail(
@@ -2101,7 +2101,7 @@ fn secret_wrap_key(secret: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]
             "the key package key has the wrong length",
         );
     }
-    let mut mac = <blake2::Blake2bMac<U32> as Mac>::new_from_slice(secret)
+    let mut mac = <blake2::Blake2bMac<U32> as KeyInit>::new_from_slice(secret)
         .map_err(|_| GfrStatus::ErrorInternal)?;
     mac.update(WRAP_DOMAIN);
     mac.update(salt);
@@ -2113,10 +2113,10 @@ fn secret_wrap_key(secret: &[u8], salt: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]
 /// The data key of a [`Protection::PublicOnly`] package: keyed BLAKE2b of its
 /// package ID, which anyone can compute.
 pub fn public_data_key(package_id: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, GfrStatus> {
-    use blake2::digest::Mac;
     use blake2::digest::consts::U32;
+    use blake2::digest::{KeyInit, Mac};
 
-    let mut mac = <blake2::Blake2bMac<U32> as Mac>::new_from_slice(PUBLIC_DOMAIN)
+    let mut mac = <blake2::Blake2bMac<U32> as KeyInit>::new_from_slice(PUBLIC_DOMAIN)
         .map_err(|_| GfrStatus::ErrorInternal)?;
     mac.update(package_id);
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
@@ -2188,8 +2188,9 @@ fn unwrap_with(
 }
 
 fn seal(key: &[u8; KEY_LEN], nonce: &[u8], msg: &[u8], aad: &[u8]) -> Result<Vec<u8>, GfrStatus> {
+    let nonce = <&XNonce>::try_from(nonce).map_err(|_| GfrStatus::ErrorInternal)?;
     XChaCha20Poly1305::new(key.into())
-        .encrypt(XNonce::from_slice(nonce), Payload { msg, aad })
+        .encrypt(nonce, Payload { msg, aad })
         .map_err(|_| GfrStatus::ErrorInternal)
 }
 
@@ -2199,11 +2200,11 @@ fn open(
     sealed: &[u8],
     aad: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
-    if nonce.len() != NONCE_LEN {
+    let Ok(nonce) = <&XNonce>::try_from(nonce) else {
         return Err(GfrStatus::ErrorDataCorrupted);
-    }
+    };
     XChaCha20Poly1305::new(key.into())
-        .decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad })
+        .decrypt(nonce, Payload { msg: sealed, aad })
         .map(Zeroizing::new)
         .map_err(|_| GfrStatus::ErrorDecryptionFailed)
 }
