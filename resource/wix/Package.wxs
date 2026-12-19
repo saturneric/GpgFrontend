@@ -384,6 +384,19 @@
          Flow: Welcome -> License -> Folder -> Ready. -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
 
+    <!-- The finish page's optional checkbox, ticked: launch the application on Finish
+         (WiX's "run the installed application after setup"). Not offered on a repair or
+         a removal, and a silent install shows no finish page. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch [ProductName]" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[INSTALLFOLDER]bin\GpgFrontend.exe" />
+    <CustomAction Id="LaunchApplication" DllEntry="WixShellExec" Impersonate="yes"
+                  BinaryRef="Wix4UtilCA_X64" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
     <!-- Branding art, replacing the stock WixUIExtension bitmaps (red sidebar, generic
          disc glyph). Both are 24-bit BMPs generated from the app icon by
          make_ui_bitmaps.py in this folder; re-run it if the icon changes.
