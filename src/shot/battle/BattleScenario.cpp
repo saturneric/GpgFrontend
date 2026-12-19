@@ -172,6 +172,7 @@ auto BattleScenarios() -> const QList<BattleScenario>& {
     RegisterGroupBattles(scenarios);
     RegisterKeyDbBattles(scenarios);
     RegisterWorkspaceBattles(scenarios);
+    RegisterAppToolBattles(scenarios);
     RegisterPassphraseBattles(scenarios);
     RegisterProfileBattles(scenarios);
     RegisterFileBattles(scenarios);
