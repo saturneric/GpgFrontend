@@ -133,17 +133,19 @@ def cmd_build_mode(ctx) -> int:
     screenshot = env.get("SCREENSHOT_INPUT", "false") == "true"
     try:
         event, ref = env["GITHUB_EVENT_NAME"], env["GITHUB_REF"]
+        derived = {field: gitversion_mod.derive(repo, field=name)
+                   for field, name in (("version", "version"),
+                                       ("artifact_version", "filesafe"),
+                                       ("build_number", "build_number"))}
+        build_mode.check_version(derived["version"],
+                                 derived["artifact_version"],
+                                 derived["build_number"])
         fields = build_mode.decide(
-            event, ref, build_mode=env.get("BUILD_MODE_INPUT", ""),
+            event, ref, version=derived["version"],
+            build_mode=env.get("BUILD_MODE_INPUT", ""),
             screenshot=screenshot,
             android=policy_mod.load_product()["android"])
-        for field, name in (("version", "version"),
-                            ("artifact_version", "filesafe"),
-                            ("build_number", "build_number")):
-            fields[field] = gitversion_mod.derive(repo, field=name)
-        build_mode.check_version(fields["version"],
-                                 fields["artifact_version"],
-                                 fields["build_number"])
+        fields.update(derived)
     except KeyError as e:
         print(f"::error::{e.args[0]} is not set", file=sys.stderr)
         return 1

@@ -43,6 +43,12 @@ def stage(product: Product, candidate: Path, staging: Store, *, ref: str,
         raise ReleaseError(f"not a commit: {commit}")
     if parse_version(version).filesafe != filesafe:
         raise ReleaseError(f"{filesafe} is not the file-safe {version}")
+    # main or release/X.Y at a release candidate's tagged commit: the same
+    # version as the tag's build, which would stage in the same place.
+    tag_ref = refs.candidate_tag_ref(parse_version(version))
+    if tag_ref and ref != tag_ref:
+        raise ReleaseError(f"{version} is published from the build of "
+                           f"{refs.tag_of(tag_ref)}, not of {ref}")
 
     # The candidate as the provenance job left it: its own manifest, every
     # file listed, nothing else.

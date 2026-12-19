@@ -11,6 +11,11 @@ Four kinds of ref publish builds, and each feeds one channel:
                            is (semver.RC_TAG)
   refs/tags/vX.Y.Z         a stable release (semver.RELEASE_TAG)
 
+A version that is exactly a release candidate's (X.Y.0-rc.N) is published
+from that tag's build only: main or release/X.Y pushed at the tagged commit
+derive the same version, and their builds are not published
+(candidate_tag_ref).
+
 Nothing else is ever staged, promoted, signed or listed. CI decides which
 of its runs publish from these (build_mode.py, `gfrelease ci build-mode`),
 and cmake/GitVersion.cmake derives versions from the same branch shape;
@@ -21,7 +26,7 @@ from __future__ import annotations
 
 import re
 
-from .semver import RC_TAG, RELEASE_TAG
+from .semver import RC_TAG, RELEASE_TAG, Version
 
 HEADS = "refs/heads/"
 TAGS = "refs/tags/"
@@ -81,6 +86,15 @@ def rc_series(ref: str) -> str:
     """"X.Y" for refs/tags/vX.Y.0-rc.N, "" for any other ref."""
     m = RC_TAG.fullmatch(tag_of(ref))
     return f"{m.group(1)}.{m.group(2)}" if m else ""
+
+
+def candidate_tag_ref(version: Version) -> str:
+    """The ref of the tag a release candidate's version is published from
+    (refs/tags/vX.Y.0-rc.N), or "" when @p version is not exactly one: no
+    .dev part and no build metadata (Version.is_release_candidate)."""
+    if not version.is_release_candidate or version.build:
+        return ""
+    return TAGS + f"v{version}"
 
 
 def promotes(ref: str) -> bool:
