@@ -48,6 +48,7 @@
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeySignature.h"
 #include "core/model/GpgSubKey.h"
+#include "core/model/GpgVerifyResult.h"
 #include "core/utils/GpgUtils.h"
 
 static const char* test_private_key_data = R"(
@@ -632,6 +633,25 @@ TEST_F(RpgpCoreTest, RpgpOffersNoSecp256k1ForGeneration) {
   }
 }
 
+// rPGP makes ECDSA and ECDH keys on Brainpool P-256 and P-384, but not on
+// P-512, which it can neither generate nor encrypt to.
+TEST_F(RpgpCoreTest, RpgpOffersBrainpoolP256AndP384ForGeneration) {
+  for (const auto& algos :
+       {KeyGenerateInfo::GetSupportedKeyAlgo(kRpgpChannelForUnitTest),
+        KeyGenerateInfo::GetSupportedSubkeyAlgo(kRpgpChannelForUnitTest)}) {
+    QStringList brainpool;
+    for (const auto& algo : algos) {
+      if (algo.Id().startsWith(u"brainpool"_s)) brainpool.append(algo.Id());
+    }
+    EXPECT_TRUE(brainpool.contains(u"brainpoolp256r1"_s))
+        << brainpool.join(',').toStdString();
+    EXPECT_TRUE(brainpool.contains(u"brainpoolp384r1"_s))
+        << brainpool.join(',').toStdString();
+    EXPECT_FALSE(brainpool.contains(u"brainpoolp512r1"_s))
+        << brainpool.join(',').toStdString();
+  }
+}
+
 // RFC 9580 §12.4: "MUST NOT generate RSA keys of a size less than 3072 bits."
 // The rPGP channel must not offer smaller RSA sizes for generation.
 TEST_F(RpgpCoreTest, RpgpOffersNoRsaBelow3072ForGeneration) {
@@ -962,6 +982,69 @@ TEST_F(RpgpCoreTest, GenerateKeyWithSubkeyExpirationTest) {
       << "the generated encryption subkey was not found";
 
   KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+}
+
+// A Brainpool key the engine made: an ECDSA primary and an ECDH subkey on
+// the same curve, which signs, verifies, encrypts and decrypts.
+TEST_F(RpgpCoreTest, GenerateBrainpoolKeyRoundTripTest) {
+  for (const auto& curve : {u"brainpoolp256r1"_s, u"brainpoolp384r1"_s}) {
+    SCOPED_TRACE(curve.toStdString());
+    auto p_params = QSharedPointer<KeyGenerateInfo>::create();
+    p_params->SetName("brainpool_probe");
+    p_params->SetEmail(curve + u"@gpgfrontend.bktus.com"_s);
+    auto [p_found, p_algo] = KeyGenerateInfo::SearchPrimaryKeyAlgo(curve);
+    ASSERT_TRUE(p_found);
+    ASSERT_EQ(p_algo.Type(), u"ECDSA"_s);
+    p_params->SetAlgo(p_algo);
+    p_params->SetNonExpired(true);
+    p_params->SetNonPassPhrase(true);
+    p_params->SetKeyVersion(4);
+
+    auto s_params = QSharedPointer<KeyGenerateInfo>::create();
+    s_params->SetIsSubKey(true);
+    auto [s_found, s_algo] = KeyGenerationOperation::SearchSubKeyAlgo(
+        curve, kRpgpChannelForUnitTest, u"ECDH"_s);
+    ASSERT_TRUE(s_found);
+    ASSERT_EQ(s_algo.Type(), u"ECDH"_s);
+    s_params->SetAlgo(s_algo);
+    s_params->SetNonExpired(true);
+    s_params->SetNonPassPhrase(true);
+
+    auto [err, data_object] =
+        KeyGenerationOperation::GetInstance(kRpgpChannelForUnitTest)
+            .GenerateKeyWithSubkeySync(p_params, s_params);
+    ASSERT_TRUE(err.Ok());
+    auto result = ExtractParams<GpgGenerateKeyResult>(data_object, 0);
+    ASSERT_TRUE(result.IsGood());
+    auto key = ReloadKey(result.GetFingerprint());
+    ASSERT_TRUE(key != nullptr);
+    EXPECT_TRUE(key->IsHasEncrCap());
+
+    auto& crypto = MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest);
+    const auto buffer = GFBuffer(u"Hello Brainpool!"_s);
+    auto [encr_err, encrypted] = crypto.EncryptSync({key}, buffer, true);
+    ASSERT_TRUE(encr_err.Ok());
+    EXPECT_TRUE(ExtractParams<GpgEncryptResult>(encrypted, 0)
+                    .InvalidRecipients()
+                    .empty());
+    auto [decr_err, decrypted] =
+        crypto.DecryptSync(ExtractParams<GFBuffer>(encrypted, 1));
+    ASSERT_TRUE(decr_err.Ok());
+    EXPECT_EQ(ExtractParams<GFBuffer>(decrypted, 1), buffer);
+
+    auto [sign_err, signed_data] =
+        crypto.SignSync({key}, buffer, GpgSignMode::kNORMAL, true);
+    ASSERT_TRUE(sign_err.Ok());
+    auto [verify_err, verified] =
+        crypto.VerifySync(ExtractParams<GFBuffer>(signed_data, 1), GFBuffer());
+    ASSERT_TRUE(verify_err.Ok());
+    const auto signatures =
+        ExtractParams<GpgVerifyResult>(verified, 0).Signatures();
+    ASSERT_EQ(signatures.size(), 1);
+    EXPECT_EQ(signatures.front().GetFingerprint(), key->Fingerprint());
+
+    KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest).DeleteKey(key);
+  }
 }
 
 // The ECDH KDF-parameter extractor (used to build gpg-agent's KEYTOCARD <ecdh>

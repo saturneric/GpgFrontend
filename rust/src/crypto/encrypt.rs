@@ -228,11 +228,11 @@ fn ecdh_kdf_hash_is_weak(params: &pgp::types::PublicParams) -> bool {
     )
 }
 
-/// True if rPGP 0.21 can build a session-key packet for a key with `params`:
-/// RSA, ECDH over Curve25519Legacy and the NIST curves, X25519, X448 and the
-/// RFC 9980 ML-KEM composites. Others (ElGamal, ECDH over the Brainpool
-/// curves or secp256k1) would make the whole encryption fail, so such a key
-/// is an unusable recipient instead.
+/// True if rPGP can build a session-key packet for a key with `params`: RSA,
+/// ECDH over Curve25519Legacy, the NIST curves and Brainpool P-256 and P-384,
+/// X25519, X448 and the RFC 9980 ML-KEM composites. Others (ElGamal, ECDH
+/// over Brainpool P-512 or secp256k1) would make the whole encryption fail,
+/// so such a key is an unusable recipient instead.
 pub(crate) fn engine_can_encrypt_to(params: &pgp::types::PublicParams) -> bool {
     use pgp::types::{EcdhPublicParamsCurve, PublicParams};
     match params {
@@ -247,6 +247,8 @@ pub(crate) fn engine_can_encrypt_to(params: &pgp::types::PublicParams) -> bool {
                 | EcdhPublicParamsCurve::P256 { .. }
                 | EcdhPublicParamsCurve::P384 { .. }
                 | EcdhPublicParamsCurve::P521 { .. }
+                | EcdhPublicParamsCurve::Brainpool256 { .. }
+                | EcdhPublicParamsCurve::Brainpool384 { .. }
         ),
         _ => false,
     }
@@ -258,7 +260,7 @@ pub(crate) fn engine_can_encrypt_to(params: &pgp::types::PublicParams) -> bool {
 fn encryption_algorithm_problem(params: &pgp::types::PublicParams) -> Option<&'static str> {
     if !engine_can_encrypt_to(params) {
         return Some(
-            "an algorithm this engine cannot encrypt to (ElGamal, or ECDH over a Brainpool or other unsupported curve)",
+            "an algorithm this engine cannot encrypt to (ElGamal, or ECDH over Brainpool P-512 or another unsupported curve)",
         );
     }
     if ecdh_kdf_hash_is_weak(params) {

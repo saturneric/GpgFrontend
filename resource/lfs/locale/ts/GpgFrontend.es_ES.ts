@@ -4396,9 +4396,9 @@ Una traducción simplificada sería aludir exclusivamente al término &apos;huel
         <translation>La clave de %1 es DSA o RSA de menos de 2048 bits, que este motor rechaza usar (RFC 9580).</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>La subclave de cifrado de %1 es ElGamal o Brainpool, a la que este motor no puede cifrar.</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>La subclave de cifrado de %1 es ElGamal o Brainpool P-512, a la que este motor no puede cifrar.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>

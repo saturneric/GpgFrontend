@@ -1154,7 +1154,7 @@ pub(crate) fn attribute_entries<F>(
             .unwrap_or(KeyVerdict::NoMatch);
         apply_signature_gate(entry, best, is_verified);
         // A signature the engine cannot check at all (the issuer's key has an
-        // algorithm or curve rPGP does not implement, such as Brainpool) says
+        // algorithm or curve rPGP does not implement, such as Brainpool P-512) says
         // nothing about the data: reported as not checkable, not as bad.
         if entry.status == GfrSignatureStatus::BadSignature
             && best == KeyVerdict::NoMatch

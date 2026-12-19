@@ -238,21 +238,21 @@ const QList<KeyAlgo> KeyGenerateInfo::kPrimaryKeyAlgos =
   const EngineSupportList ecc_gnupg23_rpgp{{OpenPGPEngine::kGNUPG, "2.3.0"},
                                            {OpenPGPEngine::kRPGP, "0.1.0"}};
 
-  algos +=
-      EccFamily(kSIGN | kAUTH | kCERT,
-                {
-                    {"ed25519", "ED25519", "EdDSA", 255, ecc_gnupg_rpgp},
-                    {"nistp256", "NIST", "ECDSA", 256, ecc_gnupg_rpgp},
-                    {"nistp384", "NIST", "ECDSA", 384, ecc_gnupg_rpgp},
-                    {"nistp521", "NIST", "ECDSA", 521, ecc_gnupg_rpgp},
-                    {"brainpoolp256r1", "BrainPooL", "ECDSA", 256, ecc_gnupg23},
-                    {"brainpoolp384r1", "BrainPooL", "ECDSA", 384, ecc_gnupg23},
-                    {"brainpoolp512r1", "BrainPooL", "ECDSA", 512, ecc_gnupg23},
-                    {"ed448", "ED448", "EdDSA", 448, ecc_gnupg23_rpgp},
-                    // Not a curve RFC 9580 registers (§9.2): GnuPG only.
-                    // rPGP still imports and uses existing secp256k1 keys.
-                    {"secp256k1", "SECP256K1", "ECDSA", 256, ecc_gnupg23},
-                });
+  algos += EccFamily(
+      kSIGN | kAUTH | kCERT,
+      {
+          {"ed25519", "ED25519", "EdDSA", 255, ecc_gnupg_rpgp},
+          {"nistp256", "NIST", "ECDSA", 256, ecc_gnupg_rpgp},
+          {"nistp384", "NIST", "ECDSA", 384, ecc_gnupg_rpgp},
+          {"nistp521", "NIST", "ECDSA", 521, ecc_gnupg_rpgp},
+          {"brainpoolp256r1", "BrainPooL", "ECDSA", 256, ecc_gnupg23_rpgp},
+          {"brainpoolp384r1", "BrainPooL", "ECDSA", 384, ecc_gnupg23_rpgp},
+          {"brainpoolp512r1", "BrainPooL", "ECDSA", 512, ecc_gnupg23},
+          {"ed448", "ED448", "EdDSA", 448, ecc_gnupg23_rpgp},
+          // Not a curve RFC 9580 registers (§9.2): GnuPG only.
+          // rPGP still imports and uses existing secp256k1 keys.
+          {"secp256k1", "SECP256K1", "ECDSA", 256, ecc_gnupg23},
+      });
 
   algos += SlhDsaFamily(kSIGN | kAUTH);
 
@@ -300,8 +300,8 @@ const QList<KeyAlgo> KeyGenerateInfo::kSubKeyAlgos = []() -> QList<KeyAlgo> {
           {"nistp256", "NIST", "ECDSA", 256, ecc_gnupg_rpgp},
           {"nistp384", "NIST", "ECDSA", 384, ecc_gnupg_rpgp},
           {"nistp521", "NIST", "ECDSA", 521, ecc_gnupg_rpgp},
-          {"brainpoolp256r1", "BrainPooL", "ECDSA", 256, ecc_gnupg23},
-          {"brainpoolp384r1", "BrainPooL", "ECDSA", 384, ecc_gnupg23},
+          {"brainpoolp256r1", "BrainPooL", "ECDSA", 256, ecc_gnupg23_rpgp},
+          {"brainpoolp384r1", "BrainPooL", "ECDSA", 384, ecc_gnupg23_rpgp},
           {"brainpoolp512r1", "BrainPooL", "ECDSA", 512, ecc_gnupg23},
           // Offered as a primary on GnuPG 2.3 as well (kPrimaryKeyAlgos), but
           // as a subkey on rPGP only, as before; likewise secp256k1 is a
@@ -312,17 +312,18 @@ const QList<KeyAlgo> KeyGenerateInfo::kSubKeyAlgos = []() -> QList<KeyAlgo> {
 
   // ECC encryption curves (ECDH).
   algos += EccFamily(
-      kENCRYPT, {
-                    {"cv25519", "CV25519", "ECDH", 255, ecc_gnupg_rpgp},
-                    {"nistp256", "NIST", "ECDH", 256, ecc_gnupg_rpgp},
-                    {"nistp384", "NIST", "ECDH", 384, ecc_gnupg_rpgp},
-                    {"nistp521", "NIST", "ECDH", 521, ecc_gnupg_rpgp},
-                    {"brainpoolp256r1", "BrainPooL", "ECDH", 256, ecc_gnupg23},
-                    {"brainpoolp384r1", "BrainPooL", "ECDH", 384, ecc_gnupg23},
-                    {"brainpoolp512r1", "BrainPooL", "ECDH", 512, ecc_gnupg23},
-                    {"x448", "X448", "ECDH", 448, ecc_gnupg23_rpgp},
-                    {"secp256k1", "SECP256K1", "ECDH", 256, ecc_gnupg23},
-                });
+      kENCRYPT,
+      {
+          {"cv25519", "CV25519", "ECDH", 255, ecc_gnupg_rpgp},
+          {"nistp256", "NIST", "ECDH", 256, ecc_gnupg_rpgp},
+          {"nistp384", "NIST", "ECDH", 384, ecc_gnupg_rpgp},
+          {"nistp521", "NIST", "ECDH", 521, ecc_gnupg_rpgp},
+          {"brainpoolp256r1", "BrainPooL", "ECDH", 256, ecc_gnupg23_rpgp},
+          {"brainpoolp384r1", "BrainPooL", "ECDH", 384, ecc_gnupg23_rpgp},
+          {"brainpoolp512r1", "BrainPooL", "ECDH", 512, ecc_gnupg23},
+          {"x448", "X448", "ECDH", 448, ecc_gnupg23_rpgp},
+          {"secp256k1", "SECP256K1", "ECDH", 256, ecc_gnupg23},
+      });
 
   algos += ElgamalFamily();
   algos += SlhDsaFamily(kSIGN | kAUTH);

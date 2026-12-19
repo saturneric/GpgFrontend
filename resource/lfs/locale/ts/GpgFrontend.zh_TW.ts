@@ -4104,9 +4104,9 @@
         <translation>%1 的金鑰為 2048 位元以下的 DSA 或 RSA，此引擎拒絕使用（RFC 9580）。</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>%1 的加密子金鑰為 ElGamal 或 Brainpool，此引擎無法對其加密。</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>%1 的加密子金鑰為 ElGamal 或 Brainpool P-512，此引擎無法對其加密。</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>

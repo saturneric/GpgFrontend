@@ -411,12 +411,26 @@ pub fn resolve_key_type(algo: &GfrKeyAlgo, can_encrypt: bool) -> Result<KeyType,
                 Ok(KeyType::ECDSA(ECCCurve::P521))
             }
         }
-        // rPGP generates neither ECDSA nor ECDH over a Brainpool curve, and
-        // cannot encrypt to one: offered, generation failed inside rPGP, and
-        // an encryption subkey would have been one nobody could encrypt to.
-        // Existing Brainpool keys are still imported and listed.
-        GfrKeyAlgo::BRAINPOOLP256 | GfrKeyAlgo::BRAINPOOLP384 | GfrKeyAlgo::BRAINPOOLP512 => {
-            crate::err::set_last_error("this engine cannot generate keys on a Brainpool curve");
+        GfrKeyAlgo::BRAINPOOLP256 => {
+            if can_encrypt {
+                Ok(KeyType::ECDH(ECCCurve::BrainpoolP256r1))
+            } else {
+                Ok(KeyType::ECDSA(ECCCurve::BrainpoolP256r1))
+            }
+        }
+        GfrKeyAlgo::BRAINPOOLP384 => {
+            if can_encrypt {
+                Ok(KeyType::ECDH(ECCCurve::BrainpoolP384r1))
+            } else {
+                Ok(KeyType::ECDSA(ECCCurve::BrainpoolP384r1))
+            }
+        }
+        // rPGP neither generates nor encrypts to a key on Brainpool P-512:
+        // offered, generation failed inside rPGP, and an encryption subkey
+        // would have been one nobody could encrypt to. Existing P-512 keys
+        // are still imported and listed.
+        GfrKeyAlgo::BRAINPOOLP512 => {
+            crate::err::set_last_error("this engine cannot generate keys on Brainpool P-512");
             Err(GfrStatus::ErrorUnsupportedFeature)
         }
         GfrKeyAlgo::ED448 | GfrKeyAlgo::X448 => {
@@ -1214,22 +1228,33 @@ mod utils_tests {
     }
 
     #[test]
-    fn brainpool_curves_are_refused_for_generation() {
-        // rPGP generates no Brainpool key and cannot encrypt to one; offered,
-        // generation failed inside rPGP (signing) or made a subkey nobody
-        // could encrypt to (encryption).
-        for algo in [
-            GfrKeyAlgo::BRAINPOOLP256,
-            GfrKeyAlgo::BRAINPOOLP384,
-            GfrKeyAlgo::BRAINPOOLP512,
+    fn resolve_brainpool_p256_and_p384_by_intent() {
+        for (algo, curve) in [
+            (GfrKeyAlgo::BRAINPOOLP256, ECCCurve::BrainpoolP256r1),
+            (GfrKeyAlgo::BRAINPOOLP384, ECCCurve::BrainpoolP384r1),
         ] {
-            for can_encrypt in [false, true] {
-                assert_eq!(
-                    resolve_key_type(&algo, can_encrypt).err(),
-                    Some(GfrStatus::ErrorUnsupportedFeature),
-                    "{algo:?} encrypt={can_encrypt}"
-                );
+            match resolve_key_type(&algo, false).unwrap() {
+                KeyType::ECDSA(c) => assert_eq!(c, curve, "{algo:?}"),
+                other => panic!("{algo:?} resolved to {other:?}"),
             }
+            match resolve_key_type(&algo, true).unwrap() {
+                KeyType::ECDH(c) => assert_eq!(c, curve, "{algo:?}"),
+                other => panic!("{algo:?} resolved to {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn brainpool_p512_is_refused_for_generation() {
+        // rPGP generates no Brainpool P-512 key and cannot encrypt to one;
+        // offered, generation failed inside rPGP (signing) or made a subkey
+        // nobody could encrypt to (encryption).
+        for can_encrypt in [false, true] {
+            assert_eq!(
+                resolve_key_type(&GfrKeyAlgo::BRAINPOOLP512, can_encrypt).err(),
+                Some(GfrStatus::ErrorUnsupportedFeature),
+                "encrypt={can_encrypt}"
+            );
         }
     }
 

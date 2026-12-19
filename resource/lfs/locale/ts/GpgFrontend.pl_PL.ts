@@ -4389,9 +4389,9 @@
         <translation>Klucz %1 to DSA lub RSA o długości poniżej 2048 bitów, którego ten mechanizm odmawia użycia (RFC 9580).</translation>
     </message>
     <message>
-        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="91"/>
-        <source>The encryption subkey of %1 is ElGamal or Brainpool, which this engine cannot encrypt to.</source>
-        <translation>Podklucz szyfrujący klucza %1 to ElGamal lub Brainpool, do którego ten mechanizm nie może szyfrować.</translation>
+        <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="92"/>
+        <source>The encryption subkey of %1 is ElGamal or Brainpool P-512, which this engine cannot encrypt to.</source>
+        <translation>Podklucz szyfrujący klucza %1 to ElGamal lub Brainpool P-512, do którego ten mechanizm nie może szyfrować.</translation>
     </message>
     <message>
         <location filename="../../../../src/shell/rules/EncryptBlockReason.cpp" line="71"/>
