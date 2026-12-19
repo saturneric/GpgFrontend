@@ -26,11 +26,17 @@
  *
  */
 
+#include <QCheckBox>
+#include <QLineEdit>
 
+#include "core/function/GlobalSettingStation.h"
+#include "core/function/SettingCatalog.h"
 #include "shot/battle/BattleScenario.h"
+#include "shot/battle/prim/App.h"
 #include "shot/battle/prim/Battle.h"
 #include "shot/battle/prim/Flows.h"
 #include "shot/battle/prim/Ui.h"
+#include "ui/main_window/MainWindow.h"
 
 /**
  * @file TextBattles.cpp
@@ -42,6 +48,7 @@ namespace GpgFrontend::Screenshot {
 namespace {
 
 using Prim::Battle;
+using Prim::By;
 using Prim::Op;
 using Prim::Want;
 
@@ -93,6 +100,84 @@ auto Symmetric(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
+/**
+ * @brief A text signed by Grace, whose key is not here, and the key server
+ *        declined: the signed text is shown, the app says the check is
+ *        incomplete, and nothing was imported.
+ */
+auto VerifyMissingKey(BattleContext& ctx) -> bool {
+  const auto grace = Prim::Grace();
+  Battle b(ctx);
+  b.SetText(QString::fromUtf8(b.Fixture(u"battle/signed-by-grace.asc"_s)));
+  b.TickNone();
+  Prim::OnMessageBox(ctx, u"missing-keys"_s, u"keys are missing"_s,
+                     QMessageBox::No);
+  const auto incomplete = Prim::OnDone(ctx, u"verification-incomplete"_s,
+                                       u"Verification was incomplete"_s);
+  b.Do(Op::kVERIFY, Want::kSIGNER_MISSING);
+  Prim::Came(ctx, incomplete, u"verification-incomplete-said"_s);
+  b.Expect(!b.InDatabase(grace.email), u"signer-not-imported"_s);
+  return b.Ok();
+}
+
+/**
+ * @brief With "Confirm encrypting to several recipients" on, encrypting to
+ *        two keys asks first: Cancel leaves the text, Encrypt goes ahead.
+ *        One recipient is not asked about.
+ */
+auto ConfirmRecipients(BattleContext& ctx) -> bool {
+  Battle b(ctx, kPlainText);
+  auto settings = b.OpenSettings("GpgFrontend::UI::GeneralTab");
+  Prim::Tick(
+      ctx,
+      Prim::Await<QCheckBox>(ctx, settings.Page(),
+                             By::Name(u"confirmMultipleRecipientsCheckBox"_s),
+                             u"confirm-recipients-offered"_s),
+      true, u"confirm-recipients"_s);
+  settings.Ok();
+  if (!b.Ok()) return false;
+  b.Expect(SettingItems::kConfirmMultipleRecipients.Read(GetSettings()),
+           u"confirm-recipients-saved"_s);
+
+  b.Tick({b.Own(), b.Peer()});
+  const auto question = u"Encrypt to 2 recipients"_s;
+  Prim::OnMessageBoxButton(ctx, u"recipients-asked"_s, question, u"Cancel"_s);
+  b.Do(Op::kENCRYPT, Want::kCANCELLED);
+  Prim::OnMessageBoxButton(ctx, u"recipients-confirmed"_s, question,
+                           u"Encrypt"_s);
+  b.Do(Op::kENCRYPT);
+  b.Do(Op::kDECRYPT);
+
+  b.SetText(kPlainText);
+  b.Tick({b.Own()});
+  b.Do(Op::kENCRYPT);
+  return b.Ok();
+}
+
+/**
+ * @brief The editor's own tools: Remove spacing drops the blank lines,
+ *        Quote marks every line, Find selects what is typed.
+ */
+auto EditorTools(BattleContext& ctx) -> bool {
+  Battle b(ctx, u"first line\n\nsecond line\n\nthird line"_s);
+  Prim::Trigger(ctx, b.Action(u"remove_spacing"_s), u"remove-spacing"_s);
+  b.Expect(b.Text() == u"first line\nsecond line\nthird line"_s,
+           u"spacing-removed"_s, b.Text());
+  Prim::Trigger(ctx, b.Action(u"quote"_s), u"quote"_s);
+  b.Expect(b.Text() == u"> first line\n> second line\n> third line"_s,
+           u"every-line-quoted"_s, b.Text());
+
+  Prim::Trigger(ctx, b.Action(u"find"_s), u"find"_s);
+  auto* bar = Prim::Await<QWidget>(ctx, b.Window(),
+                                   By::Class(u"GpgFrontend::UI::FindWidget"_s),
+                                   u"find-bar-shown"_s);
+  auto* field = bar != nullptr ? bar->findChild<QLineEdit*>() : nullptr;
+  Prim::Type(ctx, field, u"second"_s, u"find-text"_s);
+  b.Expect(b.SelectedText() == u"second"_s, u"found-text-selected"_s,
+           b.SelectedText());
+  return b.Ok();
+}
+
 }  // namespace
 
 void RegisterTextBattles(QList<BattleScenario>& scenarios) {
@@ -122,6 +207,23 @@ void RegisterTextBattles(QList<BattleScenario>& scenarios) {
                     {BattleEngine::kGNUPG, BattleEngine::kRPGP},
                     windows,
                     TamperedSignature});
+  scenarios.append({u"text-verify-missing-key"_s,
+                    {u"full"_s},
+                    {BattleEngine::kGNUPG, BattleEngine::kRPGP},
+                    windows,
+                    VerifyMissingKey});
+  auto settings_windows = windows;
+  settings_windows.append(QString::fromLatin1(Prim::kSettingsDialogClass));
+  scenarios.append({u"text-confirm-recipients"_s,
+                    {u"full"_s},
+                    {BattleEngine::kGNUPG, BattleEngine::kRPGP},
+                    settings_windows,
+                    ConfirmRecipients});
+  scenarios.append({u"text-editor-tools"_s,
+                    {u"full"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    EditorTools});
 }
 
 }  // namespace GpgFrontend::Screenshot
