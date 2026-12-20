@@ -1204,6 +1204,18 @@ auto PrepareScreenshotEnvironment(int argc, char** argv) -> std::optional<int> {
     QTextStream(stdout) << BattleListText();
     return kEXIT_OK;
   }
+#if defined(Q_OS_MACOS)
+  // The installed profile keeps its settings in the native store, which on
+  // macOS goes through cfprefsd. That daemon caches a preferences file by its
+  // path and does not notice the file going away, so a run in a work folder
+  // emptied and made again at the same path got the last run's settings back.
+  // Plain files are read from disk.
+  if (HasArg(argc, argv, "--battle") || HasArg(argc, argv, "--screenshot") ||
+      HasArg(argc, argv, "--screenshot-env")) {
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+  }
+#endif
+
   // A battle run keeps the platform's own scaling: it checks outcomes, not
   // pixels. Only the dates it shows must not depend on the host.
   if (HasArg(argc, argv, "--battle")) {
