@@ -181,10 +181,34 @@ TEST_F(GpgCoreTest, CoreConcurrentAgentRestartsLeaveAnAgentTest) {
   EXPECT_FALSE(manager.GetGpgAgentVersion().isEmpty());
 }
 
+// A connection that can no longer be used is retried once on a fresh one,
+// whichever side reports it: a broken pipe or an end of file on Linux, an
+// I/O error on Windows.
+TEST(GpgAssuanHelperTest, LostConnectionIsBrokenPipeEndOfFileOrIOError) {
+  const auto make = [](gpg_err_code_t code) -> GpgError {
+    return gpgme_err_make(GPG_ERR_SOURCE_GPGME, code);
+  };
+  const GpgError none = GPG_ERR_NO_ERROR;
+  EXPECT_TRUE(GpgAssuanHelper::IsLostConnection(make(GPG_ERR_EPIPE), none));
+  EXPECT_TRUE(GpgAssuanHelper::IsLostConnection(none, make(GPG_ERR_EPIPE)));
+  EXPECT_TRUE(GpgAssuanHelper::IsLostConnection(make(GPG_ERR_EIO), none));
+  EXPECT_TRUE(GpgAssuanHelper::IsLostConnection(none, make(GPG_ERR_EIO)));
+  EXPECT_TRUE(GpgAssuanHelper::IsLostConnection(make(GPG_ERR_EOF), none));
+
+  // A command the agent refused is not a lost connection: retrying it would
+  // only ask again.
+  EXPECT_FALSE(GpgAssuanHelper::IsLostConnection(none, none));
+  EXPECT_FALSE(GpgAssuanHelper::IsLostConnection(none, make(GPG_ERR_CANCELED)));
+  EXPECT_FALSE(GpgAssuanHelper::IsLostConnection(make(GPG_ERR_GENERAL), none));
+  EXPECT_FALSE(GpgAssuanHelper::IsLostConnection(none, make(GPG_ERR_EOF)));
+}
+
 // A connection made before the agent was restarted reports the dead socket
 // as a transport error, not in the command's own result. The one reconnect
 // looked only at the latter, so every later command failed with a broken
-// pipe: "Forget Cached Passphrases" could no longer reach the agent.
+// pipe: "Forget Cached Passphrases" could no longer reach the agent. Whether
+// the dead socket shows as a broken pipe or an end of file depends on timing,
+// and this failed about one run in three while only the first counted.
 TEST_F(GpgCoreTest, CoreAssuanReconnectsAfterAgentRestart) {
   auto& helper = GpgAssuanHelper::GetInstance(kGpgChannelForUnitTest);
   auto [before, pid] =
