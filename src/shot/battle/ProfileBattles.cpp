@@ -46,6 +46,7 @@
 #include "core/profile/ProfilePackage.h"
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
+#include "shot/battle/prim/App.h"
 #include "shot/scenarios/ScenarioHelpers.h"
 #include "ui/function/ProfileController.h"
 #include "ui/main_window/MainWindow.h"
@@ -184,15 +185,14 @@ auto AddKeyDatabase(BattleContext& ctx, UI::MainWindow* window,
   }
 
   // OK applies the list, behind a waiting dialog of its own.
-  auto* ok = OkButton(settings);
   const QPointer<QWidget> open_settings(settings);
-  if (!ctx.Check(ok != nullptr, u"settings-ok"_s) ||
-      !ctx.WaitUntil([&]() { ok->click(); },
-                     [&]() {
-                       return open_settings == nullptr ||
-                              !open_settings->isVisible();
-                     },
-                     {}, u"settings-applied"_s)) {
+  if (!Prim::ApplySettings(ctx, settings) ||
+      !ctx.WaitUntil(
+          {},
+          [&]() {
+            return open_settings == nullptr || !open_settings->isVisible();
+          },
+          {}, u"settings-applied"_s)) {
     return false;
   }
 
