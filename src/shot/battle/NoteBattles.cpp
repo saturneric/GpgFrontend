@@ -37,6 +37,8 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <filesystem>
+#include <system_error>
 
 #ifdef Q_OS_LINUX
 #include <signal.h>
@@ -513,6 +515,16 @@ auto SaveRefused(BattleContext& ctx, MainWindow* window, QWidget* view,
          WaitAnswered(ctx, label + u"-told"_s);
 }
 
+/// A symbolic link at @p link to @p target. QFile::link() is no use here: on
+/// Windows it writes a shell shortcut, an ordinary file under any name but
+/// .lnk. Windows makes a real one only with the privilege to.
+auto MakeSymbolicLink(const QString& target, const QString& link) -> bool {
+  std::error_code error;
+  std::filesystem::create_symlink(QFileInfo(target).filesystemFilePath(),
+                                  QFileInfo(link).filesystemFilePath(), error);
+  return !error;
+}
+
 /// Whether this process can still make files in a folder made read-only.
 auto IgnoresFolderPermissions(const QString& dir) -> bool {
   QFile probe(dir + u"/probe"_s);
@@ -589,19 +601,26 @@ auto NoteSaveDestination(BattleContext& ctx) -> bool {
 
   // The file became a symbolic link: never written through.
   const auto target = WriteBattleFile(ctx, u"link-target"_s, {});
-  if (target.isEmpty() ||
-      !ctx.Check(QFile::remove(saved) && QFile::link(target, saved),
-                 u"make-link"_s)) {
+  if (target.isEmpty() || !ctx.Check(QFile::remove(saved), u"unlink-saved"_s)) {
     return false;
   }
-  ExpectMessageBox(ctx, u"link-replace"_s, u"was changed by another program"_s,
-                   QMessageBox::Yes);
-  if (!TypeAtEnd(ctx, view, u" link"_s, u"type-link"_s) ||
-      !SaveRefused(ctx, window, view, u"save-link"_s) ||
-      !ctx.Check(
-          QFileInfo(saved).isSymLink() && ReadBattleFile(target).isEmpty(),
-          u"link-target-untouched"_s)) {
-    return false;
+  const bool linked = MakeSymbolicLink(target, saved);
+#ifdef Q_OS_WINDOWS
+  // Without the privilege there is no link to save over.
+  if (!linked) ctx.Step(u"link-not-permitted"_s);
+#else
+  if (!ctx.Check(linked, u"make-link"_s)) return false;
+#endif
+  if (linked) {
+    ExpectMessageBox(ctx, u"link-replace"_s,
+                     u"was changed by another program"_s, QMessageBox::Yes);
+    if (!TypeAtEnd(ctx, view, u" link"_s, u"type-link"_s) ||
+        !SaveRefused(ctx, window, view, u"save-link"_s) ||
+        !ctx.Check(
+            QFileInfo(saved).isSymLink() && ReadBattleFile(target).isEmpty(),
+            u"link-target-untouched"_s)) {
+      return false;
+    }
   }
 
   const auto locked = dir + u"/locked"_s;
