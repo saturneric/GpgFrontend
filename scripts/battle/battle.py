@@ -447,7 +447,14 @@ def run_job(runner: BattleRunner, job: Job, slot: int, out: Path, retries: int) 
                 dest = runs / f"attempt-{number}"
                 if job.stages > 1:
                     dest = dest / f"stage-{stage}"
-                attempt = runner.run(job, slot, dest, stage=stage)
+                try:
+                    attempt = runner.run(job, slot, dest, stage=stage)
+                except OSError as exc:
+                    # The slot's folder could not be prepared: this run fails,
+                    # and the others go on.
+                    attempt = None
+                    reason, detail = "work-folder", str(exc)
+                    break
                 result.seconds = round(result.seconds + attempt.seconds, 1)
                 reason, detail = evaluate(attempt, NET_TAG in job.tags)
                 if reason:
@@ -462,7 +469,7 @@ def run_job(runner: BattleRunner, job: Job, slot: int, out: Path, retries: int) 
             break
         if number == 1:
             first_failure = (reason, detail)
-            result.failed_checks = failed_checks(attempt.record)
+            result.failed_checks = failed_checks(attempt.record if attempt else None)
         result.reason, result.detail = reason, detail
         if reason in NO_RETRY_REASONS:
             break

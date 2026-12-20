@@ -185,18 +185,19 @@ def check_socket_budget(base: Path, tail: str = SESSION_SOCKET_TAIL) -> None:
 
 # On Windows a file still open cannot be removed, and WebView2's helper
 # processes can hold their profile in the work folder for a moment after the
-# application exited.
+# application exited: still writing there, they make a folder "not empty"
+# (WinError 145) between the removal of its files and of itself.
 REMOVE_WAIT_S = 20.0
 
 
 def remove_tree(path: Path, wait_s: float = REMOVE_WAIT_S) -> None:
     """Remove @p path, trying again for up to @p wait_s while a file in it is
-    in use."""
+    in use or still being written."""
     deadline = time.monotonic() + wait_s
     while path.exists():
         try:
             shutil.rmtree(path)
-        except PermissionError:
+        except OSError:
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.25)

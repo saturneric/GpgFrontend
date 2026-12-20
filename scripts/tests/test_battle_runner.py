@@ -388,6 +388,24 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.main("-k", "text-round-trip-gnupg", "--allow-flaky",
                                    plan={"text-round-trip-gnupg": [7, 0]}), 0)
 
+    def test_a_work_folder_that_cannot_be_prepared_fails_only_its_run(self):
+        real = battle.BattleRunner.run
+
+        def run(runner, job, *args, **kwargs):
+            if job.name == "text-round-trip-gnupg":
+                raise OSError(145, "The directory is not empty")
+            return real(runner, job, *args, **kwargs)
+
+        with mock.patch.object(battle.BattleRunner, "run", run):
+            self.assertEqual(self.main("-k", "text-round-trip", "--retries", "0"), 1)
+        report = self.report()
+        self.assertIsNone(report["error"])
+        results = {r["scenario"] + "-" + r["engine"]: r for r in report["results"]}
+        failed = results["text-round-trip-gnupg"]
+        self.assertEqual((failed["status"], failed["reason"]), ("failed", "work-folder"))
+        self.assertIn("not empty", failed["detail"])
+        self.assertEqual(results["text-round-trip-rpgp"]["status"], "passed")
+
     def test_a_failure_keeps_its_checks_and_stops_after_the_retries(self):
         rc = self.main("-k", "gnupg-only", "--retries", "2", plan={"gnupg-only-gnupg": [7]})
         self.assertEqual(rc, 1)
