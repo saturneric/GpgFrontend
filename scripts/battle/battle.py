@@ -38,11 +38,13 @@ Output (paths relative to --out):
     junit.xml       one test case per scenario and engine, and per suite
     summary.md      for people, with the list of what to try by hand
     runs/<scenario>-<engine>/attempt-<n>/
-                    result.json, stderr.log and, for a failure, a PNG of
-                    every window that was open
+                    result.json, stderr.log, stdout.log (where the
+                    application logs on Windows) and, for a failure, a PNG
+                    of every window that was open
 
 A scenario that fails and then passes on a retry is "flaky": it is not
-counted as passed, so a flake stays visible. A scenario of several stages
+counted as passed, so a flake stays visible. A retry runs with the debug log,
+so a failure that repeats leaves the application's account of it. A scenario of several stages
 (to check what survives a restart) runs each stage in a process of its own,
 on a lasting profile in the same throwaway home. GnuPG runs tagged
 needs:pinentry are "skipped" where gpg-agent cannot start the scripted
@@ -194,6 +196,7 @@ class Attempt:
     command: list[str]
     code: Optional[int]  # None: killed by the runner, or never started
     stderr: str = ""
+    stdout: str = ""
     launch_error: str = ""
     record: Optional[dict[str, Any]] = None
     record_error: str = ""
@@ -298,10 +301,12 @@ class BattleRunner:
         return copy / self.binary.relative_to(root)
 
     def command(self, job: Job, out: Path, timeout_ms: Optional[int] = None,
-                stage: int = 1, binary: Optional[Path] = None) -> list[str]:
+                stage: int = 1, binary: Optional[Path] = None,
+                log_level: str = "") -> list[str]:
         """A scenario of one stage runs on a temporary profile; one of more
         on the default profile of the slot's throwaway home, which the next
-        stage opens again. @p binary overrides the runner's executable."""
+        stage opens again. @p binary overrides the runner's executable;
+        @p log_level, when given, the application's log level."""
         shot = self.repo / "resource" / "shot"
         return [
             *self.xvfb, str(binary or self.binary),
@@ -314,6 +319,7 @@ class BattleRunner:
             "--battle-out", str(out),
             *(["--battle-pinentry", str(self.pinentry)] if self.pinentry else []),
             "--timeout", str(timeout_ms or self.timeout_ms),
+            *(["--log-level", log_level] if log_level else []),
         ]
 
     def list_scenarios(self) -> list[Scenario]:
@@ -347,18 +353,19 @@ class BattleRunner:
             shutil.rmtree(self.slot_dir(slot), ignore_errors=True)
 
     def run(self, job: Job, slot: int, dest: Path, timeout_ms: Optional[int] = None,
-            stage: int = 1) -> Attempt:
+            stage: int = 1, log_level: str = "") -> Attempt:
         """Stage @p stage of @p job in slot @p slot, @p timeout_ms overriding
         the runner's. Stage 1 starts from an empty work folder; a later one
         keeps the home the earlier stages left, until finish(). Everything it
-        wrote, and its stderr, is copied to @p dest, passed or not."""
+        wrote, and its stderr and stdout, is copied to @p dest, passed or not."""
         timeout_ms = timeout_ms or self.timeout_ms
         self.prepare_root()
         work = shotrun.fresh_dir(self.slot_dir(slot)) if stage == 1 else self.slot_dir(slot)
         out = work / "o"
         if out.exists():
             shutil.rmtree(out)
-        cmd = self.command(job, out, timeout_ms, stage, self.stage_binary(job, work, stage))
+        cmd = self.command(job, out, timeout_ms, stage, self.stage_binary(job, work, stage),
+                           log_level)
         attempt = Attempt(cmd, None)
         start = time.monotonic()
         # One per run, so what it saw is this run's alone.
@@ -373,9 +380,12 @@ class BattleRunner:
                                       check=False)
                 attempt.code = proc.returncode
                 attempt.stderr = proc.stderr.decode("utf-8", "replace")
+                attempt.stdout = proc.stdout.decode("utf-8", "replace")
             except subprocess.TimeoutExpired as exc:
                 attempt.stderr = exc.stderr.decode("utf-8", "replace") \
                     if isinstance(exc.stderr, bytes) else ""
+                attempt.stdout = exc.stdout.decode("utf-8", "replace") \
+                    if isinstance(exc.stdout, bytes) else ""
                 attempt.stderr += "\nthe binary did not exit; killed by the runner"
             except OSError as exc:
                 attempt.launch_error = str(exc)
@@ -397,6 +407,8 @@ class BattleRunner:
                 f"command: {' '.join(cmd)}\nexit: {attempt.code}\n"
                 + (f"launch error: {attempt.launch_error}\n" if attempt.launch_error else "")
                 + "stderr:\n" + attempt.stderr, encoding="utf-8")
+            if attempt.stdout:
+                (dest / "stdout.log").write_text(attempt.stdout, encoding="utf-8")
             return attempt
         finally:
             mock.close()
@@ -448,7 +460,8 @@ def run_job(runner: BattleRunner, job: Job, slot: int, out: Path, retries: int) 
                 if job.stages > 1:
                     dest = dest / f"stage-{stage}"
                 try:
-                    attempt = runner.run(job, slot, dest, stage=stage)
+                    attempt = runner.run(job, slot, dest, stage=stage,
+                                         log_level="debug" if number > 1 else "")
                 except OSError as exc:
                     # The slot's folder could not be prepared: this run fails,
                     # and the others go on.
