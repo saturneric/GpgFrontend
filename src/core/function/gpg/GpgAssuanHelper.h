@@ -44,6 +44,17 @@ class GF_CORE_EXPORT GpgAssuanHelper
   /// that channel is retired and nothing holds it any more.
   static constexpr bool kEngineScoped = true;
 
+  /**
+   * @brief Whether a command failed because its cached connection can no
+   * longer be used, so a fresh one is worth one more try: a broken pipe or,
+   * on Windows, an I/O error from either the transport or the component, or
+   * the transport finding the socket closed (end of file).
+   *
+   * @param err the transport error
+   * @param op_err the component's own error for the command
+   */
+  static auto IsLostConnection(GpgError err, GpgError op_err) -> bool;
+
   struct AssuanCallbackContext;
 
   using DataCallback =

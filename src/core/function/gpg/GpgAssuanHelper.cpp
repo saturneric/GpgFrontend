@@ -42,6 +42,21 @@ GpgAssuanHelper::GpgAssuanHelper(int channel)
 
 GpgAssuanHelper::~GpgAssuanHelper() = default;
 
+auto GpgAssuanHelper::IsLostConnection(GpgError err, GpgError op_err) -> bool {
+  // A dead socket is reported as the transport error, and the component as
+  // the command's own; either means the same. Writing to it is a broken pipe,
+  // reading from it the end of the file, whichever the agent's exit is first
+  // seen by. On Windows the same connection, made when the agent started and
+  // used later from another thread, failed with an I/O error instead, and
+  // "Forget Cached Passphrases" could not reach the agent.
+  const auto lost = [](GpgError e) {
+    const auto code = gpgme_err_code(e);
+    return code == GPG_ERR_EPIPE || code == GPG_ERR_EIO;
+  };
+  // An end of file is never a component's answer, only the transport's.
+  return lost(err) || lost(op_err) || gpgme_err_code(err) == GPG_ERR_EOF;
+}
+
 auto GpgAssuanHelper::record_connect_failure(GpgComponentType type,
                                              GpgError err) -> GpgError {
   // Long enough that a broken environment stops costing anything, short enough
@@ -236,15 +251,11 @@ auto GpgAssuanHelper::send_command(GpgComponentType type,
     LOG_W() << "failed to send assuan command, err:" << CheckGpgError(err)
             << "op err: " << CheckGpgError(op_err);
 
-    // Broken pipe: the cached connection died, so drop it and try once more on
-    // a fresh one. A dead socket is reported as the transport error, and the
-    // component as the command's own; either means the same. Bounded, because
-    // an agent that keeps dropping the pipe used to recurse here until the
-    // stack ran out.
+    // The cached connection can no longer be used, so drop it and try once
+    // more on a fresh one. Bounded, because an agent that keeps dropping the
+    // pipe used to recurse here until the stack ran out.
     constexpr int kMaxReconnects = 1;
-    const bool broken_pipe = gpgme_err_code(err) == GPG_ERR_EPIPE ||
-                             gpgme_err_code(op_err) == GPG_ERR_EPIPE;
-    if (broken_pipe && depth < kMaxReconnects) {
+    if (IsLostConnection(err, op_err) && depth < kMaxReconnects) {
       ctx_map_.remove(type);
       return send_command(type, command, data_cb, inquery_cb, status_cb,
                           depth + 1);
