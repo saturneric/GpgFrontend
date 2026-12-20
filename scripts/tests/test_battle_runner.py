@@ -96,6 +96,7 @@ FAKE_BINARY = textwrap.dedent("""\
     if code:
         (out / "window-1.png").write_bytes(b"png")
     sys.stderr.write("fake stderr for " + name + "\\n")
+    sys.stdout.write("fake stdout for " + name + "\\n")
     sys.exit(code)
     """)
 
@@ -187,6 +188,9 @@ class CommandTest(unittest.TestCase):
         cmd = runner.command(battle.Job("x", "gnupg"), Path("/w/o"), 1000)
         self.assertEqual(cmd[cmd.index("--timeout") + 1], "1000")
         self.assertNotIn("--battle-stage", cmd)
+        self.assertNotIn("--log-level", cmd)
+        cmd = runner.command(battle.Job("x", "gnupg"), Path("/w/o"), log_level="debug")
+        self.assertEqual(cmd[cmd.index("--log-level") + 1], "debug")
 
     def test_a_staged_run_names_its_stage_on_a_lasting_profile(self):
         with mock.patch.object(shotrun, "resolve_binary", lambda p: Path(p)):
@@ -335,6 +339,9 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue((self.out / "runs" / "text-round-trip-rpgp" / "attempt-1" / "result.json").is_file())
         self.assertIn("fake stderr", (self.out / "runs" / "text-round-trip-rpgp" / "attempt-1"
                                       / "stderr.log").read_text())
+        # Where the application logs on Windows.
+        self.assertIn("fake stdout", (self.out / "runs" / "text-round-trip-rpgp" / "attempt-1"
+                                      / "stdout.log").read_text())
 
     def test_a_run_that_reaches_out_fails_unless_it_needs_the_network(self):
         with mock.patch.dict(os.environ, {"FAKE_NET": "text-round-trip-gnupg,online-gnupg"}):
@@ -387,6 +394,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue((self.out / "runs" / "text-round-trip-gnupg" / "attempt-1" / "window-1.png").is_file())
         self.assertEqual(self.main("-k", "text-round-trip-gnupg", "--allow-flaky",
                                    plan={"text-round-trip-gnupg": [7, 0]}), 0)
+
+    def test_a_retry_runs_with_the_debug_log(self):
+        self.main("-k", "text-round-trip-gnupg", plan={"text-round-trip-gnupg": [7, 0]})
+        runs = self.out / "runs" / "text-round-trip-gnupg"
+        first = (runs / "attempt-1" / "stderr.log").read_text().splitlines()[0]
+        retry = (runs / "attempt-2" / "stderr.log").read_text().splitlines()[0]
+        self.assertNotIn("--log-level", first)
+        self.assertIn("--log-level debug", retry)
 
     def test_a_work_folder_that_cannot_be_prepared_fails_only_its_run(self):
         real = battle.BattleRunner.run
