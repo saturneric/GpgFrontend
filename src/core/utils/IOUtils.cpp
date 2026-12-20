@@ -558,7 +558,10 @@ auto DirectorySize(const QString& path) -> qint64 {
       if (entry.isDir()) {
         pending.append(entry.absoluteFilePath());
       } else {
-        total += entry.size();
+        // Asked of the file itself, not taken from the listing: on Windows
+        // the listing keeps the size a file had when it was last closed, so
+        // a database still open for writing was counted at its old size.
+        total += QFileInfo(entry.absoluteFilePath()).size();
       }
     }
   }
