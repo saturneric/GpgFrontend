@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -72,8 +73,10 @@ class SettingsDialog {
 
  private:
   Battle* battle_;
-  QWidget* dialog_;
-  QWidget* page_;
+  // Guarded: the dialog deletes itself once closed, and on macOS closing it
+  // applies the changes, which can delete it before the close returns.
+  QPointer<QWidget> dialog_;
+  QPointer<QWidget> page_;
 
   auto wait_closed(const QString& label) -> bool;
 };
