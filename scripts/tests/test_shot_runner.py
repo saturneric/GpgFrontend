@@ -223,6 +223,21 @@ class RemoveTreeTest(unittest.TestCase):
             shotrun.remove_tree(self.tree)
         self.assertFalse(self.tree.exists())
 
+    def test_a_folder_still_written_to_is_waited_for(self):
+        real = shutil.rmtree
+        calls = []
+
+        def rmtree(path):
+            calls.append(path)
+            if len(calls) == 1:
+                raise OSError(145, "The directory is not empty")
+            real(path)
+
+        with mock.patch.object(shotrun.shutil, "rmtree", side_effect=rmtree), \
+                mock.patch.object(shotrun.time, "sleep"):
+            shotrun.remove_tree(self.tree)
+        self.assertFalse(self.tree.exists())
+
     def test_a_file_kept_open_fails_after_the_wait(self):
         with mock.patch.object(shotrun.shutil, "rmtree",
                                side_effect=PermissionError(32, "in use")):
