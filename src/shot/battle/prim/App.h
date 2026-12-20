@@ -47,6 +47,13 @@ namespace GpgFrontend::Screenshot::Prim {
 inline constexpr auto kSettingsDialogClass = "GpgFrontend::UI::SettingsDialog";
 
 /**
+ * @brief Apply @p settings, an open settings dialog, as a person does: its
+ *        OK, or on macOS, where the dialog has no buttons and applies as it
+ *        closes, closing it.
+ */
+auto ApplySettings(BattleContext& ctx, QWidget* settings) -> bool;
+
+/**
  * @brief The settings dialog, on one of its pages.
  */
 class SettingsDialog {

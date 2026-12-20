@@ -45,6 +45,22 @@
 
 namespace GpgFrontend::Screenshot::Prim {
 
+auto ApplySettings(BattleContext& ctx, QWidget* settings) -> bool {
+  if (!Live(ctx)) return false;
+#ifdef Q_OS_MACOS
+  auto* dialog = qobject_cast<QDialog*>(settings);
+  if (!Expect(ctx, dialog != nullptr, u"settings-is-dialog"_s)) return false;
+  dialog->accept();
+  ctx.Step(u"settings-closed"_s);
+  return Live(ctx);
+#else
+  auto* box =
+      settings != nullptr ? settings->findChild<QDialogButtonBox*>() : nullptr;
+  auto* ok = box != nullptr ? box->button(QDialogButtonBox::Ok) : nullptr;
+  return Click(ctx, ok, u"settings-ok"_s);
+#endif
+}
+
 SettingsDialog::SettingsDialog(Battle& battle, QWidget* dialog, QWidget* page)
     : battle_(&battle), dialog_(dialog), page_(page) {}
 
@@ -95,9 +111,7 @@ auto SettingsDialog::ShowEveryPage() -> int {
 auto SettingsDialog::Ok() -> bool {
   auto& ctx = battle_->Ctx();
   if (!Live(ctx) || dialog_ == nullptr) return false;
-  auto* box = dialog_->findChild<QDialogButtonBox*>();
-  auto* ok = box != nullptr ? box->button(QDialogButtonBox::Ok) : nullptr;
-  return Click(ctx, ok, u"settings-ok"_s) && wait_closed(u"settings-applied"_s);
+  return ApplySettings(ctx, dialog_) && wait_closed(u"settings-applied"_s);
 }
 
 auto SettingsDialog::OkAndRestart() -> bool {
@@ -115,9 +129,7 @@ auto SettingsDialog::OkAndRestart() -> bool {
                   }
                 }
               }});
-  auto* box = dialog_->findChild<QDialogButtonBox*>();
-  auto* ok = box != nullptr ? box->button(QDialogButtonBox::Ok) : nullptr;
-  return Click(ctx, ok, u"settings-ok"_s) &&
+  return ApplySettings(ctx, dialog_) &&
          WaitFor(
              ctx, [&ctx]() { return ctx.RestartRequested().has_value(); },
              u"restart-requested"_s);
