@@ -251,6 +251,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
   select_first_visible_page();
 
 #ifdef Q_OS_MACOS
+  // Applied on close, from finished. Deleting on close would not survive
+  // that: the flush of posted events in SlotAccept() delivers the delete the
+  // close posted, so the dialog was destroyed inside its own finished signal,
+  // before the main window's handler, the one that restarts, was called. It
+  // deletes itself once SlotAccept() is done instead.
+  setAttribute(Qt::WA_DeleteOnClose, false);
   connect(this, &QDialog::finished, this, &SettingsDialog::SlotAccept);
   setWindowTitle(tr("Preferences"));
 #else
@@ -687,6 +693,12 @@ void SettingsDialog::SlotAccept() {
 #endif
 
   Module::TriggerEvent("SETTINGS_DIALOG_CLOSED");
+
+#ifdef Q_OS_MACOS
+  // Later, so the rest of finished still reaches a live dialog (see the
+  // constructor).
+  deleteLater();
+#endif
 }
 
 auto SettingsDialog::SystemDefaultLanguageName() -> QString {
