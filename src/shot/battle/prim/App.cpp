@@ -295,11 +295,14 @@ auto KeyDatabasesPage::Restore(const QString& name) -> bool {
   if (tabs == nullptr || bin == nullptr || listed == nullptr) return false;
   tabs->setCurrentWidget(
       settings_->Page()->findChild<QWidget*>(u"recycleBinTab"_s));
-  const auto row = RowHolding(bin, name);
-  if (!Expect(ctx, row >= 0, u"recycled-row:"_s + name, ViewText(bin))) {
+  // Listed once the database it was has let go of the folder, which can be
+  // after the dialog opened (GnuPG on Windows takes a while).
+  if (!WaitFor(
+          ctx, [&]() { return RowHolding(bin, name) >= 0; },
+          u"recycled-row:"_s + name, [&]() { return ViewText(bin); })) {
     return false;
   }
-  bin->selectRow(row);
+  bin->selectRow(RowHolding(bin, name));
   return Click(ctx, settings_->Page(), By::Name(u"recycleBinRestoreButton"_s),
                u"restore"_s) &&
          WaitFor(
