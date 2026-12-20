@@ -299,6 +299,18 @@ class ReportTest(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "the fake binary is a script")
+class ConsoleTest(unittest.TestCase):
+    def test_a_character_the_console_cannot_show_is_escaped(self):
+        import io
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+        with mock.patch.object(sys, "stdout", console), \
+                mock.patch.object(sys, "stderr", console):
+            battle.tolerate_console_encoding()
+            print("10:00\u202fAM", flush=True)
+        self.assertEqual(raw.getvalue().replace(b"\r", b""), b"10:00\\u202fAM\n")
+
+
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = short_tempdir("gfbt-")

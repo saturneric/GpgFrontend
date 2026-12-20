@@ -662,7 +662,18 @@ def default_binary() -> Optional[Path]:
     return DEFAULT_BINARY if DEFAULT_BINARY.exists() else None
 
 
+def tolerate_console_encoding() -> None:
+    """Print what the console has no character for as an escape. A Windows
+    console is cp1252, and a check's detail can hold any text the application
+    showed (Qt puts U+202F into times): one such line ended the whole battle."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="backslashreplace")
+
+
 def main(argv: Optional[list[str]] = None) -> int:
+    tolerate_console_encoding()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--binary", type=Path, default=default_binary(),
                         help=f"screenshot-mode executable, .app bundle, portable folder or AppDir "
