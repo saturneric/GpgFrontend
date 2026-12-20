@@ -767,6 +767,23 @@ TEST(IOUtilsTreeWalkTest, DirectorySizeCountsFilesButNotLinks) {
   EXPECT_EQ(DirectorySize(temp_dir.path() + "/missing"), 0);
 }
 
+TEST(IOUtilsTreeWalkTest, DirectorySizeCountsAFileStillBeingWritten) {
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  WriteTempFile(temp_dir.path(), "closed", QByteArray(10, 'c'));
+  // Like a key database's file, held open while it grows.
+  QFile open(temp_dir.path() + "/open");
+  ASSERT_TRUE(open.open(QIODevice::WriteOnly));
+  ASSERT_EQ(open.write(QByteArray(5, 'o')), 5);
+  ASSERT_TRUE(open.flush());
+  open.close();
+  ASSERT_TRUE(open.open(QIODevice::Append));
+  ASSERT_EQ(open.write(QByteArray(4096, 'o')), 4096);
+  ASSERT_TRUE(open.flush());
+
+  EXPECT_EQ(DirectorySize(temp_dir.path()), 10 + 5 + 4096);
+}
+
 #ifdef Q_OS_WIN
 TEST(IOUtilsTreeWalkTest, ANestedJunctionIsRemovedWithoutEnteringIt) {
   QTemporaryDir temp_dir;
