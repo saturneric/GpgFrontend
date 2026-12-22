@@ -79,6 +79,48 @@ ISSUER = "https://token.actions.githubusercontent.com"
 
 TRUST_KEYS = Path(__file__).resolve().parent / "fixtures" / "trust" / "keys"
 
+# The series as these tests know them. Not release/policy.toml's, which moves
+# on with each series: a test of 2.2's betas would fail once 2.2 is legacy.
+_PLATFORMS = """
+windows = "10.0.17763"
+macos = "15.0"
+linux_glibc = "2.35"
+android_api = 28
+"""
+POLICY = f"""
+schema = 1
+
+[signing]
+legacy_unsigned_before = "2.1.5"
+
+[series."2.4"]
+status = "mainline"
+branch = "main"
+[series."2.4".platforms]{_PLATFORMS}
+[series."2.3"]
+status = "stable"
+branch = "release/2.3"
+[series."2.3".platforms]{_PLATFORMS}
+[series."2.2"]
+status = "stable"
+branch = "release/2.2"
+[series."2.2".platforms]{_PLATFORMS}
+[series."2.1"]
+status = "legacy"
+branch = "release/2.1"
+eol = "2027-12-31"
+successor = "2.2"
+note = "the last series that builds with Qt5"
+
+[series."2.0"]
+status = "eol"
+successor = "2.2"
+
+[series."1"]
+status = "eol"
+successor = "2.2"
+"""
+
 
 def run_gpg(home: Path, *args) -> str:
     """What gpg prints, run in batch mode on @p home; a failure says what
@@ -107,8 +149,8 @@ def make_product(directory: Path, index_pubs, after=None,
     next root, as it would in the real world, where a published root
     never changes."""
     directory.mkdir(parents=True, exist_ok=True)
-    for name in ("product.json", "policy.toml"):
-        shutil.copy(paths.ROOT / "release" / name, directory)
+    shutil.copy(paths.ROOT / "release" / "product.json", directory)
+    (directory / "policy.toml").write_text(POLICY, encoding="utf-8")
     if after is not None:
         shutil.copytree(after.root_dir, directory / "root")
         shutil.copytree(after.index_keys_dir, directory / "index-keys")
