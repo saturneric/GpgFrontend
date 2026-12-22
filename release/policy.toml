@@ -65,26 +65,23 @@ linux_glibc = "2.35"
 android_api = 28
 
 [series."2.2"]
-status = "stable"
+status = "legacy"
 branch = "release/2.2"
-
-[series."2.2".platforms]
-windows = "10.0.17763"
-macos = "15.0"
-linux_glibc = "2.35"
-android_api = 28
+eol = "2027-03-31"
+successor = "2.3"
+note = "the last series that runs on Macs with an Intel chip"
 
 [series."2.1"]
 status = "legacy"
 branch = "release/2.1"
 eol = "2027-12-31"
-successor = "2.2"
+successor = "2.3"
 note = "the last series that builds with Qt5"
 
 [series."2.0"]
 status = "eol"
-successor = "2.2"
+successor = "2.3"
 
 [series."1"]
 status = "eol"
-successor = "2.2"
+successor = "2.3"

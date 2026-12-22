@@ -17,11 +17,12 @@ run `scripts/gfrelease policy render-security`, never the table itself.
 | ------- | --------------------------------------- | --------- | ---------- |
 | 2.4.x   | In development: nightly builds          | Yes       |            |
 | 2.3.x   | Current release: bug and security fixes | Yes       |            |
-| 2.2.x   | Current release: bug and security fixes | Yes       |            |
-| 2.1.x   | Security fixes only; move to 2.2.x      | Yes       | 2027-12-31 |
-| 2.0.x   | End of life; move to 2.2.x              | No        |            |
-| 1.x.x   | End of life; move to 2.2.x              | No        |            |
+| 2.2.x   | Security fixes only; move to 2.3.x      | Yes       | 2027-03-31 |
+| 2.1.x   | Security fixes only; move to 2.3.x      | Yes       | 2027-12-31 |
+| 2.0.x   | End of life; move to 2.3.x              | No        |            |
+| 1.x.x   | End of life; move to 2.3.x              | No        |            |
 
+2.2.x: the last series that runs on Macs with an Intel chip.
 2.1.x: the last series that builds with Qt5.
 <!-- policy:versions:end -->
 
