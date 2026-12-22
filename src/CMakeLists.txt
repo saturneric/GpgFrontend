@@ -107,8 +107,12 @@ if(GF_BUILD_DESKTOP)
   add_subdirectory(ui)
   add_subdirectory(sdk)
   add_subdirectory(tools)
-  # The command-line tool for key packages; it links no gf_core.
-  add_subdirectory(pipe)
+  # The command-line tool for key packages; it links no gf_core. Not for the
+  # App Store: every program in its bundle must be sandboxed, and a sandboxed
+  # gfpipe could not read the key package folder it is copied into.
+  if(NOT GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox")
+    add_subdirectory(pipe)
+  endif()
 endif()
 # The unit tests are opt-in: a build without them needs no GoogleTest, and the
 # application then has no -t mode.
