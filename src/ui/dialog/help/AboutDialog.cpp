@@ -28,8 +28,6 @@
 
 #include "AboutDialog.h"
 
-#include <openssl/opensslv.h>
-
 #include <QDesktopServices>
 #include <functional>
 
