@@ -174,6 +174,30 @@ macdeployqt "$APP" "${DEPLOY_ARGS[@]}" "${EXECUTABLES[@]}"
 echo "::endgroup::"
 
 # ---------------------------------------------------------------------------
+if [ "$APP_STORE" -eq 1 ]; then
+  echo "::group::Check for programs without a sandbox"
+  # The App Store refuses a package with any program that lacks the
+  # app-sandbox entitlement, and only the app itself is signed with
+  # entitlements. Refused here, before the upload finds out.
+  EXTRA=""
+  while IFS= read -r f; do
+    if [ "$f" = "$APP/Contents/MacOS/GpgFrontend" ]; then
+      continue
+    fi
+    kind="$(file -b "$f")"
+    if grep -q 'Mach-O.*executable' <<<"$kind"; then
+      EXTRA+="$f"$'\n'
+    fi
+  done < <(find "$APP/Contents" -type f)
+  if [ -n "$EXTRA" ]; then
+    echo "programs in the App Store bundle that would not be sandboxed:" >&2
+    printf '%s' "$EXTRA" >&2
+    exit 1
+  fi
+  echo "::endgroup::"
+fi
+
+# ---------------------------------------------------------------------------
 echo "::group::Verify the bundle's modules"
 # Every module dependency must actually resolve inside the bundle, the
 # descriptors must still verify after deployment rewrote load commands, the
