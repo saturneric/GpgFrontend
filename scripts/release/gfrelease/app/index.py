@@ -33,8 +33,8 @@ from ..adapters import minisig, openpgp
 from ..adapters.clock import utcnow
 from ..adapters.cosign import verify_blob
 from ..adapters.files import atomic_write, sha256_file
-from ..adapters.git import (check_git_version, notes_at, resolve_commit,
-                            tag_time, tagged_commit)
+from ..adapters.git import (RenamedBuild, check_git_version, notes_at,
+                            resolve_commit, tag_time, tagged_commit)
 from ..adapters.store import Store, StoreUnavailable
 from ..adapters.windows import authenticode
 from ..domain import descriptor, index_model, layout, refs
@@ -655,6 +655,11 @@ def _admitted_builds(product: Product, builds: Store, tmp: Path, *,
             raw = builds.read(path)
             d = admit_nightly(product, builds, path, raw, tmp,
                               git_dir=git_dir, cosign=cosign)
+        except RenamedBuild as e:
+            # Promoted before the release tag it was named after moved.
+            report.warn(f"{e}: a tag it was named after has moved, so it is "
+                        "not listed")
+            continue
         except ReleaseError as e:
             refuse(path, e)
             if not is_passing(e):

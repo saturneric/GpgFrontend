@@ -66,6 +66,12 @@ def git_version(git_dir: Path, commit: str, ref: str,
 _LATER_TAGS = 4
 
 
+class RenamedBuild(ReleaseError):
+    """A build named for its own commit (+g<sha>), but not as git names it
+    any more: a tag it was counted from has moved, or is gone. The name is
+    outdated, not forged, and nothing is published under it."""
+
+
 def _nearest_tag(git_dir: Path, commit: str, excluded: list[str]) -> str:
     """The release tag git describes @p commit from, @p excluded left out,
     or "" when none is reachable."""
@@ -82,7 +88,9 @@ def check_git_version(git_dir: Path, commit: str, ref: str, branch: str,
     that: now, or before tags made after it was built. A build is named
     when it is made; tagging its commit (or one before it) later renames it
     in git's eyes, never what was built. Its own tag (a candidate's) is
-    never looked past. Anything else is refused with what git says it is."""
+    never looked past. Anything else is refused with what git says it is:
+    as a RenamedBuild when @p claimed names @p commit itself, so that only
+    the tags it was counted from can have changed."""
     own = refs.tag_of(ref)
     derived = git_version(git_dir, commit, branch)
     found, excluded = derived, []
@@ -99,8 +107,10 @@ def check_git_version(git_dir: Path, commit: str, ref: str, branch: str,
         if not tag:
             break
         found = git_version(git_dir, commit, branch, tuple(excluded))
-    raise ReleaseError(f"{where}: git says {commit[:12]} on {branch} is "
-                       f"{derived}, not {claimed}")
+    error = RenamedBuild if claimed.endswith(f"+g{commit[:12]}") \
+        else ReleaseError
+    raise error(f"{where}: git says {commit[:12]} on {branch} is "
+                f"{derived}, not {claimed}")
 
 
 def resolve_commit(git_dir: Path, rev: str) -> str | None:

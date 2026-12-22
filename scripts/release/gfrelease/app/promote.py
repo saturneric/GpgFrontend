@@ -46,7 +46,7 @@ from .. import report
 from ..adapters import openpgp
 from ..adapters.clock import utcnow
 from ..adapters.files import sha256_file
-from ..adapters.git import check_git_version
+from ..adapters.git import RenamedBuild, check_git_version
 from ..adapters.store import NotFound, Store
 from ..domain import descriptor as descriptors
 from ..domain import layout, refs
@@ -175,6 +175,9 @@ def promote_one(product: Product, staging: Store, builds: Store,
 
         identity = product.identity(ref)
         files = verify_candidate(prefix, work, staged, identity, cosign)
+        # Before git is asked about the version: the files CI signed carry
+        # it in their names, so it is CI's own and not only staged.json's.
+        kinds = {name: product.classify(name, filesafe) for name in files}
 
         derived = check_git_version(git_dir, commit, ref, branch,
                                     staged["version"], prefix)
@@ -190,7 +193,7 @@ def promote_one(product: Product, staging: Store, builds: Store,
         for name in sorted(files):
             path = work / name
             digest = sha256_file(path)
-            entry = product.classify(name, filesafe)
+            entry = kinds[name]
             entry.update({
                 "name": name, "size": path.stat().st_size, "sha256": digest,
                 "build_sha256": digest, "transform": "none",
@@ -251,6 +254,12 @@ def promote(product: Product, staging: Store, builds: Store, *,
                     product, staging, builds, prefix, staged,
                     git_dir=git_dir, cosign=cosign))
                 break
+            except RenamedBuild as e:
+                # A release tag moved after CI built it. Not a failure: no
+                # later run could do better, and the next older one gets its
+                # turn.
+                report.warn(f"{e}: a tag it was named after has moved, so it "
+                            "is not promoted")
             except ReleaseError as e:
                 # The next older candidate of this ref gets its turn.
                 failed.note(prefix, e)

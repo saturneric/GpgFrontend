@@ -634,6 +634,69 @@ class ChainTest(unittest.TestCase):
         # Named once: the path is not repeated.
         self.assertEqual(str(e.exception).count("branches/release-2.2/"), 1)
 
+    def beta_after_a_tag(self) -> str:
+        """A release/2.2 build of the commit after v2.2.5, staged; then
+        v2.2.5 can be moved onto it."""
+        self.git("tag", "v2.2.5")
+        self.commit()
+        _, version = self.build(ref="refs/heads/release/2.2")
+        self.assertRegex(version, r"^2\.2\.6-alpha\.1\+g")
+        return version
+
+    def test_a_build_named_after_a_moved_tag_is_skipped(self):
+        self.git("checkout", "-q", "-b", "release/2.2", "v2.2.4")
+        self.commit()
+        _, older = self.build(ref="refs/heads/release/2.2")
+        renamed = self.beta_after_a_tag()
+        self.git("tag", "-f", "v2.2.5")
+        with self.assertLogs("gfrelease", "WARNING") as said:
+            status, out, _ = self.round()
+        self.assertEqual(status, host_mod.DONE)
+        self.assertIn(f"not {renamed}: a tag it was named after has moved",
+                      "\n".join(said.output))
+        # The one before it still has its name, and gets its turn.
+        self.assertEqual([p["version"] for p in out["promote"]["promoted"]],
+                         [older])
+        # So does the next push.
+        self.commit()
+        _, later = self.build(ref="refs/heads/release/2.2")
+        self.assertEqual([d["version"] for d in self.promote()], [later])
+        self.index()
+        self.check()
+
+    def test_a_promoted_build_named_after_a_moved_tag_is_not_listed(self):
+        self.commit()
+        _, nightly = self.build()
+        self.git("checkout", "-q", "-b", "release/2.2", "v2.2.4")
+        self.commit()
+        renamed = self.beta_after_a_tag()
+        self.promote()
+        self.assertEqual(self.index()["series"]["2.2"]["beta"]["version"],
+                         renamed)
+        self.git("tag", "-f", "v2.2.5")
+        with self.assertLogs("gfrelease", "WARNING") as said:
+            status, _, _ = self.round()
+        self.assertEqual(status, host_mod.DONE)
+        self.assertIn("not listed", "\n".join(said.output))
+        index = published(self.update)
+        self.assertIsNone(index["series"]["2.2"]["beta"])
+        self.assertEqual(index["nightly"]["version"], nightly)
+        self.check()
+
+    def test_a_forged_version_is_no_renamed_build(self):
+        self.commit()
+        prefix, _ = self.build()
+        staged = json.loads(self.staging.read(f"{prefix}/{layout.STAGED}"))
+        # A real build's files, under a version only staged.json claims.
+        version = f"9.9.9-alpha.1+g{staged['commit'][:12]}"
+        filesafe = version.replace("+", "-")
+        forged = self.tmp / "staging" / "branches" / "main" / filesafe
+        shutil.copytree(self.tmp / "staging" / prefix, forged)
+        (forged / layout.STAGED).unlink()
+        self.forge_staged(f"branches/main/{filesafe}", staged,
+                          version=version, filesafe=filesafe)
+        self.assertEqual(self.round()[0], host_mod.PARTIAL)
+
     def test_a_tampered_beta_entry_is_caught(self):
         self.git("checkout", "-q", "-b", "release/2.2", "v2.2.4")
         self.commit()
