@@ -82,6 +82,21 @@ TEST_P(GpgCoreEngineTest, GenerateKeyWithSubkey) {
   DeleteKey(key);
 }
 
+// A cancelled or failed generation reports a result without a key. Asking it
+// for the fingerprint read through a null pointer (issue #292).
+TEST(GpgGenerateKeyResultTest, AFailedGenerationNamesNoKey) {
+  EXPECT_FALSE(GpgGenerateKeyResult{}.IsGood());
+  EXPECT_TRUE(GpgGenerateKeyResult{}.GetFingerprint().isEmpty());
+
+  auto failed = GpgGenerateKeyResult::Failed("no such curve");
+  EXPECT_TRUE(failed.GetFingerprint().isEmpty());
+  EXPECT_EQ(failed.ErrorDetail(), QString("no such curve"));
+
+  GpgGenerateKeyResult made(QString("0123ABCD"));
+  EXPECT_TRUE(made.IsGood());
+  EXPECT_EQ(made.GetFingerprint(), QString("0123ABCD"));
+}
+
 TEST_P(GpgCoreEngineTest, GenerateSubkey) {
   auto key = GenerateFullKey("addsubkey");
   ASSERT_TRUE(key != nullptr);

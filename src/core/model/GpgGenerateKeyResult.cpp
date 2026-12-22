@@ -43,7 +43,8 @@ GpgGenerateKeyResult::GpgGenerateKeyResult(gpgme_genkey_result_t r)
 auto GpgGenerateKeyResult::IsGood() -> bool { return result_ref_ != nullptr; }
 
 auto GpgGenerateKeyResult::GetFingerprint() -> QString const {
-  return result_ref_->fpr;
+  // A generation that failed or was cancelled has no result to name a key.
+  return result_ref_ != nullptr ? QString(result_ref_->fpr) : QString();
 }
 
 GpgGenerateKeyResult::GpgGenerateKeyResult() = default;
