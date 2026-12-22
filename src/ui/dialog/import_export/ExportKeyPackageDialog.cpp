@@ -704,8 +704,11 @@ void ExportKeyPackageDialog::changeEvent(QEvent* event) {
 
 void ExportKeyPackageDialog::done(int result) {
   if (exporting_) return;
-  // Whichever way it closes, a typed PIN does not stay in a widget.
-  entry_->Clear();
+  // Accepting runs QWizard's validation of the last page, which reads the
+  // PIN and starts the export; emptied before that, the PIN turned the
+  // export down and nothing was written. A finished export has emptied it in
+  // finish_export() already, so only a wizard given up on still holds one.
+  if (result == QDialog::Rejected) entry_->Clear();
   GeneralWizard::done(result);
 }
 

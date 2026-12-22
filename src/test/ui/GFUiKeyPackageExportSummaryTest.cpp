@@ -29,7 +29,9 @@
 #include <gtest/gtest.h>
 
 #include "GpgFrontendTest.h"
+#include "ui/dialog/import_export/ExportKeyPackageDialog.h"
 #include "ui/dialog/import_export/KeyPackageExportSummary.h"
+#include "ui/widgets/SecretEntryPanel.h"
 
 namespace GpgFrontend::Test {
 
@@ -398,6 +400,39 @@ TEST(KeyPackageExportSummaryTest, EveryProblemHasWords) {
         KeyPackageExportProblem::kSameFile}) {
     EXPECT_FALSE(DescribeKeyPackageExportProblem(problem).isEmpty());
   }
+}
+
+// Accepting asks the last page first, which reads the PIN and starts the
+// export. A PIN wiped before that turned the export down without a word
+// (issue #297).
+TEST(KeyPackageExportSummaryTest, OnlyCancellingTheWizardWipesThePin) {
+  QMetaObject::invokeMethod(
+      QCoreApplication::instance(),
+      [] {
+        // No keys, so the last page never lets the export start.
+        const QPointer<UI::ExportKeyPackageDialog> dialog =
+            new UI::ExportKeyPackageDialog(0, {}, {}, nullptr);
+        dialog->restart();
+        dialog->setCurrentId(
+            static_cast<int>(KeyPackageExportStep::kProtection));
+
+        auto* const entry = dialog->findChild<UI::SecretEntryPanel*>();
+        ASSERT_NE(entry, nullptr);
+        for (auto* edit : entry->findChildren<QLineEdit*>()) {
+          edit->setText(u"correct horse battery"_s);
+        }
+        ASSERT_TRUE(entry->Acceptable());
+
+        dialog->done(QDialog::Accepted);
+        ASSERT_FALSE(dialog.isNull());
+        EXPECT_TRUE(entry->Acceptable()) << "the PIN was wiped before its use";
+
+        dialog->done(QDialog::Rejected);
+        EXPECT_TRUE(entry->Secret().Empty()) << "a PIN was left in the wizard";
+
+        delete dialog.data();
+      },
+      Qt::BlockingQueuedConnection);
 }
 
 }  // namespace GpgFrontend::Test

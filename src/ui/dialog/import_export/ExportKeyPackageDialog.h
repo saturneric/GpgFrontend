@@ -62,7 +62,7 @@ class SecretEntryPanel;
  * lifetime, so Back and Continue never lose what was typed or ticked, and a
  * failed export leaves everything in place for another try.
  */
-class ExportKeyPackageDialog : public GeneralWizard {
+class GF_UI_EXPORT ExportKeyPackageDialog : public GeneralWizard {
   Q_OBJECT
 
  public:
