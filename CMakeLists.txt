@@ -384,14 +384,22 @@ if(MINGW)
   # available as a package, and it's often the latest version.
   set(USE_SYSTEM_OPENSSL 1)
 
+  # The MSYS2 environment's own prefix, as its shell names it: /ucrt64 in
+  # the UCRT64 shell the Windows builds use.
+  if(DEFINED ENV{MSYSTEM_PREFIX})
+    set(GF_MSYS2_PREFIX "$ENV{MSYSTEM_PREFIX}")
+  else()
+    set(GF_MSYS2_PREFIX "/ucrt64")
+  endif()
+
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party
-    /mingw64/include
+    ${GF_MSYS2_PREFIX}/include
   )
   link_directories(
     ${CMAKE_SOURCE_DIR}/lib/mingw
-    /mingw64/lib
+    ${GF_MSYS2_PREFIX}/lib
   )
 
   # Http Request User Agent

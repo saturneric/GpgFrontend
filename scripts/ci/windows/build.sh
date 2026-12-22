@@ -18,7 +18,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Build the static GpgME, then GpgFrontend, in the MSYS2 MinGW64 shell.
+# Build the static GpgME, then GpgFrontend, in the MSYS2 UCRT64 shell.
 #
 # Environment: BUILD_TYPE, GPGFRONTEND_BUILD_MODE, FLAVOR, CCACHE_EPOCH, and
 # SCREENSHOT_CMAKE_FLAG (empty, or the screenshot-mode CMake flags).

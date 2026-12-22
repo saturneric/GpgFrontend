@@ -40,7 +40,7 @@ test -f "$SMOKE/bin/GpgFrontend.exe"
 # tree, never into the shipped payload: it is needed to run the test and would
 # be dead weight in a user's download. It cannot affect module loading either
 # way.
-OFFSCREEN=/mingw64/share/qt6/plugins/platforms/qoffscreen.dll
+OFFSCREEN="${MSYSTEM_PREFIX:-/ucrt64}/share/qt6/plugins/platforms/qoffscreen.dll"
 if [ -f "$OFFSCREEN" ]; then
   cp "$OFFSCREEN" "$SMOKE/bin/platforms/"
   export QT_QPA_PLATFORM=offscreen
@@ -65,8 +65,8 @@ EXPECTED="$(./scripts/build_info.sh build module_count)"
 STATUS="$SMOKE/module-status.json"
 
 # Only Windows' own directories on PATH for the launch. With the msys2 shell's
-# PATH, a DLL the payload forgot is quietly found in /mingw64/bin and the
-# launch proves nothing about the archive.
+# PATH, a DLL the payload forgot is quietly found in the environment's bin
+# and the launch proves nothing about the archive.
 #
 # What this launch covers: startup (the executable and the gf_* libraries load,
 # so their whole import closure is in the archive) and module loading (every

@@ -177,16 +177,16 @@ if(MINGW)
   # of what was built rather than listed by hand. See
   # cmake/MinGWRuntimeDeploy.cmake.
   execute_process(
-    COMMAND cygpath -m /mingw64/bin
+    COMMAND cygpath -m ${GF_MSYS2_PREFIX}/bin
     OUTPUT_VARIABLE MSYS64_BIN_PATH
     RESULT_VARIABLE _gf_cygpath_result
     OUTPUT_STRIP_TRAILING_WHITESPACE
   )
   if(NOT _gf_cygpath_result EQUAL 0 OR NOT IS_DIRECTORY "${MSYS64_BIN_PATH}")
     message(FATAL_ERROR
-      "cannot locate the MSYS2 MinGW runtime: `cygpath -m /mingw64/bin` gave "
-      "'${MSYS64_BIN_PATH}' (exit ${_gf_cygpath_result}). Build from an MSYS2 "
-      "MINGW64 shell.")
+      "cannot locate the MSYS2 MinGW runtime: `cygpath -m ${GF_MSYS2_PREFIX}/bin` "
+      "gave '${MSYS64_BIN_PATH}' (exit ${_gf_cygpath_result}). Build from an "
+      "MSYS2 UCRT64 shell.")
   endif()
 
   # Copying DLLs from one MinGW while compiling with another is a build that
