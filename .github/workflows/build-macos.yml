@@ -78,6 +78,9 @@ jobs:
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: build-macos-${{ matrix.os }}-${{ env.BUILD_TYPE }}
+          # Homebrew has no Intel bottles any more: its ccache would build LLVM
+          # from source for hours. The release binary runs on Intel too.
+          install: ${{ contains(matrix.os, 'intel') && 'binary' || 'detect' }}
           # See build-linux: large enough per subdirectory for a PCH.
           max-size: 4G
           save: ${{ github.event_name == 'push' }}
