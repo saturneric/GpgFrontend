@@ -126,7 +126,7 @@ auto GF_UI_EXPORT KeyGenProfilesToJson(const QList<KeyGenProfile>& profiles)
 /**
  * @brief The profiles a new installation starts with.
  *
- * The first is the recommended modern default (Ed25519 / X25519).
+ * Which of them is chosen by default: PickDefaultKeyGenProfile().
  */
 auto GF_UI_EXPORT MakeDefaultKeyGenProfiles() -> QList<KeyGenProfile>;
 
@@ -267,8 +267,8 @@ auto GF_UI_EXPORT ResolveKeyGenProfiles(const QList<KeyGenProfile>& profiles,
 /**
  * @brief Which offered profile is chosen when nothing else is said.
  *
- * The one named @p default_name (ignoring case), else the first Ed25519 one,
- * else the first.
+ * The one named @p default_name (ignoring case), else the first on NIST
+ * P-384, else the first Ed25519 one, else the first.
  *
  * @return its index in @p offered, or -1 when there are none
  */

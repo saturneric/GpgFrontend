@@ -122,7 +122,7 @@ auto GF_UI_EXPORT CanAdvanceKeyGenerate(KeyGenerateStep step,
  * @brief What a tile on the Key Type step stands for.
  */
 enum class KeyGenTileRole {
-  kModern,            ///< Ed25519 / X25519: the usual choice
+  kModern,            ///< NIST P-384, else Ed25519: the usual choice
   kCompatibility,     ///< RSA: for software that accepts nothing newer
   kHybridEncryption,  ///< classical signing, post-quantum encryption
 };
@@ -139,7 +139,8 @@ struct GF_UI_EXPORT FeaturedKeyGenProfile {
  * @brief Which offered profiles get a tile, and as what.
  *
  * At most one per role, in role order, and only roles the engine can make:
- * - Modern: the first Ed25519 profile that is not post-quantum.
+ * - Modern: the first NIST P-384 profile, else the first Ed25519 one that is
+ *   not post-quantum.
  * - Compatibility: the classical (RSA) profile with the longest key.
  * - Hybrid encryption: the first profile whose primary key is classical and
  *   whose subkey is post-quantum. A profile that signs post-quantum too is no

@@ -287,13 +287,14 @@ TEST(KeyGenProfileTest, AHybridComesWithBothHalves) {
   EXPECT_TRUE(saw_hybrid);
 }
 
-TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd25519) {
+TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenNistP384) {
   const auto offered =
       UI::ResolveKeyGenProfiles(UI::MakeDefaultKeyGenProfiles(), PrimaryAlgos(),
                                 SubkeyAlgos(), AllPairings);
-  const auto ed = UI::PickDefaultKeyGenProfile(offered, {});
-  ASSERT_GE(ed, 0);
-  EXPECT_EQ(offered.at(ed).primary.Id(), u"ed25519"_s);
+  const auto p384 = UI::PickDefaultKeyGenProfile(offered, {});
+  ASSERT_GE(p384, 0);
+  EXPECT_EQ(offered.at(p384).primary.Id(), u"nistp384"_s);
+  EXPECT_EQ(offered.at(p384).subkey.Id(), u"nistp384"_s);
 
   const auto rsa =
       UI::PickDefaultKeyGenProfile(offered, u"rsa-4096 (high compatibility)"_s);
@@ -301,8 +302,16 @@ TEST(KeyGenProfileTest, TheDefaultIsTheNamedOneThenEd25519) {
   EXPECT_EQ(offered.at(rsa).primary.Id(), u"rsa4096"_s);
 
   // A name nobody has falls back rather than leaving nothing chosen.
-  EXPECT_EQ(UI::PickDefaultKeyGenProfile(offered, u"Gone"_s), ed);
+  EXPECT_EQ(UI::PickDefaultKeyGenProfile(offered, u"Gone"_s), p384);
   EXPECT_EQ(UI::PickDefaultKeyGenProfile({}, {}), -1);
+
+  // A list without NIST P-384: Ed25519, and the Modern tile with it.
+  auto rest = offered;
+  rest.removeIf([](const auto& r) { return r.primary.Id() == u"nistp384"_s; });
+  const auto ed = UI::PickDefaultKeyGenProfile(rest, {});
+  ASSERT_GE(ed, 0);
+  EXPECT_EQ(rest.at(ed).primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(UI::FeaturedKeyGenProfiles(rest).at(0).index, ed);
 }
 
 TEST(KeyGenProfileTest, ApplyingAProfileSetsUpBothKeys) {
@@ -474,7 +483,8 @@ TEST(KeyGenerateSummaryTest, EachTileIsTheProfileItsTitleNames) {
 
   EXPECT_EQ(featured.at(0).role, KeyGenTileRole::kModern);
   const auto& modern = offered.at(featured.at(0).index);
-  EXPECT_EQ(modern.primary.Id(), u"ed25519"_s);
+  EXPECT_EQ(modern.primary.Id(), u"nistp384"_s);
+  EXPECT_EQ(featured.at(0).index, UI::PickDefaultKeyGenProfile(offered, {}));
   EXPECT_FALSE(modern.post_quantum);
 
   EXPECT_EQ(featured.at(1).role, KeyGenTileRole::kCompatibility);

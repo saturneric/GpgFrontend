@@ -117,7 +117,11 @@ auto FeaturedKeyGenProfiles(const QList<ResolvedKeyGenProfile>& offered)
   int hybrid = -1;
   for (int i = 0; i < offered.size(); ++i) {
     const auto& r = offered.at(i);
-    if (modern < 0 && !r.post_quantum && r.primary.Id() == u"ed25519"_s) {
+    // The curve chosen by default, so the tile is the one selected.
+    const auto p384 = r.primary.Id() == u"nistp384"_s;
+    if (!r.post_quantum &&
+        ((modern < 0 && (p384 || r.primary.Id() == u"ed25519"_s)) ||
+         (p384 && offered.at(modern).primary.Id() != u"nistp384"_s))) {
       modern = i;
     }
     // RSA: what "works with older software" means. DSA and ElGamal are not

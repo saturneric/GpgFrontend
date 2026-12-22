@@ -559,8 +559,11 @@ auto PickDefaultKeyGenProfile(const QList<ResolvedKeyGenProfile>& offered,
     }
   }
 
-  for (qsizetype i = 0; i < offered.size(); ++i) {
-    if (offered.at(i).primary.Id() == u"ed25519"_s) return static_cast<int>(i);
+  // NIST P-384 first: 256-bit curves may be weaker than thought.
+  for (const auto& id : {u"nistp384"_s, u"ed25519"_s}) {
+    for (qsizetype i = 0; i < offered.size(); ++i) {
+      if (offered.at(i).primary.Id() == id) return static_cast<int>(i);
+    }
   }
   return 0;
 }
