@@ -99,6 +99,16 @@ target_include_directories(${LIBRARY_TARGET} PRIVATE ${LibArchive_INCLUDE_DIR})
 # link libarchive
 target_link_libraries(${LIBRARY_TARGET} PRIVATE archive)
 
+# The core reads OpenSSL's version from its header and links none of it.
+# Homebrew's openssl@3 is keg-only, so its headers have to be named: without
+# this an Apple silicon build took those of the unversioned openssl, and an
+# Intel one found none. First, so that no other OpenSSL's come before them.
+if(APPLE)
+  find_package(OpenSSL REQUIRED)
+  target_include_directories(${LIBRARY_TARGET} BEFORE PRIVATE
+    ${OPENSSL_INCLUDE_DIR})
+endif()
+
 # link qt
 target_link_libraries(${LIBRARY_TARGET} PUBLIC Qt::Core Qt::Gui Qt::Sql)
 
