@@ -201,6 +201,7 @@ class KeyMgmt : public GeneralMainWindow {
   QAction* refresh_keys_act_{};                  ///<
   QAction* focus_search_act_{};                  ///<
   QAction* show_key_details_act_{};              ///<
+  QAction* key_notes_act_{};  ///< Open the selected key's note
   QAction* set_owner_trust_of_key_act_{};        ///<
 
   // Quick actions (Part 2)

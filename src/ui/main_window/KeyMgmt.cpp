@@ -234,6 +234,7 @@ void KeyMgmt::create_popup_menu() {
   // Lead with the single most common action; double-click / Enter triggers it.
   popup_menu_->addAction(show_key_details_act_);
   popup_menu_->setDefaultAction(show_key_details_act_);
+  popup_menu_->addAction(key_notes_act_);
   popup_menu_->addSeparator();
 
   // Clipboard shortcuts, grouped so they never crowd the operations below.
@@ -279,13 +280,21 @@ void KeyMgmt::create_popup_menu() {
   // Flat, and including the submenu children: those are exactly the actions
   // shared with the menu bar, so a per-menu walk would miss them.
   popup_actions_ = {
-      show_key_details_act_,     copy_fingerprint_act_,
-      copy_key_id_act_,          copy_email_act_,
-      copy_public_key_act_,      export_public_key_act_,
-      export_private_key_act_,   export_key_as_open_ssh_format_,
-      certify_key_act_,          set_expiry_act_,
-      generate_subkey_act_,      set_owner_trust_of_key_act_,
-      generate_revoke_cert_act_, delete_selected_keys_act_,
+      show_key_details_act_,
+      copy_fingerprint_act_,
+      copy_key_id_act_,
+      copy_email_act_,
+      copy_public_key_act_,
+      export_public_key_act_,
+      export_private_key_act_,
+      export_key_as_open_ssh_format_,
+      certify_key_act_,
+      set_expiry_act_,
+      generate_subkey_act_,
+      set_owner_trust_of_key_act_,
+      generate_revoke_cert_act_,
+      delete_selected_keys_act_,
+      key_notes_act_,
   };
 
   // What is worth offering when the click landed on nothing: the ways to get a
@@ -436,6 +445,16 @@ void KeyMgmt::create_actions() {
   connect(show_key_details_act_, &QAction::triggered, this,
           &KeyMgmt::SlotShowKeyDetails);
 
+  key_notes_act_ = make_action(tr("Notes"), ":/icons/edit.png",
+                               tr("Read or write your notes on this key"));
+  key_notes_act_->setObjectName(u"key_notes"_s);
+  connect(key_notes_act_, &QAction::triggered, this, [this]() {
+    auto key = key_list_->GetSelectedKey();
+    if (key == nullptr) return;
+    ShowKeyDetails(this, key_list_->GetCurrentGpgContextChannel(), key,
+                   KeyDetailsPage::kNOTES);
+  });
+
   set_owner_trust_of_key_act_ =
       make_action(tr("Set Owner Trust Level"), ":/icons/stairs.png",
                   tr("Set how much you trust this key to certify others"));
@@ -455,6 +474,7 @@ void KeyMgmt::create_actions() {
   // simply never gated — it stays enabled regardless of the selection.
   action_map_ = {
       {KeyAction::kShowDetails, show_key_details_act_},
+      {KeyAction::kNotes, key_notes_act_},
       {KeyAction::kCopyFingerprint, copy_fingerprint_act_},
       {KeyAction::kCopyKeyId, copy_key_id_act_},
       {KeyAction::kCopyEmail, copy_email_act_},

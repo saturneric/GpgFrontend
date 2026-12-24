@@ -56,7 +56,7 @@ constexpr auto kDialogStateName = "KeyDetailsDialog.v2";
 namespace GpgFrontend::UI {
 
 KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
-                                   QWidget* parent)
+                                   QWidget* parent, KeyDetailsPage page)
     : GeneralDialog(kDialogStateName, parent),
       current_gpg_context_channel_(channel) {
   // A reload of the key databases replaces the channel this works on; find
@@ -94,6 +94,7 @@ KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
   auto* notes_tab =
       new KeyPairNotesTab(current_gpg_context_channel_, key, tab_widget_);
   tab_widget_->addTab(notes_tab, tr("Notes"));
+  if (page == KeyDetailsPage::kNOTES) tab_widget_->setCurrentWidget(notes_tab);
 
   QString m_key_id = key->ID();
   connect(UISignalStation::GetInstance(), &UISignalStation::SignalKeyRevoked,
@@ -124,6 +125,9 @@ KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
   this->show();
   this->raise();
   this->activateWindow();
+
+  // Ready to type, without a click into the box first.
+  if (page == KeyDetailsPage::kNOTES) notes_tab->setFocus();
 }
 
 void KeyDetailsDialog::load_photo_tab(const GpgKeyPtr& key, QWidget* after) {

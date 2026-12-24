@@ -67,6 +67,7 @@ struct KeyActionContext {
  */
 enum class KeyAction {
   kShowDetails,
+  kNotes,
   kCopyFingerprint,
   kCopyKeyId,
   kCopyEmail,

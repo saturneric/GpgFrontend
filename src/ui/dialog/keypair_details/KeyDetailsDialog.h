@@ -31,6 +31,7 @@
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/typedef/GpgTypedef.h"
 #include "ui/dialog/GeneralDialog.h"
+#include "ui/function/ShowKeyDetails.h"
 
 namespace GpgFrontend::UI {
 
@@ -39,7 +40,8 @@ class KeyDetailsDialog : public GeneralDialog {
 
  public:
   explicit KeyDetailsDialog(int channel, const GpgKeyPtr& key,
-                            QWidget* parent = nullptr);
+                            QWidget* parent = nullptr,
+                            KeyDetailsPage page = KeyDetailsPage::kDEFAULT);
 
  private:
   QTabWidget* tab_widget_{};

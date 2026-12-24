@@ -123,7 +123,7 @@ auto AllKeyActions() -> const QList<KeyAction>& {
       KeyAction::kExportOpenSsh,    KeyAction::kExportPublicKey,
       KeyAction::kExportPrivateKey, KeyAction::kBulkSetOwnerTrust,
       KeyAction::kBulkExtendExpiry, KeyAction::kBackupAllPrivate,
-      KeyAction::kCategory,
+      KeyAction::kCategory,         KeyAction::kNotes,
   };
   return kActions;
 }
@@ -137,6 +137,7 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
   switch (action) {
     // --- one key, any kind, including a key group -------------------------
     case KeyAction::kShowDetails:
+    case KeyAction::kNotes:
     case KeyAction::kCopyFingerprint:
     case KeyAction::kCopyKeyId:
       if (ctx.selected_count == 0) return Blocked(NoSelection());

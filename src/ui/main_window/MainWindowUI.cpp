@@ -451,6 +451,11 @@ void MainWindow::create_actions() {
   connect(show_key_details_act_, &QAction::triggered, this,
           &MainWindow::slot_show_key_details);
 
+  key_notes_act_ = create_action("key_notes", tr("Notes"), "",
+                                 tr("Read or write your notes on this key"));
+  connect(key_notes_act_, &QAction::triggered, this,
+          &MainWindow::slot_show_key_notes);
+
   set_owner_trust_of_key_act_ =
       create_action("set_owner_trust_level", tr("Set Owner Trust Level"), "",
                     tr("Set Owner Trust Level"));

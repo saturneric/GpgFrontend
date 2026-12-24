@@ -33,10 +33,12 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTableModel.h"
+#include "shell/models/KeySearchMatcher.h"
 #include "shell/rules/KeyGroupRules.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/KeyGroupEditDialog.h"
 #include "ui/dialog/KeyGroupMetadataRules.h"
+#include "ui/dialog/keypair_details/KeyPairNotesTab.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ShowKeyDetails.h"
 #include "ui/function/UIStyle.h"
@@ -88,7 +90,8 @@ auto MakeSectionLabel(const QString& text, QWidget* parent) -> QLabel* {
 }  // namespace
 
 KeyGroupManageDialog::KeyGroupManageDialog(
-    int channel, const QSharedPointer<GpgKeyGroup>& key_group, QWidget* parent)
+    int channel, const QSharedPointer<GpgKeyGroup>& key_group, QWidget* parent,
+    KeyDetailsPage page)
     : GeneralDialog("KeyGroupManageDialog", parent),
       channel_(channel),
       group_id_(key_group != nullptr ? key_group->ID() : QString{}) {
@@ -103,7 +106,9 @@ KeyGroupManageDialog::KeyGroupManageDialog(
   setMinimumSize(880, 520);
   resize(1040, 640);
 
-  init_ui();
+  init_ui(key_group, page);
+  // Opened to read or write the note: not the moment to ask about members.
+  invalid_prompt_shown_ = page == KeyDetailsPage::kNOTES;
 
   refresh_header();
   slot_update_action_state();
@@ -117,25 +122,49 @@ KeyGroupManageDialog::KeyGroupManageDialog(
   this->show();
   this->raise();
   this->activateWindow();
+
+  // Ready to type, without a click into the box first.
+  if (page == KeyDetailsPage::kNOTES && notes_tab_ != nullptr) {
+    notes_tab_->setFocus();
+  }
 }
 
-void KeyGroupManageDialog::init_ui() {
+void KeyGroupManageDialog::init_ui(const QSharedPointer<GpgKeyGroup>& key_group,
+                                   KeyDetailsPage page) {
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(10, 10, 10, 10);
   layout->setSpacing(8);
 
   init_header_card(layout);
 
+  auto* tabs = new QTabWidget(this);
+  auto* members_page = new QWidget(tabs);
+  auto* members_layout = new QVBoxLayout(members_page);
+  members_layout->setSpacing(8);
+
   auto* desc_label = MakeHintLabel(this);
   desc_label->setText(
       tr("Encrypting to this group encrypts to every key it contains, "
          "including the members of any group nested inside it."));
-  layout->addWidget(desc_label);
+  members_layout->addWidget(desc_label);
 
-  init_panes(layout);
+  init_panes(members_layout);
 
   footer_label_ = MakeHintLabel(this);
-  layout->addWidget(footer_label_);
+  members_layout->addWidget(footer_label_);
+  tabs->addTab(members_page, tr("Members"));
+
+  if (key_group != nullptr) {
+    notes_tab_ = new KeyPairNotesTab(channel_, key_group, tabs);
+    tabs->addTab(notes_tab_, tr("Notes"));
+    if (page == KeyDetailsPage::kNOTES) tabs->setCurrentWidget(notes_tab_);
+  }
+  layout->addWidget(tabs, 1);
+
+  // Only while the members show: it goes to their search box.
+  auto* find_shortcut = new QShortcut(QKeySequence::Find, members_page);
+  connect(find_shortcut, &QShortcut::activated, this,
+          [this]() { available_list_->FocusSearchBar(); });
 
   auto* button_box = new QDialogButtonBox(QDialogButtonBox::Close, this);
   button_box->button(QDialogButtonBox::Close)->setText(tr("Close"));
@@ -397,10 +426,6 @@ void KeyGroupManageDialog::init_panes(QVBoxLayout* layout) {
     members_view_->SetSearchKeywords(member_filter_->text().trimmed());
   });
 
-  auto* find_shortcut = new QShortcut(QKeySequence::Find, this);
-  connect(find_shortcut, &QShortcut::activated, this,
-          [this]() { available_list_->FocusSearchBar(); });
-
   auto* remove_shortcut = new QShortcut(QKeySequence::Delete, members_view_);
   remove_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
   connect(remove_shortcut, &QShortcut::activated, this,
@@ -583,14 +608,18 @@ void KeyGroupManageDialog::slot_delete_group() {
     return;
   }
 
+  // What was just typed counts, and must not be written after the group went.
+  if (notes_tab_ != nullptr) notes_tab_->Save();
+
   const auto parent_names = Shell::KeyGroupParentNames(channel_, group_id_);
+  const auto noted = !KeySearchNotes(channel_, key_group.get()).isEmpty();
 
   QMessageBox box(this);
   box.setIcon(QMessageBox::Question);
   box.setWindowTitle(tr("Delete Key Group"));
   // Plain text: a group name may contain characters Qt would read as markup.
   box.setTextFormat(Qt::PlainText);
-  box.setText(DescribeKeyGroupDeletion(key_group->Name(), parent_names));
+  box.setText(DescribeKeyGroupDeletion(key_group->Name(), parent_names, noted));
   box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
   box.setDefaultButton(QMessageBox::No);
 

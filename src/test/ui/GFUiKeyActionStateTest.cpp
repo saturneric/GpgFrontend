@@ -100,6 +100,20 @@ TEST(KeyActionStateTest, NothingSelectedDisablesEveryPerKeyAction) {
   }
 }
 
+TEST(KeyActionStateTest, NotesAreForOneKeyOrGroupWhosesoeverItIs) {
+  EXPECT_TRUE(EvaluateKeyAction(KeyAction::kNotes, OneOwnKey()).enabled);
+  EXPECT_TRUE(EvaluateKeyAction(KeyAction::kNotes, OneForeignKey()).enabled);
+
+  // A key group carries one as a key does.
+  auto group = OneForeignKey();
+  group.selection_is_gpg_key = false;
+  EXPECT_TRUE(EvaluateKeyAction(KeyAction::kNotes, group).enabled);
+
+  auto several = OneOwnKey();
+  several.selected_count = 2;
+  EXPECT_FALSE(EvaluateKeyAction(KeyAction::kNotes, several).enabled);
+}
+
 TEST(KeyActionStateTest, BackupAllPrivateFollowsTheKeyringNotTheSelection) {
   auto ctx = FullySupported();
   EXPECT_TRUE(EvaluateKeyAction(KeyAction::kBackupAllPrivate, ctx).enabled);

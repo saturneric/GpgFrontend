@@ -32,6 +32,12 @@
 
 namespace GpgFrontend::UI {
 
+/// What a key's or a key group's details open on.
+enum class KeyDetailsPage {
+  kDEFAULT,  ///< the first tab
+  kNOTES,    ///< the user's note, ready to be typed into
+};
+
 /**
  * @brief Open the details dialog that matches what @p key actually is.
  *
@@ -43,8 +49,10 @@ namespace GpgFrontend::UI {
  * @param parent dialog parent
  * @param channel key database / engine channel the key lives in
  * @param key the key or key group to show; a null key reports an error
+ * @param page what to open on
  */
-void GF_UI_EXPORT ShowKeyDetails(QWidget* parent, int channel,
-                                 const GpgAbstractKeyPtr& key);
+void GF_UI_EXPORT
+ShowKeyDetails(QWidget* parent, int channel, const GpgAbstractKeyPtr& key,
+               KeyDetailsPage page = KeyDetailsPage::kDEFAULT);
 
 }  // namespace GpgFrontend::UI

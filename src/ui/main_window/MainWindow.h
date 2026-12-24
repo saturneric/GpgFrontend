@@ -383,6 +383,11 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   void slot_show_key_details();
 
   /**
+   * @brief Open the note on the selected key.
+   */
+  void slot_show_key_notes();
+
+  /**
    * @details Open find widget.
    */
   void slot_find();
@@ -794,6 +799,7 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
   QAction* about_act_{};                ///< Action to open about dialog
   QAction* open_settings_act_{};        ///< Action to open settings dialog
   QAction* show_key_details_act_{};     ///< Action to open key-details dialog
+  QAction* key_notes_act_{};            ///< Action to open a key's note
   QAction* start_wizard_act_{};         ///< Action to open the wizard
   QAction* import_key_from_file_act_{};       ///<
   QAction* import_key_from_clipboard_act_{};  ///<

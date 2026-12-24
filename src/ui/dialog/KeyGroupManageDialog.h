@@ -31,6 +31,7 @@
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/model/GpgKeyGroup.h"
 #include "ui/dialog/GeneralDialog.h"
+#include "ui/function/ShowKeyDetails.h"
 
 class QLabel;
 class QLineEdit;
@@ -40,6 +41,7 @@ class QToolButton;
 namespace GpgFrontend::UI {
 
 class KeyList;
+class KeyPairNotesTab;
 class KeyTreeView;
 
 /**
@@ -58,10 +60,12 @@ class KeyGroupManageDialog : public GeneralDialog {
    * @param channel gpg context channel
    * @param key_group key group to manage
    * @param parent parent widget
+   * @param page what to open on
    */
   explicit KeyGroupManageDialog(int channel,
                                 const QSharedPointer<GpgKeyGroup>& key_group,
-                                QWidget* parent = nullptr);
+                                QWidget* parent = nullptr,
+                                KeyDetailsPage page = KeyDetailsPage::kDEFAULT);
 
  protected:
   void showEvent(QShowEvent* event) override;
@@ -83,6 +87,7 @@ class KeyGroupManageDialog : public GeneralDialog {
   // orphan.
   QString group_id_;
 
+  KeyPairNotesTab* notes_tab_ = nullptr;
   KeyTreeView* members_view_ = nullptr;
   KeyList* available_list_ = nullptr;
   QLineEdit* member_filter_ = nullptr;
@@ -121,8 +126,9 @@ class KeyGroupManageDialog : public GeneralDialog {
   // Re-resolve the managed group; nullptr means it is gone.
   [[nodiscard]] auto group() const -> QSharedPointer<GpgKeyGroup>;
 
-  // Build the header card, the two panes and the footer.
-  void init_ui();
+  // Build the header card, and the members and the note in a tab each.
+  void init_ui(const QSharedPointer<GpgKeyGroup>& key_group,
+               KeyDetailsPage page);
   void init_header_card(QVBoxLayout* layout);
   void init_panes(QVBoxLayout* layout);
 

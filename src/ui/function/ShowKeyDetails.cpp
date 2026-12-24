@@ -34,8 +34,8 @@
 
 namespace GpgFrontend::UI {
 
-void ShowKeyDetails(QWidget* parent, int channel,
-                    const GpgAbstractKeyPtr& key) {
+void ShowKeyDetails(QWidget* parent, int channel, const GpgAbstractKeyPtr& key,
+                    KeyDetailsPage page) {
   if (key == nullptr) {
     QMessageBox::critical(
         parent, QCoreApplication::translate("GpgFrontend::UI", "Error"),
@@ -46,11 +46,11 @@ void ShowKeyDetails(QWidget* parent, int channel,
   switch (key->KeyType()) {
     case GpgAbstractKeyType::kGPG_KEY:
       new KeyDetailsDialog(channel, qSharedPointerDynamicCast<GpgKey>(key),
-                           parent);
+                           parent, page);
       break;
     case GpgAbstractKeyType::kGPG_KEYGROUP:
       new KeyGroupManageDialog(
-          channel, qSharedPointerDynamicCast<GpgKeyGroup>(key), parent);
+          channel, qSharedPointerDynamicCast<GpgKeyGroup>(key), parent, page);
       break;
     case GpgAbstractKeyType::kNONE:
     case GpgAbstractKeyType::kGPG_SUBKEY:

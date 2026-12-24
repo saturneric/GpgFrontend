@@ -217,6 +217,7 @@ void MainWindow::Init() noexcept {
 
     popup_menu_->addSeparator();
     popup_menu_->addAction(show_key_details_act_);
+    popup_menu_->addAction(key_notes_act_);
 
     Lua::LuaPlacements::AttachMenu("key.list.context", popup_menu_, [this]() {
       return Lua::LuaPlacements::KeyListContext(m_key_list_);
@@ -468,6 +469,9 @@ void MainWindow::slot_popup_menu_by_key_list(QContextMenuEvent* event,
   auto if_owner_trust_level_supported = IsOpSupported<SetOwnerTrustLevelOpTag>(
       m_key_list_->GetCurrentGpgContextChannel());
   set_owner_trust_of_key_act_->setVisible(if_owner_trust_level_supported);
+
+  // One note at a time, as in Key Management.
+  key_notes_act_->setVisible(m_key_list_->GetSelectedKeys().size() == 1);
 
   populate_key_category_menu(m_key_list_->GetCurrentGpgContextChannel(),
                              key_table_name);

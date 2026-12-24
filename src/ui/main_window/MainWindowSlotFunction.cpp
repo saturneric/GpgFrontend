@@ -282,6 +282,14 @@ void MainWindow::slot_show_key_details() {
                  keys.front());
 }
 
+void MainWindow::slot_show_key_notes() {
+  const auto keys = m_key_list_->GetSelectedKeys();
+  if (keys.size() != 1) return;
+
+  ShowKeyDetails(this, m_key_list_->GetCurrentGpgContextChannel(), keys.front(),
+                 KeyDetailsPage::kNOTES);
+}
+
 void MainWindow::slot_set_owner_trust_level_of_key() {
   auto keys = m_key_list_->GetSelectedKeys();
   if (keys.empty()) return;
