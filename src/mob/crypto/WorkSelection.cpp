@@ -366,8 +366,8 @@ void WorkSelection::setPreferredSigner(const QString& fingerprint) {
 auto WorkSelection::subkeyChoices(const QString& op) const -> QVariantList {
   // No keys before a profile is open.
   if (!ProfileSession::Loaded()) return {};
-  auto& repository =
-      AbstractKeyRepository::GetInstance(UsableDefaultChannelHandle());
+  const auto channel = UsableDefaultChannelHandle();
+  auto& repository = AbstractKeyRepository::GetInstance(channel);
   QVariantList choices;
   const auto ask = [&](const QString& fingerprint, const QString& role) {
     if (IsKeyGroupID(fingerprint)) return;
@@ -391,10 +391,13 @@ auto WorkSelection::subkeyChoices(const QString& op) const -> QVariantList {
                                        Qt::CaseInsensitive) == 0},
       };
     }
+    const auto nickname = Shell::KeyNickname(channel, key.get());
     choices << QVariantMap{
         {QStringLiteral("key"), fingerprint},
         {QStringLiteral("name"),
-         key->Name().isEmpty() ? key->Email() : key->Name()},
+         key->Name().isEmpty() && nickname.isEmpty()
+             ? key->Email()
+             : Shell::KeyNameWithNickname(channel, key.get())},
         {QStringLiteral("role"), role},
         {QStringLiteral("subkeys"), listed},
     };

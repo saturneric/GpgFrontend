@@ -9,12 +9,12 @@ import GpgFrontend.Mobile
 // went, what is wrong with a key, the three facts of a signature. One place,
 // so the status line, the sheet and the lists never say a thing two ways.
 QtObject {
-    // A key as a person knows it: the name, else the address, else its ID
+    // A key as a person knows it: their nickname for it, the name, else the address, else its ID
     // (one no longer here has the ID its fingerprint carries, put there by
     // C++: a v4 key's is the end of it, a v6 key's the start).
     function keyName(key) {
         if (!key) return ""
-        return key.name || key.email || key.keyId || key.fingerprint || ""
+        return key.nickname || key.name || key.email || key.keyId || key.fingerprint || ""
     }
 
     // What a file is (FileWorkspace.typeOf), and that only its name says so
@@ -59,9 +59,24 @@ QtObject {
         }
     }
 
-    // A key in a list: its name, else its address, else its key ID.
-    function keyTitle(name, email, keyId) {
-        return name.length > 0 ? name : email.length > 0 ? email : keyId
+    // A key in a list: the person's nickname for it, its name, else its
+    // address, else its key ID.
+    function keyTitle(name, email, keyId, nickname) {
+        return nickname ? nickname : name.length > 0 ? name : email.length > 0 ? email : keyId
+    }
+
+    // What stands under that title: the address, after the key's own name
+    // where a nickname is on top, so whose key it is stays in sight.
+    function keySubtitle(name, email, nickname) {
+        if (!nickname) return name.length > 0 ? email : ""
+        return [name, email].filter(t => t.length > 0).join(" \u00b7 ")
+    }
+
+    // A key of a result (a signer, a recipient): the person's nickname never
+    // stands without the user ID the result speaks of.
+    function resultKey(entry) {
+        const own = entry.uid || entry.keyId || entry.fingerprint || ""
+        return entry.nickname ? entry.nickname + " (" + own + ")" : own
     }
 
     // What of a key's secret is here, as GnuPG's listing marks it

@@ -39,6 +39,7 @@
 #include "model/KeyCategoriesController.h"
 #include "model/KeyListController.h"
 #include "model/KeyNotesController.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/KeyGroupRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -62,6 +63,11 @@ auto GroupsRelay() -> ChangeRelay& {
 
 KeyGroupsController::KeyGroupsController(QObject* parent) : QObject(parent) {
   connect(&GroupsRelay(), &ChangeRelay::SignalChanged, this, [this]() {
+    ++revision_;
+    emit SignalChanged();
+  });
+  // The members are listed by the user's nicknames for them.
+  connect(&KeyNotesRelay(), &ChangeRelay::SignalChanged, this, [this]() {
     ++revision_;
     emit SignalChanged();
   });
@@ -143,6 +149,8 @@ auto KeyGroupsController::members(const QString& id) const -> QVariantList {
         {QStringLiteral("id"), member},
         {QStringLiteral("fingerprint"), key->Fingerprint()},
         {QStringLiteral("name"), key->Name()},
+        {QStringLiteral("nickname"),
+         Shell::KeyNickname(UsableDefaultChannelHandle(), key.get())},
         {QStringLiteral("email"), key->Email()},
         {QStringLiteral("keyId"), key->ID()},
         {QStringLiteral("isGroup"),

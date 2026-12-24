@@ -41,6 +41,7 @@
 #include "crypto/OperationQueue.h"
 #include "model/KeyActionsController.h"
 #include "plat/common/PlatformPrivacy.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/PassphraseEntryRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -140,6 +141,21 @@ auto PassphraseBroker::create(QQmlEngine*, QJSEngine*) -> PassphraseBroker* {
   return g_instance;
 }
 
+namespace {
+
+/// The key a prompt is for, in one line: its user ID, after the user's
+/// nickname for it. Empty when it is for no key.
+auto KeyLine(const GpgPassphraseContext& context) -> QString {
+  const auto key = context.GetKey();
+  if (key == nullptr) return {};
+  const auto nickname = Shell::KeyNickname(context.GetChannel(), key.get());
+  return nickname.isEmpty() ? key->UID()
+                            : Shell::NicknameInText(nickname) +
+                                  QStringLiteral(" \u00b7 ") + key->UID();
+}
+
+}  // namespace
+
 auto PassphraseBroker::Current() const -> QVariantMap {
   if (pending_.empty()) return {};
   const auto& context = pending_.front();
@@ -152,7 +168,7 @@ auto PassphraseBroker::Current() const -> QVariantMap {
   const auto* record = operation != 0 ? queue->Log()->Find(operation) : nullptr;
   const auto name = record != nullptr ? record->params.op : QString();
   return {
-      {QStringLiteral("key"), key != nullptr ? key->UID() : QString()},
+      {QStringLiteral("key"), KeyLine(*context)},
       {QStringLiteral("keyId"), key != nullptr ? key->ID() : QString()},
       {QStringLiteral("info"), context->GetPassphraseInfo()},
       {QStringLiteral("retry"), context->IsPreWasBad()},
@@ -295,8 +311,9 @@ void PassphraseBroker::present_front() {
     const auto key = front->GetKey();
     const BiometricTexts texts{
         tr("Unlock the key"),
-        key != nullptr ? key->UID() + QStringLiteral(" (") + key->ID() + ')'
-                       : QString(),
+        key != nullptr
+            ? KeyLine(*front) + QStringLiteral(" (") + key->ID() + ')'
+            : QString(),
         tr("Use passphrase")};
     platform.open(
         entry, texts,
@@ -356,7 +373,8 @@ void PassphraseBroker::ask_typed(
       choosing ? PurposeOfNew(*context, operation) : PurposeOf(operation);
   // A key is shown by itself, as the key lists show it.
   if (key != nullptr) {
-    spec.key_name = key->Name();
+    spec.key_name =
+        Shell::KeyNameWithNickname(context->GetChannel(), key.get());
     spec.key_email = key->Email();
     spec.key_id = key->ID();
   } else if (!choosing) {
@@ -401,10 +419,8 @@ void PassphraseBroker::ask_typed(
     }
     if (operation != 0) drop_superseded_saves(operation, entry);
     if (answer.remember && !entry.isEmpty() && operation != 0) {
-      const auto key = context->GetKey();
-      pending_saves_.push_back({operation, entry,
-                                key != nullptr ? key->UID() : QString(),
-                                *answer.secret});
+      pending_saves_.push_back(
+          {operation, entry, KeyLine(*context), *answer.secret});
     }
     answer_front(answer.secret);
   });

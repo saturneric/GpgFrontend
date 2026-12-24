@@ -31,6 +31,18 @@ Item {
             return null
         }
 
+        // The person's nickname for a signer stands beside the user ID the
+        // signature speaks of, as it was typed.
+        function test_a_nickname_goes_with_the_user_id() {
+            const uid = "Robert Smith <r.smith@example.org>"
+            compare(Wording.resultKey({"uid": uid, "nickname": "<b>Bob</b>"}),
+                    "<b>Bob</b> (" + uid + ")")
+            compare(Wording.resultKey({"uid": uid, "nickname": ""}), uid)
+            compare(Wording.resultKey({"uid": "", "nickname": "Bob", "keyId": "ABCD"}),
+                    "Bob (ABCD)")
+            compare(Wording.resultKey({"uid": "", "fingerprint": "ABCDEF"}), "ABCDEF")
+        }
+
         function test_only_the_report_is_copied() {
             const body = sheet.body
             compare(findByName(body, "statusCopy"), null)

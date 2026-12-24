@@ -33,6 +33,7 @@
 #include "MobileTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/utils/GpgUtils.h"
 #include "crypto/WorkSelection.h"
@@ -108,23 +109,25 @@ auto Names(const QAbstractItemModel& model) -> QStringList {
 }
 
 struct Fixture {
-  GpgKeyTableModel table{
-      0,
-      {
-          Key("Carol", "carol@example.org", "CCCC0003"),
-          Key("alice", "alice@example.org", "AAAA0001",
-              [](FakeKey& k) { k.secret = true; }),
-          Key("Bob", "bob@example.net", "BBBB0002",
-              [](FakeKey& k) { k.expired = true; }),
-          Key("Dave", "dave@example.org", "DDDD0004",
-              [](FakeKey& k) { k.encr = false; }),
-          Key("Team", "", "GROUP001",
-              [](FakeKey& k) { k.type = GpgAbstractKeyType::kGPG_KEYGROUP; }),
-      }};
+  GpgKeyTableModel table;
   KeyRoleModel roles;
   KeyFilterModel filtered;
 
-  Fixture() {
+  /// @p channel is the one nicknames are looked up on.
+  explicit Fixture(int channel = 0)
+      : table(channel, {
+                           Key("Carol", "carol@example.org", "CCCC0003"),
+                           Key("alice", "alice@example.org", "AAAA0001",
+                               [](FakeKey& k) { k.secret = true; }),
+                           Key("Bob", "bob@example.net", "BBBB0002",
+                               [](FakeKey& k) { k.expired = true; }),
+                           Key("Dave", "dave@example.org", "DDDD0004",
+                               [](FakeKey& k) { k.encr = false; }),
+                           Key("Team", "", "GROUP001",
+                               [](FakeKey& k) {
+                                 k.type = GpgAbstractKeyType::kGPG_KEYGROUP;
+                               }),
+                       }) {
     roles.setSourceModel(&table);
     filtered.setSourceModel(&roles);
   }
@@ -262,6 +265,36 @@ TEST(KeyModelsTest, SearchFindsAKeyByItsNote) {
     EXPECT_EQ(other.noteOf(carol), "");
     EXPECT_EQ(f.filtered.rowCount(), 0);
     EXPECT_FALSE(notes.setNote("", "on no key"));
+  });
+}
+
+// A nickname leads: it names the row, sorts it and finds it, and the key's own
+// name still does the last.
+TEST(KeyModelsTest, ANicknameNamesSortsAndFindsTheKey) {
+  RunOnMainThread([]() {
+    Fixture f(UsableDefaultChannelHandle());
+    GpgFrontend::Mobile::KeyNotesController notes;
+    const auto carol = QStringLiteral("CCCC0003").repeated(4);
+    const auto cleanup = qScopeGuard([&] { notes.setNickname(carol, {}); });
+    EXPECT_EQ(f.roles.roleNames().value(KeyRoleModel::kNicknameRole),
+              "nickname");
+    EXPECT_EQ(Names(f.filtered).first(), "alice");
+
+    EXPECT_TRUE(notes.setNickname(carol, " Aardvark "));
+    EXPECT_EQ(notes.nicknameOf(carol), "Aardvark");
+    // At once, without a refresh of the keys.
+    EXPECT_EQ(Names(f.filtered).first(), "Carol");
+    EXPECT_EQ(f.filtered.index(0, 0).data(KeyRoleModel::kNicknameRole),
+              "Aardvark");
+    for (const auto* word : {"aardv", "carol"}) {
+      f.filtered.SetSearchText(word);
+      EXPECT_EQ(Names(f.filtered), QStringList({"Carol"})) << word;
+    }
+    f.filtered.SetSearchText({});
+
+    EXPECT_TRUE(notes.setNickname(carol, ""));
+    EXPECT_EQ(Names(f.filtered).first(), "alice");
+    EXPECT_FALSE(notes.setNickname("", "nobody"));
   });
 }
 

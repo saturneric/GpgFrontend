@@ -30,12 +30,13 @@
 
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "crypto/BiometricUnlock.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Mobile {
 
 namespace {
 
-void AskTyped(const QString& fpr, const GpgAbstractKeyPtr& key,
+void AskTyped(int channel, const QString& fpr, const GpgAbstractKeyPtr& key,
               const QString& purpose, const QString& error,
               ApiPassphrases& held, const std::function<qint64()>& now,
               const std::function<void(bool)>& done) {
@@ -47,7 +48,7 @@ void AskTyped(const QString& fpr, const GpgAbstractKeyPtr& key,
   SecretPromptSpec spec;
   spec.title = OpenPgpApiUnlock::tr("Unlock the key");
   spec.purpose = purpose;
-  spec.key_name = key != nullptr ? key->Name() : QString();
+  spec.key_name = Shell::KeyNameWithNickname(channel, key.get());
   spec.key_email = key != nullptr ? key->Email() : QString();
   spec.key_id = key != nullptr ? key->ID() : fpr;
   spec.error = error;
@@ -92,9 +93,13 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
     return;
   }
   const auto key = AbstractKeyRepository::GetInstance(channel).GetKey(fpr);
-  const auto name = key != nullptr
-                        ? key->UID() + QStringLiteral(" (") + key->ID() + ')'
-                        : fpr;
+  auto name = key != nullptr
+                  ? key->UID() + QStringLiteral(" (") + key->ID() + ')'
+                  : fpr;
+  if (const auto nickname = Shell::KeyNickname(channel, key.get());
+      !nickname.isEmpty()) {
+    name = Shell::NicknameInText(nickname) + QStringLiteral(" \u00b7 ") + name;
+  }
   const bool wrong = held.WasWrong(fpr);
 
   // The vault's entry for this key, as the passphrase sheet saves it.
@@ -122,7 +127,7 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
         tr("Use passphrase")};
     platform.open(
         entry, texts,
-        [fpr, key, purpose, &held, now, done](BiometricResult opened) {
+        [channel, fpr, key, purpose, &held, now, done](BiometricResult opened) {
           switch (opened.status) {
             case BiometricStatus::kOK:
               held.Hold(fpr, opened.secret, now(), true);
@@ -132,7 +137,7 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
             case BiometricStatus::kINVALIDATED:
             case BiometricStatus::kABSENT:
             case BiometricStatus::kUNAVAILABLE:
-              AskTyped(fpr, key, purpose, {}, held, now, done);
+              AskTyped(channel, fpr, key, purpose, {}, held, now, done);
               return;
             case BiometricStatus::kCANCELLED:
             default:
@@ -142,7 +147,7 @@ void OpenPgpApiUnlock::Ask(int channel, const QString& fpr,
         });
     return;
   }
-  AskTyped(fpr, key, purpose, error, held, now, done);
+  AskTyped(channel, fpr, key, purpose, error, held, now, done);
 }
 
 }  // namespace GpgFrontend::Mobile

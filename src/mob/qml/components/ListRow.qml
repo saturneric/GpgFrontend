@@ -119,6 +119,7 @@ ItemDelegate {
             Label {
                 objectName: "listRowTitle"
                 Layout.fillWidth: true
+                textFormat: Text.PlainText
                 text: row.text
                 wrapMode: row.singleLineTitle ? Text.NoWrap : Text.Wrap
                 elide: row.singleLineTitle ? Text.ElideMiddle : Text.ElideNone
@@ -128,6 +129,7 @@ ItemDelegate {
             Label {
                 Layout.fillWidth: true
                 visible: text.length > 0
+                textFormat: Text.PlainText
                 text: row.detail
                 wrapMode: Text.Wrap
                 maximumLineCount: row.detailLines > 0 ? row.detailLines : 1000

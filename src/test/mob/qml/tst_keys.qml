@@ -18,10 +18,10 @@ Item {
     ListModel {
         id: pickerKeys
 
-        ListElement { name: "Alice"; email: "alice@example.org"; keyId: "AAAA"
+        ListElement { name: "Alice"; nickname: ""; email: "alice@example.org"; keyId: "AAAA"
                       secretState: ""; capabilities: "ESC"
                       status: "ok"; statusText: "" }
-        ListElement { name: "Bob"; email: "bob@example.org"; keyId: "BBBB"
+        ListElement { name: "Bob"; nickname: ""; email: "bob@example.org"; keyId: "BBBB"
                       secretState: ""; capabilities: "ESC"
                       status: "expiring_soon"; statusText: "Expires soon" }
     }
@@ -104,6 +104,7 @@ Item {
             width: 400
             name: "Alice Example"
             email: "a.very.long.address.that.goes.on@example.invalid"
+            nickname: ""
             keyId: "0123456789ABCDEF"
             usable: true
             status: "ok"
@@ -268,7 +269,7 @@ Item {
         function test_a_choice_row_shows_the_keys_status() {
             const row = choiceRowComponent.createObject(root, {
                 "name": "Carol", "email": "carol@example.org", "keyId": "CCCC",
-                "secretState": "", "capabilities": "ESC",
+                "nickname": "", "secretState": "", "capabilities": "ESC",
                 "keyStatus": "expiring_soon", "keyStatusText": "Expires soon"})
             verify(row)
             const chip = findByName(row.contentItem, "keyStatus")
@@ -962,6 +963,69 @@ Item {
             area.clear()
             box.save()
             compare(noteStore.noteOf(noted), "")
+            detail.key = {}
+            detail.visible = false
+        }
+
+        // A nickname takes the title and leaves the key's own name in sight,
+        // in the lists and on the key's page.
+        function test_a_nickname_leads_and_the_name_stays() {
+            compare(Wording.keyTitle("Alice", "a@b.c", "AAAA", ""), "Alice")
+            compare(Wording.keyTitle("Alice", "a@b.c", "AAAA", "Ally"), "Ally")
+            compare(Wording.keyName({"name": "Alice", "nickname": "Ally"}), "Ally")
+
+            const row = createTemporaryObject(keyRowComponent, keys, {"nickname": "Ally"})
+            compare(findByName(row, "keyTitle").text, "Ally")
+            verify(findByName(row, "keyAddress").text.startsWith("Alice Example"))
+            compare(row.Accessible.name, "Ally")
+            verify(row.Accessible.description.indexOf("Alice Example") >= 0)
+            // Shown as typed, never read as markup.
+            compare(findByName(row, "keyTitle").textFormat, Text.PlainText)
+            compare(findByName(row, "keyAddress").textFormat, Text.PlainText)
+            compare(findByName(detail, "keyName").textFormat, Text.PlainText)
+
+            const named = "BE".repeat(20)
+            detail.visible = true
+            const box = findByName(detail, "keyNoteBox")
+            box.store = noteStore
+            detail.key = {"fingerprint": named, "name": "Alice Example"}
+            box.load()
+            const field = findByName(detail, "keyNickname")
+            const own = findByName(detail, "keyOwnName")
+            tryVerify(() => field.visible)
+            // The placeholder is read out already.
+            compare(field.Accessible.name, "")
+            compare(findByName(detail, "keyName").text, "Alice Example")
+            verify(!own.visible)
+
+            field.forceActiveFocus()
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_O)
+            keyClick(Qt.Key_B)
+            verify(box.nicknameUnsaved)
+            tryVerify(() => !box.nicknameUnsaved, 5000)
+            compare(noteStore.nicknameOf(named), "bob")
+            box.readAgain()
+            compare(findByName(detail, "keyName").text, "bob")
+            verify(own.visible)
+            compare(own.text, "Alice Example")
+
+            // Put in by a tool that types for the person, with no key pressed.
+            field.text = "Bobby"
+            verify(box.nicknameUnsaved)
+            box.save()
+            compare(noteStore.nicknameOf(named), "Bobby")
+            // Changed elsewhere, it is shown, and nothing is there to save.
+            findByName(detail, "keyNote").forceActiveFocus()
+            noteStore.names["one" + named] = "Rob"
+            box.readAgain()
+            compare(field.text, "Rob")
+            verify(!box.nicknameUnsaved)
+
+            // Not a key group's: that has a name already.
+            box.onGroup = true
+            verify(!field.visible)
+            box.onGroup = false
             detail.key = {}
             detail.visible = false
         }

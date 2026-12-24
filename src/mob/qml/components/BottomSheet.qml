@@ -391,6 +391,7 @@ Popup {
                         Layout.fillWidth: true
                         Layout.minimumHeight: 32
                         verticalAlignment: Text.AlignVCenter
+                        textFormat: Text.PlainText
                         text: sheet.title
                         font.pixelSize: Theme.sheetTitleSize
                         font.weight: Theme.titleWeight

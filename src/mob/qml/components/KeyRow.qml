@@ -14,6 +14,7 @@ ItemDelegate {
 
     required property string name
     required property string email
+    required property string nickname
     required property string keyId
     required property bool usable
     required property string status
@@ -31,7 +32,7 @@ ItemDelegate {
     // A control at the end (a button), if any.
     default property alias trailing: face.data
 
-    readonly property string primaryText: Wording.keyTitle(name, email, keyId)
+    readonly property string primaryText: Wording.keyTitle(name, email, keyId, nickname)
 
     leftPadding: Theme.gap
     rightPadding: Theme.gap
@@ -48,6 +49,7 @@ ItemDelegate {
                              Wording.keyTagDescription(secretState),
                              Wording.capabilityWords(capabilities),
                              // A group's id is internal ("#&..."): not read out.
+                             nickname.length > 0 ? name : "",
                              email, isKey ? keyId : "",
                              status !== "ok" ? statusText : ""]
                             .filter(t => t.length > 0).join(", ")
@@ -58,6 +60,7 @@ ItemDelegate {
 
         name: row.name
         email: row.email
+        nickname: row.nickname
         keyId: row.keyId
         isKey: row.isKey
         usable: row.usable

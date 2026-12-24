@@ -54,7 +54,8 @@ BottomSheet {
             // what it reads.
             text: Wording.keyName(modelData)
             Accessible.name: text
-            Accessible.description: [modelData.email || "", modelData.keyId || "",
+            Accessible.description: [modelData.nickname ? (modelData.name || "") : "",
+                                     modelData.email || "", modelData.keyId || "",
                                      issue.length > 0 ? (modelData.note || "") : ""]
                                     .filter(t => t.length > 0).join(", ")
             onClicked: if (issue !== "missing") sheet.aboutKeyRequested(modelData)
@@ -62,6 +63,7 @@ BottomSheet {
             contentItem: KeyChoiceFace {
                 idBelow: true
                 name: row.modelData.name || ""
+                nickname: row.modelData.nickname || ""
                 email: row.modelData.email || ""
                 // A key no longer here has the ID its fingerprint carries.
                 keyId: row.modelData.keyId || ""

@@ -95,11 +95,14 @@ class KeyRoleModel : public QIdentityProxyModel {
     kEncryptNoteRole,
     /// Why it cannot sign (Shell::SignBlockNote); empty when it can.
     kSignNoteRole,
+    /// The user's own name for the key (Shell::KeyNickname); empty without
+    /// one, and for a key group. kNameRole stays the key's own.
+    kNicknameRole,
   };
   Q_ENUM(Role)
 
   /// Its words (a key's status) are translated as they are read: the
-  /// language changing says them all again.
+  /// language changing says them all again. So does a nickname changing.
   explicit KeyRoleModel(QObject* parent = nullptr);
 
   /**

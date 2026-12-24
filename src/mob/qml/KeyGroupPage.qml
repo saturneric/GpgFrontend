@@ -139,10 +139,10 @@ MemberListPage {
                                    modelData.fingerprint)
         symbol: modelData.isGroup ? "group" : modelData.missing ? "warning" : "key"
         symbolColor: modelData.missing ? Theme.warning : Material.secondaryTextColor
-        text: modelData.name || modelData.email || modelData.id
+        text: modelData.nickname || modelData.name || modelData.email || modelData.id
         detail: modelData.missing ? qsTr("No longer in your keys")
               : modelData.isGroup ? qsTr("Key group")
-              : [modelData.email || "", (modelData.keyId || "").slice(-8)]
+              : [modelData.nickname ? modelData.name : "", modelData.email || "", (modelData.keyId || "").slice(-8)]
                 .filter(t => t.length > 0).join(" · ")
 
         // Out of the group only: the key itself stays in the key list.

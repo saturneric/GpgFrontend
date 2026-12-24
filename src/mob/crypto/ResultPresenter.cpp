@@ -131,6 +131,8 @@ auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
         sig.rejected ? GpgSigVerdict::kBAD : GradeSignature(sig.validity);
     signatures.append(QVariantMap{
         {QStringLiteral("uid"), sig.signer.uid},
+        {QStringLiteral("nickname"),
+         Shell::NicknameInText(sig.signer.nickname)},
         {QStringLiteral("fingerprint"), sig.signer.fingerprint},
         {QStringLiteral("keyId"), sig.signer.keyId},
         {QStringLiteral("validity"), ValidityName(sig.validity)},
@@ -148,6 +150,7 @@ auto PresentResult(const GpgOpResultInfo& info) -> QVariantMap {
   for (const auto& recipient : info.recipients) {
     recipients.append(QVariantMap{
         {QStringLiteral("uid"), recipient.uid},
+        {QStringLiteral("nickname"), Shell::NicknameInText(recipient.nickname)},
         {QStringLiteral("keyId"), recipient.keyId},
         {QStringLiteral("keyFound"), recipient.keyFound},
     });

@@ -16,6 +16,7 @@ ItemDelegate {
 
     required property string name
     required property string email
+    required property string nickname
     required property string keyId
     required property string secretState
     required property string capabilities
@@ -53,13 +54,14 @@ ItemDelegate {
     Accessible.role: exclusive ? Accessible.RadioButton : Accessible.CheckBox
     Accessible.checkable: true
     Accessible.checked: chosen
-    Accessible.name: Wording.keyTitle(name, email, keyId)
+    Accessible.name: Wording.keyTitle(name, email, keyId, nickname)
 
     contentItem: KeyChoiceFace {
         idBelow: true
         opacity: row.enabled ? 1 : 0.6
         name: row.name
         email: row.email
+        nickname: row.nickname
         keyId: row.keyId
         isKey: row.isKey
         usable: row.usable

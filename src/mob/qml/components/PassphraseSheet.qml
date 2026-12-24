@@ -84,6 +84,7 @@ BottomSheet {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         visible: text.length > 0
+        textFormat: Text.PlainText
         text: sheet.request.key ? sheet.request.key : ""
         font.weight: Font.DemiBold
     }

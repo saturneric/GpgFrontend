@@ -282,7 +282,7 @@ BottomSheet {
             // One that cannot be used is not chosen; one chosen before it
             // could no longer be is let go of here, not only in the summary.
             enabled: reason.length === 0 || chosen
-            Accessible.description: [email, keyId, reason,
+            Accessible.description: [nickname.length > 0 ? name : "", email, keyId, reason,
                                      isKey ? qsTr("Long-press for the key's details") : ""]
                                     .filter(t => t.length > 0).join(", ")
 
@@ -396,6 +396,7 @@ BottomSheet {
                     Label {
                         objectName: "toolboxInfoName"
                         Layout.fillWidth: true
+                        textFormat: Text.PlainText
                         text: Wording.keyName(sheet.infoKey)
                         elide: Text.ElideRight
                         font.pixelSize: Theme.bodySize
@@ -405,8 +406,11 @@ BottomSheet {
                     Label {
                         Layout.fillWidth: true
                         visible: text.length > 0
-                        text: sheet.infoKey && (sheet.infoKey.name || "").length > 0
-                              ? (sheet.infoKey.email || "") : ""
+                        textFormat: Text.PlainText
+                        text: sheet.infoKey
+                              ? Wording.keySubtitle(sheet.infoKey.name || "",
+                                                    sheet.infoKey.email || "",
+                                                    sheet.infoKey.nickname || "") : ""
                         elide: Text.ElideRight
                         font.pixelSize: Theme.secondarySize
                         color: Material.secondaryTextColor

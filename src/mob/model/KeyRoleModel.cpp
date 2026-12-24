@@ -40,11 +40,13 @@
 namespace GpgFrontend::Mobile {
 
 KeyRoleModel::KeyRoleModel(QObject* parent) : QIdentityProxyModel(parent) {
-  connect(&LanguageRelay(), &ChangeRelay::SignalChanged, this, [this]() {
-    if (rowCount() > 0) {
-      emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
-    }
-  });
+  for (auto* relay : {&LanguageRelay(), &KeyNotesRelay()}) {
+    connect(relay, &ChangeRelay::SignalChanged, this, [this]() {
+      if (rowCount() > 0) {
+        emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
+      }
+    });
+  }
 }
 
 namespace {
@@ -135,6 +137,12 @@ auto KeyRoleModel::data(const QModelIndex& index, int role) const -> QVariant {
       return Shell::EncryptBlockNote(Shell::CollectEncryptKeyFacts(key));
     case kSignNoteRole:
       return Shell::SignBlockNote(Shell::CollectSignKeyFacts(key));
+    case kNicknameRole: {
+      const auto* table = qobject_cast<const GpgKeyTableModel*>(sourceModel());
+      return table != nullptr
+                 ? Shell::KeyNickname(table->GetGpgContextChannel(), key)
+                 : QString();
+    }
     case kMembersRole: {
       // By its class, not its type alone: anything may say it is a group.
       const auto* group = dynamic_cast<const GpgKeyGroup*>(key);
@@ -251,6 +259,7 @@ auto KeyRoleModel::roleNames() const -> QHash<int, QByteArray> {
       {kCapabilitiesRole, "capabilities"},
       {kEncryptNoteRole, "encryptNote"},
       {kSignNoteRole, "signNote"},
+      {kNicknameRole, "nickname"},
   });
   return names;
 }

@@ -37,6 +37,7 @@
 #include "crypto/TextCryptoController.h"
 #include "lifecycle/AppLifecycle.h"
 #include "model/KeyActionsController.h"
+#include "model/KeyNotesController.h"
 
 namespace GpgFrontend::Test::Mobile {
 
@@ -59,6 +60,7 @@ struct FakeUnlock {
   std::map<QString, QString> vault;  ///< entry -> passphrase
   QStringList forgotten;
   QStringList sealed;
+  QString sealed_for;  ///< the key the last save named
   QStringList opened;
   std::vector<SecretPromptSpec> prompts;
   SecretPromptCallback prompt;  ///< the dialog on screen's answer
@@ -89,8 +91,9 @@ struct FakeUnlock {
       forgotten << entry;
     };
     p.seal = [this](const QString& entry, const GFBuffer& secret,
-                    const BiometricTexts&, BiometricCallback done) {
+                    const BiometricTexts& texts, BiometricCallback done) {
       sealed << entry;
+      sealed_for = texts.subtitle;
       vault[entry] = secret.ConvertToQString();
       if (done) done({BiometricStatus::kOK, {}});
     };
@@ -235,6 +238,30 @@ TEST_F(PassphraseUnlockTest, ThePlatformsDialogAsksAndTheSheetStaysShut) {
   EXPECT_EQ(Finish().value("output").toString(), QString(kMessage));
   EXPECT_TRUE(
       Read<QStringList>([](FakeUnlock& f) { return f.sealed; }).isEmpty());
+}
+
+// The user's nickname leads, and the key's own name stays beside it.
+TEST_F(PassphraseUnlockTest, ThePromptNamesTheKeyByItsNicknameToo) {
+  GpgFrontend::Mobile::KeyNotesController names;
+  ASSERT_TRUE(names.setNickname(key_, "Zebra Bob"));
+  const auto cleanup = qScopeGuard([&] { names.setNickname(key_, {}); });
+
+  Decrypt();
+  ASSERT_TRUE(WaitForFake([](auto& f) { return bool(f.prompt); }));
+  EXPECT_TRUE(CurrentRequest().value("key").toString().startsWith("Zebra Bob"));
+  const auto spec =
+      Read<SecretPromptSpec>([](FakeUnlock& f) { return f.prompts.back(); });
+  EXPECT_TRUE(spec.key_name.startsWith("Zebra Bob ("))
+      << spec.key_name.toStdString();
+  EXPECT_TRUE(spec.key_name.contains("Unlock"));
+
+  // Saved for next time, the question for the finger names it the same way.
+  AnswerDialog(kPassphrase, true);
+  EXPECT_EQ(Finish().value("output").toString(), QString(kMessage));
+  const auto saved_for =
+      Read<QString>([](FakeUnlock& f) { return f.sealed_for; });
+  EXPECT_TRUE(saved_for.startsWith("Zebra Bob")) << saved_for.toStdString();
+  EXPECT_TRUE(saved_for.contains("Unlock")) << saved_for.toStdString();
 }
 
 TEST_F(PassphraseUnlockTest, ANewKeysPassphraseIsChosenInThePlatformsDialog) {

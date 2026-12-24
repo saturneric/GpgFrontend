@@ -68,6 +68,7 @@ ItemDelegate {
             objectName: "summaryTitle"
             Layout.fillWidth: true
             Layout.preferredWidth: 0
+            textFormat: Text.PlainText
             text: summary.text
             elide: Text.ElideRight
             font.pixelSize: Theme.secondarySize

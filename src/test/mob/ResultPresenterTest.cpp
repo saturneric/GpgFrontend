@@ -116,4 +116,25 @@ TEST(ResultPresenterTest, AFailedDecryptionSaysWhyAndNoMessageFacts) {
       << titles.join(", ").toStdString();
 }
 
+// The person's nickname for a key goes along, beside the user ID and never in
+// its place.
+TEST(ResultPresenterTest, ASignerAndARecipientKeepTheirNicknames) {
+  auto info = Info(1);
+  GpgRecipientInfo recipient;
+  recipient.uid = "Robert Smith <r.smith@example.org>";
+  recipient.nickname = "Zebra Bob";
+  info.recipients.append(recipient);
+  GpgVerifySigInfo signature;
+  signature.signer.uid = recipient.uid;
+  signature.signer.nickname = recipient.nickname;
+  info.signatures.append(signature);
+
+  const auto report = PresentResult(info);
+  for (const auto* list : {"recipients", "signatures"}) {
+    const auto entry = report.value(list).toList().value(0).toMap();
+    EXPECT_EQ(entry.value("nickname").toString(), "Zebra Bob") << list;
+    EXPECT_EQ(entry.value("uid").toString(), recipient.uid) << list;
+  }
+}
+
 }  // namespace GpgFrontend::Test::Mobile

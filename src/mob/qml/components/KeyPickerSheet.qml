@@ -149,7 +149,7 @@ BottomSheet {
             // key toolbox.
             keyStatus: status
             keyStatusText: statusText
-            Accessible.description: [email, keyId, note]
+            Accessible.description: [nickname.length > 0 ? name : "", email, keyId, note]
                                     .filter(t => t.length > 0).join(", ")
             onChooseRequested: sheet.toggle(keyId)
         }

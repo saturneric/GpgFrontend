@@ -270,6 +270,7 @@ BottomSheet {
         Layout.fillWidth: true
         visible: text.length > 0
         wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         text: sheet.host ? sheet.host.keysOf(sheet.record) : ""
     }
 
@@ -334,10 +335,12 @@ BottomSheet {
                 rowSpacing: 4
 
                 Label {
+                    objectName: "signatureSigner"
                     Layout.columnSpan: 2
                     Layout.fillWidth: true
                     wrapMode: Text.WrapAnywhere
-                    text: modelData.uid || modelData.keyId || modelData.fingerprint
+                    textFormat: Text.PlainText
+                    text: Wording.resultKey(modelData)
                     font.weight: Font.DemiBold
                 }
 

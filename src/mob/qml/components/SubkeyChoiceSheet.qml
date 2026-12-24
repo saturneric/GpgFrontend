@@ -38,6 +38,7 @@ BottomSheet {
     Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         text: sheet.choice.role === "sign"
               ? qsTr("%1 has more than one subkey that can sign. Which one "
                      + "should sign this?").arg(sheet.choice.name || "")

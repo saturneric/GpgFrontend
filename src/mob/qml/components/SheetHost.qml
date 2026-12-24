@@ -216,7 +216,7 @@ Item {
         if (record.operation === "encrypt") {
             if (record.symmetric) return qsTr("With a passphrase")
             const found = ((record.report || {}).recipients || [])
-                          .map(r => r.uid || r.keyId)
+                          .map(r => Wording.resultKey(r))
             const to = found.length > 0 ? found.join(", ")
                      : (record.recipientIds || []).join(", ")
             return (record.signer || "").length > 0
@@ -226,7 +226,7 @@ Item {
             const signed = ((record.report || {}).signatures || [])
             // A sign result lists the new signature's maker, when it does.
             return signed.length > 0 && (signed[0].uid || "").length > 0
-                   ? qsTr("Signed as %1").arg(signed[0].uid) : ""
+                   ? qsTr("Signed as %1").arg(Wording.resultKey(signed[0])) : ""
         }
         return ""
     }

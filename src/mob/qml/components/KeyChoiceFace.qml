@@ -26,6 +26,8 @@ RowLayout {
 
     property string name: ""
     property string email: ""
+    // The person's own name for the key, "" for none.
+    property string nickname: ""
     property string keyId: ""
     property bool isKey: true
     property bool usable: true
@@ -43,9 +45,10 @@ RowLayout {
     property string note: ""
     property bool problem: false
 
-    readonly property string title: Wording.keyTitle(name, email, keyId)
-    // The address under the name, when the name is on top.
-    readonly property string address: name.length > 0 ? email : ""
+    readonly property string title: Wording.keyTitle(name, email, keyId, nickname)
+    // The address under the name, when the name is on top; with the name
+    // before it under a nickname.
+    readonly property string address: Wording.keySubtitle(name, email, nickname)
     // The key ID on a line of its own, under the address: where controls at
     // the end take the room (the pickers), and with large text.
     property bool idBelow: false
@@ -115,6 +118,7 @@ RowLayout {
                 objectName: "keyTitle"
                 Accessible.ignored: true
                 Layout.fillWidth: true
+                textFormat: Text.PlainText
                 text: face.title
                 elide: Text.ElideRight
                 font.pixelSize: Theme.bodySize
@@ -156,6 +160,7 @@ RowLayout {
                 Accessible.ignored: true
                 Layout.fillWidth: true
                 visible: text.length > 0
+                textFormat: Text.PlainText
                 text: !face.isKey ? Wording.memberCount((face.members || []).length)
                                   : face.address
                 elide: Text.ElideRight

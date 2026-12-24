@@ -214,7 +214,8 @@ auto KeyFilterModel::filterAcceptsRow(int source_row,
 
   // The desktop's search: a pasted fingerprint matches in any grouping, and
   // every user ID counts, a secondary one's address too.
-  auto fields = QStringList{role(KeyRoleModel::kNameRole).toString(),
+  auto fields = QStringList{role(KeyRoleModel::kNicknameRole).toString(),
+                            role(KeyRoleModel::kNameRole).toString(),
                             role(KeyRoleModel::kEmailRole).toString(),
                             role(KeyRoleModel::kKeyIdRole).toString()};
   fields << KeySearchUids(KeyRoleModel::KeyAt(index));
@@ -267,8 +268,10 @@ auto NaturalCompare(const QString& a, const QString& b) -> int {
 
 auto KeyFilterModel::lessThan(const QModelIndex& left,
                               const QModelIndex& right) const -> bool {
-  // By what the row shows first: the name, else the address.
+  // By what the row shows first: the nickname, the name, else the address.
   const auto label = [](const QModelIndex& at) {
+    const auto nickname = at.data(KeyRoleModel::kNicknameRole).toString();
+    if (!nickname.isEmpty()) return nickname;
     const auto name = at.data(KeyRoleModel::kNameRole).toString();
     return name.isEmpty() ? at.data(KeyRoleModel::kEmailRole).toString() : name;
   };

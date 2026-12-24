@@ -119,6 +119,7 @@ auto DescribeKey(int channel, const QString& fingerprint) -> QVariantMap {
   auto described = KeyRoleModel::StatusFacts(key.get());
   described.insert({
       {QStringLiteral("name"), key->Name()},
+      {QStringLiteral("nickname"), Shell::KeyNickname(channel, key.get())},
       {QStringLiteral("email"), key->Email()},
       {QStringLiteral("comment"), key->Comment()},
       {QStringLiteral("keyId"), key->ID()},
