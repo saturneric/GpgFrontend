@@ -60,6 +60,12 @@ class GpgKeyTreeProxyModel : public QSortFilterProxyModel {
   void SetSearchKeywords(const QString &keywords);
 
   /**
+   * @brief Filter again when a search is on: something it looks at besides
+   * the model's own data, such as the user's notes, has changed.
+   */
+  void RefreshSearch();
+
+  /**
    * @brief Keep a row whose descendant matches the filter.
    *
    * Off by default: the key pickers rely on a rejected parent hiding its whole

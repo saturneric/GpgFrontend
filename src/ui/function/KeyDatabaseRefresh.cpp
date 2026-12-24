@@ -233,11 +233,9 @@ void MarkKeyDatabaseLost(QWidget* widget) {
 
   // Said once: every later reload that still cannot find the database calls
   // this again.
-  if (!widget->isWindow() ||
-      widget->property(kTitleBeforeLostProperty).isValid()) {
-    return;
-  }
+  if (widget->property(kTitleBeforeLostProperty).isValid()) return;
   widget->setProperty(kTitleBeforeLostProperty, widget->windowTitle());
+  if (!widget->isWindow()) return;
   widget->setWindowTitle(QObject::tr("%1 (key database no longer available)")
                              .arg(widget->windowTitle()));
 }
@@ -248,7 +246,8 @@ void MarkKeyDatabaseFound(QWidget* widget) {
   if (!title.isValid()) return;
 
   widget->setProperty(kTitleBeforeLostProperty, QVariant());
-  widget->setWindowTitle(title.toString());
+  // A part of a window has no title to put back, but was disabled as well.
+  if (widget->isWindow()) widget->setWindowTitle(title.toString());
   widget->setEnabled(true);
 }
 

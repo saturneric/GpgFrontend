@@ -53,6 +53,11 @@ class KeyPairDetailTab : public QWidget {
   void slot_refresh_key();
 
   /**
+   * @brief Show the user's nickname for the key, or no row without one.
+   */
+  void slot_refresh_nickname();
+
+  /**
    * @brief Show @p info under the fingerprint, in @p tone with @p icon; an
    * empty @p info hides the line.
    */
@@ -70,6 +75,8 @@ class KeyPairDetailTab : public QWidget {
   QLabel* name_var_label_;      ///< Label containing the keys name
   QLabel* email_var_label_;     ///< Label containing the keys email
   QLabel* comment_var_label_;   ///< Label containing the keys comment
+  QLabel* nickname_title_label_;  ///< Shown only with a nickname
+  QLabel* nickname_var_label_;    ///< The user's own name for the key
   QLabel* key_size_var_label_;  ///< Label containing the keys key size
   QLabel* expire_var_label_;    ///< Label containing the keys expiration date
   QLabel* created_var_label_;   ///< Label containing the keys creation date

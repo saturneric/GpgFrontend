@@ -108,6 +108,7 @@ auto GpgKeyTableProxyModel::filterAcceptsRow(
   // Once per row. This used to sit inside the column loop, appending every UID
   // twelve times over. The phone's search adds the same (KeySearchUids).
   infos << KeySearchUids(key);
+  infos << KeySearchNotes(model_->GetGpgContextChannel(), key);
 
   return KeySearchMatches(infos, key->Fingerprint(), filter_keywords_);
 }
@@ -181,6 +182,10 @@ auto GpgKeyTableProxyModel::VisibleColumnForSourceColumn(
 void GpgKeyTableProxyModel::SetSearchKeywords(const QString &keywords) {
   this->filter_keywords_ = keywords;
   invalidateFilter();
+}
+
+void GpgKeyTableProxyModel::RefreshSearch() {
+  if (!filter_keywords_.isEmpty()) invalidateFilter();
 }
 
 void GpgKeyTableProxyModel::slot_refresh_categories() {

@@ -34,6 +34,7 @@
 #include "core/utils/GpgUtils.h"
 #include "ui/UISignalStation.h"
 #include "ui/dialog/keypair_details/KeyPairDetailTab.h"
+#include "ui/dialog/keypair_details/KeyPairNotesTab.h"
 #include "ui/dialog/keypair_details/KeyPairOperaTab.h"
 #include "ui/dialog/keypair_details/KeyPairPhotosTab.h"
 #include "ui/dialog/keypair_details/KeyPairSubkeyTab.h"
@@ -88,6 +89,11 @@ KeyDetailsDialog::KeyDetailsDialog(int channel, const GpgKeyPtr& key,
         new KeyPairOperaTab(current_gpg_context_channel_, key, tab_widget_),
         tr("Operations"));
   }
+
+  // For a revoked key too: whose it was is still worth knowing.
+  auto* notes_tab =
+      new KeyPairNotesTab(current_gpg_context_channel_, key, tab_widget_);
+  tab_widget_->addTab(notes_tab, tr("Notes"));
 
   QString m_key_id = key->ID();
   connect(UISignalStation::GetInstance(), &UISignalStation::SignalKeyRevoked,

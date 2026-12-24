@@ -76,9 +76,14 @@ auto GpgKeyTreeProxyModel::filterAcceptsRow(
   }
 
   // The same rule as the key table's search (and the phone's): every user ID,
-  // and a fingerprint found however it was grouped when it was copied. A
-  // subkey or a group has no user IDs of its own; KeySearchUids gives none.
+  // the user's note, and a fingerprint found however it was grouped when it was
+  // copied. A subkey or a group has no user IDs of its own; KeySearchUids gives
+  // none.
   infos << KeySearchUids(key);
+  // The identity column shows the user's nickname when there is one, for a
+  // subkey too: the name it stands in for still finds the row.
+  infos << key->UID();
+  infos << KeySearchNotes(model_->GetGpgContextChannel(), key);
 
   return KeySearchMatches(infos, key->Fingerprint(), filter_keywords_);
 }
@@ -91,6 +96,10 @@ void GpgKeyTreeProxyModel::SetRecursiveFiltering(bool enabled) {
 void GpgKeyTreeProxyModel::SetSearchKeywords(const QString &keywords) {
   this->filter_keywords_ = keywords;
   invalidateFilter();
+}
+
+void GpgKeyTreeProxyModel::RefreshSearch() {
+  if (!filter_keywords_.isEmpty()) invalidateFilter();
 }
 
 void GpgKeyTreeProxyModel::ResetGpgKeyTableModel(

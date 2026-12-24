@@ -47,6 +47,12 @@ class GF_UI_EXPORT GpgKeyTableProxyModel : public QSortFilterProxyModel {
 
   void SetSearchKeywords(const QString &keywords);
 
+  /**
+   * @brief Filter again when a search is on: something it looks at besides
+   * the model's own data, such as the user's notes, has changed.
+   */
+  void RefreshSearch();
+
   void SetFilter(const KeyFilter &filter);
 
   /**

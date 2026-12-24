@@ -207,6 +207,11 @@ void KeyTreeView::init() {
   connect(UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefreshDone, this,
           &KeyTreeView::reset_model);
+  connect(UISignalStation::GetInstance(),
+          &UISignalStation::SignalKeyNotesChanged, this, [this]() {
+            model_->RefreshNames();
+            proxy_model_.RefreshSearch();
+          });
 
   // The constructors build an empty model so that key_provider_ does not have
   // to be alive before the member initialiser list runs; the first real build

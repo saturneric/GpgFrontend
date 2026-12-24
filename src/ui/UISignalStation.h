@@ -170,6 +170,13 @@ class GF_UI_EXPORT UISignalStation : public QObject {
   void SignalKeyCategoriesChanged();
 
   /**
+   * @brief Emitted when the user's note on a key or nickname for it changes,
+   * so that the key lists filter again, as their search finds a key by its
+   * note, and show the name anew.
+   */
+  void SignalKeyNotesChanged();
+
+  /**
    * @brief Emitted when the appearance preferences change, so every open main
    * window re-reads its icon size and button style.
    *

@@ -94,6 +94,17 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
   comment_var_label_->setTextFormat(Qt::PlainText);
   comment_var_label_->setWordWrap(true);
   comment_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  nickname_title_label_ = new QLabel(Shell::KeyNicknameTitle() + ": ");
+  nickname_var_label_ = new QLabel();
+  nickname_var_label_->setObjectName(u"keyNicknameValue"_s);
+  nickname_var_label_->setWordWrap(true);
+  // The user's own words: never read as markup.
+  nickname_var_label_->setTextFormat(Qt::PlainText);
+  nickname_var_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  // Beside its title, whichever way the nickname itself runs.
+  nickname_var_label_->setAlignment(
+      Qt::AlignAbsolute | Qt::AlignVCenter |
+      QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft));
   key_id_var_label_ = new CopyableLabel();
 
   usage_var_label_ = new QLabel();
@@ -125,6 +136,8 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
   vbox_od->addWidget(name_var_label_, 0, 1);
   vbox_od->addWidget(email_var_label_, 1, 1);
   vbox_od->addWidget(comment_var_label_, 2, 1);
+  vbox_od->addWidget(nickname_title_label_, 3, 0);
+  vbox_od->addWidget(nickname_var_label_, 3, 1);
 
   auto add_title_label = [](const QString& text) -> QLabel* {
     auto* label = new QLabel(text + ": ");
@@ -239,6 +252,9 @@ KeyPairDetailTab::KeyPairDetailTab(int channel, GpgKeyPtr key, QWidget* parent)
   connect(UISignalStation::GetInstance(),
           &UISignalStation::SignalKeyDatabaseRefreshDone, this,
           &KeyPairDetailTab::slot_refresh_key);
+  connect(UISignalStation::GetInstance(),
+          &UISignalStation::SignalKeyNotesChanged, this,
+          &KeyPairDetailTab::slot_refresh_nickname);
 
   setAttribute(Qt::WA_DeleteOnClose, true);
   // The layout first: it is what parents the notice line, which the refresh
@@ -266,6 +282,7 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   email_var_label_->setText(key_->Email());
 
   comment_var_label_->setText(key_->Comment());
+  slot_refresh_nickname();
   key_id_var_label_->SetValue(key_->ID());
 
   // What the key can do whoever holds its secrets: the key's own getters ask
@@ -342,6 +359,15 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   } else {
     slot_refresh_notice({}, {}, TextTone::kNORMAL);
   }
+}
+
+void KeyPairDetailTab::slot_refresh_nickname() {
+  // Written in the Notes tab beside this one. No row while there is none.
+  const auto nickname =
+      Shell::KeyNickname(current_gpg_context_channel_, key_.get());
+  nickname_var_label_->setText(nickname);
+  nickname_title_label_->setVisible(!nickname.isEmpty());
+  nickname_var_label_->setVisible(!nickname.isEmpty());
 }
 
 void KeyPairDetailTab::slot_refresh_key() {
