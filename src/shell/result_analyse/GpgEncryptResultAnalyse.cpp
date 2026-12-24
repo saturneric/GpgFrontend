@@ -33,6 +33,7 @@
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgKey.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend {
 
@@ -132,27 +133,31 @@ void AttachEncryptRecipients(int channel, GpgOpResultInfo& info,
 
   // Resolve an encryption (sub)key ID back to a recipient UID and the matching
   // (sub)key fingerprint among the selected recipient keys.
-  auto resolve = [&](const QString& key_id, QString& uid, QString& fpr) {
+  auto resolve = [&](const QString& key_id, GpgRecipientInfo& ri) {
+    const auto name = [&](const GpgAbstractKeyPtr& key) {
+      ri.uid = key->UID();
+      ri.nickname = Shell::KeyNickname(channel, key.get());
+    };
     for (const auto& key : recipients) {
       // A subkey picked for a recipient: the key pair's user ID.
       if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY &&
           key->ID().compare(key_id, Qt::CaseInsensitive) == 0) {
-        uid = key->UID();
-        fpr = key->Fingerprint();
+        name(key);
+        ri.fingerprint = key->Fingerprint();
         return;
       }
       auto gpg_key = qSharedPointerDynamicCast<GpgKey>(key);
       if (gpg_key == nullptr) continue;
       for (const auto& sub : gpg_key->SubKeys()) {
         if (sub.ID().compare(key_id, Qt::CaseInsensitive) == 0) {
-          uid = gpg_key->UID();
-          fpr = sub.Fingerprint();
+          name(key);
+          ri.fingerprint = sub.Fingerprint();
           return;
         }
       }
       if (gpg_key->ID().compare(key_id, Qt::CaseInsensitive) == 0) {
-        uid = gpg_key->UID();
-        fpr = gpg_key->Fingerprint();
+        name(key);
+        ri.fingerprint = gpg_key->Fingerprint();
         return;
       }
     }
@@ -167,7 +172,7 @@ void AttachEncryptRecipients(int channel, GpgOpResultInfo& info,
       ri.keyId = er.keyid;
       ri.pubkeyAlgo = er.pubkey_algo;
       ri.keyFound = true;
-      resolve(er.keyid, ri.uid, ri.fingerprint);
+      resolve(er.keyid, ri);
       info.recipients.append(ri);
     }
     return;
@@ -192,6 +197,7 @@ void AttachEncryptRecipients(int channel, GpgOpResultInfo& info,
     if (rejected(key)) continue;
     GpgRecipientInfo ri;
     ri.uid = key->UID();
+    ri.nickname = Shell::KeyNickname(channel, key.get());
     ri.fingerprint = key->Fingerprint();
     ri.keyId = key->ID();
     ri.pubkeyAlgo = key->PublicKeyAlgo();

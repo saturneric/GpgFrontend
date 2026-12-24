@@ -31,6 +31,7 @@
 #include <algorithm>
 
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/InfoBoardCard.h"
 
 namespace GpgFrontend {
@@ -299,6 +300,10 @@ void add_signer_fields(InfoBoardCard& card, const GpgSignerInfo& signer) {
     card.AddField(QObject::tr("Fingerprint"), signer.fingerprint,
                   {{}, true, InfoBoardFieldGroup::kDETAIL});
   }
+  // Also for a key without a user ID: there it says the most.
+  if (!signer.nickname.isEmpty()) {
+    card.fields.append({Shell::KeyNicknameTitle(), signer.nickname});
+  }
   card.AddField(QObject::tr("Key ID"), signer.keyId,
                 {{}, true, InfoBoardFieldGroup::kDETAIL});
   if (!signer.pubkeyAlgo.isEmpty() || !signer.hashAlgo.isEmpty()) {
@@ -321,6 +326,9 @@ void add_recipient_fields(InfoBoardCard& card, const GpgRecipientInfo& reci) {
   } else if (!reci.fingerprint.isEmpty()) {
     card.AddField(QObject::tr("Fingerprint"), reci.fingerprint,
                   {{}, true, InfoBoardFieldGroup::kDETAIL});
+  }
+  if (!reci.nickname.isEmpty()) {
+    card.fields.append({Shell::KeyNicknameTitle(), reci.nickname});
   }
   card.AddField(QObject::tr("Key ID"), reci.keyId,
                 {{}, true, InfoBoardFieldGroup::kDETAIL});

@@ -31,7 +31,7 @@
 #include "core/model/GpgPassphraseContext.h"
 
 namespace GpgFrontend::UI {
-class PassphraseDialog : public QDialog {
+class GF_UI_EXPORT PassphraseDialog : public QDialog {
   Q_OBJECT
  public:
   /**

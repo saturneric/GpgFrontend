@@ -115,11 +115,12 @@ class GF_UI_EXPORT MainWindow : public GeneralMainWindow {
    * @p block_reason says why. When @p view_encrypts -- a document its module
    * keeps, which encrypts with a passphrase when nothing is checked -- an
    * empty selection still allows Encrypt; checked keys restrict it as usual.
+   * @p channel, the keys' own, adds the user's nickname to the reason.
    */
   static auto OperationsMaskForCheckedKeys(const GpgAbstractKeyPtrList& keys,
                                            bool view_encrypts,
-                                           QString* block_reason)
-      -> unsigned int;
+                                           QString* block_reason,
+                                           int channel = -1) -> unsigned int;
 
   /**
    * @brief Whether Sym. Encrypt applies to the current tab under @p mask.

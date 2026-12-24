@@ -29,6 +29,7 @@
 #include "PassphraseDialog.h"
 
 #include "core/function/CoreSignalStation.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/rules/PassphraseEntryRules.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/SecretEntryPanel.h"
@@ -92,11 +93,17 @@ PassphraseDialog::PassphraseDialog(
       ctx_->IsAskForNew(), key != nullptr, ctx_->GetPassphraseInfo());
   if (!purpose.isEmpty()) details << purpose;
   if (key != nullptr) {
+    if (const auto nickname = Shell::KeyNickname(ctx_->GetChannel(), key.get());
+        !nickname.isEmpty()) {
+      details << Shell::KeyNicknameTitle() + ": " + nickname;
+    }
     details << tr("Key ID: %1").arg(key->ID());
     details << tr("Key UID: %1").arg(key->UID());
   }
 
   auto* details_label = new QLabel(details.join('\n'), details_frame);
+  // A nickname and a user ID are shown as they are, never read as markup.
+  details_label->setTextFormat(Qt::PlainText);
   details_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
   details_label->setWordWrap(true);
   details_layout->addWidget(details_label);

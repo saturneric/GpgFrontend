@@ -174,6 +174,15 @@ class GF_SHELL_EXPORT GpgResultAnalyse : public QObject {
                                           const QString& engine_detail)
       -> QString;
 
+  /**
+   * @brief A report's line with the user's own name for @p key; none when it
+   * has no nickname.
+   *
+   * @param stream the report
+   * @param key the key or subkey the lines before it are about
+   */
+  void writeNickname(QTextStream& stream, const GpgAbstractKeyPtr& key) const;
+
   // Structured result info populated by doAnalyse()
   GpgOpResultInfo op_info_;
   // OpenPGP context channel for this analysis

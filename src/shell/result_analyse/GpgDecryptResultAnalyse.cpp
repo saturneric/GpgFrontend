@@ -30,6 +30,7 @@
 
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 GpgFrontend::GpgDecryptResultAnalyse::GpgDecryptResultAnalyse(
     int channel, const GFError& m_error, GpgDecryptResult m_result)
@@ -178,6 +179,7 @@ void GpgFrontend::GpgDecryptResultAnalyse::print_recipient(
     stream << ri.uid;
   } else if (key != nullptr) {
     ri.uid = key->UID();
+    ri.nickname = Shell::KeyNickname(GetChannel(), key.get());
     ri.fingerprint = key->Fingerprint();
     ri.keyFound = true;
     op_info_.details << key->UID();
@@ -195,6 +197,7 @@ void GpgFrontend::GpgDecryptResultAnalyse::print_recipient(
   op_info_.recipients.append(ri);
 
   stream << Qt::endl;
+  writeNickname(stream, key);
 
   stream << "- " << tr("Key ID") << ": " << recipient.keyid;
   if (key != nullptr) {

@@ -40,6 +40,7 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/RpgpContext.h"
@@ -513,6 +514,58 @@ TEST(ShellResultAnalyseTest, EveryOperationHeadsAFailureAlike) {
   // The one-sentence description names the engine's reason.
   EXPECT_TRUE(sign.GetOpInfo().description.contains(detail))
       << sign.GetOpInfo().description.toStdString();
+}
+
+// A report adds the user's nickname to the signer and never puts it in the
+// place of the user ID, which is what the signature speaks for.
+TEST_F(RpgpCoreTest, ShellAReportAddsTheNicknameBesideTheSigner) {
+  const auto channel = kRpgpChannelForUnitTest;
+  const auto fpr = QString::fromLatin1(kFixtureFpr);
+  auto& notes = KeyNoteRepository::GetInstance(channel);
+  const auto report = [&] {
+    const QScopedPointer<GpgVerifyResultAnalyse> analyse(
+        Verify(channel, RpgpSignature(GFSignatureStatus::kVALID)));
+    return analyse->GetOpInfo();
+  };
+
+  const auto plain = report();
+  ASSERT_EQ(plain.signatures.size(), 1);
+  ASSERT_FALSE(plain.signatures.first().signer.uid.isEmpty());
+  EXPECT_FALSE(plain.report.contains(u"Nickname"_s));
+
+  ASSERT_TRUE(notes.SetNickname(fpr, u"Zebra Bob"_s));
+  const auto cleanup = qScopeGuard([&] { notes.RemoveNotes({fpr}); });
+  const auto named = report();
+  ASSERT_EQ(named.signatures.size(), 1);
+  EXPECT_EQ(named.signatures.first().signer.uid,
+            plain.signatures.first().signer.uid);
+  EXPECT_EQ(named.signatures.first().signer.nickname, u"Zebra Bob"_s);
+  EXPECT_EQ(named.details, plain.details);
+  EXPECT_EQ(named.description, plain.description);
+  EXPECT_TRUE(named.report.contains(plain.signatures.first().signer.uid));
+  EXPECT_TRUE(named.report.contains(u"- Nickname: Zebra Bob"_s))
+      << named.report.toStdString();
+
+  const auto cards_say = [](const GpgOpResultInfo& info) {
+    int said = 0;
+    for (const auto& card : ConvertOpInfoToCards(info)) {
+      for (const auto& field : card.fields) {
+        if (field.second == u"Zebra Bob"_s) ++said;
+      }
+    }
+    return said;
+  };
+  EXPECT_EQ(cards_say(named), 1);
+
+  // A key without a user ID has nothing else to be known by.
+  auto nameless = named;
+  nameless.op = GpgOperation::kENCRYPT;
+  nameless.signatures.first().signer.uid.clear();
+  GpgRecipientInfo recipient;
+  recipient.nickname = u"Zebra Bob"_s;
+  recipient.keyFound = true;
+  nameless.recipients.append(recipient);
+  EXPECT_EQ(cards_say(nameless), 2);
 }
 
 }  // namespace GpgFrontend::Test

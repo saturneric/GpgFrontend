@@ -28,7 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include "core/function/openpgp/KeyNoteRepository.h"
+#include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
+#include "core/rpgp/RpgpCoreTest.h"
 #include "shell/rules/EncryptBlockReason.h"
 
 namespace GpgFrontend::Test {
@@ -144,6 +147,37 @@ TEST(ShellKeyBlockReasonTest, AKeyWithoutANameIsNamedByItsAddress) {
   const GpgKeyGroup named("Team", "team@example.org", "", {});
   EXPECT_EQ(Shell::CollectEncryptKeyFacts(&named).label,
             u"Team <team@example.org>"_s);
+}
+
+// The list shows the nickname, so a message about the key has to say it too,
+// and whose key it is.
+TEST_F(RpgpCoreTest, ShellABlockReasonNamesTheKeyByItsNicknameToo) {
+  const auto channel = kRpgpChannelForUnitTest;
+  GFKeyMetadata meta;
+  meta.fpr = QString(40, u'6');
+  meta.key_id = meta.fpr.right(16);
+  meta.key_ver = 4;
+  meta.is_revoked = true;
+  GFUserId uid;
+  uid.name = u"Robert Smith"_s;
+  uid.email = u"r.smith@example.org"_s;
+  meta.user_ids.append(uid);
+  GFSubKeyMetadata primary;
+  primary.fpr = meta.fpr;
+  primary.key_id = meta.key_id;
+  meta.subkeys.append(primary);
+  const GpgAbstractKeyPtr key = QSharedPointer<GpgKey>::create(meta);
+
+  auto& notes = KeyNoteRepository::GetInstance(channel);
+  ASSERT_TRUE(notes.SetNickname(meta.fpr, u"Zebra Bob"_s));
+  const auto cleanup = qScopeGuard([&] { notes.RemoveNotes({meta.fpr}); });
+
+  const auto both = u"Zebra Bob (Robert Smith <r.smith@example.org>)"_s;
+  EXPECT_TRUE(DescribeEncryptBlock(key, channel).contains(both))
+      << DescribeEncryptBlock(key, channel).toStdString();
+  EXPECT_TRUE(DescribeSignBlock(Shell::CollectSignKeyFacts(key.get(), channel))
+                  .contains(both));
+  EXPECT_FALSE(DescribeEncryptBlock(key).contains(u"Zebra"_s));
 }
 
 TEST(ShellKeyBlockReasonTest, AKeyGroupNeverSigns) {

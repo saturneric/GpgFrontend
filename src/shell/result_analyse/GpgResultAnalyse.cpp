@@ -32,6 +32,7 @@
 
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 
 auto GpgFrontend::GpgResultAnalyse::GetResultReport() const -> QString {
   return *stream_.string();
@@ -81,6 +82,13 @@ void GpgFrontend::GpgResultAnalyse::writeHeader(const QString& title,
     stream_ << "    - " << tr("Detail") << ": " << engine_detail << Qt::endl;
   }
   setStatus(-1);
+}
+
+void GpgFrontend::GpgResultAnalyse::writeNickname(
+    QTextStream& stream, const GpgAbstractKeyPtr& key) const {
+  const auto nickname = Shell::KeyNickname(GetChannel(), key.get());
+  if (nickname.isEmpty()) return;
+  stream << "- " << Shell::KeyNicknameTitle() << ": " << nickname << Qt::endl;
 }
 
 auto GpgFrontend::GpgResultAnalyse::failureReason(const GFError& err,

@@ -822,8 +822,8 @@ void MainWindow::SlotGeneralDecryptVerify(bool) {
 
 auto MainWindow::OperationsMaskForCheckedKeys(const GpgAbstractKeyPtrList& keys,
                                               bool view_encrypts,
-                                              QString* block_reason)
-    -> unsigned int {
+                                              QString* block_reason,
+                                              int channel) -> unsigned int {
   unsigned int temp = ~0;
   if (keys.isEmpty()) {
     // Nothing checked means a passphrase to a view that encrypts itself.
@@ -842,7 +842,7 @@ auto MainWindow::OperationsMaskForCheckedKeys(const GpgAbstractKeyPtrList& keys,
       if (!Shell::CollectEncryptKeyFacts(key).usable) {
         temp &= ~(OperationMenu::kEncrypt | OperationMenu::kEncryptAndSign);
         if (block_reason != nullptr && block_reason->isEmpty()) {
-          *block_reason = Shell::DescribeEncryptBlock(key);
+          *block_reason = Shell::DescribeEncryptBlock(key, channel);
         }
       }
       if (!key->IsHasSignCap()) {
@@ -860,7 +860,7 @@ void MainWindow::slot_update_operations_menu_by_checked_keys(
   const auto temp = OperationsMaskForCheckedKeys(
       m_key_list_->GetCheckedKeys(),
       page != nullptr && (page->IsModulePersisted() || page->AwaitsModule()),
-      &encrypt_block_reason);
+      &encrypt_block_reason, m_key_list_->GetCurrentGpgContextChannel());
 
   slot_update_crypto_operations_menu(operations_menu_mask_ &
                                      tab_type_menu_mask_ & mask & temp);

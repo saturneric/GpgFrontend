@@ -407,12 +407,16 @@ auto MainWindow::check_encrypt_keys_helper(const GpgAbstractKeyPtrList& keys)
     // A group always says it can encrypt; whether its members can is in its
     // block reason. A missing member was otherwise left out of a module's
     // recipients without a word.
-    const auto reason = Shell::DescribeEncryptBlock(key);
+    const auto reason = Shell::DescribeEncryptBlock(
+        key, m_key_list_->GetCurrentGpgContextChannel());
     const auto group = key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
     if (group ? reason.isEmpty() : can_encrypt(key)) continue;
 
-    QMessageBox::critical(this, tr("Cannot Encrypt"),
-                          reason.isEmpty() ? generic : reason);
+    QMessageBox box(QMessageBox::Critical, tr("Cannot Encrypt"),
+                    reason.isEmpty() ? generic : reason, QMessageBox::Ok, this);
+    // It names the key: a name is never read as markup.
+    box.setTextFormat(Qt::PlainText);
+    box.exec();
     return {};
   }
 
@@ -551,7 +555,8 @@ auto MainWindow::usable_sign_keys_helper(const GpgAbstractKeyPtrList& keys,
   GpgAbstractKeyPtrList sign_keys;
   QStringList left_out;
   for (const auto& k : keys) {
-    const auto facts = Shell::CollectSignKeyFacts(k.get());
+    const auto facts = Shell::CollectSignKeyFacts(
+        k.get(), m_key_list_->GetCurrentGpgContextChannel());
     if (facts.usable) {
       sign_keys.push_back(k);
     } else {

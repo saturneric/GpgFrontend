@@ -248,6 +248,8 @@ auto GpgFrontend::GpgVerifyResultAnalyse::analyse_signature(
     findings.shared_signer = true;
   } else if (signer.key != nullptr) {
     sig_info.signer.uid = signer.key->UID();
+    sig_info.signer.nickname =
+        Shell::KeyNickname(GetChannel(), signer.key.get());
     sig_info.signer.keyId = signer.key->ID();
     op_info_.details << signer.key->UID();
   } else if (!sign.GetFingerprint().isEmpty()) {
@@ -539,6 +541,7 @@ auto GpgFrontend::GpgVerifyResultAnalyse::print_signer(QTextStream& stream,
     setStatus(0);
   } else if (key != nullptr) {
     stream << "- " << tr("Signed By") << ": " << key->UID() << Qt::endl;
+    writeNickname(stream, key);
 
     if (key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
       stream << "- " << tr("Key ID") << ": " << key->ID() << " ("

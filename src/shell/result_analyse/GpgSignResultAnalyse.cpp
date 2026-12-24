@@ -30,6 +30,7 @@
 
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/present/KeyPresentation.h"
 #include "shell/result_analyse/LocalizedUtils.h"
 
 namespace GpgFrontend {
@@ -73,10 +74,13 @@ void GpgSignResultAnalyse::doAnalyse() {
       if (sign_key != nullptr) {
         op_info_.details << sign_key->UID();
         new_sig.signer.uid = sign_key->UID();
+        new_sig.signer.nickname =
+            Shell::KeyNickname(GetChannel(), sign_key.get());
         new_sig.signer.keyId = sign_key->ID();
 
         stream_ << "- " << tr("Signed By") << ": " << sign_key->UID()
                 << Qt::endl;
+        writeNickname(stream_, sign_key);
 
         if (sign_key->KeyType() == GpgAbstractKeyType::kGPG_SUBKEY) {
           stream_ << "- " << tr("Key ID") << ": " << sign_key->ID() << " ("

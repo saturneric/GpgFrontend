@@ -31,6 +31,7 @@
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Shell {
 
@@ -43,12 +44,6 @@ namespace {
 // ISO dates read the same in every locale; "03-08-2026" does not.
 auto FormatDate(const QDateTime& time) -> QString {
   return time.date().toString(Qt::ISODate);
-}
-
-auto Label(const GpgAbstractKey& key) -> QString {
-  if (key.Email().isEmpty()) return key.Name();
-  if (key.Name().isEmpty()) return key.Email();
-  return QString("%1 <%2>").arg(key.Name(), key.Email());
 }
 
 auto FactsOf(const GpgSubKey& s_key) -> EncryptSubkeyFacts {
@@ -208,11 +203,12 @@ auto EncryptBlockNote(const EncryptKeyFacts& facts) -> QString {
   return QCoreApplication::translate("Wording", "Cannot be encrypted to");
 }
 
-auto CollectEncryptKeyFacts(const GpgAbstractKey* key) -> EncryptKeyFacts {
+auto CollectEncryptKeyFacts(const GpgAbstractKey* key, int channel)
+    -> EncryptKeyFacts {
   EncryptKeyFacts facts;
   if (key == nullptr) return facts;
 
-  facts.label = Label(*key);
+  facts.label = KeyLabelWithNickname(channel, key);
   if (IsGroup(*key)) {
     const auto* group = dynamic_cast<const GpgKeyGroup*>(key);
     facts.group = true;
@@ -246,19 +242,22 @@ auto CollectEncryptKeyFacts(const GpgAbstractKey* key) -> EncryptKeyFacts {
   return facts;
 }
 
-auto CollectEncryptKeyFacts(const GpgAbstractKeyPtr& key) -> EncryptKeyFacts {
-  return CollectEncryptKeyFacts(key.get());
+auto CollectEncryptKeyFacts(const GpgAbstractKeyPtr& key, int channel)
+    -> EncryptKeyFacts {
+  return CollectEncryptKeyFacts(key.get(), channel);
 }
 
-auto DescribeEncryptBlock(const GpgAbstractKeyPtr& key) -> QString {
-  return DescribeEncryptBlock(CollectEncryptKeyFacts(key));
+auto DescribeEncryptBlock(const GpgAbstractKeyPtr& key, int channel)
+    -> QString {
+  return DescribeEncryptBlock(CollectEncryptKeyFacts(key, channel));
 }
 
-auto CollectSignKeyFacts(const GpgAbstractKey* key) -> SignKeyFacts {
+auto CollectSignKeyFacts(const GpgAbstractKey* key, int channel)
+    -> SignKeyFacts {
   SignKeyFacts facts;
   if (key == nullptr) return facts;
 
-  facts.label = Label(*key);
+  facts.label = KeyLabelWithNickname(channel, key);
   facts.group = IsGroup(*key);
   if (facts.group) return facts;
   facts.secret = key->IsPrivateKey();

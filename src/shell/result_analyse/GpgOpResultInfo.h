@@ -116,6 +116,9 @@ struct GF_SHELL_EXPORT GpgOpStageError {
  */
 struct GF_SHELL_EXPORT GpgSignerInfo {
   QString uid;  ///< Primary UID string "Name <email>", or empty if key absent
+  /// The user's own name for the key, beside the UID and never instead of it:
+  /// it is no part of what was signed. For the user's eyes, not for modules.
+  QString nickname;
   QString fingerprint;  ///< Full fingerprint of the signing key or subkey
   QString keyId;        ///< Short key ID (populated when key is in the keyring)
   QString pubkeyAlgo;   ///< Public-key algorithm name, e.g. "RSA", "Ed25519"
@@ -164,6 +167,7 @@ struct GF_SHELL_EXPORT GpgNewSigInfo {
  */
 struct GF_SHELL_EXPORT GpgRecipientInfo {
   QString uid;  ///< Recipient UID "Name <email>", or empty if key absent
+  QString nickname;     ///< The user's own name for the key, beside the UID
   QString fingerprint;  ///< Full fingerprint of the recipient key or subkey
   QString keyId;        ///< Key ID reported by GPGME (may be a subkey ID)
   QString pubkeyAlgo;  ///< Public-key algorithm used to encrypt the session key

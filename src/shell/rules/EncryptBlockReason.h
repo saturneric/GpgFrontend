@@ -57,7 +57,7 @@ struct EncryptSubkeyFacts {
  * still-valid primary, which no fixture key happens to have.
  */
 struct EncryptKeyFacts {
-  QString label;        ///< "Name <email>", as the user knows the key
+  QString label;        ///< "Name <email>", with the nickname lists show
   bool usable = false;  ///< the key can encrypt right now
   bool revoked = false;
   bool expired = false;
@@ -98,31 +98,36 @@ auto GF_SHELL_EXPORT EncryptBlockNote(const EncryptKeyFacts& facts) -> QString;
  * repository marks it disabled otherwise, and the engine refuses it).
  *
  * @param key a key, subkey or key group; nullptr gives empty facts
+ * @param channel the channel of its database, for the user's nickname in the
+ * label; negative leaves that out
  * @return EncryptKeyFacts
  */
-auto GF_SHELL_EXPORT CollectEncryptKeyFacts(const GpgAbstractKey* key)
+auto GF_SHELL_EXPORT CollectEncryptKeyFacts(const GpgAbstractKey* key,
+                                            int channel = -1)
     -> EncryptKeyFacts;
 
 /**
  * @brief CollectEncryptKeyFacts() for a shared key.
  */
-auto GF_SHELL_EXPORT CollectEncryptKeyFacts(const GpgAbstractKeyPtr& key)
+auto GF_SHELL_EXPORT CollectEncryptKeyFacts(const GpgAbstractKeyPtr& key,
+                                            int channel = -1)
     -> EncryptKeyFacts;
 
 /**
- * @brief DescribeEncryptBlock(CollectEncryptKeyFacts(key)).
+ * @brief DescribeEncryptBlock(CollectEncryptKeyFacts(key, channel)).
  *
  * @param key a checked entry
+ * @param channel as for CollectEncryptKeyFacts()
  * @return QString
  */
-auto GF_SHELL_EXPORT DescribeEncryptBlock(const GpgAbstractKeyPtr& key)
-    -> QString;
+auto GF_SHELL_EXPORT DescribeEncryptBlock(const GpgAbstractKeyPtr& key,
+                                          int channel = -1) -> QString;
 
 /**
  * @brief What decides whether a key can sign.
  */
 struct SignKeyFacts {
-  QString label;        ///< "Name <email>"
+  QString label;        ///< "Name <email>", with the nickname lists show
   bool usable = false;  ///< the key can sign right now, here
   bool secret = false;  ///< its secret key is here
   bool revoked = false;
@@ -136,10 +141,11 @@ struct SignKeyFacts {
  * @brief Read the facts off a key or key group.
  *
  * @param key a key; nullptr gives empty facts
+ * @param channel as for CollectEncryptKeyFacts()
  * @return SignKeyFacts
  */
-auto GF_SHELL_EXPORT CollectSignKeyFacts(const GpgAbstractKey* key)
-    -> SignKeyFacts;
+auto GF_SHELL_EXPORT CollectSignKeyFacts(const GpgAbstractKey* key,
+                                         int channel = -1) -> SignKeyFacts;
 
 /**
  * @brief Why this key cannot sign, in one sentence naming it. Empty when it
