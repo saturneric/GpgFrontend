@@ -2130,6 +2130,11 @@
         <source>ID: %1 | Algo: %2 | Usage: %3</source>
         <translation>ID : %1 | Algorithme : %2 | Utilisation : %3</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/models/GpgKeyTableModel.cpp" line="263"/>
+        <source>Note</source>
+        <translation>Note</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTreeModel</name>
@@ -4536,6 +4541,31 @@
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="258"/>
         <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
         <translation>Vous ne pourrez plus chiffrer vers ces clés ni vérifier leurs signatures tant que vous ne les aurez pas importées à nouveau.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="452"/>
+        <source>Your note on this key is deleted too.</source>
+        <translation>Votre note sur cette clé est également supprimée.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="449"/>
+        <source>Your notes on these keys are deleted too.</source>
+        <translation>Vos notes sur ces clés sont également supprimées.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="445"/>
+        <source>Your note on this group is deleted too.</source>
+        <translation>Votre note sur ce groupe est également supprimée.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="442"/>
+        <source>Your notes on these groups are deleted too.</source>
+        <translation>Vos notes sur ces groupes sont également supprimées.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="303"/>
+        <source>Nickname</source>
+        <translation>Surnom</translation>
     </message>
 </context>
 <context>
@@ -10922,6 +10952,11 @@ Les résultats apparaîtront ici sous forme de document récapitulatif.</transla
         <source>Key Details</source>
         <translation>Détails de la clé</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyDetailsDialog.cpp" line="96"/>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyGenProfileEditDialog</name>
@@ -12044,6 +12079,11 @@ Cochez les clés à droite et cliquez sur Ajouter.</translation>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="271"/>
         <source>Members</source>
         <translation>Membres</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="159"/>
+        <source>Notes</source>
+        <translation>Notes</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="286"/>
@@ -13665,6 +13705,16 @@ Empreinte : %2</translation>
         <source>key(s) imported</source>
         <translation>clé(s) importée(s)</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="448"/>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="449"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Lire ou écrire vos notes sur cette clé</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -13959,6 +14009,39 @@ Empreinte : %2</translation>
     <message>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">Avis : la clé publique a été publiée sur keys.openpgp.org.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::KeyPairNotesTab</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="82"/>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="86"/>
+        <source>What is this group for?</source>
+        <translation>À quoi sert ce groupe ?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="87"/>
+        <source>Notes stay in this profile.</source>
+        <translation>Les notes restent dans ce profil.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="88"/>
+        <source>Who is this key from?</source>
+        <translation>De qui vient cette clé ?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="89"/>
+        <source>Notes stay in this profile and are never part of the key.</source>
+        <translation>Les notes restent dans ce profil et ne font jamais partie de la clé.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="94"/>
+        <source>A note can have up to %1 characters. The rest was left out.</source>
+        <translation>Une note peut contenir jusqu&apos;à %1 caractères. Le reste a été omis.</translation>
     </message>
 </context>
 <context>
@@ -17499,6 +17582,16 @@ Souhaitez-vous récupérer ces clés depuis le serveur de clés ?</translation>
         <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
         <source>Start</source>
         <translation>Démarrer</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="454"/>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="455"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Lire ou écrire vos notes sur cette clé</translation>
     </message>
 </context>
 <context>

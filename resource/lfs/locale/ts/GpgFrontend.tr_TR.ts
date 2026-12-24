@@ -2112,6 +2112,11 @@
         <source>ID: %1 | Algo: %2 | Usage: %3</source>
         <translation>Kimlik: %1 | Algoritma: %2 | Kullanım: %3</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/models/GpgKeyTableModel.cpp" line="263"/>
+        <source>Note</source>
+        <translation>Not</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTreeModel</name>
@@ -4515,6 +4520,31 @@
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="258"/>
         <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
         <translation>Bu anahtarları yeniden içe aktarıncaya kadar, bu anahtarlarla şifreleme yapamayacak veya imzalarını denetleyemeyeceksiniz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="452"/>
+        <source>Your note on this key is deleted too.</source>
+        <translation>Bu anahtarla ilgili notunuz da silinir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="449"/>
+        <source>Your notes on these keys are deleted too.</source>
+        <translation>Bu anahtarlarla ilgili notlarınız da silinir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="445"/>
+        <source>Your note on this group is deleted too.</source>
+        <translation>Bu grupla ilgili notunuz da silinir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="442"/>
+        <source>Your notes on these groups are deleted too.</source>
+        <translation>Bu gruplarla ilgili notlarınız da silinir.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="303"/>
+        <source>Nickname</source>
+        <translation>Takma ad</translation>
     </message>
 </context>
 <context>
@@ -10484,6 +10514,11 @@ Sonuçlar burada bir özet belge olarak görünecek.</translation>
         <source>Key Details</source>
         <translation>Anahtar ayrıntıları</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyDetailsDialog.cpp" line="96"/>
+        <source>Notes</source>
+        <translation>Notlar</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyGenProfileEditDialog</name>
@@ -11577,6 +11612,11 @@ Sağdaki anahtarları işaretleyin ve Ekle düğmesine basın.</translation>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="271"/>
         <source>Members</source>
         <translation>Üyeler</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="159"/>
+        <source>Notes</source>
+        <translation>Notlar</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="286"/>
@@ -13028,6 +13068,16 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
         <source>No key expires within the next %1 days.</source>
         <translation>Önümüzdeki %1 gün içinde sona erecek anahtar yok.</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="448"/>
+        <source>Notes</source>
+        <translation>Notlar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="449"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Bu anahtarla ilgili notlarınızı okuyun veya yazın</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -13298,6 +13348,39 @@ GpgFrontend şimdi anahtarları içe aktarmayı deneyecek.</translation>
     <message>
         <source>Warning: The primary key is not exists.</source>
         <translation type="vanished">Uyarı: Birincil anahtar mevcut değil.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::KeyPairNotesTab</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="82"/>
+        <source>Notes</source>
+        <translation>Notlar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="86"/>
+        <source>What is this group for?</source>
+        <translation>Bu grup ne için?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="87"/>
+        <source>Notes stay in this profile.</source>
+        <translation>Notlar bu profilde kalır.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="88"/>
+        <source>Who is this key from?</source>
+        <translation>Bu anahtar kimden geldi?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="89"/>
+        <source>Notes stay in this profile and are never part of the key.</source>
+        <translation>Notlar bu profilde kalır ve hiçbir zaman anahtarın parçası olmaz.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="94"/>
+        <source>A note can have up to %1 characters. The rest was left out.</source>
+        <translation>Bir not en fazla %1 karakter olabilir. Geri kalanı alınmadı.</translation>
     </message>
 </context>
 <context>
@@ -16415,6 +16498,16 @@ Bu anahtarları anahtar sunucusundan getirmek ister misiniz?</translation>
         <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
         <source>Start</source>
         <translation>Başlat</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="454"/>
+        <source>Notes</source>
+        <translation>Notlar</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="455"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Bu anahtarla ilgili notlarınızı okuyun veya yazın</translation>
     </message>
 </context>
 <context>

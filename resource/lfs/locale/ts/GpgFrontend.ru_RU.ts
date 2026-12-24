@@ -2144,6 +2144,11 @@
         <source>ID: %1 | Algo: %2 | Usage: %3</source>
         <translation>ID: %1 | Алгоритм: %2 | Использование: %3</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/models/GpgKeyTableModel.cpp" line="263"/>
+        <source>Note</source>
+        <translation>Заметка</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTreeModel</name>
@@ -4553,6 +4558,31 @@
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="258"/>
         <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
         <translation>Вы больше не сможете зашифровать для этих ключей или проверить их подписи, пока не импортируете их снова.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="452"/>
+        <source>Your note on this key is deleted too.</source>
+        <translation>Ваша заметка об этом ключе тоже будет удалена.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="449"/>
+        <source>Your notes on these keys are deleted too.</source>
+        <translation>Ваши заметки об этих ключах тоже будут удалены.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="445"/>
+        <source>Your note on this group is deleted too.</source>
+        <translation>Ваша заметка об этой группе тоже будет удалена.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="442"/>
+        <source>Your notes on these groups are deleted too.</source>
+        <translation>Ваши заметки об этих группах тоже будут удалены.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="303"/>
+        <source>Nickname</source>
+        <translation>Псевдоним</translation>
     </message>
 </context>
 <context>
@@ -10965,6 +10995,11 @@ Results will appear here as a summary document.</source>
         <source>Key Details</source>
         <translation>Сведения о ключе</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyDetailsDialog.cpp" line="96"/>
+        <source>Notes</source>
+        <translation>Заметки</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyGenProfileEditDialog</name>
@@ -12088,6 +12123,11 @@ Check keys on the right and press Add.</source>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="271"/>
         <source>Members</source>
         <translation>Участники</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="159"/>
+        <source>Notes</source>
+        <translation>Заметки</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="286"/>
@@ -13727,6 +13767,16 @@ Fingerprint: %2</source>
         <source>key(s) imported</source>
         <translation>ключ(и) импортированы</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="448"/>
+        <source>Notes</source>
+        <translation>Заметки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="449"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Прочитать или написать заметки об этом ключе</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -14021,6 +14071,39 @@ Fingerprint: %2</source>
     <message>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">Примечание: открытый ключ опубликован на keys.openpgp.org.</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::KeyPairNotesTab</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="82"/>
+        <source>Notes</source>
+        <translation>Заметки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="86"/>
+        <source>What is this group for?</source>
+        <translation>Для чего эта группа?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="87"/>
+        <source>Notes stay in this profile.</source>
+        <translation>Заметки остаются в этом профиле.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="88"/>
+        <source>Who is this key from?</source>
+        <translation>От кого этот ключ?</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="89"/>
+        <source>Notes stay in this profile and are never part of the key.</source>
+        <translation>Заметки остаются в этом профиле и никогда не входят в состав ключа.</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="94"/>
+        <source>A note can have up to %1 characters. The rest was left out.</source>
+        <translation>Заметка может содержать не более %1 символов. Остальное отброшено.</translation>
     </message>
 </context>
 <context>
@@ -17584,6 +17667,16 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
         <source>Start</source>
         <translation>Начать</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="454"/>
+        <source>Notes</source>
+        <translation>Заметки</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="455"/>
+        <source>Read or write your notes on this key</source>
+        <translation>Прочитать или написать заметки об этом ключе</translation>
     </message>
 </context>
 <context>

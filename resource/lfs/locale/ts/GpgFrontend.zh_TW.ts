@@ -2116,6 +2116,11 @@
         <source>ID: %1 | Algo: %2 | Usage: %3</source>
         <translation>ID: %1 | 演算法: %2 | 用途: %3</translation>
     </message>
+    <message>
+        <location filename="../../../../src/shell/models/GpgKeyTableModel.cpp" line="263"/>
+        <source>Note</source>
+        <translation>備註</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::GpgKeyTreeModel</name>
@@ -4260,6 +4265,31 @@
         <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="258"/>
         <source>You will no longer be able to encrypt to these keys or check their signatures until you import them again.</source>
         <translation>您將無法再加密給這些金鑰或檢查它們的簽章，直到您再次匯入它們。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="452"/>
+        <source>Your note on this key is deleted too.</source>
+        <translation>您對此金鑰的備註也會被刪除。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="449"/>
+        <source>Your notes on these keys are deleted too.</source>
+        <translation>您對這些金鑰的備註也會被刪除。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="445"/>
+        <source>Your note on this group is deleted too.</source>
+        <translation>您對此群組的備註也會被刪除。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="442"/>
+        <source>Your notes on these groups are deleted too.</source>
+        <translation>您對這些群組的備註也會被刪除。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/shell/present/KeyPresentation.cpp" line="303"/>
+        <source>Nickname</source>
+        <translation>暱稱</translation>
     </message>
 </context>
 <context>
@@ -10620,6 +10650,11 @@ Results will appear here as a summary document.</source>
         <source>Key Details</source>
         <translation>金鑰詳細資訊</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyDetailsDialog.cpp" line="96"/>
+        <source>Notes</source>
+        <translation>備註</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyGenProfileEditDialog</name>
@@ -11741,6 +11776,11 @@ Check keys on the right and press Add.</source>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="271"/>
         <source>Members</source>
         <translation>成員</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="159"/>
+        <source>Notes</source>
+        <translation>備註</translation>
     </message>
     <message>
         <location filename="../../../../src/ui/dialog/KeyGroupManageDialog.cpp" line="286"/>
@@ -13344,6 +13384,16 @@ Fingerprint: %2</source>
         <source>key(s) imported</source>
         <translation>已匯入金鑰</translation>
     </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="448"/>
+        <source>Notes</source>
+        <translation>備註</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/KeyMgmt.cpp" line="449"/>
+        <source>Read or write your notes on this key</source>
+        <translation>檢視或撰寫您對此金鑰的備註</translation>
+    </message>
 </context>
 <context>
     <name>GpgFrontend::UI::KeyNewUIDDialog</name>
@@ -13638,6 +13688,39 @@ Fingerprint: %2</source>
     <message>
         <source>Notice: The public key has been published on keys.openpgp.org.</source>
         <translation type="vanished">注意：公開金鑰已發佈至 keys.openpgp.org。</translation>
+    </message>
+</context>
+<context>
+    <name>GpgFrontend::UI::KeyPairNotesTab</name>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="82"/>
+        <source>Notes</source>
+        <translation>備註</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="86"/>
+        <source>What is this group for?</source>
+        <translation>這個群組是做什麼用的？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="87"/>
+        <source>Notes stay in this profile.</source>
+        <translation>備註只保存在此設定檔中。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="88"/>
+        <source>Who is this key from?</source>
+        <translation>這個金鑰來自誰？</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="89"/>
+        <source>Notes stay in this profile and are never part of the key.</source>
+        <translation>備註只保存在此設定檔中，絕不會成為金鑰的一部分。</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/dialog/keypair_details/KeyPairNotesTab.cpp" line="94"/>
+        <source>A note can have up to %1 characters. The rest was left out.</source>
+        <translation>備註最多 %1 個字元，超出的部分未保留。</translation>
     </message>
 </context>
 <context>
@@ -17155,6 +17238,16 @@ Would you like to fetch these keys from the key server?</source>
         <location filename="../../../../src/ui/main_window/MainWindowFolderBatch.cpp" line="348"/>
         <source>Start</source>
         <translation>開始</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="454"/>
+        <source>Notes</source>
+        <translation>備註</translation>
+    </message>
+    <message>
+        <location filename="../../../../src/ui/main_window/MainWindowUI.cpp" line="455"/>
+        <source>Read or write your notes on this key</source>
+        <translation>檢視或撰寫您對此金鑰的備註</translation>
     </message>
 </context>
 <context>
