@@ -195,6 +195,7 @@ auto BattleListText() -> QString;
 // Registration, one function per battle/ file.
 void RegisterTextBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyBattles(QList<BattleScenario>& scenarios);
+void RegisterKeyNoteBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyEditBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyMgmtBattles(QList<BattleScenario>& scenarios);
 void RegisterKeyGenBattles(QList<BattleScenario>& scenarios);
