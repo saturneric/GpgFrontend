@@ -38,6 +38,7 @@
 #include "model/ChangeRelay.h"
 #include "model/KeyCategoriesController.h"
 #include "model/KeyListController.h"
+#include "model/KeyNotesController.h"
 #include "shell/rules/KeyGroupRules.h"
 
 namespace GpgFrontend::Mobile {
@@ -206,8 +207,9 @@ auto KeyGroupsController::remove(const QString& id) -> bool {
   if (!Ready() || !Shell::DeleteKeyGroup(UsableDefaultChannelHandle(), id)) {
     return false;
   }
-  // Their counts and member lists, wherever shown.
+  // Their counts and member lists, wherever shown; its note went too.
   KeyCategoriesController::NotifyChanged();
+  KeyNotesController::NotifyChanged();
   changed();
   return true;
 }

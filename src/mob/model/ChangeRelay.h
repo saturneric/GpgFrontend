@@ -60,4 +60,11 @@ auto LanguageRelay() -> ChangeRelay&;
  */
 auto KeyGenProfilesRelay() -> ChangeRelay&;
 
+/**
+ * @brief The user's notes on the keys or nicknames for them changed
+ * (KeyNotesController): a key's page shows them, every list names a key by its
+ * nickname, and its search finds keys by both.
+ */
+auto KeyNotesRelay() -> ChangeRelay&;
+
 }  // namespace GpgFrontend::Mobile

@@ -32,6 +32,7 @@
 #include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/profile/ProfileSession.h"
 #include "core/utils/GpgUtils.h"
+#include "model/ChangeRelay.h"
 #include "model/KeyRoleModel.h"
 #include "shell/models/KeySearchMatcher.h"
 #include "shell/present/KeyStatus.h"
@@ -51,6 +52,10 @@ KeyFilterModel::KeyFilterModel(QObject* parent)
           &KeyFilterModel::SignalCountChanged);
   connect(this, &QAbstractItemModel::layoutChanged, this,
           &KeyFilterModel::SignalCountChanged);
+  // The search finds a key by its note too.
+  connect(&KeyNotesRelay(), &ChangeRelay::SignalChanged, this, [this]() {
+    if (!search_text_.trimmed().isEmpty()) refilter();
+  });
 }
 
 void KeyFilterModel::setSourceModel(QAbstractItemModel* source) {
@@ -213,9 +218,14 @@ auto KeyFilterModel::filterAcceptsRow(int source_row,
                             role(KeyRoleModel::kEmailRole).toString(),
                             role(KeyRoleModel::kKeyIdRole).toString()};
   fields << KeySearchUids(KeyRoleModel::KeyAt(index));
-  return KeySearchMatches(fields,
-                          role(KeyRoleModel::kFingerprintRole).toString(),
-                          search_text_.trimmed());
+  const auto keyword = search_text_.trimmed();
+  // And the user's note on it; asked only while there is a search.
+  if (!keyword.isEmpty() && ProfileSession::Loaded()) {
+    fields << KeySearchNotes(UsableDefaultChannelHandle(),
+                             KeyRoleModel::KeyAt(index));
+  }
+  return KeySearchMatches(
+      fields, role(KeyRoleModel::kFingerprintRole).toString(), keyword);
 }
 
 auto NaturalCompare(const QString& a, const QString& b) -> int {

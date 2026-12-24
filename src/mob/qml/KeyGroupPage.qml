@@ -18,6 +18,8 @@ MemberListPage {
     property bool pickOnOpen: false
 
     readonly property alias groups: groups
+    // Whether the person's note goes when it is deleted.
+    property bool noted: false
 
     // Read again on every change of the key list.
     readonly property var group: groups.revision >= 0 ? groups.group(groupId) : ({})
@@ -48,7 +50,11 @@ MemberListPage {
         MenuItem {
             objectName: "groupDelete"
             text: qsTr("Delete")
-            onTriggered: page.confirmDelete.open()
+            onTriggered: {
+                // Asked as it opens: what the note box held is saved by now.
+                page.noted = notes.noteOf(page.groupId).length > 0
+                page.confirmDelete.open()
+            }
         }
     ]
 
@@ -84,6 +90,20 @@ MemberListPage {
                 label: qsTr("Comment")
                 value: page.group.comment || ""
             }
+        }
+
+        SectionHeader {
+            Layout.fillWidth: true
+            text: qsTranslate("GpgFrontend::UI::KeyPairNotesTab", "Notes")
+        }
+
+        KeyNoteBox {
+            objectName: "groupNoteBox"
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.gap
+            Layout.rightMargin: Theme.gap
+            onGroup: true
+            fingerprint: page.groupId
         }
 
         RowLayout {
@@ -164,6 +184,9 @@ MemberListPage {
                                               ? groups.deletionParents(groupId) : ""
     deleteMessage: qsTr("Only the group goes: its keys stay in the key list.")
                    + (deletionParents.length > 0 ? "\n\n" + deletionParents : "")
+                   + (noted ? "\n\n" + qsTranslate("GpgFrontend::Shell::KeyPresentation",
+                                                   "Your note on this group is deleted too.")
+                            : "")
     confirmDelete.acceptText: qsTr("Delete")
     // Gone, then the page with it; not gone, said, and the page stays.
     onDeleteAccepted: {
@@ -173,6 +196,10 @@ MemberListPage {
 
     KeyGroupsController {
         id: groups
+    }
+
+    KeyNotesController {
+        id: notes
     }
 
     // Which of the person's categories the group is in, as for a key.

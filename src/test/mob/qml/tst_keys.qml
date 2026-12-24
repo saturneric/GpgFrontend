@@ -36,6 +36,34 @@ Item {
         visible: false
     }
 
+    // No profile is open here, so there is nowhere real to keep a note: the
+    // box on the real store is tested in KeyModelsTest.
+    QtObject {
+        id: noteStore
+        readonly property int maxLength: 60
+        property string databaseId: "one"
+        property bool away: false
+        property var kept: ({})
+        readonly property int maxNicknameLength: 20
+        property var names: ({})
+        function nicknameOf(fingerprint) {
+            return names[databaseId + fingerprint] || ""
+        }
+        function setNickname(fingerprint, nickname, database) {
+            if (away) return false
+            names[database + fingerprint] = nickname.trim()
+            return true
+        }
+        function noteOf(fingerprint) {
+            return kept[databaseId + fingerprint] || ""
+        }
+        function setNote(fingerprint, text, database) {
+            if (away) return false
+            kept[database + fingerprint] = text.trim() === "" ? "" : text
+            return true
+        }
+    }
+
     // What a user ID must be, as the real key maker says.
     KeyActionsController {
         id: identityRules
@@ -889,6 +917,92 @@ Item {
             detail.visible = false
         }
 
+        // A note on the key is typed and that is all: it is kept in a moment,
+        // and shown again when the page comes back to the key. Deleting the
+        // key says the note goes too.
+        function test_a_note_is_kept_without_a_tap() {
+            const noted = "CD".repeat(20)
+            const other = "EF".repeat(20)
+            detail.visible = true
+            detail.key = {"fingerprint": noted}
+            const area = findByName(detail, "keyNote")
+            const box = findByName(detail, "keyNoteBox")
+            verify(area !== null && box !== null)
+            box.store = noteStore
+            box.load()
+            tryVerify(() => area.visible)
+            compare(area.text, "")
+            verify(!box.hasNote)
+
+            area.forceActiveFocus()
+            area.insert(0, "met at the fair")
+            verify(box.unsaved)
+            tryVerify(() => !box.unsaved, 5000)
+            compare(noteStore.noteOf(noted), "met at the fair")
+            verify(box.hasNote)
+
+            // Left before the moment is over: kept, and on the right key.
+            area.insert(area.length, " in May")
+            detail.key = {"fingerprint": other}
+            compare(area.text, "")
+            compare(noteStore.noteOf(noted), "met at the fair in May")
+            compare(noteStore.noteOf(other), "")
+
+            detail.key = {"fingerprint": noted}
+            compare(area.text, "met at the fair in May")
+
+            // No more than fits, and it says so.
+            const tooLong = findByName(detail, "keyNoteTooLong")
+            verify(!tooLong.visible)
+            area.insert(area.length, "x".repeat(noteStore.maxLength))
+            compare(area.length, noteStore.maxLength)
+            verify(area.text.startsWith("met at the fair in May"))
+            verify(tooLong.visible)
+
+            area.clear()
+            box.save()
+            compare(noteStore.noteOf(noted), "")
+            detail.key = {}
+            detail.visible = false
+        }
+
+        // What is typed belongs to the key database it was typed in, also when
+        // another one comes into use before it is kept; and a note that could
+        // not be kept is not forgotten.
+        function test_a_note_stays_in_its_key_database() {
+            const noted = "AC".repeat(20)
+            detail.visible = true
+            detail.key = {"fingerprint": noted}
+            const area = findByName(detail, "keyNote")
+            const box = findByName(detail, "keyNoteBox")
+            box.store = noteStore
+            box.load()
+
+            area.insert(0, "at home")
+            noteStore.databaseId = "two"
+            box.readAgain()
+            compare(area.text, "")
+            verify(!box.unsaved)
+            compare(noteStore.noteOf(noted), "")
+            area.insert(0, "at work")
+            box.save()
+            noteStore.databaseId = "one"
+            box.readAgain()
+            compare(area.text, "at home")
+
+            noteStore.away = true
+            area.insert(area.length, ", still")
+            box.save()
+            verify(box.unsaved)
+            compare(area.text, "at home, still")
+            noteStore.away = false
+            box.readAgain()
+            verify(!box.unsaved)
+            compare(noteStore.noteOf(noted), "at home, still")
+            detail.key = {}
+            detail.visible = false
+        }
+
         function test_dates_read_one_way() {
             compare(Theme.date(new Date(2026, 10, 3)), "2026-11-03")
             compare(Theme.date(new Date(NaN)), "")
@@ -1185,6 +1299,51 @@ Item {
             verify(!findByName(uidSheet.contentItem, "uidRevoke").visible)
             compare(findByName(uidSheet.contentItem, "uidState").text, "Revoked")
             uidSheet.close()
+        }
+    }
+
+    // A key group's or a category's page, with something tall above its rows.
+    Component {
+        id: memberPage
+
+        MemberListPage {
+            property alias above: above
+            anchors.fill: parent
+            emptyName: "nothingInIt"
+            emptyText: "No keys in it yet"
+            emptyDetail: "Use + to add keys."
+            listHeader: Item {
+                width: ListView.view.width
+                height: above.height
+            }
+
+            QtObject {
+                id: above
+                property real height: 0
+            }
+        }
+    }
+
+    TestCase {
+        name: "MemberListPage"
+        when: windowShown
+
+        // A long note on an empty group: what says it is empty stays below.
+        function test_the_empty_text_keeps_clear_of_what_is_above_it() {
+            const page = createTemporaryObject(memberPage, root)
+            verify(page !== null)
+            const list = page.contentItem.children[0]
+            const empty = list.children.find(c => c.objectName === "nothingInIt")
+            verify(empty !== undefined && empty.visible)
+            tryVerify(() => list.height > 0 && empty.height > 0)
+            // With nothing above it, in the middle.
+            fuzzyCompare(empty.y + empty.height / 2, list.height / 2, 1)
+            for (const height of [100, 400, 700, 1500]) {
+                page.above.height = height
+                tryVerify(() => list.headerItem.height === height)
+                tryVerify(() => empty.y >= list.headerItem.y + height - list.contentY, 1000,
+                          "clear of " + height)
+            }
         }
     }
 }

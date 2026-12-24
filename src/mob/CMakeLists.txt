@@ -47,6 +47,7 @@ qt_add_library(gf_mob_lib STATIC
   model/ErrorWording.cpp
   model/KeyGenProfilesController.cpp
   model/KeyCategoriesController.cpp
+  model/KeyNotesController.cpp
   model/KeyGroupsController.cpp
   model/AboutInfo.cpp
   model/ProfileStatus.cpp
@@ -203,6 +204,7 @@ qt_add_qml_module(gf_mob_lib
     qml/components/MemberListPage.qml
     qml/components/PageScroller.qml
     qml/components/KeyNewCategory.qml
+    qml/components/KeyNoteBox.qml
     qml/components/HistorySheet.qml
     qml/components/SubkeyChoiceSheet.qml
     qml/CategoryKeysPage.qml

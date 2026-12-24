@@ -26,14 +26,18 @@
  *
  */
 
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSignalSpy>
 
 #include "MobileTest.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/utils/GpgUtils.h"
 #include "crypto/WorkSelection.h"
 #include "model/KeyFilterModel.h"
+#include "model/KeyNotesController.h"
 #include "model/KeyRoleModel.h"
 #include "shell/models/GpgKeyTableModel.h"
 #include "shell/present/KeyStatus.h"
@@ -231,6 +235,135 @@ TEST(KeyModelsTest, SearchMatchesNameEmailIdAndFingerprint) {
   EXPECT_EQ(Names(f.filtered), QStringList({"Carol"}));
   f.filtered.SetSearchText("  ");
   EXPECT_EQ(f.filtered.rowCount(), 4);
+}
+
+// A note written on one page is the same on another, and finds the key.
+TEST(KeyModelsTest, SearchFindsAKeyByItsNote) {
+  RunOnMainThread([]() {
+    Fixture f;
+    GpgFrontend::Mobile::KeyNotesController notes;
+    GpgFrontend::Mobile::KeyNotesController other;  // another page's
+    int heard = 0;
+    QObject::connect(&other,
+                     &GpgFrontend::Mobile::KeyNotesController::SignalChanged,
+                     [&heard]() { ++heard; });
+    const auto carol = QStringLiteral("CCCC0003").repeated(4);
+    const auto cleanup = qScopeGuard([&] { notes.setNote(carol, {}); });
+
+    f.filtered.SetSearchText("fair");
+    EXPECT_EQ(f.filtered.rowCount(), 0);
+    EXPECT_TRUE(notes.setNote(carol, "met at the Fair"));
+    EXPECT_EQ(heard, 1);
+    EXPECT_EQ(other.noteOf(carol), "met at the Fair");
+    // Without a word typed again.
+    EXPECT_EQ(Names(f.filtered), QStringList({"Carol"}));
+
+    EXPECT_TRUE(notes.setNote(carol, "  "));
+    EXPECT_EQ(other.noteOf(carol), "");
+    EXPECT_EQ(f.filtered.rowCount(), 0);
+    EXPECT_FALSE(notes.setNote("", "on no key"));
+  });
+}
+
+// The box on a key's page, on the store of the open profile.
+TEST(KeyModelsTest, TheNoteBoxKeepsWhatIsTyped) {
+  RunOnMainThread([]() {
+    GpgFrontend::Mobile::KeyNotesController notes;
+    const auto carol = QStringLiteral("CCCC0003").repeated(4);
+    const auto dave = QStringLiteral("DDDD0004").repeated(4);
+    const auto cleanup = qScopeGuard([&] {
+      notes.setNote(carol, {});
+      notes.setNote(dave, {});
+    });
+    EXPECT_TRUE(notes.setNote(dave, "from work"));
+
+    QQmlEngine engine;
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "KeyNoteBox");
+    std::unique_ptr<QObject> box(
+        type.createWithInitialProperties({{"fingerprint", carol}}));
+    ASSERT_NE(box, nullptr) << type.errorString().toStdString();
+    auto* area = box->findChild<QObject*>("keyNote");
+    ASSERT_NE(area, nullptr);
+    EXPECT_EQ(area->property("text").toString(), "");
+
+    // Kept on the way to the next key, whose own note is then shown.
+    area->setProperty("text", "met at the fair");
+    EXPECT_TRUE(box->property("unsaved").toBool());
+    box->setProperty("fingerprint", dave);
+    EXPECT_FALSE(box->property("unsaved").toBool());
+    EXPECT_EQ(notes.noteOf(carol), "met at the fair");
+    EXPECT_EQ(area->property("text").toString(), "from work");
+
+    // Changed on another page: read again, but not over what is being typed.
+    EXPECT_TRUE(notes.setNote(dave, "from home"));
+    EXPECT_EQ(area->property("text").toString(), "from home");
+    area->setProperty("text", "typing");
+    EXPECT_TRUE(notes.setNote(dave, "elsewhere"));
+    EXPECT_EQ(area->property("text").toString(), "typing");
+
+    // Gone with its page: kept all the same.
+    box.reset();
+    EXPECT_EQ(notes.noteOf(dave), "typing");
+  });
+}
+
+// What the limit cuts is what was just put in, whole characters only, and undo
+// gets past it.
+TEST(KeyModelsTest, TheNoteBoxCutsCleanlyAtTheLimit) {
+  RunOnMainThread([]() {
+    GpgFrontend::Mobile::KeyNotesController notes;
+    const auto carol = QStringLiteral("CCCC0003").repeated(4);
+    const auto cleanup = qScopeGuard([&] { notes.setNote(carol, {}); });
+    const auto limit = GpgFrontend::Mobile::KeyNotesController::MaxLength();
+
+    QQmlEngine engine;
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "KeyNoteBox");
+    std::unique_ptr<QObject> box(
+        type.createWithInitialProperties({{"fingerprint", carol}}));
+    ASSERT_NE(box, nullptr) << type.errorString().toStdString();
+    auto* area = box->findChild<QObject*>("keyNote");
+    ASSERT_NE(area, nullptr);
+    const auto text = [&]() { return area->property("text").toString(); };
+    const auto insert = [&](int at, const QString& what) {
+      area->setProperty("cursorPosition", at);
+      QMetaObject::invokeMethod(area, "insert", Q_ARG(int, at),
+                                Q_ARG(QString, what));
+    };
+
+    insert(0, QString(limit - 1, u'a'));
+    insert(limit - 1, QStringLiteral("\U0001F511"));
+    EXPECT_EQ(text(), QString(limit - 1, u'a'));
+
+    QMetaObject::invokeMethod(area, "clear");
+    insert(0, QStringLiteral("start end"));
+    insert(5, QString(limit, u'x'));
+    EXPECT_EQ(text().size(), limit);
+    EXPECT_TRUE(text().startsWith("startx"));
+    EXPECT_TRUE(text().endsWith("x end"));
+    QMetaObject::invokeMethod(area, "undo");
+    EXPECT_EQ(text(), "start end");
+  });
+}
+
+// A new line or a space typed first is no note yet, and must not be taken
+// away from under the person typing.
+TEST(KeyModelsTest, TheNoteBoxLeavesBlankTypingAlone) {
+  RunOnMainThread([]() {
+    GpgFrontend::Mobile::KeyNotesController notes;
+    const auto carol = QStringLiteral("CCCC0003").repeated(4);
+    const auto cleanup = qScopeGuard([&] { notes.setNote(carol, {}); });
+
+    QQmlEngine engine;
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "KeyNoteBox");
+    std::unique_ptr<QObject> box(
+        type.createWithInitialProperties({{"fingerprint", carol}}));
+    ASSERT_NE(box, nullptr) << type.errorString().toStdString();
+    auto* area = box->findChild<QObject*>("keyNote");
+    area->setProperty("text", "\n ");
+    QMetaObject::invokeMethod(box.get(), "save");
+    EXPECT_EQ(area->property("text").toString(), "\n ");
+    EXPECT_EQ(notes.noteOf(carol), "");
+  });
 }
 
 TEST(KeyModelsTest, WhyNothingIsShownIsDecidedAsOnTheDesktop) {

@@ -94,7 +94,11 @@ Page {
         EmptyState {
             objectName: page.emptyName
             parent: list
-            anchors.centerIn: list
+            anchors.horizontalCenter: list.horizontalCenter
+            // In the middle, unless what is above the rows reaches that far.
+            y: Math.max((list.height - height) / 2,
+                        list.headerItem ? list.headerItem.y + list.headerItem.height
+                                          - list.contentY : 0)
             width: list.width - 64
             visible: list.count === 0
             symbol: "key"

@@ -84,6 +84,7 @@ TEST(QmlRegistrationTest, EveryTypeOfTheModuleResolves) {
         property var keyActions: KeyActionsController {}
         property var profiles: KeyGenProfilesController {}
         property var categories: KeyCategoriesController {}
+        property var notes: KeyNotesController {}
         property var otherApps: OtherAppsController {}
         property var keyDatabases: KeyDatabasesController
         property var phoneProfiles: ProfilesController {}
@@ -494,6 +495,10 @@ TEST(QmlRegistrationTest, MemberPagesKeepTheirOwnParts) {
     auto* group_delete = group->property("confirmDelete").value<QObject*>();
     ASSERT_NE(group_delete, nullptr);
     EXPECT_TRUE(group_delete->property("destructive").toBool());
+    // The person's note on the group, in the words for a group.
+    auto* note_box = FindItem(group.get(), "groupNoteBox");
+    ASSERT_NE(note_box, nullptr);
+    EXPECT_TRUE(note_box->property("onGroup").toBool());
 
     const auto category = load("CategoryKeysPage");
     ASSERT_NE(category, nullptr);

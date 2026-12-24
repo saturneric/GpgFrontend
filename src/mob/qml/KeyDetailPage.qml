@@ -128,6 +128,9 @@ Page {
     property string exported: ""
     property string exportedName: ""
 
+    // The person's own name for the key, as its box below has it kept.
+    readonly property string nickname: noteBox.nickname
+
     // The owner's comment, the one thing of the user ID the header leaves out.
     readonly property string ownerComment: described ? (details.comment || "") : ""
 
@@ -154,7 +157,7 @@ Page {
                 KeyAvatar {
                     Layout.alignment: Qt.AlignTop
                     size: 56
-                    name: page.shown.name || page.shown.email || ""
+                    name: page.nickname || page.shown.name || page.shown.email || ""
                     usable: page.shown.usable === true
                 }
 
@@ -167,15 +170,29 @@ Page {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         font.pixelSize: Theme.titleSize
-                        text: page.shown.name || page.shown.email || page.shown.keyId || ""
+                        textFormat: Text.PlainText
+                        text: page.nickname || page.shown.name || page.shown.email
+                              || page.shown.keyId || ""
+                    }
+
+                    // The key's own name, where the person's is on top.
+                    Label {
+                        objectName: "keyOwnName"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        visible: page.nickname.length > 0 && text.length > 0
+                        color: Material.secondaryTextColor
+                        textFormat: Text.PlainText
+                        text: page.shown.name || ""
                     }
 
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        visible: (page.shown.name || "").length > 0
+                        visible: (page.nickname || page.shown.name || "").length > 0
                                  && (page.shown.email || "").length > 0
                         color: Material.secondaryTextColor
+                        textFormat: Text.PlainText
                         text: page.shown.email || ""
                     }
 
@@ -223,6 +240,24 @@ Page {
                 Layout.margins: Theme.gap
                 visible: !page.described
                 key: page.key
+            }
+
+            // ---- The person's own words on the key, near the top: they say
+            // whose it is when its user ID does not.
+            SectionHeader {
+                Layout.fillWidth: true
+                visible: noteBox.visible
+                text: qsTranslate("GpgFrontend::UI::KeyPairNotesTab", "Notes")
+            }
+
+            KeyNoteBox {
+                id: noteBox
+                objectName: "keyNoteBox"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gap
+                Layout.rightMargin: Theme.gap
+                visible: (page.key.fingerprint || "").length > 0
+                fingerprint: page.key.fingerprint || ""
             }
 
             // ---- Owner, as on the desktop's first tab: only what the header
@@ -889,7 +924,7 @@ Page {
         objectName: "confirmDelete"
         title: qsTr("Delete this key?")
 
-        message: page.key.hasSecret
+        message: (page.key.hasSecret
               ? qsTr("This is your own key. Without it you can no "
                      + "longer read messages encrypted to it or sign "
                      + "with it. This cannot be undone.") + "\n\n"
@@ -897,7 +932,10 @@ Page {
                        + "need it again.")
               : qsTr("You will no longer be able to encrypt to this "
                      + "key or check its signatures, until you import "
-                     + "it again.")
+                     + "it again."))
+              + (noteBox.hasNote
+                 ? "\n\n" + qsTranslate("GpgFrontend::Shell::KeyPresentation",
+                                        "Your note on this key is deleted too.") : "")
 
         acceptText: qsTr("Delete")
         destructive: true
