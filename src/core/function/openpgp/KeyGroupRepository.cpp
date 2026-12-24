@@ -31,6 +31,7 @@
 #include "core/function/CacheManager.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/function/openpgp/helper/KeyDatabaseScopedCache.h"
 #include "core/struct/cache_object/KeyGroupsCO.h"
 #include "core/utils/GpgUtils.h"
@@ -99,11 +100,16 @@ auto KeyGroupRepository::Fetch() -> QList<QSharedPointer<GpgKeyGroup>> {
 }
 
 auto KeyGroupRepository::Remove(const QString& id) -> bool {
-  QMutexLocker locker(&mutex_);
-  if (id.isEmpty() || !key_groups_forest_.contains(id)) return false;
+  {
+    QMutexLocker locker(&mutex_);
+    if (id.isEmpty() || !key_groups_forest_.contains(id)) return false;
 
-  detach_key_group(id);
-  flush_cache();
+    detach_key_group(id);
+    flush_cache();
+  }
+  // The user's note goes with the group, as a key's does. Not under the lock:
+  // the two stores never wait on each other.
+  KeyNoteRepository::GetInstance(GetChannel()).RemoveNotes({id});
   return true;
 }
 

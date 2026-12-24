@@ -33,6 +33,7 @@
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/function/openpgp/helper/Async.h"
 #include "core/function/openpgp/traits/KeyManagementTraits.h"
 #include "core/model/DataObject.h"
@@ -88,7 +89,15 @@ auto KeyManagementOperation::DeleteKeys(const GpgAbstractKeyPtrList& keys)
   // Also after a partial failure: the keys that did go are gone. Neither
   // engine refreshed the cache, and the deleted keys were still listed to
   // anyone who was not a window.
-  AbstractKeyRepository::GetInstance(GetChannel()).FlushCache();
+  auto& repository = AbstractKeyRepository::GetInstance(GetChannel());
+  repository.FlushCache();
+
+  // The user's note goes with the key, unless the key is still here.
+  QStringList gone;
+  for (const auto& key : engine_keys) {
+    if (repository.GetKey(key->ID()) == nullptr) gone << key->Fingerprint();
+  }
+  KeyNoteRepository::GetInstance(GetChannel()).RemoveNotes(gone);
   return deleted;
 }
 

@@ -43,6 +43,7 @@
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/OpenPGPContext.h"
 #include "core/function/rpgp/EncryptSignAttribution.h"
@@ -1125,6 +1126,22 @@ TEST_F(RpgpCoreTest, CoreVerifyRpgpKeyExpiredAtSigningIsRejectedTest) {
             GpgSigValidity::kKEY_EXPIRED);
   EXPECT_TRUE(analyse.GetOpInfo().description.contains("expired"))
       << analyse.GetOpInfo().description.toStdString();
+}
+
+// A post-quantum key has a v6 fingerprint; its note is kept and goes with it.
+TEST_F(RpgpCoreTest, CorePostQuantumKeyCarriesANoteTest) {
+  const auto key = GeneratePostQuantumRpgpKey("pqnote@gpgfrontend.bktus.com");
+  ASSERT_TRUE(key != nullptr);
+  const auto fpr = key->Fingerprint();
+  ASSERT_EQ(fpr.size(), 64);
+
+  auto& notes = KeyNoteRepository::GetInstance(kRpgpChannelForUnitTest);
+  EXPECT_TRUE(notes.SetNote(fpr, u"met at the fair"_s));
+  EXPECT_EQ(notes.NoteOf(fpr), u"met at the fair"_s);
+
+  EXPECT_TRUE(KeyManagementOperation::GetInstance(kRpgpChannelForUnitTest)
+                  .DeleteKeys({key}));
+  EXPECT_TRUE(notes.NoteOf(fpr).isEmpty());
 }
 
 // Whether a recipient is post-quantum comes from its subkey's KeyAlgo
