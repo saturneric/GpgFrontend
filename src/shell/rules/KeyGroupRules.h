@@ -92,11 +92,12 @@ auto GF_SHELL_EXPORT KeyGroupParentNames(int channel,
  *
  * @param name display name of the group being deleted
  * @param parent_names display names of the groups holding it as a member
+ * @param note whether a note of the user's goes with it
  * @return a translated confirmation message, meant to be shown as plain text
  */
 auto GF_SHELL_EXPORT DescribeKeyGroupDeletion(const QString& name,
-                                              const QStringList& parent_names)
-    -> QString;
+                                              const QStringList& parent_names,
+                                              bool note = false) -> QString;
 
 /**
  * @brief The part of DescribeKeyGroupDeletion() that names the groups losing

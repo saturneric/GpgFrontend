@@ -43,6 +43,8 @@ namespace {
 // that blob is wrong.
 constexpr int kMaxKeyGroupNestingDepth = 8;
 
+constexpr int kIdentityColumn = 2;
+
 }  // namespace
 
 // The build mode deliberately sits after parent: existing call sites pass
@@ -120,6 +122,17 @@ auto GpgKeyTreeModel::data(const QModelIndex &index, int role) const
       if (build_mode_ == GpgKeyTreeBuildMode::kKEY_GROUP_MEMBERS) return {};
       return item->Row();
     }
+    if (index.column() == kIdentityColumn) {
+      // The user's own name for it, asked for each time: it may change while
+      // the tree is on show.
+      const auto *key = item->Key();
+      const auto nickname = Shell::KeyNickname(gpg_context_channel_, key);
+      if (!nickname.isEmpty()) {
+        return key->Email().isEmpty()
+                   ? nickname
+                   : QString("%1 <%2>").arg(nickname, key->Email());
+      }
+    }
     return item->Data(index.column());
   }
 
@@ -128,7 +141,7 @@ auto GpgKeyTreeModel::data(const QModelIndex &index, int role) const
       // Identity is free text of wildly varying length. Centred, a short name
       // floats in the middle of the column while a long one fills it, so the
       // rows stop lining up with each other.
-      case 2:
+      case kIdentityColumn:
         return QVariant{Qt::AlignLeft | Qt::AlignVCenter};
       case 1:
       case 3:
@@ -142,6 +155,14 @@ auto GpgKeyTreeModel::data(const QModelIndex &index, int role) const
   }
 
   return {};
+}
+
+void GpgKeyTreeModel::RefreshNames(const QModelIndex &parent) {
+  const auto rows = rowCount(parent);
+  if (rows <= 0) return;
+  emit dataChanged(index(0, kIdentityColumn, parent),
+                   index(rows - 1, kIdentityColumn, parent), {Qt::DisplayRole});
+  for (int row = 0; row < rows; ++row) RefreshNames(index(row, 0, parent));
 }
 
 auto GpgKeyTreeModel::headerData(int section, Qt::Orientation orientation,

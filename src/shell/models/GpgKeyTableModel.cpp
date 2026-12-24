@@ -35,6 +35,7 @@
 #include "core/model/GpgKeyGroup.h"
 #include "core/utils/GpgUtils.h"
 #include "core/utils/MemoryUtils.h"
+#include "shell/models/KeySearchMatcher.h"
 #include "shell/present/KeyPresentation.h"
 #include "shell/present/KeyStatus.h"
 
@@ -66,6 +67,7 @@ GpgKeyTableModel::GpgKeyTableModel(int channel,
       gpg_context_channel_(channel) {
   for (const auto &key : keys) {
     cached_items_.push_back(GpgKeyTableItem(key));
+    nicknames_.push_back(Shell::KeyNickname(channel, key.get()));
   }
 }
 
@@ -102,7 +104,9 @@ auto GpgKeyTableModel::table_data_by_gpg_key(const QModelIndex &index,
       return Shell::KeyTypeMark(Shell::KeySecretStateOf(gpg_key));
     }
     case kNAME_COLUMN: {
-      return key->Name();
+      // The user's own name for it; the tooltip then has the key's.
+      const auto nickname = Shell::KeyNickname(gpg_context_channel_, gpg_key);
+      return nickname.isEmpty() ? key->Name() : nickname;
     }
     case kEMAIL_ADDRESS_COLUMN: {
       return key->Email();
@@ -253,12 +257,28 @@ auto GpgKeyTableModel::sort_key_by_key(const QModelIndex &index,
   }
 }
 
+auto GpgKeyTableModel::tooltip_note_lines(const GpgAbstractKey *key) const
+    -> QStringList {
+  // Never the first line of a tooltip: that is the one Qt reads to tell rich
+  // text from plain.
+  QStringList lines;
+  for (const auto &note : KeySearchNotes(gpg_context_channel_, key)) {
+    lines << tr("Note") + ": " + Shell::KeyNoteExcerpt(note);
+  }
+  return lines;
+}
+
 auto GpgKeyTableModel::table_tooltip_by_gpg_key(const QModelIndex & /*index*/,
                                                 const GpgKey *key) const
     -> QVariant {
   QStringList tooltip_lines;
 
   tooltip_lines << tr("ID") + ": " + key->ID();
+  if (!key->Name().isEmpty() &&
+      !Shell::KeyNickname(gpg_context_channel_, key).isEmpty()) {
+    // The list shows the nickname in its place.
+    tooltip_lines << tr("Name") + ": " + key->Name();
+  }
   tooltip_lines << tr("Algo") + ": " + key->Algo();
   tooltip_lines << tr("Usage") + ": " +
                        Shell::CapabilityLetters(Shell::KeyCapabilitiesOf(key));
@@ -266,6 +286,8 @@ auto GpgKeyTableModel::table_tooltip_by_gpg_key(const QModelIndex & /*index*/,
   tooltip_lines << tr("Comment") + ": " +
                        (key->Comment().isEmpty() ? "<" + tr("No Comment") + ">"
                                                  : key->Comment());
+
+  tooltip_lines << tooltip_note_lines(key);
 
   const auto s_keys = SubkeysOf(key);
   if (!s_keys.empty()) {
@@ -344,9 +366,14 @@ auto GpgKeyTableModel::data(const QModelIndex &index, int role) const
     switch (key->KeyType()) {
       case GpgAbstractKeyType::kGPG_KEY:
         return table_tooltip_by_gpg_key(index, dynamic_cast<GpgKey *>(key));
+      case GpgAbstractKeyType::kGPG_KEYGROUP: {
+        // Nothing to say about a group but the user's own words on it.
+        const auto note = tooltip_note_lines(key);
+        if (note.isEmpty()) return {};
+        return (QStringList{tr("ID") + ": " + key->ID()} + note).join("\n");
+      }
       case GpgAbstractKeyType::kNONE:
       case GpgAbstractKeyType::kGPG_SUBKEY:
-      case GpgAbstractKeyType::kGPG_KEYGROUP:
         return {};
     }
   }
@@ -371,6 +398,17 @@ auto GpgKeyTableModel::data(const QModelIndex &index, int role) const
   }
 
   return {};
+}
+
+void GpgKeyTableModel::RefreshNames() {
+  for (int row = 0; row < rowCount({}); ++row) {
+    auto nickname =
+        Shell::KeyNickname(gpg_context_channel_, cached_items_[row].Key());
+    if (nickname == nicknames_[row]) continue;
+    nicknames_[row] = std::move(nickname);
+    const auto at = index(row, kNAME_COLUMN, {});
+    emit dataChanged(at, at, {Qt::DisplayRole, Qt::ToolTipRole});
+  }
 }
 
 auto GpgKeyTableModel::headerData(int section, Qt::Orientation orientation,

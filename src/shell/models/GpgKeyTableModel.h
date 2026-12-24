@@ -352,9 +352,20 @@ class GF_SHELL_EXPORT GpgKeyTableModel : public QAbstractTableModel {
    */
   [[nodiscard]] auto GetGpgContextChannel() const -> int;
 
+  /**
+   * @brief Tell the views that the names may read differently: the user's
+   * nicknames, which are shown in their place, have changed. Only the rows
+   * whose nickname did are announced: each is sorted in anew.
+   */
+  void RefreshNames();
+
  private:
   QStringList column_headers_;
   int gpg_context_channel_;
+
+  /// The user's own note on @p key as tooltip lines; none without one.
+  [[nodiscard]] auto tooltip_note_lines(const GpgAbstractKey *key) const
+      -> QStringList;
 
   auto table_tooltip_by_gpg_key(const QModelIndex &index,
                                 const GpgKey *key) const -> QVariant;
@@ -375,6 +386,7 @@ class GF_SHELL_EXPORT GpgKeyTableModel : public QAbstractTableModel {
       -> QVariant;
 
   QList<GpgKeyTableItem> cached_items_;
+  QStringList nicknames_;  ///< per row, as last announced
   bool exclusive_check_ = false;
 
   /**

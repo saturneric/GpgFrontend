@@ -182,6 +182,10 @@ auto GpgSubKey::Convert2GpgKey() const -> QSharedPointer<GpgKey> {
   return SecureCreateSharedObject<GpgKey>(*km_ref_);
 }
 
+auto GpgSubKey::PrimaryFingerprint() const -> QString {
+  return km_ref_ != nullptr ? km_ref_->fpr : QString{};
+}
+
 auto GpgSubKey::Name() const -> QString {
   if (km_ref_ == nullptr || km_ref_->user_ids.empty()) return {};
   return km_ref_->user_ids.front().name;

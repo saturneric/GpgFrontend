@@ -401,6 +401,15 @@ class GF_SHELL_EXPORT GpgKeyTreeModel : public QAbstractItemModel {
    */
   auto GetKeyByIndex(QModelIndex) -> GpgAbstractKey *;
 
+  /**
+   * @brief Tell the views that the names may read differently: the user's
+   * nicknames, which are shown in their place, have changed. What is checked
+   * or expanded stays.
+   *
+   * @param parent the rows under it, and under those
+   */
+  void RefreshNames(const QModelIndex &parent = {});
+
  signals:
 
   /**

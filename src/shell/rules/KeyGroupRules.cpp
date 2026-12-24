@@ -31,6 +31,7 @@
 #include "core/function/openpgp/KeyCategoryRepository.h"
 #include "core/function/openpgp/KeyGroupRepository.h"
 #include "core/model/GpgAbstractKey.h"
+#include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Shell {
 
@@ -113,7 +114,8 @@ auto KeyGroupParentNames(int channel, const GpgAbstractKeyPtrList& keys)
 // translations stay.
 
 auto DescribeKeyGroupDeletion(const QString& name,
-                              const QStringList& parent_names) -> QString {
+                              const QStringList& parent_names, bool note)
+    -> QString {
   auto ret = QCoreApplication::translate(
                  "GpgFrontend::UI::KeyGroupMetadataRules",
                  "Delete the key group \"%1\"?\n\nThe group is removed. The "
@@ -124,6 +126,7 @@ auto DescribeKeyGroupDeletion(const QString& name,
       !parents.isEmpty()) {
     ret += "\n\n" + parents;
   }
+  if (note) ret += "\n\n" + DescribeNoteDeletion(true, false);
 
   return ret;
 }

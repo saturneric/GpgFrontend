@@ -28,6 +28,8 @@
 
 #include "shell/models/KeySearchMatcher.h"
 
+#include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/model/GpgKey.h"
 
 namespace GpgFrontend {
@@ -41,6 +43,18 @@ auto KeySearchUids(const GpgAbstractKey* key) -> QStringList {
     for (const auto& uid : k->UIDs()) uids << uid.GetUID();
   }
   return uids;
+}
+
+auto KeySearchNotes(int channel, const GpgAbstractKey* key) -> QStringList {
+  // A subkey's note is its key's.
+  if (key == nullptr || IsRetiredChannelHandle(channel) ||
+      (key->KeyType() != GpgAbstractKeyType::kGPG_KEY &&
+       key->KeyType() != GpgAbstractKeyType::kGPG_KEYGROUP)) {
+    return {};
+  }
+  const auto note =
+      KeyNoteRepository::GetInstance(channel).NoteOf(key->Fingerprint());
+  return note.isEmpty() ? QStringList{} : QStringList{note};
 }
 
 auto KeySearchNormalize(const QString& text) -> QString {

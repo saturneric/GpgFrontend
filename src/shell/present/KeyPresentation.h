@@ -39,6 +39,8 @@
 // its dates, what it can do, its fingerprint, what may be changed on it, what
 // deleting it means, and an error in plain words.
 
+class QTextDocument;
+
 namespace GpgFrontend::Shell {
 
 /**
@@ -238,20 +240,102 @@ auto GF_SHELL_EXPORT SubkeyPositions(const GpgKey& key,
     -> std::optional<QList<int>>;
 
 /**
+ * @brief The user's own name for @p key, or for the key a subkey is part of.
+ * None for a key group, which has a name of the user's already, nor on a
+ * channel no longer in use.
+ *
+ * It says nothing about whose key it is: where that is decided or checked, the
+ * key's own name stands beside it (KeyNameWithNickname()).
+ *
+ * @param channel the channel of the key's database; negative gives none
+ * @param key the key
+ * @return the nickname, or empty
+ */
+auto GF_SHELL_EXPORT KeyNickname(int channel, const GpgAbstractKey* key)
+    -> QString;
+
+/**
+ * @brief @p nickname to stand in one line with other text. One with
+ * right-to-left letters is isolated, or it would trade places with the name
+ * beside it.
+ */
+auto GF_SHELL_EXPORT NicknameInText(const QString& nickname) -> QString;
+
+/**
+ * @brief @p key's name with the user's nickname before it, "Bob (Robert
+ * Smith)"; its name alone without one. A key with no name is told by its
+ * email address, then by its ID, beside the nickname.
+ */
+auto GF_SHELL_EXPORT KeyNameWithNickname(int channel, const GpgAbstractKey* key)
+    -> QString;
+
+/**
+ * @brief "Name <email>" with the user's nickname before it, "Bob (Robert Smith
+ * <r.smith@example.org>)", for a sentence about a key a list shows by its
+ * nickname. By its ID where it has neither name nor address.
+ */
+auto GF_SHELL_EXPORT KeyLabelWithNickname(int channel,
+                                          const GpgAbstractKey* key) -> QString;
+
+/// The word a nickname is shown under: "Nickname".
+auto GF_SHELL_EXPORT KeyNicknameTitle() -> QString;
+
+/**
  * @brief What deleting one entry means.
  */
 struct GF_SHELL_EXPORT KeyDeletionFacts {
-  QString label;        ///< "Name <email>", as the user knows the key
+  QString label;        ///< "Name <email>", with the nickname lists show
   bool secret = false;  ///< its secret key is here and goes with it
   bool group = false;   ///< a key group: its keys stay
+  bool note = false;    ///< the user's note on it goes with it
 };
 
 /**
  * @brief The facts of each of @p keys; every entry, whatever its state, so
  * the confirmation lists all that will go.
+ *
+ * @param keys the entries to delete
+ * @param channel the channel of their database, for the user's nicknames and
+ * to tell which carry a note; negative leaves both out
  */
-auto GF_SHELL_EXPORT KeyDeletionFactsOf(const GpgAbstractKeyPtrList& keys)
+auto GF_SHELL_EXPORT KeyDeletionFactsOf(const GpgAbstractKeyPtrList& keys,
+                                        int channel = -1)
     -> QList<KeyDeletionFacts>;
+
+/**
+ * @brief What a deletion confirmation says of the user's notes going with it.
+ *
+ * @param on_group whether what is deleted is a key group (nothing but groups)
+ * @param several whether more than one entry is deleted
+ */
+auto GF_SHELL_EXPORT DescribeNoteDeletion(bool on_group, bool several)
+    -> QString;
+
+/**
+ * @brief The start of the user's note on a key, for a tooltip: at most three
+ * lines, short, and marked with an ellipsis when there is more.
+ */
+auto GF_SHELL_EXPORT KeyNoteExcerpt(const QString& note) -> QString;
+
+/**
+ * @brief The note in an editor's @p document, every character as typed:
+ * QTextDocument's own plain text makes a non-breaking space a common one.
+ */
+auto GF_SHELL_EXPORT KeyNoteTextOf(const QTextDocument& document) -> QString;
+
+/**
+ * @brief Cut a note being written to @p limit characters. What goes is the end
+ * of what was put in last, whole characters only; the text that was there
+ * before stays. One step with that insertion for undo, which would otherwise
+ * bring back a text to be cut again.
+ *
+ * @param document the editor's document
+ * @param inserted_end where the last inserted text ends
+ * @param limit the most characters it may have
+ * @return whether anything had to be cut
+ */
+auto GF_SHELL_EXPORT CutKeyNoteToLimit(QTextDocument& document,
+                                       int inserted_end, int limit) -> bool;
 
 /**
  * @brief A deletion confirmation in words, plain text throughout.

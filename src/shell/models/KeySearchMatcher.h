@@ -41,6 +41,16 @@ namespace GpgFrontend {
 auto GF_SHELL_EXPORT KeySearchUids(const GpgAbstractKey* key) -> QStringList;
 
 /**
+ * @brief The user's own note on @p key, a key or a key group, for the search
+ * box to find it by. None for a subkey, nor on a channel no longer in use.
+ * Both interfaces' searches add these.
+ *
+ * @param channel the channel of the key's database
+ */
+auto GF_SHELL_EXPORT KeySearchNotes(int channel, const GpgAbstractKey* key)
+    -> QStringList;
+
+/**
  * @brief Reduce a fingerprint or a fingerprint-shaped query to its bare hex.
  *
  * Fingerprints get copied around in whatever grouping the tool that printed

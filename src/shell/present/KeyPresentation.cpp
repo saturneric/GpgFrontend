@@ -28,6 +28,8 @@
 
 #include "shell/present/KeyPresentation.h"
 
+#include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/KeyNoteRepository.h"
 #include "core/function/openpgp/helper/OpSupport.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/function/openpgp/support/KeyImportExportOpSupport.h"
@@ -38,6 +40,7 @@
 #include "core/model/GpgSubKey.h"
 #include "core/model/GpgUID.h"
 #include "core/utils/GpgUtils.h"
+#include "shell/models/KeySearchMatcher.h"
 
 namespace GpgFrontend::Shell {
 
@@ -269,19 +272,152 @@ auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {
   return {};
 }
 
-auto KeyDeletionFactsOf(const GpgAbstractKeyPtrList& keys)
+auto KeyNickname(int channel, const GpgAbstractKey* key) -> QString {
+  if (key == nullptr || channel < 0 || IsRetiredChannelHandle(channel)) {
+    return {};
+  }
+  QString fingerprint;
+  if (key->KeyType() == GpgAbstractKeyType::kGPG_KEY) {
+    fingerprint = key->Fingerprint();
+  } else if (const auto* part = dynamic_cast<const GpgSubKey*>(key);
+             part != nullptr) {
+    fingerprint = part->PrimaryFingerprint();
+  }
+  if (fingerprint.isEmpty()) return {};
+  return KeyNoteRepository::GetInstance(channel).NicknameOf(fingerprint);
+}
+
+auto NicknameInText(const QString& nickname) -> QString {
+  const auto turns =
+      std::any_of(nickname.cbegin(), nickname.cend(), [](QChar c) {
+        return c.direction() == QChar::DirR || c.direction() == QChar::DirAL;
+      });
+  return turns ? QChar(0x2068) + nickname + QChar(0x2069) : nickname;
+}
+
+auto KeyNameWithNickname(int channel, const GpgAbstractKey* key) -> QString {
+  if (key == nullptr) return {};
+  const auto nickname = KeyNickname(channel, key);
+  if (nickname.isEmpty()) return key->Name();
+
+  auto own = key->Name();
+  if (own.isEmpty()) own = key->Email();
+  if (own.isEmpty()) own = key->ID();
+  // In one step: a nickname may hold what a second arg() would fill in.
+  return QStringLiteral("%1 (%2)").arg(NicknameInText(nickname), own);
+}
+
+auto KeyLabelWithNickname(int channel, const GpgAbstractKey* key) -> QString {
+  if (key == nullptr) return {};
+  auto label = Label(*key);
+  if (label.isEmpty()) label = key->ID();
+  const auto nickname = KeyNickname(channel, key);
+  return nickname.isEmpty()
+             ? label
+             : QStringLiteral("%1 (%2)").arg(NicknameInText(nickname), label);
+}
+
+auto KeyNicknameTitle() -> QString {
+  return QCoreApplication::translate("GpgFrontend::Shell::KeyPresentation",
+                                     "Nickname");
+}
+
+auto KeyDeletionFactsOf(const GpgAbstractKeyPtrList& keys, int channel)
     -> QList<KeyDeletionFacts> {
   QList<KeyDeletionFacts> facts;
   for (const auto& key : keys) {
     if (key == nullptr) continue;
     KeyDeletionFacts entry;
-    entry.label = Label(*key);
-    if (entry.label.isEmpty()) entry.label = key->ID();
+    entry.label = KeyLabelWithNickname(channel, key.get());
     entry.group = key->KeyType() == GpgAbstractKeyType::kGPG_KEYGROUP;
     entry.secret = !entry.group && key->IsPrivateKey();
+    entry.note = channel >= 0 && !KeySearchNotes(channel, key.get()).isEmpty();
     facts << entry;
   }
   return facts;
+}
+
+auto KeyNoteExcerpt(const QString& note) -> QString {
+  constexpr int kLines = 3;
+  constexpr int kLength = 200;
+
+  const auto text = note.trimmed();
+  auto excerpt = text.section(u'\n', 0, kLines - 1);
+  if (excerpt.size() > kLength) {
+    // Not between the two halves of one character.
+    excerpt.truncate(excerpt.at(kLength - 1).isHighSurrogate() ? kLength - 1
+                                                               : kLength);
+  }
+  if (excerpt.size() < text.size()) excerpt = excerpt.trimmed() + u'\u2026';
+
+  // Folded where a line may break: a plain tooltip is as wide as its longest
+  // line, which would run off the screen.
+  constexpr int kWidth = 80;
+  QTextBoundaryFinder breaks(QTextBoundaryFinder::Line, excerpt);
+  QString folded;
+  qsizetype line = 0;
+  qsizetype last = 0;
+  for (auto at = breaks.toNextBoundary(); at >= 0;
+       at = breaks.toNextBoundary()) {
+    if (at - line > kWidth && last > line) {
+      folded += u'\n';
+      line = last;
+    }
+    const auto piece = QStringView(excerpt).mid(last, at - last);
+    folded += piece;
+    last = at;
+    if (piece.endsWith(u'\n')) line = at;
+  }
+  return folded;
+}
+
+auto KeyNoteTextOf(const QTextDocument& document) -> QString {
+  auto text = document.toRawText();
+  for (auto& c : text) {
+    // What a document ends its lines with: between paragraphs, within one,
+    // and around a frame.
+    if (c == QChar::ParagraphSeparator || c == QChar::LineSeparator ||
+        c == QChar(0xfdd0) || c == QChar(0xfdd1)) {
+      c = u'\n';
+    }
+  }
+  return text;
+}
+
+auto CutKeyNoteToLimit(QTextDocument& document, int inserted_end, int limit)
+    -> bool {
+  // The document counts the end of its last paragraph too.
+  if (document.characterCount() - 1 <= limit) return false;
+
+  auto text = KeyNoteTextOf(document);
+  const auto over = text.size() - limit;
+  const auto end = std::clamp<qsizetype>(inserted_end, over, text.size());
+  // Not between the two halves of one character.
+  auto begin = end - over;
+  if (begin > 0 && text.at(begin).isLowSurrogate()) --begin;
+  text.remove(begin, end - begin);
+
+  // Taken back and put in again as what fits. Removing the rest would be a
+  // step of its own, and undoing that brings back a text to be cut again.
+  document.undo();
+  const auto before = KeyNoteTextOf(document);
+  const auto shorter = std::min(before.size(), text.size());
+  qsizetype head = 0;
+  while (head < shorter && before.at(head) == text.at(head)) ++head;
+  qsizetype tail = 0;
+  while (tail < shorter - head && before.at(before.size() - 1 - tail) ==
+                                      text.at(text.size() - 1 - tail)) {
+    ++tail;
+  }
+
+  QTextCursor cursor(&document);
+  cursor.beginEditBlock();
+  cursor.setPosition(static_cast<int>(head));
+  cursor.setPosition(static_cast<int>(before.size() - tail),
+                     QTextCursor::KeepAnchor);
+  cursor.insertText(text.mid(head, text.size() - tail - head));
+  cursor.endEditBlock();
+  return true;
 }
 
 auto DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
@@ -292,10 +428,12 @@ auto DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
   const auto count = static_cast<int>(entries.size());
   int secrets = 0;
   int groups = 0;
+  int notes = 0;
   for (const auto& entry : entries) {
     text.keys << entry.label;
     if (entry.secret) ++secrets;
     if (entry.group) ++groups;
+    if (entry.note) ++notes;
   }
   text.removes_secret = secrets > 0;
 
@@ -342,7 +480,29 @@ auto DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
         "You will no longer be able to encrypt to these keys or check "
         "their signatures until you import them again.");
   }
+
+  if (notes > 0) {
+    text.consequence +=
+        u"\n\n"_s + DescribeNoteDeletion(groups == count, count > 1);
+  }
   return text;
+}
+
+auto DescribeNoteDeletion(bool on_group, bool several) -> QString {
+  if (on_group) {
+    return several ? QCoreApplication::translate(
+                         "GpgFrontend::Shell::KeyPresentation",
+                         "Your notes on these groups are deleted too.")
+                   : QCoreApplication::translate(
+                         "GpgFrontend::Shell::KeyPresentation",
+                         "Your note on this group is deleted too.");
+  }
+  return several ? QCoreApplication::translate(
+                       "GpgFrontend::Shell::KeyPresentation",
+                       "Your notes on these keys are deleted too.")
+                 : QCoreApplication::translate(
+                       "GpgFrontend::Shell::KeyPresentation",
+                       "Your note on this key is deleted too.");
 }
 
 auto FailureKindOf(const GFError& err) -> QString {

@@ -856,7 +856,8 @@ void KeyMgmt::delete_keys_with_warning(const GpgAbstractKeyPtrList& keys) {
 
   // Every key that goes is listed, whatever its state, and a secret key going
   // with it is said plainly, as the phone says it.
-  const auto text = Shell::DescribeKeyDeletion(Shell::KeyDeletionFactsOf(keys));
+  const auto text =
+      Shell::DescribeKeyDeletion(Shell::KeyDeletionFactsOf(keys, channel));
   // A key group deleted here leaves the groups holding it, as in the group
   // dialog, which says so.
   auto consequence = text.consequence;

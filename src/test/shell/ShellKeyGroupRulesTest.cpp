@@ -103,6 +103,13 @@ TEST(ShellKeyGroupRulesTest, DeletionPromptListsEveryParentGroup) {
   EXPECT_TRUE(text.contains("Release"));
 }
 
+TEST(ShellKeyGroupRulesTest, DeletionPromptSaysTheNoteGoesToo) {
+  EXPECT_FALSE(
+      Shell::DescribeKeyGroupDeletion("Team Alpha", {}).contains("note"));
+  EXPECT_TRUE(Shell::DescribeKeyGroupDeletion("Team Alpha", {"Ops"}, true)
+                  .endsWith("Your note on this group is deleted too."));
+}
+
 TEST(ShellKeyGroupRulesTest, DeletionPromptDoesNotEscapeTheName) {
   // The caller shows this as plain text; escaping here would double up.
   const auto text = Shell::DescribeKeyGroupDeletion("a<b>c", {});

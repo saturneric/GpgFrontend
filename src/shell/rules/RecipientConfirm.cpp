@@ -73,7 +73,8 @@ auto BuildRecipientConfirmHtml(int channel, const GpgAbstractKeyPtrList& keys,
                 "<td style='padding:3px 0; white-space:nowrap;' "
                 "valign='middle'><code>%4</code></td>"
                 "</tr>")
-                .arg(key->Name().toHtmlEscaped(), muted_style, detail, id);
+                .arg(KeyNameWithNickname(channel, key.get()).toHtmlEscaped(),
+                     muted_style, detail, id);
   }
 
   return QString("<table cellspacing='0' cellpadding='0'>%1</table>").arg(rows);

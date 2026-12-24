@@ -188,6 +188,14 @@ class GF_CORE_EXPORT GpgSubKey : public GpgAbstractKey {
    */
   [[nodiscard]] auto Convert2GpgKey() const -> QSharedPointer<GpgKey>;
 
+  /**
+   * @brief The fingerprint of the key this is a part of, without making that
+   * key as Convert2GpgKey() does.
+   *
+   * @return QString
+   */
+  [[nodiscard]] auto PrimaryFingerprint() const -> QString;
+
  private:
   QSharedPointer<GFKeyMetadata> km_ref_;
   QSharedPointer<GFSubKeyMetadata> skm_ref_;
