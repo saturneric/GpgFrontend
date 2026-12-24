@@ -40,6 +40,7 @@ set(GPGFRONTEND_SUPPORTED_LOCALES
   ru_RU
   pl_PL
   tr_TR
+  id_ID
   CACHE INTERNAL "UI locales supported by GpgFrontend and its modules")
 
 # gpgfrontend_collect_ts_files(<out_var> <base_name> <ts_dir>)
