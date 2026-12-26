@@ -132,6 +132,10 @@ auto GenerateSubKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     LOG_D() << "hybrid subkey algo: " << algo;
   }
 
+  // A bare curve name is ECDH for a subkey, whatever the flags ask for: GnuPG
+  // then refuses one that signs or authenticates ("Wrong key usage").
+  if (params->GetAlgo().Type() == u"ECDSA"_s) algo += u"/ecdsa"_s;
+
   const auto expires_from_now = ExpiresFromNow(*params);
   if (!expires_from_now) {
     data_object->Swap({GpgGenerateKeyResult{}});

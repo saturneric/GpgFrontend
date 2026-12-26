@@ -72,6 +72,8 @@
 #include "core/utils/RustUtils.h"
 #include "shell/result_analyse/GpgDecryptResultAnalyse.h"
 #include "shell/result_analyse/GpgVerifyResultAnalyse.h"
+#include "shell/rules/KeyAlgoNames.h"
+#include "shell/rules/KeyGenProfile.h"
 
 namespace GpgFrontend::Test {
 
@@ -161,6 +163,81 @@ TEST_P(GpgCoreEngineTest, GenerateSubkey) {
       GpgKeyRepository::GetInstance(Channel()).GetKeyPtr(key->Fingerprint());
   ASSERT_TRUE(reloaded != nullptr);
   EXPECT_EQ(reloaded->SubKeys().size(), original_size + 1);
+
+  DeleteKey(key);
+}
+
+// A NIST P-384 key, the default, gets the subkeys Add Subkey suggests, on its
+// own curve: the engine makes them, each for its one job. GnuPG takes a bare
+// curve name as ECDH, and refused those that sign or authenticate.
+TEST_P(GpgCoreEngineTest, AP384KeyGetsTheSuggestedSubkeys) {
+  const auto [found, p384] = KeyGenerateInfo::SearchPrimaryKeyAlgo("nistp384");
+  ASSERT_TRUE(found);
+  auto p_info = QSharedPointer<KeyGenerateInfo>::create();
+  p_info->SetName("engine_test_p384");
+  p_info->SetEmail("engine_test@gpgfrontend.bktus.com");
+  p_info->SetAlgo(p384);
+  p_info->SetNonExpired(true);
+  p_info->SetNonPassPhrase(true);
+  auto [gen_err, gen_object] =
+      KeyGenerationOperation::GetInstance(Channel()).GenerateKeySync(p_info);
+  ASSERT_TRUE(gen_err.Ok());
+  const auto fpr = ExtractParams<GpgGenerateKeyResult>(gen_object, 0)
+                       .GetFingerprint()
+                       .toUpper();
+
+  auto& keys = GpgKeyRepository::GetInstance(Channel());
+  keys.FlushKeyCache();
+  auto key = keys.GetKeyPtr(fpr);
+  ASSERT_TRUE(key != nullptr);
+  for (const auto purpose : {SubkeyPurpose::kEncrypt, SubkeyPurpose::kSign,
+                             SubkeyPurpose::kAuthenticate}) {
+    const auto name = SubkeyPurposeName(purpose).toStdString();
+    const auto algo = SuggestSubkeyAlgo(
+        purpose, NormalizeKeyAlgoId(key->Algo()),
+        KeyGenerationOperation::GetSupportedSubkeyAlgo(Channel(), *key));
+    ASSERT_EQ(algo.Id(), "nistp384") << name;
+
+    QSet<QString> known;
+    for (const auto& sub : key->SubKeys()) known.insert(sub.Fingerprint());
+
+    auto info = QSharedPointer<KeyGenerateInfo>::create(true);
+    ApplySubkeyPurpose(*info, purpose, algo, Channel());
+    info->SetNonExpired(true);
+    info->SetNonPassPhrase(true);
+    auto [err, data_object] =
+        KeyGenerationOperation::GetInstance(Channel()).GenerateSubkeySync(key,
+                                                                          info);
+    ASSERT_TRUE(err.Ok()) << name;
+
+    keys.FlushKeyCache();
+    key = keys.GetKeyPtr(fpr);
+    ASSERT_TRUE(key != nullptr) << name;
+
+    int added = 0;
+    for (const auto& sub : key->SubKeys()) {
+      if (known.contains(sub.Fingerprint())) continue;
+      ++added;
+      EXPECT_EQ(NormalizeKeyAlgoId(sub.Algo()), "nistp384") << name;
+      EXPECT_EQ(sub.IsHasEncrCap(), purpose == SubkeyPurpose::kEncrypt) << name;
+      EXPECT_EQ(sub.IsHasSignCap(), purpose == SubkeyPurpose::kSign) << name;
+      EXPECT_EQ(sub.IsHasAuthCap(), purpose == SubkeyPurpose::kAuthenticate)
+          << name;
+    }
+    EXPECT_EQ(added, 1) << name;
+  }
+
+  // And the key does its work with them.
+  auto plain = GFBuffer(QString("to a key with new subkeys"));
+  auto [err, data_object] =
+      MessageCryptoOperation::GetInstance(Channel()).EncryptSync({key}, plain,
+                                                                 true);
+  ASSERT_TRUE(err.Ok());
+  auto [dec_err, dec_object] =
+      MessageCryptoOperation::GetInstance(Channel()).DecryptSync(
+          ExtractParams<GFBuffer>(data_object, 1));
+  ASSERT_TRUE(dec_err.Ok());
+  EXPECT_EQ(ExtractParams<GFBuffer>(dec_object, 1), plain);
 
   DeleteKey(key);
 }
