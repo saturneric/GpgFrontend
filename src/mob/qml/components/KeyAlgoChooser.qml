@@ -23,7 +23,7 @@ ColumnLayout {
     property bool showUsage: true
     property bool showValidity: true
 
-    property var algo: algos.length > 0 ? ({"id": algos[0].id, "type": algos[0].type}) : ({})
+    property var algo: startOf(algos)
     property var pair: ({})
     property string validity: "2y"
     property var usage: ({})
@@ -42,6 +42,19 @@ ColumnLayout {
                                      && !usageMissing
     readonly property var choices: ({"algo": algo, "pair": pair, "usage": usage,
                                      "validity": validity})
+
+    // What is said about the algorithm chosen: a 256-bit curve's warning.
+    readonly property string warning: {
+        const at = indexIn(algos, algo)
+        return at >= 0 ? (algos[at].warning || "") : ""
+    }
+
+    // Where a list nothing was chosen from starts: at the first algorithm
+    // there is no warning about, else the first.
+    function startOf(list) {
+        const first = list.find(a => !a.warning) || list[0]
+        return first ? {"id": first.id, "type": first.type} : ({})
+    }
 
     // Choose @p ref ({id, type}), with its own defaults for what follows.
     function choose(ref) {
@@ -68,7 +81,7 @@ ColumnLayout {
 
     Component.onCompleted: if (algo.id) choose(algo)
     onAlgosChanged: if (indexIn(algos, algo) < 0 && algos.length > 0)
-                        choose({"id": algos[0].id, "type": algos[0].type})
+                        choose(startOf(algos))
 
     spacing: 4
 
@@ -92,6 +105,17 @@ ColumnLayout {
         onActivated: index => chooser.choose({"id": chooser.algos[index].id,
                                              "type": chooser.algos[index].type})
         Accessible.name: qsTr("Algorithm")
+    }
+
+    // Said, never refused, as the generation sheet says it of a profile.
+    Label {
+        objectName: "algoCurveWarning"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        color: Theme.warning
+        font.pixelSize: Theme.labelSize
+        text: chooser.warning
+        visible: text.length > 0
     }
 
     Caption {

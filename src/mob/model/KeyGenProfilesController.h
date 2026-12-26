@@ -113,6 +113,11 @@ class KeyGenProfilesController : public QObject {
   [[nodiscard]] Q_INVOKABLE QVariantMap
   suggestSubkey(const QVariantMap& primary, const QString& purpose) const;
 
+  /// suggestSubkey() for a key there is already, @p fingerprint, among what
+  /// can be made under it; empty for a key not found.
+  [[nodiscard]] Q_INVOKABLE QVariantMap
+  suggestSubkeyFor(const QString& fingerprint, const QString& purpose) const;
+
   /// A made-up user id for a key nobody needs to recognise, from the
   /// pattern kept with the key generation settings (the desktop's "Fill In
   /// Anonymously"): {name, email, comment}.

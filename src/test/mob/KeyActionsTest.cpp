@@ -32,6 +32,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <chrono>
@@ -820,6 +822,15 @@ TEST_F(KeyActionsTest, SubkeysAreAddedReDatedRevokedAndDeleted) {
     EXPECT_TRUE(
         profiles.subkeyPurposesFor("0000000000000000000000000000000000000000")
             .isEmpty());
+    // And the algorithm Expert Mode starts from: this key's own curve.
+    for (const auto& purpose : purposes) {
+      const auto algo = profiles.suggestSubkeyFor(fpr, purpose);
+      EXPECT_EQ(algo.value("id"), "nistp384") << purpose.toStdString();
+    }
+    EXPECT_TRUE(profiles
+                    .suggestSubkeyFor(
+                        "0000000000000000000000000000000000000000", "encrypt")
+                    .isEmpty());
   });
   // The subkey with @p fingerprint, as the key now lists it. The new one is
   // found by its fingerprint: where the engine puts it among the others is
@@ -1052,11 +1063,62 @@ TEST_F(KeyActionsTest, AnAlgorithmDecidesWhatItsKeyMayBeUsedFor) {
 
     EXPECT_EQ(profiles.suggestSubkey(ed25519, "encrypt").value("id"),
               "cv25519");
+    // A 256-bit curve says so in the list; a larger one does not.
+    for (const auto& a : profiles.SubkeyAlgos()) {
+      const auto algo = a.toMap();
+      const auto id = algo.value("id").toString();
+      if (id == "cv25519" || id == "nistp256") {
+        EXPECT_FALSE(algo.value("warning").toString().isEmpty())
+            << id.toStdString();
+      } else if (id == "nistp384" || id == "rsa3072") {
+        EXPECT_TRUE(algo.value("warning").toString().isEmpty())
+            << id.toStdString();
+      }
+    }
     EXPECT_FALSE(profiles.PrimaryAlgos().isEmpty());
     EXPECT_FALSE(profiles.SubkeyAlgos().isEmpty());
     // Not a hybrid: nothing to pair with.
     EXPECT_TRUE(profiles.pairings(ed25519).isEmpty());
   });
+}
+
+// The subkey sheet's Expert Mode opens on what the purpose picks for this
+// key, for that one job, not on the first algorithm in the list.
+TEST_F(KeyActionsTest, AnExpertSubkeyStartsFromThePurpose) {
+  const auto before = LoadKeyGenSettings();
+  const auto made = Act([](auto* a) {
+    a->generate("Ida Sheet", "ida.sheet@mobile.example.invalid", 0, false);
+  });
+  ASSERT_TRUE(made.succeeded);
+  const auto fpr = made.detail.value("fingerprint").toString();
+
+  RunOnMainThread([&]() {
+    QQmlEngine engine;
+    QQmlComponent type(&engine, "GpgFrontend.Mobile", "AddSubkeySheet");
+    std::unique_ptr<QObject> sheet(
+        type.createWithInitialProperties({{"fingerprint", fpr}}));
+    ASSERT_NE(sheet, nullptr) << type.errorString().toStdString();
+    auto* expert = sheet->findChild<QObject*>("addSubkeyExpert");
+    auto* chooser = sheet->findChild<QObject*>("addSubkeyChooser");
+    ASSERT_NE(expert, nullptr);
+    ASSERT_NE(chooser, nullptr);
+
+    sheet->setProperty("purpose", "sign");
+    expert->setProperty("checked", true);
+    QMetaObject::invokeMethod(expert, "toggled");
+
+    const auto algo = chooser->property("algo").toMap();
+    EXPECT_EQ(algo.value("id"), "nistp384");
+    EXPECT_EQ(algo.value("type"), "ECDSA");
+    const auto usage = chooser->property("usage").toMap();
+    EXPECT_FALSE(usage.value("encrypt").toBool());
+    EXPECT_TRUE(usage.value("sign").toBool());
+    EXPECT_FALSE(usage.value("authenticate").toBool());
+    EXPECT_TRUE(chooser->property("complete").toBool());
+    EXPECT_TRUE(chooser->property("warning").toString().isEmpty());
+  });
+  StoreKeyGenSettings(before);
+  EXPECT_TRUE(Act([&fpr](auto* a) { a->remove(fpr); }).succeeded);
 }
 
 TEST_F(KeyActionsTest, AnExpertKeyIsMadeOfWhatWasChosen) {

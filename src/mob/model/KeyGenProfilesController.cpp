@@ -55,6 +55,9 @@ auto Describe(const KeyAlgo& algo) -> QVariantMap {
       {QStringLiteral("canEncrypt"), algo.CanEncrypt()},
       {QStringLiteral("canSign"), algo.CanSign()},
       {QStringLiteral("canAuthenticate"), algo.CanAuth()},
+      // A 256-bit curve may be weaker than thought; empty for any other.
+      {QStringLiteral("warning"),
+       KeyAlgoNeedsCurveWarning(algo) ? Curve256Warning() : QString()},
   };
 }
 
@@ -244,6 +247,21 @@ auto KeyGenProfilesController::suggestSubkey(const QVariantMap& primary,
       ParseSubkeyPurpose(purpose).value_or(SubkeyPurpose::kEncrypt),
       primary.value(QStringLiteral("id")).toString(),
       KeyGenerateInfo::GetSupportedSubkeyAlgo(Channel()));
+  if (algo == KeyGenerateInfo::kNoneAlgo) return {};
+  return AlgoRef(algo.Id(), algo.Type());
+}
+
+auto KeyGenProfilesController::suggestSubkeyFor(const QString& fingerprint,
+                                                const QString& purpose) const
+    -> QVariantMap {
+  const auto channel = Channel();
+  const auto key = qSharedPointerDynamicCast<GpgKey>(
+      GpgKeyRepository::GetInstance(channel).GetKeyPtr(fingerprint.toUpper()));
+  if (key == nullptr) return {};
+  const auto algo = SuggestSubkeyAlgo(
+      ParseSubkeyPurpose(purpose).value_or(SubkeyPurpose::kEncrypt),
+      NormalizeKeyAlgoId(key->Algo()),
+      KeyGenerationOperation::GetSupportedSubkeyAlgo(channel, *key));
   if (algo == KeyGenerateInfo::kNoneAlgo) return {};
   return AlgoRef(algo.Id(), algo.Type());
 }

@@ -48,9 +48,21 @@ BottomSheet {
         // As it was last time, here or on the desktop. With no purpose to
         // offer, the choice is the person's: shown, this time only.
         expert.checked = profileStore.expertMode || purposes.length === 0
+        if (expert.checked) suggest()
         problem = ""
         retry = false
         open()
+    }
+
+    // Expert Mode starts from the purpose chosen: the algorithm it picks,
+    // for that one job, as the desktop's subkey dialog does.
+    function suggest() {
+        const ref = fingerprint.length > 0
+                    ? profileStore.suggestSubkeyFor(fingerprint, purpose) : ({})
+        if (ref.id === undefined) return
+        chooser.choose(ref)
+        chooser.usage = {"encrypt": purpose === "encrypt", "sign": purpose === "sign",
+                         "authenticate": purpose === "authenticate"}
     }
 
     // A choice changed: what went wrong with the last one no longer applies.
@@ -92,6 +104,7 @@ BottomSheet {
         text: qsTr("Expert mode")
         onToggled: {
             profileStore.expertMode = checked
+            if (checked) sheet.suggest()
             sheet.changed()
         }
     }

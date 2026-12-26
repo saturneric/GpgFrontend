@@ -273,6 +273,18 @@ TEST(QmlRegistrationTest, ExpertChoicesComeFromTheEngine) {
     std::unique_ptr<QObject> editor(
         editor_type.createWithInitialProperties({{"index", -1}}));
     ASSERT_NE(editor, nullptr) << editor_type.errorString().toStdString();
+    // Nothing chosen yet: the list starts above the 256-bit curves. One of
+    // them, chosen, is warned about.
+    auto* start = find(editor.get(), "profilePrimary");
+    ASSERT_NE(start, nullptr);
+    EXPECT_TRUE(start->property("complete").toBool());
+    EXPECT_TRUE(start->property("warning").toString().isEmpty())
+        << start->property("algo").toMap().value("id").toString().toStdString();
+    const auto started = start->property("algo");
+    start->setProperty("algo",
+                       QVariantMap{{"id", "ed25519"}, {"type", "EdDSA"}});
+    EXPECT_FALSE(start->property("warning").toString().isEmpty());
+    start->setProperty("algo", started);
     find(editor.get(), "profileName")->setProperty("text", "QML Test Profile");
     QSignalSpy saved(editor.get(), SIGNAL(saved()));
     QMetaObject::invokeMethod(editor.get(), "save");
