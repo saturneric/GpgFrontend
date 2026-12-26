@@ -435,7 +435,8 @@ enum class SubkeyPurpose {
  * The primary key's own family when it has one for the purpose: an Ed25519
  * key gets an X25519 encryption subkey and an Ed25519 signing one, an RSA key
  * an RSA subkey of the same length, a post-quantum key a post-quantum one.
- * Otherwise the first algorithm on offer that can do the job.
+ * Otherwise NIST P-384, as new keys are, or else the first algorithm on offer
+ * that can do the job.
  *
  * @param purpose what the subkey is for
  * @param primary the primary key's algorithm id ("ed25519", "rsa3072")

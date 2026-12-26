@@ -1061,11 +1061,35 @@ TEST(KeyGenerateHelperTest, ASubkeyFollowsThePrimaryKeysFamily) {
 
   // A curve keeps its id for both jobs; the job decides the type.
   const auto nist_encrypt =
-      SuggestSubkeyAlgo(SubkeyPurpose::kEncrypt, u"nistp256"_s, subkeys);
-  EXPECT_EQ(nist_encrypt.Id(), u"nistp256"_s);
+      SuggestSubkeyAlgo(SubkeyPurpose::kEncrypt, u"nistp384"_s, subkeys);
+  EXPECT_EQ(nist_encrypt.Id(), u"nistp384"_s);
   EXPECT_TRUE(nist_encrypt.CanEncrypt());
-  EXPECT_TRUE(SuggestSubkeyAlgo(SubkeyPurpose::kSign, u"nistp256"_s, subkeys)
+  EXPECT_TRUE(SuggestSubkeyAlgo(SubkeyPurpose::kSign, u"nistp384"_s, subkeys)
                   .CanSign());
+}
+
+TEST(KeyGenerateHelperTest, AFamilyWithNothingOnOfferIsNotA256BitCurve) {
+  // As GnuPG offers them: an Ed448 primary key, but no Ed448 subkey. The
+  // first algorithm listed would be Brainpool P-256.
+  auto no_ed448 = SubkeyAlgos();
+  no_ed448.removeIf([](const KeyAlgo& a) { return a.Id() == u"ed448"_s; });
+  EXPECT_EQ(SuggestSubkeyAlgo(SubkeyPurpose::kSign, u"ed448"_s, no_ed448).Id(),
+            u"nistp384"_s);
+
+  // As rPGP offers them: no RSA below 3072 bits, no ElGamal.
+  auto no_short_rsa = SubkeyAlgos();
+  no_short_rsa.removeIf([](const KeyAlgo& a) {
+    return a.Type() == u"ELG-E"_s ||
+           (a.Type() == u"RSA"_s && a.KeyLength() < 3072);
+  });
+  EXPECT_EQ(
+      SuggestSubkeyAlgo(SubkeyPurpose::kEncrypt, u"rsa2048"_s, no_short_rsa)
+          .Id(),
+      u"nistp384"_s);
+  EXPECT_EQ(
+      SuggestSubkeyAlgo(SubkeyPurpose::kEncrypt, u"dsa2048"_s, no_short_rsa)
+          .Id(),
+      u"nistp384"_s);
 }
 
 TEST(KeyGenerateHelperTest, ASubkeyFallsBackToAnythingThatDoesTheJob) {

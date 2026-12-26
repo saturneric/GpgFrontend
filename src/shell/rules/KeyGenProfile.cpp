@@ -764,6 +764,9 @@ auto SuggestSubkeyAlgo(SubkeyPurpose purpose, const QString& primary,
     // RSA and the named curves: the same id does both jobs.
     family << primary;
   }
+  // Where the family has nothing on offer: what new keys are made of, not the
+  // first algorithm listed, which is on a 256-bit curve.
+  family << u"nistp384"_s;
 
   for (const auto& id : family) {
     for (const auto& algo : supported) {
