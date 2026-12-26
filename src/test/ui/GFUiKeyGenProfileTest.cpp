@@ -330,6 +330,22 @@ TEST(KeyGenerateHelperTest, AlgorithmListsNameEachEntryOnce) {
   EXPECT_FALSE(labels.contains(u"RSA (RSA)"_s));
 }
 
+TEST(KeyGenerateHelperTest, AFamilyStartsAboveThe256BitCurves) {
+  const auto start = [](const QString& name, const QString& type,
+                        const QList<KeyAlgo>& algos) {
+    const auto [found, algo] = UI::GetAlgoByNameType(name, type, algos);
+    return found ? algo.Id() : QString();
+  };
+
+  EXPECT_EQ(start(u"NIST"_s, u"ECDH"_s, SubkeyAlgos()), u"nistp384"_s);
+  EXPECT_EQ(start(u"NIST"_s, u"ECDSA"_s, PrimaryAlgos()), u"nistp384"_s);
+  EXPECT_EQ(start(u"BrainPooL"_s, u"ECDH"_s, SubkeyAlgos()),
+            u"brainpoolp384r1"_s);
+  // Nothing larger under the name: it can still be chosen.
+  EXPECT_EQ(start(u"CV25519"_s, u"ECDH"_s, SubkeyAlgos()), u"cv25519"_s);
+  EXPECT_TRUE(start(u"NIST"_s, u"RSA"_s, SubkeyAlgos()).isEmpty());
+}
+
 // "Custom date" starts where the list was, never at its minimum (which made
 // a one-day key); after "never" there is no date, and two years is offered.
 TEST(KeyGenerateSummaryTest, ACustomExpiryStartsWhereTheListWas) {

@@ -124,13 +124,13 @@ auto GetAlgoByNameTypeAndKeyLength(const QString& name, const QString& type,
 auto GetAlgoByNameType(const QString& name, const QString& type,
                        const QList<KeyAlgo>& algos)
     -> std::tuple<bool, KeyAlgo> {
-  for (const auto& algo : algos) {
-    if (algo.Name() != name) continue;
-    if (algo.Type() != type) continue;
-    return {true, algo};
-  }
+  const auto matches = SearchAlgoByNameType(name, type, algos);
+  if (matches.isEmpty()) return {};
 
-  return {};
+  const auto it = std::find_if(
+      matches.cbegin(), matches.cend(),
+      [](const KeyAlgo& algo) { return !KeyAlgoNeedsCurveWarning(algo); });
+  return {true, it != matches.cend() ? *it : matches.front()};
 }
 
 void SetKeyLengthComboxBoxByAlgo(QComboBox* combo,

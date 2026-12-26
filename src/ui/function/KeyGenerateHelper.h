@@ -68,14 +68,17 @@ auto GetAlgoByNameTypeAndKeyLength(const QString& name, const QString& type,
     -> std::tuple<bool, KeyAlgo>;
 
 /**
- * @brief Get the Algo By Name object
+ * @brief The algorithm a name and type start at while no length is chosen:
+ * the first in @p algos that needs no 256-bit curve warning, so NIST starts at
+ * P-384, else the first one.
  *
  * @param name
+ * @param type
  * @param algos
  * @return std::tuple<bool, KeyAlgo>
  */
-auto GetAlgoByNameType(const QString& name, const QString& type,
-                       const QList<KeyAlgo>& algos)
+auto GF_UI_EXPORT GetAlgoByNameType(const QString& name, const QString& type,
+                                    const QList<KeyAlgo>& algos)
     -> std::tuple<bool, KeyAlgo>;
 
 /**
