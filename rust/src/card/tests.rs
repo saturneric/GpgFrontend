@@ -31,19 +31,23 @@
 use std::ffi::OsStr;
 use std::sync::LazyLock;
 
+use openpgp_card::ocard::KeyType;
 use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
-use pgp::types::{KeyDetails, KeyVersion, SecretParams};
+use pgp::crypto::hash::HashAlgorithm;
+use pgp::types::{KeyDetails, KeyVersion, Password, SecretParams, SigningKey};
 
 use super::link::LinkedKey;
 use super::read::CardReport;
-use super::soft::{SoftCard, SoftReader};
+use super::soft::{Asked, PIN, SoftCard, SoftReader, ask_pin, asked, set_pins};
 use super::stub::{card_secret_params, card_serial};
 use super::*;
+use crate::crypto::{sign_internal, verify_internal};
 use crate::key::{
     canonicalize_key_block_internal, extract_metadata_many_internal, gnu_dummy_secret_params,
     is_gnu_stub, merge_key_block_internal,
 };
-use crate::testutil::{interop, keys};
+use crate::testutil::{assert as ta, cb, interop, keys};
+use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrRevocationCode, GfrSignMode};
 
 /// GnuPG's usual key: a certifying Ed25519 primary, an Ed25519 signing and a
 /// Cv25519 encryption subkey, in the legacy formats, made by gpg 2.4.7. This
@@ -192,7 +196,456 @@ static P256: LazyLock<TestKey> =
 static RSA: LazyLock<TestKey> =
     LazyLock::new(|| TestKey::new(SignedSecretKey::from_string(GNUPG_RSA).expect("key").0));
 
+const TEXT: &[u8] = b"signed on a card\nand read again\n";
+
+fn sign(block: &str, mode: GfrSignMode) -> Result<Vec<u8>, GfrStatus> {
+    sign_internal(0, "", TEXT, &[block], Some(ask_pin), mode, true).map(|signed| signed.data)
+}
+
+fn assert_signed_by(key: &TestKey, signature: &[u8], mode: GfrSignMode) {
+    cb::set_pubkey_answer(&key.public);
+    let (data, signature) = match mode {
+        GfrSignMode::Detached => (TEXT, signature),
+        _ => (signature, &[][..]),
+    };
+    let verified = verify_internal(
+        data,
+        signature,
+        mode,
+        Some(cb::pubkey_fetch),
+        std::ptr::null_mut(),
+    )
+    .expect("verify");
+    assert_eq!(verified.signatures.len(), 1);
+    ta::is_valid(&verified.signatures[0]);
+}
+
+/// Keys on the longer curves, made by this engine.
+static LONGER_CURVES: LazyLock<Vec<TestKey>> = LazyLock::new(|| {
+    [
+        GfrKeyAlgo::NISTP384,
+        GfrKeyAlgo::NISTP521,
+        GfrKeyAlgo::BRAINPOOLP256,
+        GfrKeyAlgo::BRAINPOOLP384,
+    ]
+    .into_iter()
+    .map(|algo| {
+        let cfg = |sign| keys::cfg(algo, sign, !sign, GfrOpenPGPKeyVersion::V4);
+        TestKey::new(keys::generate(
+            "Curve <curve@example.test>",
+            &cfg(true),
+            &[cfg(true), cfg(false)],
+        ))
+    })
+    .collect()
+});
+
+fn all_keys() -> Vec<&'static TestKey> {
+    let mut all = vec![&*ED25519, &*P256, &*RSA];
+    all.extend(LONGER_CURVES.iter());
+    all
+}
+
+// --------------------------------------------------------------------- using
+
+#[test]
+fn a_card_key_signs_in_every_mode_after_one_pin() {
+    for key in all_keys() {
+        let (card, block) = key.on_card();
+        let ident = card.serial.ident();
+        let reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        for mode in [
+            GfrSignMode::Detached,
+            GfrSignMode::ClearText,
+            GfrSignMode::Inline,
+        ] {
+            let signature = sign(&block, mode).expect("sign");
+            assert_signed_by(key, &signature, mode);
+        }
+        assert_eq!(
+            asked(),
+            [Asked {
+                card: Some(ident),
+                tries_left: 3,
+                each_signature: false,
+                fpr: key.sign.clone(),
+            }]
+        );
+        assert_eq!(reader.lock().cards[0].verify_count, 3);
+    }
+}
+
+#[test]
+fn gnupg_accepts_a_card_signature() {
+    let Some(gpg) = interop::Gnupg::new() else {
+        return;
+    };
+    for key in all_keys() {
+        gpg.import(&key.public);
+        let (card, block) = key.on_card();
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+        let verified = gpg.verify(&signature, Some(TEXT));
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
+    }
+}
+
+#[test]
+fn a_secret_held_here_goes_before_the_card() {
+    // The encryption subkey is on a card, the signing one is not.
+    let card = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
+    let mut key = P256.secret.clone();
+    let stub = card_secret_params(&card.serial);
+    let public = key.secret_subkeys[1].key.public_key().clone();
+    key.secret_subkeys[1].key = pgp::packet::SecretSubkey::new(public, stub).expect("stub");
+    let block = key.to_armored_string(None.into()).expect("armor");
+
+    let _reader = SoftReader::with([card]);
+    set_pins(&[]);
+    let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_signed_by(&P256, &signature, GfrSignMode::Detached);
+}
+
+#[test]
+fn a_signing_subkey_on_a_card_goes_before_the_primary_key_here() {
+    let (card, block) = primary_here();
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(asked().len(), 1);
+    assert_eq!(
+        crate::crypto::sniff_signers(&signature),
+        std::slice::from_ref(&P256.sign)
+    );
+}
+
+#[test]
+fn a_primary_key_on_a_card_signs() {
+    let key = &keys::V4_RSA2048;
+    let card = SoftCard::new().hold(0, &key.secret, &key.primary_fpr);
+    let block = link(&key.public_armored, &card).expect("link").block;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+    cb::set_pubkey_answer(&key.public_armored);
+    let verified = verify_internal(
+        TEXT,
+        &signature,
+        GfrSignMode::Detached,
+        Some(cb::pubkey_fetch),
+        std::ptr::null_mut(),
+    )
+    .expect("verify");
+    ta::is_valid(&verified.signatures[0]);
+}
+
+// ----------------------------------------------------------------------- PIN
+
+#[test]
+fn a_wrong_pin_is_sent_once_and_the_next_prompt_counts_down() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some("999999"), Some(PIN)]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardWrongPin)
+    );
+    assert_eq!(asked().len(), 1);
+    assert_eq!(reader.lock().cards[0].verify_count, 1);
+    assert_eq!(reader.lock().cards[0].tries, 2);
+
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    let tries: Vec<i32> = asked().iter().map(|asked| asked.tries_left).collect();
+    assert_eq!(tries, [3, 2]);
+}
+
+/// Operations that run at once share one prompt, so they all have the same
+/// PIN. A wrong one must cost one try, not one for each of them.
+#[test]
+fn a_wrong_pin_shared_by_two_operations_is_sent_once() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    let secret = parse(&block);
+    let part = &secret.secret_subkeys[0].key;
+    let serial = card_serial(part.secret_params()).expect("a linked subkey");
+    let cards_key = || CardKey::new(0, serial, part.public_key()).expect("a card key");
+    let sign = |key: &CardKey, pin: &Password| {
+        key.sign(pin, HashAlgorithm::Sha256, &[7; 32])
+            .map_err(|_| key.take_failure().expect("a card failure").status)
+    };
+
+    set_pins(&[Some("999999"), Some("999999")]);
+    let (one, two) = (cards_key(), cards_key());
+    let pin = one.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    let same = two.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    assert_eq!(sign(&one, &pin), Err(GfrStatus::ErrorCardWrongPin));
+    assert_eq!(sign(&two, &same), Err(GfrStatus::ErrorCardWrongPin));
+    assert_eq!(reader.lock().cards[0].verify_count, 1);
+
+    // The right one still works for an operation that waited all along, and
+    // someone who types the wrong one again means it.
+    let right = Password::from(PIN);
+    sign(&two, &right).expect("sign");
+    crate::cache::PASSWORD_CACHE.remove_by_fpr(&format!("CARD {}", serial.ident()));
+    set_pins(&[Some("999999")]);
+    let three = cards_key();
+    let again = three.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    assert_eq!(sign(&three, &again), Err(GfrStatus::ErrorCardWrongPin));
+    assert_eq!(reader.lock().cards[0].verify_count, 3);
+}
+
+#[test]
+fn a_wrong_pin_from_before_another_is_not_sent_again() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    let secret = parse(&block);
+    let part = &secret.secret_subkeys[0].key;
+    let serial = card_serial(part.secret_params()).expect("a linked subkey");
+    let cards_key = || CardKey::new(0, serial, part.public_key()).expect("a card key");
+    let sign = |key: &CardKey, pin: &Password| {
+        key.sign(pin, HashAlgorithm::Sha256, &[7; 32])
+            .map_err(|_| key.take_failure().expect("a card failure").status)
+    };
+
+    // One operation takes long, and still has the first of two wrong PINs.
+    set_pins(&[Some("999999"), Some("999999"), Some("888888")]);
+    let (slow, quick, retry) = (cards_key(), cards_key(), cards_key());
+    let early = slow.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    let first = quick.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    assert_eq!(sign(&quick, &first), Err(GfrStatus::ErrorCardWrongPin));
+    let second = retry.pin(KeyType::Signing, Some(ask_pin)).expect("a PIN");
+    assert_eq!(sign(&retry, &second), Err(GfrStatus::ErrorCardWrongPin));
+    assert_eq!(sign(&slow, &early), Err(GfrStatus::ErrorCardWrongPin));
+    let card = &reader.lock().cards[0];
+    assert_eq!((card.verify_count, card.tries), (2, 1));
+}
+
+#[test]
+fn a_changed_pin_is_asked_for_again() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN), Some("654321")]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    reader.lock().cards[0].set_pin("654321");
+    // The cached PIN costs one try, and is then forgotten.
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardWrongPin)
+    );
+    sign(&block, GfrSignMode::Detached).expect("sign with the new PIN");
+    assert_eq!(asked().len(), 2);
+}
+
+#[test]
+fn a_blocked_pin_is_not_asked_for() {
+    let (mut card, block) = ED25519.on_card();
+    card.tries = 0;
+    let reader = SoftReader::with([card]);
+    set_pins(&[]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardPinBlocked)
+    );
+    assert_eq!(reader.lock().cards[0].verify_count, 0);
+}
+
+/// What a card said last may be out of date: its PIN is unblocked with other
+/// programs. Only the card itself, once it is there, says it is blocked.
+#[test]
+fn a_pin_unblocked_elsewhere_is_asked_for_again() {
+    let (mut card, block) = ED25519.on_card();
+    card.tries = 0;
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardPinBlocked)
+    );
+    let mut card = reader.lock().cards.remove(0);
+    card.tries = 3;
+    reader.then(move |cards| {
+        cards.push(card);
+        GfrStatus::Success
+    });
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(asked().len(), 1);
+    assert_eq!(asked()[0].tries_left, -1, "not known any more");
+}
+
+/// A card that wants a derived PIN, and fails to say so once, must not be
+/// shown the plain one: that is a wrong PIN.
+#[test]
+fn a_plain_pin_is_not_shown_to_a_card_that_wants_a_derived_one() {
+    let answers: [&[u8]; 3] = [&[0x6F, 0x00], &[0x65, 0x01], &[0x69, 0x82]];
+    for answer in answers {
+        let (card, block) = ED25519.on_card();
+        let mut card = card.with_kdf();
+        card.forced_object = Some(([0x00, 0xF9], answer.to_vec()));
+        let reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        assert_eq!(
+            sign(&block, GfrSignMode::Detached),
+            Err(GfrStatus::ErrorCardFailed),
+            "{answer:02X?}"
+        );
+        assert_eq!(reader.lock().cards[0].verify_count, 0, "{answer:02X?}");
+        assert_eq!(reader.lock().cards[0].tries, 3);
+    }
+}
+
+/// A card may offer to derive its PIN without anyone having set it up.
+#[test]
+fn a_card_that_only_could_derive_its_pin_takes_the_plain_one() {
+    let answers: [&[u8]; 4] = [
+        &[0x81, 0x01, 0x00, 0x90, 0x00],
+        &[0x90, 0x00],
+        &[0x6A, 0x88],
+        &[0x6A, 0x82],
+    ];
+    for answer in answers {
+        let (mut card, block) = ED25519.on_card();
+        card.offers_kdf = true;
+        card.forced_object = Some(([0x00, 0xF9], answer.to_vec()));
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        sign(&block, GfrSignMode::Detached).unwrap_or_else(|e| panic!("{answer:02X?}: {e}"));
+    }
+}
+
+#[test]
+fn a_pin_with_other_letters_than_ascii_is_shown_as_it_is() {
+    let (mut card, block) = ED25519.on_card();
+    card.set_pin("pin\u{e4}\u{f6}\u{fc}\u{4e2d}");
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some("pin\u{e4}\u{f6}\u{fc}\u{4e2d}")]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+}
+
+#[test]
+fn the_last_wrong_pin_blocks_the_card() {
+    let (mut card, block) = ED25519.on_card();
+    card.tries = 1;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some("999999")]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardPinBlocked)
+    );
+}
+
+#[test]
+fn a_pin_that_is_too_short_costs_no_try() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some("12345")]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardWrongPin)
+    );
+    assert_eq!(reader.lock().cards[0].verify_count, 0);
+}
+
+#[test]
+fn a_pin_is_derived_for_a_card_that_wants_it() {
+    let (card, block) = ED25519.on_card();
+    let _reader = SoftReader::with([card.with_kdf()]);
+    set_pins(&[Some(PIN)]);
+    let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_signed_by(&ED25519, &signature, GfrSignMode::Detached);
+}
+
 // ------------------------------------------------------- the card in the way
+
+#[test]
+fn the_card_is_asked_for_and_waited_for() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([]);
+    set_pins(&[Some(PIN)]);
+    let ident = card.serial.ident();
+    // Nothing for one wait, then the card.
+    reader.then(|_| GfrStatus::ErrorNoCard);
+    reader.then(move |cards| {
+        cards.push(card);
+        GfrStatus::Success
+    });
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(
+        reader.lock().prompts,
+        [
+            (GfrCardPrompt::Insert, Some(ident.clone())),
+            (GfrCardPrompt::Working, Some(ident)),
+            (GfrCardPrompt::Hide, None),
+        ]
+    );
+    // Nobody had seen the card when the PIN was asked for.
+    assert_eq!(asked()[0].tries_left, -1);
+}
+
+#[test]
+fn another_card_is_named_as_the_wrong_one() {
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([SoftCard::new()]);
+    set_pins(&[Some(PIN)]);
+    reader.then(move |cards| {
+        cards[0] = card;
+        GfrStatus::Success
+    });
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(
+        reader.prompts(),
+        [
+            GfrCardPrompt::WrongCard,
+            GfrCardPrompt::Working,
+            GfrCardPrompt::Hide
+        ]
+    );
+}
+
+#[test]
+fn a_card_that_does_not_answer_yet_is_looked_at_again() {
+    let (mut card, block) = ED25519.on_card();
+    let reader = SoftReader::with([]);
+    set_pins(&[Some(PIN)]);
+    card.foreign = true;
+    reader.then(move |cards| {
+        cards.push(card);
+        GfrStatus::Success
+    });
+    // Nothing changes in the reader when it is ready.
+    reader.then(|cards| {
+        cards[0].foreign = false;
+        GfrStatus::ErrorNoCard
+    });
+    sign(&block, GfrSignMode::Detached).expect("sign");
+}
+
+#[test]
+fn the_right_card_is_found_among_several() {
+    let (card, block) = ED25519.on_card();
+    let mut foreign = SoftCard::new();
+    foreign.foreign = true;
+    let _reader = SoftReader::with([foreign, SoftCard::new(), card]);
+    set_pins(&[Some(PIN)]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+}
+
+#[test]
+fn a_card_is_not_waited_for_when_nobody_can_be_asked() {
+    let (_, block) = ED25519.on_card();
+    let reader = SoftReader::with([]);
+    reader.lock().no_prompts = true;
+    set_pins(&[Some(PIN)]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorNoCard)
+    );
+}
 
 /// The files of one job are worked on at once. One waits for the other's turn
 /// with the card instead of finding it in use.
@@ -230,6 +683,82 @@ fn waiting_for_a_turn_can_be_canceled() {
     crate::cancel::set_cancelled(CHANNEL, false);
     drop(turn);
     assert_eq!(refused.map_err(|e| e.status), Err(GfrStatus::ErrorCanceled));
+}
+
+#[test]
+fn a_card_that_holds_another_key_now_is_not_shown_the_pin() {
+    let (card, block) = ED25519.on_card();
+    let replaced = card.hold(0, &P256.secret, &P256.sign);
+    let reader = SoftReader::with([replaced]);
+    set_pins(&[]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorWrongCard)
+    );
+    assert_eq!(reader.lock().cards[0].verify_count, 0);
+}
+
+#[test]
+fn a_card_asks_to_be_touched() {
+    let (mut card, block) = ED25519.on_card();
+    card.touch = Some(true);
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(
+        reader.prompts(),
+        [
+            GfrCardPrompt::Working,
+            GfrCardPrompt::Touch,
+            GfrCardPrompt::Hide
+        ]
+    );
+
+    reader.lock().cards[0].touch = Some(false);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardFailed)
+    );
+}
+
+/// A signature of the right size that is not one, from a faulty card.
+#[test]
+fn a_wrong_signature_is_not_given_out() {
+    for key in all_keys() {
+        let (mut card, block) = key.on_card();
+        card.wrong_signatures = true;
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        assert_eq!(
+            sign(&block, GfrSignMode::Detached),
+            Err(GfrStatus::ErrorCardFailed)
+        );
+    }
+}
+
+/// The card library panics on this one.
+#[test]
+fn a_card_that_wants_another_length_fails_the_operation_only() {
+    let (mut card, block) = ED25519.on_card();
+    card.forced = Some((0x2A, vec![0x6C, 0x40]));
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardFailed)
+    );
+}
+
+/// "More to come" for ever.
+#[test]
+fn an_answer_without_an_end_is_given_up() {
+    let (mut card, block) = ED25519.on_card();
+    card.forced = Some((0xC0, vec![0x61, 0x10]));
+    card.answers_in_pieces = true;
+    let reader = SoftReader::with([card]);
+    reader.lock().no_prompts = true;
+    set_pins(&[Some(PIN)]);
+    assert!(sign(&block, GfrSignMode::Detached).is_err());
 }
 
 // ------------------------------------------------------------------- linking
@@ -352,6 +881,81 @@ fn primary_here() -> (SoftCard, String) {
 }
 
 #[test]
+fn a_link_outlives_every_change_of_the_key() {
+    use crate::{key::*, user_id::*};
+    let (card, block) = primary_here();
+    let both = vec![Some(card.serial.hex()); 2];
+    assert_eq!(linked_subkeys(&block), both);
+    let uid = extract_metadata_many_internal(&block).expect("metadata")[0].user_ids[0]
+        .user_id
+        .clone();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let soon = now.expect("clock").as_secs() + 86_400;
+    let other = "Other <other@example.test>";
+    let reason = GfrRevocationCode::UserIdInvalid;
+
+    let expiry = |fpr| update_key_expiration_internal(0, &block, fpr, soon, None);
+    let with_uid = add_user_id_internal(0, &block, other, None).expect("add");
+    let changes = [
+        ("expiry", expiry(None).map(|key| key.secret)),
+        (
+            "expiry of a subkey",
+            expiry(Some(&P256.sign)).map(|key| key.secret),
+        ),
+        (
+            "primary User ID",
+            set_primary_user_id_internal(0, &with_uid, other, None),
+        ),
+        (
+            "revoked User ID",
+            revoke_user_id_internal(0, &with_uid, other, reason, None, None),
+        ),
+        ("deleted User ID", delete_user_id_internal(&with_uid, other)),
+        (
+            "changed User ID",
+            update_user_id_internal(0, &block, &uid, other, None),
+        ),
+        (
+            "new passphrase",
+            modify_key_password_internal(0, &block, None, Some(cb::pwd_correct))
+                .map(|key| key.secret),
+        ),
+        (
+            "revoked subkey",
+            revoke_subkey_internal(
+                0,
+                &block,
+                &P256.encrypt,
+                GfrRevocationCode::Retired,
+                None,
+                None,
+            )
+            .map(|key| key.secret),
+        ),
+    ];
+    for (change, changed) in changes {
+        let changed = changed.unwrap_or_else(|e| panic!("{change}: {e:?}"));
+        assert_eq!(linked_subkeys(&changed), both, "{change}");
+        let (mut same, _) = P256.on_card();
+        same.serial = card.serial;
+        let _reader = SoftReader::with([same]);
+        set_pins(&[Some(PIN)]);
+        let signature =
+            sign(&changed, GfrSignMode::Detached).unwrap_or_else(|e| panic!("{change}: {e:?}"));
+        assert_signed_by(&P256, &signature, GfrSignMode::Detached);
+    }
+
+    let config = keys::cfg(GfrKeyAlgo::NISTP256, true, false, GfrOpenPGPKeyVersion::V4);
+    let added = crate::keygen::add_subkey_internal(0, &block, &config, None).expect("subkey");
+    let mut links = linked_subkeys(&added.secret);
+    links.sort();
+    assert_eq!(links, [None, both[0].clone(), both[1].clone()]);
+
+    let deleted = delete_subkey_internal(&block, &P256.encrypt).expect("delete");
+    assert_eq!(linked_subkeys(&deleted.secret), both[..1]);
+}
+
+#[test]
 fn a_secret_that_is_imported_takes_the_place_of_a_link() {
     let (_, block) = P256.on_card();
     let whole = &keys::V4_SIGN_GNUPG24.secret_armored;
@@ -436,6 +1040,23 @@ fn unlinking_a_card_keeps_the_links_to_another() {
     assert_eq!(
         unlink_key(&unlinked.block, &signs.serial).map(|_| ()),
         Err(GfrStatus::ErrorNoKey)
+    );
+}
+
+/// An update of the card's software changes the version in its number.
+#[test]
+fn a_card_is_used_and_unlinked_after_its_software_was_updated() {
+    let (mut card, block) = P256.on_card();
+    let mut aid = hex::decode(card.serial.hex()).expect("hex");
+    aid[7] ^= 1;
+    card.serial = CardSerial::from_bytes(&aid).expect("AID");
+    let serial = card.serial;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_eq!(
+        unlink_key(&block, &serial).expect("unlink").changed.len(),
+        2
     );
 }
 

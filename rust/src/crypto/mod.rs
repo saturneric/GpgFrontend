@@ -41,6 +41,7 @@
 //! All internal result types carry only Rust-owned data; the FFI layer in
 //! `ffi::crypto` converts them into the `GfrXxxResultC` structs expected by C++.
 
+use crate::card::CardKey;
 use crate::host::gfc_secure_free_cstr;
 pub(crate) use crate::key::KeyVerdict;
 pub(crate) use crate::{
@@ -55,6 +56,7 @@ pub(crate) use crate::{
 };
 pub(crate) use core::fmt;
 pub(crate) use log::debug;
+use openpgp_card::ocard::KeyType;
 pub(crate) use pgp::{
     armor::Dearmor,
     composed::{
@@ -64,7 +66,7 @@ pub(crate) use pgp::{
     crypto::{hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     packet::{Packet, PacketParser, SecretKey, SecretSubkey},
     ser::Serialize,
-    types::{KeyDetails, Password, SecretParams, StringToKey, Tag},
+    types::{KeyDetails, Password, SecretParams, SigningKey, StringToKey, Tag},
 };
 pub(crate) use std::{
     ffi::{CStr, CString, c_void},
@@ -190,12 +192,20 @@ pub struct DecryptAndVerifyResultInternal {
 ///
 /// Using an enum instead of `&dyn` avoids virtual dispatch overhead and lets
 /// rpgp's generic builder methods receive the concrete key type they expect.
+#[derive(Clone, Copy)]
 pub enum SelectedKey<'a> {
     Primary(&'a SecretKey),
     Sub(&'a SecretSubkey),
 }
 
 impl<'a> SelectedKey<'a> {
+    fn secret_params(&self) -> &'a SecretParams {
+        match self {
+            SelectedKey::Primary(k) => k.secret_params(),
+            SelectedKey::Sub(k) => k.secret_params(),
+        }
+    }
+
     pub fn fpr(&self) -> String {
         match self {
             SelectedKey::Primary(k) => k.fingerprint().to_string(),
@@ -204,10 +214,18 @@ impl<'a> SelectedKey<'a> {
     }
 
     pub fn is_encrypted(&self) -> bool {
+        matches!(self.secret_params(), SecretParams::Encrypted(_))
+    }
+
+    /// This key on the smart card it is linked to, if it is.
+    fn card_key(&self, channel: i32) -> Option<CardKey> {
+        let serial = crate::card::stub::card_serial(self.secret_params())?;
         match self {
-            SelectedKey::Primary(k) => matches!(k.secret_params(), SecretParams::Encrypted(_)),
-            SelectedKey::Sub(k) => matches!(k.secret_params(), SecretParams::Encrypted(_)),
+            SelectedKey::Primary(k) => CardKey::new(channel, serial, k),
+            SelectedKey::Sub(k) => CardKey::new(channel, serial, k),
         }
+        .inspect_err(|e| log::error!("key {} cannot be used on its card: {e}", self.fpr()))
+        .ok()
     }
 
     pub fn algorithm(&self) -> pgp::crypto::public_key::PublicKeyAlgorithm {
@@ -358,6 +376,33 @@ fn key_identifier_matches(fpr: &str, key_id: &str, target: &str) -> bool {
 /// of its fingerprint: a short key ID.
 const MIN_KEY_IDENTIFIER_SUFFIX: usize = 8;
 
+/// Where the secret of a key component is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SecretPlace {
+    /// In the key block, locked or not.
+    Here,
+    /// On a smart card this engine can use the key on.
+    Card,
+    /// Nowhere this engine can reach. A GnuPG stub (`gpg
+    /// --export-secret-subkeys`) holds no secret: choosing it would end on a
+    /// passphrase prompt nothing can answer.
+    Missing,
+}
+
+/// Where the secret of `key` is, its secret parameters being `params`.
+pub(crate) fn secret_place(key: &impl KeyDetails, params: &SecretParams) -> SecretPlace {
+    if !crate::key::is_gnu_stub(params) {
+        SecretPlace::Here
+    } else if crate::card::host().is_some()
+        && crate::card::stub::card_serial(params).is_some()
+        && crate::card::unsupported_reason(key.version(), key.public_params()).is_none()
+    {
+        SecretPlace::Card
+    } else {
+        SecretPlace::Missing
+    }
+}
+
 /// Helper to find the signing key (either primary or subkey) that matches the
 /// specified target (if any), and execute the provided action with that key if
 /// found.
@@ -378,12 +423,8 @@ where
 {
     let now = now_unix_secs() as u32;
     let primary = skey.primary_key.public_key();
-    // A GnuPG stub (`gpg --export-secret-subkeys`) holds no secret, so it can
-    // never sign: choosing it would end on a passphrase prompt nothing can
-    // answer.
-    let stub = |params: &pgp::types::SecretParams| crate::key::is_gnu_stub(params);
     let subkey_verdict = |subkey: &pgp::composed::SignedSecretSubKey| {
-        if stub(subkey.key.secret_params()) {
+        if secret_place(&subkey.key, subkey.key.secret_params()) == SecretPlace::Missing {
             return KeyVerdict::NotAuthorized;
         }
         crate::key::subkey_signing_verdict(
@@ -394,7 +435,9 @@ where
             now,
         )
     };
-    let primary_verdict = if stub(skey.primary_key.secret_params()) {
+    let primary_verdict = if secret_place(&skey.primary_key, skey.primary_key.secret_params())
+        == SecretPlace::Missing
+    {
         KeyVerdict::NotAuthorized
     } else {
         crate::key::primary_signing_verdict(primary, &skey.details, now)
@@ -460,25 +503,31 @@ where
     // ==========================================
     // NORMAL MODE (Auto Fallback) — authorized keys only
     // ==========================================
-    // The newest authorized subkey, the later one on a tie: after a rotation
-    // the old subkey is still valid, and packet order kept choosing it.
-    let mut newest = None;
-    for subkey in &skey.secret_subkeys {
-        if subkey_verdict(subkey) != KeyVerdict::Authorized {
-            continue;
+    // A subkey held here goes before one on a card, which has to be fetched.
+    // The primary key comes last wherever it is: it is there to certify.
+    for place in [SecretPlace::Here, SecretPlace::Card] {
+        // The newest authorized subkey, the later one on a tie: after a
+        // rotation the old subkey is still valid, and packet order kept
+        // choosing it.
+        let mut newest = None;
+        for subkey in &skey.secret_subkeys {
+            if secret_place(&subkey.key, subkey.key.secret_params()) != place
+                || subkey_verdict(subkey) != KeyVerdict::Authorized
+            {
+                continue;
+            }
+            let created = subkey.key.created_at().as_secs();
+            if newest.is_none_or(|(_, best)| created >= best) {
+                newest = Some((subkey, created));
+            }
         }
-        let created = subkey.key.created_at().as_secs();
-        if newest.is_none_or(|(_, best)| created >= best) {
-            newest = Some((subkey, created));
+        if let Some((subkey, _)) = newest {
+            log::info!(
+                "No target specified. Selected newest authorized signing subkey: fpr={}",
+                subkey.key.fingerprint(),
+            );
+            return action(SelectedKey::Sub(&subkey.key));
         }
-    }
-    let newest = newest.map(|(subkey, _)| subkey);
-    if let Some(subkey) = newest {
-        log::info!(
-            "No target specified. Selected newest authorized signing subkey: fpr={}",
-            subkey.key.fingerprint(),
-        );
-        return action(SelectedKey::Sub(&subkey.key));
     }
 
     if primary_verdict == KeyVerdict::Authorized {
@@ -2227,13 +2276,79 @@ pub(crate) fn read_input_file(path: &str) -> Result<Vec<u8>, GfrStatus> {
     Ok(data)
 }
 
-/// A parsed signing key paired with an optional target subkey fingerprint.
-///
-/// The second element selects which subkey to sign with. `None` means "use
-/// whatever `with_signing_key` selects by capability".
-pub(crate) type ParsedSigner = (SignedSecretKey, Option<String>);
+/// A parsed signing key.
+pub(crate) struct ParsedSigner {
+    pub(crate) key: SignedSecretKey,
+    /// Which subkey to sign with. `None` means "use whatever
+    /// `with_signing_key` selects by capability".
+    target: Option<String>,
+    /// The chosen component, when its secret is on a smart card. Kept here
+    /// because rPGP's builder borrows its signers until it has written.
+    card: std::sync::OnceLock<CardKey>,
+}
 
-/// Parse armored secret key blocks into [`ParsedSigner`] pairs.
+/// The component of a [`ParsedSigner`] that signs, ready to.
+pub(crate) struct ChosenSigner<'a> {
+    pub(crate) key: &'a dyn SigningKey,
+    /// The passphrase, or the PIN of a key on a card.
+    pub(crate) pwd: Password,
+    pub(crate) fpr: String,
+    pub(crate) algo_str: String,
+}
+
+impl ParsedSigner {
+    /// Choose the component that signs and get its passphrase, checked, or
+    /// its card's PIN, which only the card can check.
+    pub(crate) fn choose(
+        &self,
+        channel: i32,
+        fetch_cb: Option<GfrPasswordFetchCb>,
+        info: &str,
+    ) -> Result<ChosenSigner<'_>, GfrStatus> {
+        with_signing_key(&self.key, self.target.as_deref(), |selected| {
+            let (key, pwd): (&dyn SigningKey, Password) =
+                match selected.card_key(channel) {
+                    Some(card) => {
+                        let card = self.card.get_or_init(|| card);
+                        (card, card.pin(KeyType::Signing, fetch_cb)?)
+                    }
+                    None => {
+                        let pwd = sign::signer_password(
+                            channel,
+                            fetch_cb,
+                            info,
+                            selected.is_encrypted(),
+                            &selected.fpr(),
+                        )?;
+                        selected.check_passphrase(&pwd)?;
+                        let key: &dyn SigningKey = match selected {
+                            SelectedKey::Primary(k) => k,
+                            SelectedKey::Sub(k) => k,
+                        };
+                        (key, pwd)
+                    }
+                };
+            Ok(ChosenSigner {
+                key,
+                pwd,
+                fpr: selected.fpr(),
+                algo_str: algo_to_string_simple(selected.algorithm()),
+            })
+        })
+    }
+}
+
+/// What a smart card among `signers` failed with, if one did: rPGP reports
+/// only that a signature could not be made.
+pub(crate) fn card_failure(signers: &[ParsedSigner]) -> Option<GfrStatus> {
+    signers
+        .iter()
+        .filter_map(|signer| signer.card.get()?.take_failure())
+        .map(|failure| failure.report())
+        .next()
+}
+
+/// Parse armored secret key blocks into [`ParsedSigner`]s.
 ///
 /// Each block may be prefixed with a fingerprint hint (see `parse_signer_block`)
 /// to pin a specific subkey for signing.
@@ -2246,7 +2361,11 @@ pub(crate) fn parse_secret_signers(
         let (target, armor_block) = parse_signer_block(block);
         let (skey, _) =
             SignedSecretKey::from_string(armor_block).map_err(|_| GfrStatus::ErrorInvalidInput)?;
-        parsed_keys.push((skey, target));
+        parsed_keys.push(ParsedSigner {
+            key: skey,
+            target,
+            card: std::sync::OnceLock::new(),
+        });
     }
 
     Ok(parsed_keys)

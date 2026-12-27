@@ -171,8 +171,6 @@ where
         });
     };
 
-    let fetch_pwd_for_key = signer_password_fetcher(channel, fetch_cb, "Signing");
-
     // 2. Route the operation based on the selected mode
     match mode {
         // ---------------------------------------------------------
@@ -182,20 +180,24 @@ where
             // Hand over the stream directly to the builder for chunked processing
             let filename_bytes = name.as_bytes().to_vec();
             let mut builder = MessageBuilder::from_reader(filename_bytes, input_stream);
-            let signatures = add_builder_signers(&mut builder, &parsed_keys, &fetch_pwd_for_key)?;
+            let signatures =
+                add_builder_signers(&mut builder, &parsed_keys, channel, fetch_cb, SIGNING_INFO)?;
 
             // Execute the pipeline: read from input, sign chunks, write to output.
             // RFC 9580 §6.1: a CRC24 footer only when every signer is v4.
             let v4_only = parsed_keys
                 .iter()
-                .all(|(skey, _)| is_v4_era(skey.primary_key.version()));
+                .all(|signer| is_v4_era(signer.key.primary_key.version()));
             let result = if ascii_armor {
                 builder.to_armored_writer(&mut rng, armor_opts_for(v4_only), &mut output_stream)
             } else {
                 builder.to_writer(&mut rng, &mut output_stream)
             };
 
-            result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
+            result.map_err(|e| {
+                card_failure(&parsed_keys)
+                    .unwrap_or_else(|| failures.status(channel, &e, GfrStatus::ErrorInternal))
+            })?;
             output_stream
                 .flush()
                 .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
@@ -214,7 +216,8 @@ where
                 &parsed_keys,
                 SignatureType::Text,
                 &mut rng,
-                &fetch_pwd_for_key,
+                channel,
+                fetch_cb,
             )?;
             // Only the output can fail a write: a hasher takes everything.
             let write_failed = |e: std::io::Error| {
@@ -227,13 +230,9 @@ where
 
             // The armor header. All signatures are SHA-512; RFC 9580
             // §6.2.2.3 wants the `Hash:` header only for a v4 signature.
-            let all_v6 = pending.iter().all(|p| {
-                let version = match p.key {
-                    SelectedKey::Primary(k) => k.version(),
-                    SelectedKey::Sub(k) => k.version(),
-                };
-                version == KeyVersion::V6
-            });
+            let all_v6 = pending
+                .iter()
+                .all(|p| p.signer.key.version() == KeyVersion::V6);
             // The text is refused (not UTF-8) only when a line of it is
             // reached, after the armor header and the lines before it went
             // out (see `ClearTextStage`).
@@ -310,7 +309,7 @@ where
             output.write_all(b"\n").map_err(write_failed)?;
 
             // The signatures, now that every hasher has seen the text.
-            let sigs = finish_signers(pending, &mut record_sig)?;
+            let sigs = finish_signers(pending, &parsed_keys, &mut record_sig)?;
             // RFC 9580 §6.1: a CRC24 footer only when every signature is v4.
             let opts = armor_opts_for(
                 sigs.iter()
@@ -355,14 +354,14 @@ where
             } else {
                 SignatureType::Binary
             };
-            let mut pending = prepare_signers(&parsed_keys, typ, &mut rng, &fetch_pwd_for_key)?;
+            let mut pending = prepare_signers(&parsed_keys, typ, &mut rng, channel, fetch_cb)?;
             // A text signature's hasher (rPGP's `SignatureConfig::into_hasher`)
             // hashes every line end as CRLF itself.
             let mut hashers = HasherFanOut(pending.iter_mut().map(|p| &mut p.hasher).collect());
             // A hasher takes everything: only the input can fail.
             std::io::copy(&mut input_stream, &mut hashers)
                 .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
-            let all_sigs = finish_signers(pending, &mut record_sig)?;
+            let all_sigs = finish_signers(pending, &parsed_keys, &mut record_sig)?;
 
             // One detached signature is "one or more Signature packets" (RFC
             // 9580 §10.4): armored, all of them go into a single block.
@@ -400,16 +399,16 @@ where
     }
 }
 
+/// What the passphrase prompt of a signature says it is for.
+const SIGNING_INFO: &str = "Signing";
+
 /// A signature being made: the key chosen for it, and the hasher its data
 /// is fed to.
 struct PendingSignature<'a> {
-    key: SelectedKey<'a>,
+    signer: ChosenSigner<'a>,
     hasher: pgp::packet::SignatureHasher,
     /// The creation time hashed into the signature.
     created: u32,
-    pwd: Password,
-    fpr: String,
-    algo_str: String,
 }
 
 /// Writes what it is given to every hasher.
@@ -428,35 +427,34 @@ impl Write for HasherFanOut<'_> {
     }
 }
 
-/// A passphrase fetcher for signing keys: a locked key's passphrase is asked
-/// for (or taken from the cache) under `info`, which is shown in the prompt
-/// and is part of the cache key; an unlocked key needs none.
-pub(super) fn signer_password_fetcher(
+/// A signing key's passphrase: a locked key's is asked for (or taken from the
+/// cache) under `info`, which is shown in the prompt and is part of the cache
+/// key; an unlocked key needs none.
+pub(super) fn signer_password(
     channel: i32,
     fetch_cb: Option<GfrPasswordFetchCb>,
-    info: &'static str,
-) -> impl Fn(bool, &str) -> Result<Password, GfrStatus> {
-    move |is_encrypted, fpr| {
-        if is_encrypted {
-            let pwd_bytes = fetch_password_with_cache(
-                Some(&PASSWORD_CACHE),
-                PasswordCachePolicy::Default,
-                channel,
-                PassphraseStateInternal {
-                    fpr: fpr.to_string(),
-                    info: info.to_string(),
-                    retry: false,
-                    ask_for_new: false,
-                    should_confirm: false,
-                },
-                fetch_cb,
-            )?;
-            Ok(password_from_zeroizing_bytes(pwd_bytes))
-        } else {
-            debug!("Target secret key is unlocked. Bypassing password callback for signing.");
-            Ok(Password::empty())
-        }
+    info: &str,
+    is_encrypted: bool,
+    fpr: &str,
+) -> Result<Password, GfrStatus> {
+    if !is_encrypted {
+        debug!("Target secret key is unlocked. Bypassing password callback for signing.");
+        return Ok(Password::empty());
     }
+    let pwd_bytes = fetch_password_with_cache(
+        Some(&PASSWORD_CACHE),
+        PasswordCachePolicy::Default,
+        channel,
+        PassphraseStateInternal {
+            fpr: fpr.to_string(),
+            info: info.to_string(),
+            retry: false,
+            ask_for_new: false,
+            should_confirm: false,
+        },
+        fetch_cb,
+    )?;
+    Ok(password_from_zeroizing_bytes(pwd_bytes))
 }
 
 /// Add a SHA-512 signer to an Inline `builder` for every key in
@@ -467,43 +465,33 @@ pub(super) fn signer_password_fetcher(
 pub(super) fn add_builder_signers<'a, R: Read>(
     builder: &mut MessageBuilder<'a, R>,
     parsed_keys: &'a [ParsedSigner],
-    fetch_pwd: &dyn Fn(bool, &str) -> Result<Password, GfrStatus>,
+    channel: i32,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+    info: &str,
 ) -> Result<Vec<SignatureResultInternal>, GfrStatus> {
     let mut signatures = Vec::with_capacity(parsed_keys.len());
-    for (skey, target) in parsed_keys {
-        with_signing_key(skey, target.as_deref(), |selected_key| {
-            let fpr = selected_key.fpr();
-            let algo_str = algo_to_string_simple(selected_key.algorithm());
-            let pwd = fetch_pwd(selected_key.is_encrypted(), &fpr)?;
-            selected_key.check_passphrase(&pwd)?;
-
-            let created = Timestamp::now();
-            let subpackets = match selected_key {
-                SelectedKey::Primary(k) => builder_subpackets(k, created),
-                SelectedKey::Sub(k) => builder_subpackets(k, created),
-            }?;
-            match selected_key {
-                SelectedKey::Primary(k) => {
-                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
-                }
-                SelectedKey::Sub(k) => {
-                    builder.sign_with_subpackets(k, pwd, HashAlgorithm::Sha512, subpackets)
-                }
-            };
-            signatures.push(SignatureResultInternal {
-                fpr,
-                status: GfrSignatureStatus::Valid,
-                created_at: created.as_secs(),
-                expires_at: 0,
-                pub_algo: algo_str,
-                hash_algo: "SHA512".to_string(),
-                sig_type: GfrSignMode::Inline,
-                sig_class: 0,
-                sig_digest: Vec::new(),
-                other_issuers: Vec::new(),
-            });
-            Ok(())
-        })?;
+    for signer in parsed_keys {
+        let ChosenSigner {
+            key,
+            pwd,
+            fpr,
+            algo_str,
+        } = signer.choose(channel, fetch_cb, info)?;
+        let created = Timestamp::now();
+        let subpackets = builder_subpackets(key, created)?;
+        builder.sign_with_subpackets(key, pwd, HashAlgorithm::Sha512, subpackets);
+        signatures.push(SignatureResultInternal {
+            fpr,
+            status: GfrSignatureStatus::Valid,
+            created_at: created.as_secs(),
+            expires_at: 0,
+            pub_algo: algo_str,
+            hash_algo: "SHA512".to_string(),
+            sig_type: GfrSignMode::Inline,
+            sig_class: 0,
+            sig_digest: Vec::new(),
+            other_issuers: Vec::new(),
+        });
     }
 
     if signatures.is_empty() {
@@ -516,7 +504,7 @@ pub(super) fn add_builder_signers<'a, R: Read>(
 /// fingerprint and creation time hashed, for a v4 key its key ID unhashed),
 /// with the creation time `created`.
 fn builder_subpackets(
-    key: &impl SigningKey,
+    key: &dyn SigningKey,
     created: Timestamp,
 ) -> Result<pgp::composed::SubpacketConfig, GfrStatus> {
     let internal = |e: pgp::errors::Error| {
@@ -544,58 +532,46 @@ fn prepare_signers<'a, R: rand::CryptoRng + ?Sized>(
     parsed_keys: &'a [ParsedSigner],
     typ: SignatureType,
     rng: &mut R,
-    fetch_pwd: &dyn Fn(bool, &str) -> Result<Password, GfrStatus>,
+    channel: i32,
+    fetch_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<Vec<PendingSignature<'a>>, GfrStatus> {
-    let mut pending = Vec::with_capacity(parsed_keys.len());
-    for (skey, target) in parsed_keys {
-        pending.push(with_signing_key(skey, target.as_deref(), |key| {
-            let fpr = key.fpr();
-            let algo_str = algo_to_string_simple(key.algorithm());
-            let pwd = fetch_pwd(key.is_encrypted(), &fpr)?;
-            key.check_passphrase(&pwd)?;
-            let (hasher, created) = match key {
-                SelectedKey::Primary(k) => signature_hasher(&mut *rng, k, typ),
-                SelectedKey::Sub(k) => signature_hasher(&mut *rng, k, typ),
-            }?;
+    parsed_keys
+        .iter()
+        .map(|parsed| {
+            let signer = parsed.choose(channel, fetch_cb, SIGNING_INFO)?;
+            let (hasher, created) = signature_hasher(&mut *rng, signer.key, typ)?;
             Ok(PendingSignature {
-                key,
+                signer,
                 hasher,
                 created,
-                pwd,
-                fpr,
-                algo_str,
             })
-        })?);
-    }
-    Ok(pending)
+        })
+        .collect()
 }
 
 /// Make the signatures whose hashers have seen all the data, recording each.
+/// `parsed_keys` are the keys `pending` was prepared from.
 fn finish_signers(
     pending: Vec<PendingSignature<'_>>,
+    parsed_keys: &[ParsedSigner],
     record_sig: &mut dyn FnMut(String, String, u32),
 ) -> Result<Vec<DetachedSignature>, GfrStatus> {
     let mut sigs = Vec::with_capacity(pending.len());
-    for signer in pending {
-        let PendingSignature {
-            key,
-            hasher,
-            created,
-            pwd,
-            fpr,
-            algo_str,
-        } = signer;
-        let signature = match key {
-            SelectedKey::Primary(k) => hasher.sign(k, &pwd),
-            SelectedKey::Sub(k) => hasher.sign(k, &pwd),
-        }
-        .map_err(|e| {
-            // The passphrase was checked already (`check_passphrase`): not a
-            // passphrase problem, so it is not reported as one.
-            set_last_error(&format!("signing failed for key {}: {}", fpr, e));
-            GfrStatus::ErrorInternal
+    for PendingSignature {
+        signer,
+        hasher,
+        created,
+    } in pending
+    {
+        let signature = hasher.sign(signer.key, &signer.pwd).map_err(|e| {
+            card_failure(parsed_keys).unwrap_or_else(|| {
+                // The passphrase was checked already (`check_passphrase`): not
+                // a passphrase problem, so it is not reported as one.
+                set_last_error(&format!("signing failed for key {}: {}", signer.fpr, e));
+                GfrStatus::ErrorInternal
+            })
         })?;
-        record_sig(fpr, algo_str, created);
+        record_sig(signer.fpr, signer.algo_str, created);
         sigs.push(DetachedSignature::new(signature));
     }
     Ok(sigs)
@@ -607,7 +583,7 @@ fn finish_signers(
 /// for a v4 key its key ID unhashed. Also the creation time it hashes.
 fn signature_hasher<R: rand::CryptoRng + ?Sized>(
     rng: &mut R,
-    key: &impl SigningKey,
+    key: &(impl SigningKey + ?Sized),
     typ: SignatureType,
 ) -> Result<(pgp::packet::SignatureHasher, u32), GfrStatus> {
     let internal = |e: pgp::errors::Error| {
@@ -633,7 +609,7 @@ fn signature_hasher<R: rand::CryptoRng + ?Sized>(
 /// hash and produce a malformed signature.
 fn sha512_signature_config<R: rand::CryptoRng + ?Sized>(
     rng: &mut R,
-    key: &impl SigningKey,
+    key: &(impl SigningKey + ?Sized),
     typ: SignatureType,
 ) -> pgp::errors::Result<SignatureConfig> {
     match key.version() {

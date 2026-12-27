@@ -831,9 +831,13 @@ where
     let created_signatures = if parsed_skeys.is_empty() {
         Vec::new()
     } else {
-        let fetch_pwd_for_key =
-            signer_password_fetcher(channel, fetch_cb, "Unlock key for signing");
-        add_builder_signers(&mut builder, &parsed_skeys, &fetch_pwd_for_key)?
+        add_builder_signers(
+            &mut builder,
+            &parsed_skeys,
+            channel,
+            fetch_cb,
+            "Unlock key for signing",
+        )?
     };
 
     let mut recipients = Vec::new();
@@ -910,7 +914,7 @@ where
     // means no v6 signature inside the v1 container.
     let signers_v4_only = parsed_skeys
         .iter()
-        .all(|(skey, _)| crate::utils::is_v4_era(skey.primary_key.version()));
+        .all(|signer| crate::utils::is_v4_era(signer.key.primary_key.version()));
     let result = match container {
         Container::SeipdV2(sym, aead) => {
             let mut enc_builder = builder.seipd_v2(&mut rng, sym, aead, ChunkSize::default());
@@ -922,7 +926,10 @@ where
         }
     };
 
-    result.map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;
+    result.map_err(|e| {
+        card_failure(&parsed_skeys)
+            .unwrap_or_else(|| failures.status(channel, &e, GfrStatus::ErrorInternal))
+    })?;
     output_stream
         .flush()
         .map_err(|e| failures.status(channel, &e, GfrStatus::ErrorInternal))?;

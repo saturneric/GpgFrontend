@@ -664,7 +664,7 @@ fn sig_creation_time_value(sig: &Signature) -> u64 {
 /// builders do.
 pub fn push_issuer(
     cfg: &mut SignatureConfig,
-    key: &impl pgp::types::KeyDetails,
+    key: &(impl pgp::types::KeyDetails + ?Sized),
 ) -> Result<(), GfrStatus> {
     cfg.hashed_subpackets.push(
         Subpacket::regular(SubpacketData::IssuerFingerprint(key.fingerprint()))
