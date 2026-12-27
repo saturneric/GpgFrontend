@@ -37,6 +37,8 @@
 //! `DecryptionKey` for rPGP, and takes the PIN where they take a passphrase.
 //! The card is opened for one operation only, and reset after it.
 
+#[cfg(test)]
+pub(crate) mod soft;
 pub(crate) mod stub;
 #[cfg(test)]
 mod tests;
@@ -84,8 +86,13 @@ pub(crate) fn set_host(host: Option<GfrCardHost>) {
     HOST.write().0 = host;
 }
 
-/// The host's smart card access, if it gave any.
+/// The host's smart card access, if it gave any. A test's software card
+/// belongs to the thread that made it, as the tests run in parallel.
 pub(crate) fn host() -> Option<GfrCardHost> {
+    #[cfg(test)]
+    if let Some(host) = soft::thread_host() {
+        return Some(host);
+    }
     HOST.read().0
 }
 

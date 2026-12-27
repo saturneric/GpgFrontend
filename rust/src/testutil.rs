@@ -99,6 +99,10 @@ pub fn leak_as_c_buffer(bytes: &[u8]) -> (*mut u8, usize) {
     (Box::into_raw(boxed).cast::<u8>(), len)
 }
 
+/// Held for reading by a test that counts on what it put into the process-wide
+/// passphrase cache, and for writing by one that clears all of it.
+pub static CACHE_CLEARING: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 // ---------------------------------------------------------------------------
 // Corpus
 // ---------------------------------------------------------------------------

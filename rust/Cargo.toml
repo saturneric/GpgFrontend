@@ -68,6 +68,9 @@ cbindgen = "0.29.2"
 # regular dependency now.)
 [dev-dependencies]
 flate2 = "1.1"
+# The ECDH of the tests' software card: the same crates pgp uses.
+p256 = { version = "0.14", features = ["ecdh"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 
 # Compile dependencies with optimisations even in the unoptimised profiles.
 # The test suite is dominated by cryptography that lives entirely in

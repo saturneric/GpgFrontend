@@ -719,6 +719,7 @@ mod ffi_mod_tests {
 
     #[test]
     fn clearing_the_password_cache_does_not_panic() {
+        let _alone = crate::testutil::CACHE_CLEARING.write();
         gfr_clear_password_cache();
     }
 
@@ -739,6 +740,7 @@ mod ffi_mod_tests {
     fn every_runtime_entry_point_is_callable_without_arguments_it_can_reject() {
         // A smoke sweep: none of the no-argument entry points may panic, in
         // any order, however many times they are called.
+        let _alone = crate::testutil::CACHE_CLEARING.write();
         for _ in 0..3 {
             gfr_rust_hello();
             gfr_init_logger();
