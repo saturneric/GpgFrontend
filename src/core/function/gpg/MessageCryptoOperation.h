@@ -47,6 +47,22 @@ auto SetSignersGnuPGImpl(OpenPGPContext& ctx_,
     -> GpgError;
 
 /**
+ * @brief Refuse to decrypt what only a smart card opens while the user leaves
+ * smart cards to the rPGP engine.
+ *
+ * Our agents talk to no card then, but gpg would still ask for this one to be
+ * inserted, and wait for a card it never sees. SetSignersGnuPGImpl() refuses a
+ * signer for the same reason.
+ *
+ * @param ctx_ the context to decrypt with
+ * @param message the encrypted message, or the start of a long one
+ * @return GPG_ERR_NO_SCDAEMON to refuse, GPG_ERR_NO_ERROR to go on
+ */
+auto GF_CORE_EXPORT RefuseCardRecipientsGnuPG(OpenPGPContext& ctx_,
+                                              const GFBuffer& message)
+    -> GpgError;
+
+/**
  * @brief
  *
  * @param ctx_

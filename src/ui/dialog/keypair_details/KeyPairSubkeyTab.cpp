@@ -33,6 +33,7 @@
 #endif
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/function/openpgp/support/KeyImportExportOpSupport.h"
 #include "core/function/openpgp/support/KeyManagementOpSupport.h"
@@ -131,10 +132,12 @@ KeyPairSubkeyTab::KeyPairSubkeyTab(int channel, GpgKeyPtr key, QWidget* parent)
   modify_subkey_passphrase_supported_ =
       IsOpSupported<ModifySubkeyPassphraseOpTag>(channel);
   // KEYTOCARD only moves keys held by gpg-agent, so this is a GnuPG-only op and
-  // additionally needs a scdaemon new enough to talk to the card.
+  // additionally needs a scdaemon new enough to talk to the card. While cards
+  // are the rPGP engine's, our agents see none.
 #if GF_ENGINE_GNUPG
   move_to_card_supported_ =
       engine_ == OpenPGPEngine::kGNUPG &&
+      SmartCardEngine() == OpenPGPEngine::kGNUPG &&
       GpgSmartCardManager::GetInstance(channel).IsSCDVersionSupported();
 #endif
 
