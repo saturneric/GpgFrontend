@@ -395,6 +395,12 @@ auto ExportKeysRpgpImpl(OpenPGPContext& ctx, const GpgAbstractKeyPtrList& keys,
   QStringList key_ids;
   for (const auto& key : keys) {
     if (!key) continue;
+    // A key whose secrets are all on a smart card has none to give out. What
+    // is stored of them would pass for a backup.
+    if (secret) {
+      const auto meta = key_db->GetKeyMetadata(key->Fingerprint());
+      if (meta && meta->has_secret && HeldSecrets(*meta).isEmpty()) continue;
+    }
     key_ids.push_back(key->Fingerprint());
   }
 

@@ -48,6 +48,8 @@ struct KeyActionContext {
   bool selection_is_gpg_key = false;  ///< false for a key group
   bool selection_is_private = false;  ///< the user owns this key
   bool selection_has_email = false;   ///< the key carries an email address
+  /// Shell::CanExportSecret(): not for a key that is only on a smart card.
+  bool selection_secret_exportable = true;
   /// Whether the key may be changed here (Shell::CheckOwnKeyChange()): a key
   /// whose primary secret is offline, or a revoked one, is not.
   Shell::OwnKeyChange selection_change = Shell::OwnKeyChange::kAllowed;

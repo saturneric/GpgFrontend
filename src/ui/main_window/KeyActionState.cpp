@@ -167,9 +167,14 @@ auto EvaluateKeyAction(KeyAction action, const KeyActionContext& ctx)
     case KeyAction::kGenerateRevokeCert:
       return SingleChangeableKey(ctx);
 
-    case KeyAction::kExportPrivateKey:
+    case KeyAction::kExportPrivateKey: {
       // Exporting needs only the secret here, not a key that can be changed.
-      return SingleOwnKey(ctx);
+      const auto base = SingleOwnKey(ctx);
+      if (!base.enabled || ctx.selection_secret_exportable) return base;
+      return Blocked(QCoreApplication::translate(
+          "GpgFrontend::UI::KeyActionState",
+          "The private key is on a smart card, which never gives it out."));
+    }
 
     case KeyAction::kExportPublicKey:
       // One armored file per key, so one key at a time — the key package

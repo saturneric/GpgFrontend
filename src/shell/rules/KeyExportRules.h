@@ -29,6 +29,7 @@
 #pragma once
 
 #include "GFShellExport.h"
+#include "core/typedef/GpgTypedef.h"
 
 namespace GpgFrontend::Shell {
 
@@ -61,6 +62,16 @@ struct GF_SHELL_EXPORT KeyExportOptions {
  */
 auto GF_SHELL_EXPORT KeyExportOptionsFor(KeyExportKind kind)
     -> KeyExportOptions;
+
+/**
+ * @brief Whether a private export of @p key holds a secret, or what its engine
+ * takes for one.
+ *
+ * A smart card never gives a secret out. GnuPG writes a stub for it that
+ * another GnuPG can use with the card; the rPGP engine refuses.
+ */
+auto GF_SHELL_EXPORT CanExportSecret(const GpgAbstractKey* key,
+                                     OpenPGPEngine engine) -> bool;
 
 /**
  * @brief Which filesystem's rules a suggested file name follows.

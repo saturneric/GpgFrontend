@@ -723,9 +723,13 @@ void KeyPairSubkeyTab::update_subkey_actions() {
       Shell::CheckOwnKeyChange(key_.get()) == Shell::OwnKeyChange::kAllowed;
   const bool one = selected.size() == 1;
 
+  // What is on a smart card cannot be read out of it. GnuPG writes a stub for
+  // it all the same; the rPGP engine refuses.
+  const bool stubs_exported = engine_ == OpenPGPEngine::kGNUPG;
   const bool can_export = export_subkey_supported_ && key_->IsPrivateKey() &&
-                          only_subkeys && all([](const GpgSubKey& s_key) {
-                            return s_key.IsPrivateKey() && !s_key.IsADSK();
+                          only_subkeys && all([&](const GpgSubKey& s_key) {
+                            return s_key.IsPrivateKey() && !s_key.IsADSK() &&
+                                   (stubs_exported || !s_key.IsCardKey());
                           });
   const bool can_edit_expire =
       set_expire_supported_ && editable && only_subkeys &&
@@ -738,7 +742,8 @@ void KeyPairSubkeyTab::update_subkey_actions() {
   const bool can_modify_passphrase =
       modify_subkey_passphrase_supported_ && editable && one && only_subkeys &&
       all([](const GpgSubKey& s_key) {
-        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsRevoked();
+        return s_key.IsPrivateKey() && !s_key.IsADSK() && !s_key.IsRevoked() &&
+               !s_key.IsCardKey();
       });
   // Only a usable private key that isn't already a card stub can be moved;
   // the primary key too.

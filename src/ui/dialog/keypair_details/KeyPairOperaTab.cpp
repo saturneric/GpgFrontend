@@ -88,7 +88,9 @@ KeyPairOperaTab::KeyPairOperaTab(int channel, GpgKeyPtr key, QWidget* parent)
   connect(export_public_button, &QPushButton::clicked, this,
           &KeyPairOperaTab::slot_export_public_key);
 
-  if (m_key_->IsPrivateKey()) {
+  const auto engine =
+      OpenPGPContext::GetInstance(current_gpg_context_channel_).Engine();
+  if (Shell::CanExportSecret(m_key_.get(), engine)) {
     auto* export_private_button = new QPushButton(tr("Export Private Key"));
     export_private_button->setObjectName(u"exportPrivateKeyButton"_s);
     export_private_button->setStyleSheet("text-align:center;");

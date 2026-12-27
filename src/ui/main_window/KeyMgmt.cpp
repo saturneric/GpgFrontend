@@ -1326,6 +1326,8 @@ auto KeyMgmt::build_key_action_context() const -> KeyActionContext {
       ctx.selection_is_private = key->IsPrivateKey();
       ctx.selection_has_email = !key->Email().isEmpty();
       ctx.selection_change = Shell::CheckOwnKeyChange(key.get());
+      ctx.selection_secret_exportable = Shell::CanExportSecret(
+          key.get(), OpenPGPContext::GetInstance(channel).Engine());
     }
   }
 

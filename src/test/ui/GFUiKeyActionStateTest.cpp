@@ -178,6 +178,15 @@ TEST(KeyActionStateTest, AKeyThatCannotBeChangedHereSaysWhy) {
   }
 }
 
+TEST(KeyActionStateTest, AKeyOnlyOnASmartCardIsNotExported) {
+  auto ctx = OneOwnKey();
+  ctx.selection_secret_exportable = false;
+  const auto state = EvaluateKeyAction(KeyAction::kExportPrivateKey, ctx);
+  EXPECT_FALSE(state.enabled);
+  EXPECT_FALSE(state.reason.isEmpty());
+  EXPECT_TRUE(EvaluateKeyAction(KeyAction::kExportPublicKey, ctx).enabled);
+}
+
 TEST(OwnerTrustPreselectionTest, AMixedGroupStartsOnUndefined) {
   // Rows: Undefined, Never, Marginal, Full, Ultimate (levels 1 to 5).
   EXPECT_EQ(UI::OwnerTrustPreselection({4}), 3);

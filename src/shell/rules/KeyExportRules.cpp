@@ -28,6 +28,7 @@
 
 #include "shell/rules/KeyExportRules.h"
 
+#include "core/function/KeyPackageOperator.h"
 #include "core/utils/FilesystemUtils.h"
 #include "plat/common/PlatformFs.h"
 
@@ -71,6 +72,12 @@ auto NativeFileNameStyle() -> FileNameStyle {
   return Platform::RefusesWindowsUnsafeNames() ? FileNameStyle::kWindows
                                                : FileNameStyle::kPosix;
 #endif
+}
+
+auto CanExportSecret(const GpgAbstractKey* key, OpenPGPEngine engine) -> bool {
+  if (key == nullptr || !key->IsPrivateKey()) return false;
+  return engine == OpenPGPEngine::kGNUPG ||
+         KeyPackageOperator::HasExportableSecret(*key);
 }
 
 auto SanitiseFileNameField(const QString& field, FileNameStyle style)
