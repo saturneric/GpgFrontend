@@ -35,6 +35,7 @@
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/AbstractKeyRepository.h"
+#include "core/function/openpgp/CardPromptService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "core/model/GpgPassphraseContext.h"
 #include "core/typedef/GpgTypedef.h"
@@ -454,9 +455,11 @@ void PassphraseService::ClosePrompts() {
     emit CoreSignalStation::GetInstance() -> SignalCloseUserInputPassphrase(c);
   }
   g_live_prompts.clear();
+  CardPromptService::Close();
 }
 
 void PassphraseService::ReopenPrompts() {
+  CardPromptService::Reopen();
   QMutexLocker locker(&g_live_mutex);
   g_prompts_closed = false;
 }

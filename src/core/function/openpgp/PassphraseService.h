@@ -148,6 +148,8 @@ class GF_CORE_EXPORT PassphraseService
    * request is refused before it asks. An answer arriving afterwards is
    * ignored. Without it, an operation waiting for an answer holds its thread
    * for the whole prompt timeout while the core is torn down around it.
+   *
+   * An operation waiting for a smart card is canceled with them.
    */
   static void ClosePrompts();
 

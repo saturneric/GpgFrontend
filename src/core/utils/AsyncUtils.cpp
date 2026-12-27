@@ -337,6 +337,15 @@ void RequestCancelGpgOperation(int channel) {
 #endif
 }
 
+auto RequestCancelGpgBatch(int channel) -> bool {
+  {
+    std::lock_guard<std::mutex> lock(g_gpg_cancel_mutex);
+    if (g_gpg_cancel_scope_depth.count(channel) == 0) return false;
+  }
+  RequestCancelGpgOperation(channel);
+  return true;
+}
+
 void ResetGpgOperationCancelState(int channel) {
   SetChannelCancelled(channel, false);
 #ifdef HAS_RUST_SUPPORT

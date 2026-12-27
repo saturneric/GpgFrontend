@@ -36,6 +36,7 @@
 #include "core/function/GFKeyDatabase.h"
 #include "core/function/openpgp/PassphraseService.h"
 #include "core/function/rpgp/PasswordFetcher.h"
+#include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
@@ -288,6 +289,11 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
 
   if (result_pwd.Empty()) {
     *out_pwd = nullptr;
+    // The other files of the batch need the same card, as when the user gives
+    // up on inserting it: without this, each of them asks for the PIN again.
+    if (card_pin && request_status == PassphraseRequestStatus::kCancelled) {
+      RequestCancelGpgBatch(channel);
+    }
     // Map a deliberate user cancellation to a distinct status so the engine
     // surfaces GPG_ERR_CANCELED rather than a generic fetch failure; a timeout
     // or any other empty result keeps the Failed default. An empty new

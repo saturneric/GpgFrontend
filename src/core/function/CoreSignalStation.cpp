@@ -49,6 +49,7 @@ auto GpgFrontend::CoreSignalStation::GetInstance()
     qRegisterMetaType<GpgFrontend::BadOpenPGPEnvReason>(
         "GpgFrontend::BadOpenPGPEnvReason");
     qRegisterMetaType<GpgFrontend::CoreInitStep>("GpgFrontend::CoreInitStep");
+    qRegisterMetaType<GpgFrontend::CardPrompt>("GpgFrontend::CardPrompt");
 
     // The passphrase signals always cross a thread boundary: they are emitted
     // from whichever task runner needs the passphrase and handled on the GUI

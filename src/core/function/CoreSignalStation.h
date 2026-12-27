@@ -31,6 +31,7 @@
 // Safe to include ahead of the Q_OBJECT class below only because this class has
 // no translatable strings: lupdate drops the enclosing namespace from the tr()
 // context of a Q_OBJECT class preceded by a typed enum.
+#include "core/function/openpgp/CardPromptService.h"
 #include "core/typedef/GFTypedef.h"
 
 namespace GpgFrontend {
@@ -78,6 +79,20 @@ class GF_CORE_EXPORT CoreSignalStation : public QObject {
    * @param ctx the request whose prompt should close; other prompts ignore it
    */
   void SignalCloseUserInputPassphrase(QSharedPointer<GpgPassphraseContext> ctx);
+
+  /**
+   * @brief An operation needs the user to do something with a smart card, or
+   * no longer does (CardPrompt::kNONE). Each replaces the one before.
+   *
+   * Emitted from the thread the operation runs on. The user's refusal goes
+   * back through CardPromptService::Cancel().
+   *
+   * @param prompt what to do
+   * @param channel the key database the operation works in
+   * @param serial the card needed, as it is shown; empty for any card
+   */
+  void SignalCardPrompt(GpgFrontend::CardPrompt prompt, int channel,
+                        QString serial);
 
   /**
    * @brief

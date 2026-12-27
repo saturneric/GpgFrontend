@@ -166,6 +166,18 @@ auto GF_CORE_EXPORT RunOperaAsync(const OperaRunnable& runnable,
 void GF_CORE_EXPORT RequestCancelGpgOperation(int channel);
 
 /**
+ * @brief RequestCancelGpgOperation(), but only while a GpgOperationCancelScope
+ * is open on @p channel to clear it again.
+ *
+ * For a prompt of an operation, whose refusal ends the whole batch the
+ * operation is part of. An operation run without a scope ends by itself, and a
+ * cancel left behind would end the next one.
+ *
+ * @return whether there was a batch to cancel
+ */
+auto GF_CORE_EXPORT RequestCancelGpgBatch(int channel) -> bool;
+
+/**
  * @brief Clear the cancellation flag for @p channel.
  *
  * Call before starting a new operation (or batch of operations) on a channel so
