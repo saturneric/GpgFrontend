@@ -46,6 +46,7 @@ const TRACKED_DEPS: &[&str] = &[
     "sha2",
     "ciborium",
     "tar",
+    "openpgp-card",
 ];
 
 /// Capture the build environment (rustc version, target, profile) and the

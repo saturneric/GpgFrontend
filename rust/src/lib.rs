@@ -60,6 +60,7 @@ pub mod ffi;
 pub mod types;
 
 mod cancel;
+mod card;
 mod certify;
 mod crypto;
 mod err;

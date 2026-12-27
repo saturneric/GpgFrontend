@@ -1682,15 +1682,21 @@ fn armor_key_packets(
 /// 254 in the v6 layout, with its length octets: `FE 08 00 06 65 00 'GNU' 01`.
 /// That one is only how GpgFrontend stores such a key: it is exported with a
 /// public primary instead ([`write_secret_key_for_export`]).
-fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
+pub(crate) fn gnu_dummy_secret_params(version: KeyVersion) -> SecretParams {
+    gnu_stub_params(version, &[1])
+}
+
+/// The stub for a key of `version` with the "GNU" `extension`: its mode, and
+/// what that mode adds. See [`gnu_dummy_secret_params`] for the layout.
+pub(crate) fn gnu_stub_params(version: KeyVersion, extension: &[u8]) -> SecretParams {
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::types::{EncryptedSecretParams, S2kParams, StringToKey};
 
     let sym_alg = SymmetricKeyAlgorithm::Plaintext;
     let s2k = StringToKey::Private {
         typ: 101,
-        // Hash octet 0 (as GnuPG writes it), "GNU", mode 1 (gnu-dummy).
-        unknown: (&[0, b'G', b'N', b'U', 1][..]).into(),
+        // Hash octet 0, as GnuPG writes it.
+        unknown: [b"\0GNU", extension].concat().into(),
     };
     let iv = Default::default();
     let params = if version == KeyVersion::V6 {
@@ -3594,21 +3600,27 @@ fn issued_by_revoker(sig: &Signature, revokers: &[Vec<u8>]) -> bool {
 /// 2 (divert-to-card, 1002). Read from the S2K bytes, never from a failed
 /// decryption. A stub counts as no secret.
 pub(crate) fn is_gnu_stub(params: &SecretParams) -> bool {
+    matches!(gnu_extension(params), Some([1 | 2, ..]))
+}
+
+/// The mode of the "GNU" extension in `params` (S2K specifier 101), and what
+/// follows it.
+pub(crate) fn gnu_extension(params: &SecretParams) -> Option<&[u8]> {
     use pgp::types::{S2kParams, StringToKey};
     let SecretParams::Encrypted(enc) = params else {
-        return false;
+        return None;
     };
     let (S2kParams::Cfb { s2k, .. }
     | S2kParams::MalleableCfb { s2k, .. }
     | S2kParams::Aead { s2k, .. }) = enc.string_to_key_params()
     else {
-        return false;
+        return None;
     };
-    matches!(
-        s2k,
-        StringToKey::Private { typ: 101, unknown }
-            if unknown.get(1..4) == Some(&b"GNU"[..]) && matches!(unknown.get(4), Some(1 | 2))
-    )
+    let StringToKey::Private { typ: 101, unknown } = s2k else {
+        return None;
+    };
+    // After the hash octet.
+    unknown.get(1..)?.strip_prefix(b"GNU")
 }
 
 /// True if `incoming` is the secret `stored` was before an earlier import
