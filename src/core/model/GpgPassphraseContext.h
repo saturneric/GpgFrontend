@@ -92,17 +92,21 @@ class GF_CORE_EXPORT GpgPassphraseContext : public QObject {
   void SetTimeoutSeconds(int seconds);
 
   /**
-   * @brief Whether the PIN of a smart card is asked for instead of a
+   * @brief Whether a code of a smart card is asked for instead of a
    * passphrase. It is never saved, and a wrong one costs one of the few tries
    * the card gives.
    */
   [[nodiscard]] auto IsCardPin() const -> bool;
 
   /**
-   * @brief Ask for the PIN of the card @p serial, which still takes
+   * @brief Ask for @p code of the card @p serial, which still takes
    * @p tries_left wrong ones (-1 when not known).
    */
-  void SetCardPin(const QString& serial, int tries_left);
+  void SetCardPin(const QString& serial, int tries_left,
+                  CardCode code = CardCode::kPIN);
+
+  /// Which code of that card is asked for.
+  [[nodiscard]] auto GetCardCode() const -> CardCode;
 
   /// The serial number of the card whose PIN is asked for, as it is shown.
   [[nodiscard]] auto GetCardSerial() const -> QString;
@@ -124,6 +128,7 @@ class GF_CORE_EXPORT GpgPassphraseContext : public QObject {
   int timeout_seconds_ = 0;
   QString card_serial_;
   int card_tries_left_ = -1;
+  CardCode card_code_ = CardCode::kPIN;
 };
 
 }  // namespace GpgFrontend

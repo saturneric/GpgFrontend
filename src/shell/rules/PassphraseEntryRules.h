@@ -29,6 +29,7 @@
 #pragma once
 
 #include "GFShellExport.h"
+#include "core/typedef/GFTypedef.h"
 
 namespace GpgFrontend::Shell {
 
@@ -78,17 +79,24 @@ auto GF_SHELL_EXPORT DescribePassphraseEntryProblem(
  */
 auto GF_SHELL_EXPORT PassphraseRetryLine() -> QString;
 
-/// The shortest PIN a smart card takes. A shorter one is not worth a try.
-constexpr int kCardPinMinLength = 6;
+/// The shortest @p code a smart card takes. A shorter one is not worth a try.
+constexpr auto CardCodeMinLength(CardCode code) -> int {
+  return code == CardCode::kPIN ? 6 : 8;
+}
+
+/// What @p code of a smart card is called.
+auto GF_SHELL_EXPORT CardCodeName(CardCode code) -> QString;
 
 /**
  * @brief What a prompt for a smart card's PIN says about wrong ones: how many
  * the card still takes, once it has had some.
  *
- * @param tries_left the wrong PINs it still takes, or -1 when not known
+ * @param tries_left the wrong ones it still takes, or -1 when not known
  * @return the line, or empty while the card has had none
  */
-auto GF_SHELL_EXPORT CardPinTriesLine(int tries_left) -> QString;
+auto GF_SHELL_EXPORT CardPinTriesLine(int tries_left,
+                                      CardCode code = CardCode::kPIN)
+    -> QString;
 
 /**
  * @brief Why a prompt asks for a passphrase, as far as the prompt itself

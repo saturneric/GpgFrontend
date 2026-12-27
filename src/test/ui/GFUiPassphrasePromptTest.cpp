@@ -153,6 +153,30 @@ TEST(PassphraseDialogTest, APinPromptNamesTheCardAndTheTriesLeft) {
   });
 }
 
+// Each code of a card goes by its name. A new one is typed twice, and is not
+// sent while it is too short or the two differ.
+TEST(PassphraseDialogTest, TheCodesOfACardAreToldApart) {
+  RunOnMainThread([] {
+    QSet<QString> titles;
+    for (const auto code :
+         {CardCode::kPIN, CardCode::kRESET_CODE, CardCode::kADMIN_PIN}) {
+      const auto request = MakeRequest();
+      request->SetCardPin(u"0006 12345678"_s, 3, code);
+      const UI::PassphraseDialog dialog(request);
+      titles.insert(dialog.windowTitle());
+      auto* edit = dialog.findChild<QLineEdit*>(u"passwordEdit"_s);
+      const auto* ok = dialog.findChild<QPushButton*>(u"okButton"_s);
+      ASSERT_NE(edit, nullptr);
+      ASSERT_NE(ok, nullptr);
+      edit->setText(u"1234567"_s);
+      EXPECT_EQ(ok->isEnabled(), code == CardCode::kPIN);
+      edit->setText(u"12345678"_s);
+      EXPECT_TRUE(ok->isEnabled());
+    }
+    EXPECT_EQ(titles.size(), 3);
+  });
+}
+
 TEST(PassphraseDialogTest, APinPromptIsQuietUntilATryWasUsed) {
   RunOnMainThread([] {
     const auto request = MakeRequest();

@@ -483,6 +483,39 @@ TEST_F(GFCoreTest, PassphraseServiceSharesOnePromptForOneSmartCard) {
 }
 
 /**
+ * What is asked for the card itself names no key, and each of its codes is
+ * asked for on its own.
+ */
+TEST_F(GFCoreTest, PassphraseServiceAsksForEachCodeOfASmartCard) {
+  ScopedPromptTimeout timeout(0);
+  FakePassphrasePrompt prompt(400);
+
+  QElapsedTimer clock;
+  clock.start();
+  std::atomic<int> remaining(2);
+  RequestOutcome pin;
+  RequestOutcome admin_pin;
+
+  auto state = MakeState("CARD", {});
+  state.card_serial = u"0006 12345678"_s;
+  auto admin = state;
+  admin.card_code = CardCode::kADMIN_PIN;
+
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_GPG, "pp_card_pin",
+              state, &pin, &remaining, &clock);
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_IO, "pp_card_admin",
+              admin, &admin_pin, &remaining, &clock);
+
+  ASSERT_TRUE(PumpUntilDone(remaining, 10000));
+
+  EXPECT_EQ(pin.status, PassphraseRequestStatus::kProvided);
+  EXPECT_EQ(admin_pin.status, PassphraseRequestStatus::kProvided);
+  ASSERT_EQ(prompt.PromptCount(), 2);
+  EXPECT_NE(prompt.Contexts().at(0)->GetCardCode(),
+            prompt.Contexts().at(1)->GetCardCode());
+}
+
+/**
  * A card set to take its PIN for every signature wants the user to approve
  * each one, so nothing answers for them.
  */

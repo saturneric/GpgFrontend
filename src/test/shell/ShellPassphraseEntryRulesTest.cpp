@@ -77,6 +77,20 @@ TEST(ShellPassphraseEntryRulesTest, APinPromptSaysHowManyTriesAreLeft) {
   EXPECT_NE(CardPinTriesLine(1), CardPinTriesLine(2));
 }
 
+// A card has three codes, and one blocked is not the others.
+TEST(ShellPassphraseEntryRulesTest, EachCodeOfACardHasItsNameAndLength) {
+  QSet<QString> names;
+  QSet<QString> blocked;
+  for (const auto code :
+       {CardCode::kPIN, CardCode::kRESET_CODE, CardCode::kADMIN_PIN}) {
+    names.insert(Shell::CardCodeName(code));
+    blocked.insert(Shell::CardPinTriesLine(1, code));
+    EXPECT_EQ(Shell::CardCodeMinLength(code), code == CardCode::kPIN ? 6 : 8);
+  }
+  EXPECT_EQ(names.size(), 3);
+  EXPECT_EQ(blocked.size(), 3);
+}
+
 // What a prompt asks for, said in words rather than the engine's own name
 // for it, which the desktop showed as it was ("Passphrase info: ...").
 TEST(ShellPassphraseEntryRulesTest, APromptSaysWhatThePassphraseIsFor) {

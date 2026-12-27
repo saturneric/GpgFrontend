@@ -42,6 +42,13 @@ enum class OpenPGPEngine : std::uint8_t {
   kRPGP,
 };
 
+/// What a smart card asks for, by its number in OPENPGP.1 to OPENPGP.3.
+enum class CardCode : std::uint8_t {
+  kPIN = 1,
+  kRESET_CODE = 2,
+  kADMIN_PIN = 3,
+};
+
 /**
  * @brief Why the OpenPGP environment could not be brought up.
  *

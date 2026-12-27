@@ -371,9 +371,10 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
 
   GpgAbstractKeyPtr key = nullptr;
 
-  // Unlocking needs to say which key; only a new passphrase (a symmetric
-  // one) is asked for without one.
-  if (!state.ask_for_new && state.fpr.trimmed().isEmpty()) {
+  // Unlocking needs to say which key or smart card; only a new passphrase (a
+  // symmetric one) is asked for without one.
+  if (!state.ask_for_new && state.fpr.trimmed().isEmpty() &&
+      state.card_serial.isEmpty()) {
     LOG_W()
         << "Passphrase request with empty fingerprint and not asking for new "
            "passphrase. This may lead to incorrect key association.";
@@ -427,7 +428,8 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
     c->SetShouldConfirm(t_state.should_confirm);
     c->SetTimeoutSeconds(timeout_seconds);
     if (!t_state.card_serial.isEmpty()) {
-      c->SetCardPin(t_state.card_serial, t_state.card_tries_left);
+      c->SetCardPin(t_state.card_serial, t_state.card_tries_left,
+                    t_state.card_code);
     }
 
     DrivePrompt(request, c, wait_ms);

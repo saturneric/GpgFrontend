@@ -108,17 +108,34 @@ auto PassphraseRetryLine() -> QString {
                                      "That passphrase was wrong. Try again.");
 }
 
-auto CardPinTriesLine(int tries_left) -> QString {
+auto CardCodeName(CardCode code) -> QString {
+  // The smart card window said these first; its context keeps their
+  // translations.
+  constexpr auto kContext = "GpgFrontend::UI::SmartCardControllerDialog";
+  switch (code) {
+    case CardCode::kPIN:
+      break;
+    case CardCode::kRESET_CODE:
+      return QCoreApplication::translate(kContext, "Reset Code");
+    case CardCode::kADMIN_PIN:
+      return QCoreApplication::translate(kContext, "Admin PIN");
+  }
+  return QCoreApplication::translate(kContext, "PIN");
+}
+
+auto CardPinTriesLine(int tries_left, CardCode code) -> QString {
   // A card gives three to start with.
   if (tries_left < 0 || tries_left > 2) return {};
   if (tries_left <= 1) {
     return QCoreApplication::translate(
-        "GpgFrontend::Shell::PassphraseEntryRules",
-        "This is the last try. Another wrong PIN blocks the smart card.");
+               "GpgFrontend::Shell::PassphraseEntryRules",
+               "This is the last try. Another wrong %1 blocks the smart card.")
+        .arg(CardCodeName(code));
   }
   return QCoreApplication::translate(
              "GpgFrontend::Shell::PassphraseEntryRules",
-             "The last PIN was wrong. The smart card takes %1 more tries.")
+             "The last %1 was wrong. The smart card takes %2 more tries.")
+      .arg(CardCodeName(code))
       .arg(tries_left);
 }
 

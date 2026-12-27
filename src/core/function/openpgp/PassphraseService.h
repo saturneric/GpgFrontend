@@ -58,7 +58,7 @@ struct PassphraseState {
   bool retry = false;
 
   // True if the user should be prompted to enter a new passphrase rather than
-  // unlock an existing key. Must be true when fpr is empty.
+  // unlock an existing key. Must be true when fpr and card_serial are empty.
   bool ask_for_new = false;
 
   // True if the user should be asked to confirm the passphrase (e.g. when
@@ -69,6 +69,9 @@ struct PassphraseState {
   // card's serial number, as it is shown. Such a request goes to the user and
   // nowhere else, as a card blocks its PIN after a few wrong ones.
   QString card_serial;
+
+  // Which of the card's codes that is.
+  CardCode card_code = CardCode::kPIN;
 
   // How many wrong PINs the card still takes, or -1 when not known.
   int card_tries_left = -1;
@@ -126,7 +129,8 @@ class GF_CORE_EXPORT PassphraseService
    * Blocks until the user answers, the prompt times out, or ClosePrompts()
    * runs. On a task runner it waits on a condition; on the GUI thread it runs
    * a nested event loop so the prompt can be shown. A request that is not for
-   * a new passphrase must name the key (fpr), or it is refused at once.
+   * a new passphrase must name the key (fpr) or the smart card, or it is
+   * refused at once.
    *
    * @param state request context (key fingerprint, retry flag, confirmation
    * flag, etc.)

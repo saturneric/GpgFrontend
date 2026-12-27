@@ -107,9 +107,15 @@ auto GpgPassphraseContext::IsCardPin() const -> bool {
   return !card_serial_.isEmpty();
 }
 
-void GpgPassphraseContext::SetCardPin(const QString& serial, int tries_left) {
+void GpgPassphraseContext::SetCardPin(const QString& serial, int tries_left,
+                                      CardCode code) {
   card_serial_ = serial;
   card_tries_left_ = tries_left;
+  card_code_ = code;
+}
+
+auto GpgPassphraseContext::GetCardCode() const -> CardCode {
+  return card_code_;
 }
 
 auto GpgPassphraseContext::GetCardSerial() const -> QString {

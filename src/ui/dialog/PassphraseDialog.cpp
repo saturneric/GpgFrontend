@@ -40,7 +40,10 @@ PassphraseDialog::PassphraseDialog(
     const QSharedPointer<GpgPassphraseContext>& ctx, QWidget* parent)
     : QDialog(parent), ctx_(ctx) {
   const bool card_pin = ctx_->IsCardPin();
-  setWindowTitle(card_pin ? tr("PIN Required") : tr("Passphrase Required"));
+  const auto code = ctx_->GetCardCode();
+  const auto code_name = Shell::CardCodeName(code);
+  setWindowTitle(card_pin ? tr("%1 Required").arg(code_name)
+                          : tr("Passphrase Required"));
   setModal(true);
   setMinimumWidth(480);
   resize(520, ctx_->ShouldConfirm() ? 360 : 310);
@@ -49,18 +52,24 @@ PassphraseDialog::PassphraseDialog(
   main_layout->setContentsMargins(22, 22, 22, 18);
   main_layout->setSpacing(14);
 
-  auto* title_label = new QLabel(
-      card_pin ? tr("Enter Smart Card PIN") : tr("Enter Passphrase"), this);
+  auto* title_label = new QLabel(!card_pin ? tr("Enter Passphrase")
+                                 : ctx_->IsAskForNew()
+                                     ? tr("Choose a New %1").arg(code_name)
+                                     : tr("Enter Smart Card %1").arg(code_name),
+                                 this);
   QFont title_font = title_label->font();
   title_font.setPointSize(title_font.pointSize() + 2);
   title_font.setBold(true);
   title_label->setFont(title_font);
 
   auto* info_label = new QLabel(
-      card_pin
+      !card_pin ? tr("Please enter the passphrase required for the current "
+                     "operation.")
+      : ctx_->IsAskForNew() ? tr("It has at least %1 characters.")
+                                  .arg(Shell::CardCodeMinLength(code))
+      : ctx_->GetKey() != nullptr
           ? tr("Please enter the PIN of the smart card that holds the key.")
-          : tr("Please enter the passphrase required for the current "
-               "operation."),
+          : tr("Please enter the %1 the smart card has now.").arg(code_name),
       this);
   info_label->setWordWrap(true);
 
@@ -69,9 +78,10 @@ PassphraseDialog::PassphraseDialog(
   // leaving the user to retype the same wrong passphrase.
   // A card says how many wrong PINs it still takes instead.
   QLabel* retry_label = nullptr;
-  auto retry_text = card_pin ? Shell::CardPinTriesLine(ctx_->GetCardTriesLeft())
-                    : ctx_->IsPreWasBad() ? Shell::PassphraseRetryLine()
-                                          : QString();
+  auto retry_text =
+      card_pin ? Shell::CardPinTriesLine(ctx_->GetCardTriesLeft(), code)
+      : ctx_->IsPreWasBad() ? Shell::PassphraseRetryLine()
+                            : QString();
   if (!retry_text.isEmpty()) {
     if (!card_pin) setWindowTitle(tr("Incorrect Passphrase"));
 
@@ -99,9 +109,10 @@ PassphraseDialog::PassphraseDialog(
   // own name for what it asks; then the key, where there is one.
   auto key = ctx_->GetKey();
   QStringList details;
-  const auto purpose = Shell::DescribePassphrasePurpose(
-      ctx_->IsAskForNew(), key != nullptr || card_pin,
-      ctx_->GetPassphraseInfo());
+  const auto purpose = card_pin ? QString()
+                                : Shell::DescribePassphrasePurpose(
+                                      ctx_->IsAskForNew(), key != nullptr,
+                                      ctx_->GetPassphraseInfo());
   if (!purpose.isEmpty()) details << purpose;
   if (card_pin) details << tr("Smart Card: %1").arg(ctx_->GetCardSerial());
   if (key != nullptr) {
@@ -131,14 +142,16 @@ PassphraseDialog::PassphraseDialog(
   password_edit_->setObjectName(u"passwordEdit"_s);
   password_edit_->setEchoMode(QLineEdit::Password);
   password_edit_->setPlaceholderText(
-      card_pin ? tr("Enter your PIN here") : tr("Enter your passphrase here"));
+      card_pin ? QString() : tr("Enter your passphrase here"));
 #ifndef Q_OS_MACOS
   password_edit_->setMinimumHeight(30);
 #endif
 
   confirm_password_edit_ = new QLineEdit(this);
   confirm_password_edit_->setEchoMode(QLineEdit::Password);
-  confirm_password_edit_->setPlaceholderText(tr("Enter your passphrase again"));
+  confirm_password_edit_->setObjectName(u"confirmPasswordEdit"_s);
+  confirm_password_edit_->setPlaceholderText(
+      card_pin ? QString() : tr("Enter your passphrase again"));
 #ifndef Q_OS_MACOS
   confirm_password_edit_->setMinimumHeight(30);
 #endif
@@ -168,7 +181,8 @@ PassphraseDialog::PassphraseDialog(
   password_row_layout->addWidget(password_edit_, 1);
   password_row_layout->addWidget(show_password_checkbox_);
 
-  form_layout->addRow(card_pin ? tr("PIN:") : tr("Passphrase:"), password_row);
+  form_layout->addRow(card_pin ? code_name + ':' : tr("Passphrase:"),
+                      password_row);
 
   auto* strength_widget = new QWidget(this);
   auto* strength_layout = new QHBoxLayout(strength_widget);
@@ -187,7 +201,8 @@ PassphraseDialog::PassphraseDialog(
   strength_layout->addWidget(passphrase_strength_bar_, 1);
   strength_layout->addWidget(passphrase_strength_label_);
 
-  if (ctx_->IsAskForNew()) {
+  // A card's code is short and mostly digits; the tries protect it.
+  if (ctx_->IsAskForNew() && !card_pin) {
     form_layout->addRow(tr("Strength:"), strength_widget);
   } else {
     passphrase_strength_bar_->setVisible(false);
@@ -218,8 +233,9 @@ PassphraseDialog::PassphraseDialog(
     // Too short for any card: nothing to send yet.
     ok_button->setEnabled(false);
     connect(password_edit_, &QLineEdit::textChanged, ok_button,
-            [ok_button](const QString& text) {
-              ok_button->setEnabled(text.size() >= Shell::kCardPinMinLength);
+            [ok_button, code](const QString& text) {
+              ok_button->setEnabled(text.toUtf8().size() >=
+                                    Shell::CardCodeMinLength(code));
             });
   }
 
@@ -301,7 +317,11 @@ PassphraseDialog::PassphraseDialog(
       password_edit_->text(), confirm_password_edit_->text(), true);
   if (problem == Shell::PassphraseEntryProblem::kNone) return true;
 
-  const auto words = Shell::DescribePassphraseEntryProblem(problem);
+  auto words = Shell::DescribePassphraseEntryProblem(problem);
+  if (ctx_->IsCardPin()) {
+    words = {tr("%1 Mismatch").arg(Shell::CardCodeName(ctx_->GetCardCode())),
+             tr("The two entries do not match. Please enter them again.")};
+  }
   QMessageBox::warning(this, words.title, words.text);
   auto* again = problem == Shell::PassphraseEntryProblem::kEmpty
                     ? password_edit_
