@@ -669,6 +669,14 @@ pub struct GfrPassphraseState {
     pub ask_for_new: bool,
     /// True if the user should confirm the passphrase (e.g. when setting a new one).
     pub should_confirm: bool,
+    /// Set when a smart card's PIN is asked for instead of a passphrase: the
+    /// card's serial number, as [`GfrCardHost`] names it. Null otherwise.
+    pub card_serial: *mut c_char,
+    /// How many wrong PINs the card still takes, or -1 when not known.
+    pub card_tries_left: i32,
+    /// True if the card wants its PIN for every signature: each one is to be
+    /// agreed to, so one answer must not serve two requests.
+    pub card_pin_each_signature: bool,
 }
 
 /// Outcome of a passphrase fetch callback, reported via its `out_status`
@@ -1472,8 +1480,12 @@ mod abi_tests {
             retry: true,
             ask_for_new: false,
             should_confirm: true,
+            card_serial: std::ptr::null_mut(),
+            card_tries_left: -1,
+            card_pin_each_signature: false,
         };
         assert!(s.retry && !s.ask_for_new && s.should_confirm);
+        assert!(s.card_serial.is_null() && s.card_tries_left == -1);
         assert!(size_of::<GfrPassphraseState>() >= 2 * size_of::<*mut c_char>() + 3);
     }
 

@@ -273,6 +273,8 @@ TEST_F(GFCoreTest, AFreshPassphraseContextCarriesNoEarlierState) {
   EXPECT_FALSE(ctx->IsAskForNew());
   EXPECT_FALSE(ctx->ShouldConfirm());
   EXPECT_EQ(ctx->GetChannel(), -1);
+  EXPECT_FALSE(ctx->IsCardPin());
+  EXPECT_EQ(ctx->GetCardTriesLeft(), -1);
   ctx->~GpgPassphraseContext();
 }
 
@@ -441,6 +443,73 @@ TEST_F(GFCoreTest, PassphraseServiceNeverSharesARetryPrompt) {
   ASSERT_EQ(prompt.PromptCount(), 2);
   ASSERT_EQ(plain.status, PassphraseRequestStatus::kProvided);
   ASSERT_EQ(retry.status, PassphraseRequestStatus::kProvided);
+}
+
+/**
+ * A smart card has one PIN for all its keys, and only takes three wrong ones:
+ * two operations with two of its keys ask once, and say how many it takes.
+ */
+TEST_F(GFCoreTest, PassphraseServiceSharesOnePromptForOneSmartCard) {
+  ScopedPromptTimeout timeout(0);
+  FakePassphrasePrompt prompt(400);
+
+  QElapsedTimer clock;
+  clock.start();
+  std::atomic<int> remaining(2);
+  RequestOutcome signing;
+  RequestOutcome decrypting;
+
+  auto sign = MakeState("SIGNING", kFprA);
+  sign.card_serial = u"0006 12345678"_s;
+  sign.card_tries_left = 2;
+  auto decrypt = MakeState("DECRYPTION", kFprB);
+  decrypt.card_serial = sign.card_serial;
+  decrypt.card_tries_left = 2;
+
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_GPG, "pp_card_sign",
+              sign, &signing, &remaining, &clock);
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_IO, "pp_card_decrypt",
+              decrypt, &decrypting, &remaining, &clock);
+
+  ASSERT_TRUE(PumpUntilDone(remaining, 10000));
+
+  ASSERT_EQ(prompt.PromptCount(), 1);
+  EXPECT_EQ(signing.passphrase, QString("secret"));
+  EXPECT_EQ(decrypting.passphrase, QString("secret"));
+  const auto context = prompt.Contexts().first();
+  EXPECT_TRUE(context->IsCardPin());
+  EXPECT_EQ(context->GetCardSerial(), sign.card_serial);
+  EXPECT_EQ(context->GetCardTriesLeft(), 2);
+}
+
+/**
+ * A card set to take its PIN for every signature wants the user to approve
+ * each one, so nothing answers for them.
+ */
+TEST_F(GFCoreTest, PassphraseServiceAsksForEachSignatureOfACardThatWantsIt) {
+  ScopedPromptTimeout timeout(0);
+  FakePassphrasePrompt prompt(400);
+
+  QElapsedTimer clock;
+  clock.start();
+  std::atomic<int> remaining(2);
+  RequestOutcome first;
+  RequestOutcome second;
+
+  auto state = MakeState("SIGNING", kFprA);
+  state.card_serial = u"0006 12345678"_s;
+  state.card_pin_each_signature = true;
+
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_GPG, "pp_card_first",
+              state, &first, &remaining, &clock);
+  PostRequest(Thread::TaskRunnerGetter::kTaskRunnerType_IO, "pp_card_second",
+              state, &second, &remaining, &clock);
+
+  ASSERT_TRUE(PumpUntilDone(remaining, 10000));
+
+  EXPECT_EQ(prompt.PromptCount(), 2);
+  // Not known, so nothing is claimed.
+  EXPECT_EQ(prompt.Contexts().first()->GetCardTriesLeft(), -1);
 }
 
 /**

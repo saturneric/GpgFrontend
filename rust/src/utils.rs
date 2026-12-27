@@ -235,7 +235,26 @@ pub struct PassphraseStateInternal {
     pub should_confirm: bool,
 }
 
+/// The smart card whose PIN is asked for.
+pub struct CardPinRequest {
+    /// The card's serial number, as shown to the user.
+    pub serial: String,
+    /// How many wrong PINs the card still takes, if known.
+    pub tries_left: Option<u8>,
+    /// The card wants the PIN for this one signature only.
+    pub each_signature: bool,
+}
+
 /// Invoke the C++ passphrase callback and return the passphrase as owned bytes.
+pub fn fetch_password_internal(
+    channel: i32,
+    state: PassphraseStateInternal,
+    fetch_cb: Option<GfrPasswordFetchCb>,
+) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
+    fetch_secret(channel, state, None, fetch_cb)
+}
+
+/// [`fetch_password_internal`], for the PIN of `card` if there is one.
 ///
 /// On success the callback returns `ret > 0` (number of bytes) and sets
 /// `out_status` to `Provided`. Otherwise it sets `out_status` to `Cancelled`
@@ -243,9 +262,10 @@ pub struct PassphraseStateInternal {
 /// internal error), which this function maps to `ErrorCanceled` and
 /// `ErrorFetchPasswordFailed` respectively. The C++ buffer is copied into Rust
 /// memory before the free callback is called, so the order is: copy → free.
-pub fn fetch_password_internal(
+pub fn fetch_secret(
     channel: i32,
     state: PassphraseStateInternal,
+    card: Option<CardPinRequest>,
     fetch_cb: Option<GfrPasswordFetchCb>,
 ) -> Result<Zeroizing<Vec<u8>>, GfrStatus> {
     let Some(fetch_fn) = fetch_cb else {
@@ -255,6 +275,9 @@ pub fn fetch_password_internal(
     let asks_for_new = state.ask_for_new;
     let info_c = CString::new(state.info).unwrap_or_default();
     let fpr_c = CString::new(state.fpr.to_uppercase()).unwrap_or_default();
+    let tries_left = card.as_ref().and_then(|card| card.tries_left);
+    let each_signature = card.as_ref().is_some_and(|card| card.each_signature);
+    let serial_c = card.map(|card| CString::new(card.serial).unwrap_or_default());
 
     let passphrase_state = GfrPassphraseState {
         fpr: fpr_c.as_ptr() as *mut c_char,
@@ -262,6 +285,11 @@ pub fn fetch_password_internal(
         retry: state.retry,
         ask_for_new: state.ask_for_new,
         should_confirm: state.should_confirm,
+        card_serial: serial_c
+            .as_ref()
+            .map_or(null_mut(), |serial| serial.as_ptr() as *mut c_char),
+        card_tries_left: tries_left.map_or(-1, i32::from),
+        card_pin_each_signature: each_signature,
     };
 
     let mut pwd_ptr: *mut u8 = null_mut();

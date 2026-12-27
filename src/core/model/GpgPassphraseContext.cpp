@@ -103,4 +103,21 @@ void GpgPassphraseContext::SetTimeoutSeconds(int seconds) {
   timeout_seconds_ = seconds > 0 ? seconds : 0;
 }
 
+auto GpgPassphraseContext::IsCardPin() const -> bool {
+  return !card_serial_.isEmpty();
+}
+
+void GpgPassphraseContext::SetCardPin(const QString& serial, int tries_left) {
+  card_serial_ = serial;
+  card_tries_left_ = tries_left;
+}
+
+auto GpgPassphraseContext::GetCardSerial() const -> QString {
+  return card_serial_;
+}
+
+auto GpgPassphraseContext::GetCardTriesLeft() const -> int {
+  return card_tries_left_;
+}
+
 }  // namespace GpgFrontend

@@ -65,6 +65,18 @@ struct PassphraseState {
   // setting a new one).
   bool should_confirm = false;
 
+  // Set when a smart card's PIN is asked for rather than a passphrase: the
+  // card's serial number, as it is shown. Such a request goes to the user and
+  // nowhere else, as a card blocks its PIN after a few wrong ones.
+  QString card_serial;
+
+  // How many wrong PINs the card still takes, or -1 when not known.
+  int card_tries_left = -1;
+
+  // True if the card wants its PIN for every signature: each is agreed to by
+  // itself, so its prompt is never shared.
+  bool card_pin_each_signature = false;
+
   ~PassphraseState() {
     // Clear sensitive data
     WipeString(info);
@@ -90,7 +102,8 @@ enum class PassphraseRequestStatus {
  *
  * Asks the interface through CoreSignalStation::SignalNeedUserInputPassphrase
  * and waits for SignalUserInputPassphraseReady carrying the same context. Two
- * requests for the same unlock at once share one prompt. One instance per
+ * requests for the same unlock at once share one prompt; so do two for the
+ * PIN of one smart card, whichever keys on it they are for. One instance per
  * channel.
  */
 class GF_CORE_EXPORT PassphraseService

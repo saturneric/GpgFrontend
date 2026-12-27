@@ -394,8 +394,13 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
   // a new passphrase, confirming one, and retrying after a rejection each need
   // the user in front of that specific prompt.
   const auto shareable = !t_state.fpr.isEmpty() && !t_state.retry &&
-                         !t_state.ask_for_new && !t_state.should_confirm;
-  const InFlightKey in_flight_key{GetChannel(), t_state.fpr, t_state.info};
+                         !t_state.ask_for_new && !t_state.should_confirm &&
+                         !t_state.card_pin_each_signature;
+  // The PIN is the card's, whichever of its keys is used.
+  const auto in_flight_key =
+      t_state.card_serial.isEmpty()
+          ? InFlightKey{GetChannel(), t_state.fpr, t_state.info}
+          : InFlightKey{GetChannel(), "CARD " + t_state.card_serial, {}};
 
   const auto [request, owns_prompt] = AcquireRequest(in_flight_key, shareable);
   if (!RegisterLiveRequest(request)) {
@@ -420,6 +425,9 @@ auto PassphraseService::RequestPassphrase(const PassphraseState& state,
     c->SetAskForNew(t_state.ask_for_new);
     c->SetShouldConfirm(t_state.should_confirm);
     c->SetTimeoutSeconds(timeout_seconds);
+    if (!t_state.card_serial.isEmpty()) {
+      c->SetCardPin(t_state.card_serial, t_state.card_tries_left);
+    }
 
     DrivePrompt(request, c, wait_ms);
     if (shareable) ReleaseRequest(in_flight_key, request);

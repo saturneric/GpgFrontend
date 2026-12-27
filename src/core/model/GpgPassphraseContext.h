@@ -91,6 +91,25 @@ class GF_CORE_EXPORT GpgPassphraseContext : public QObject {
 
   void SetTimeoutSeconds(int seconds);
 
+  /**
+   * @brief Whether the PIN of a smart card is asked for instead of a
+   * passphrase. It is never saved, and a wrong one costs one of the few tries
+   * the card gives.
+   */
+  [[nodiscard]] auto IsCardPin() const -> bool;
+
+  /**
+   * @brief Ask for the PIN of the card @p serial, which still takes
+   * @p tries_left wrong ones (-1 when not known).
+   */
+  void SetCardPin(const QString& serial, int tries_left);
+
+  /// The serial number of the card whose PIN is asked for, as it is shown.
+  [[nodiscard]] auto GetCardSerial() const -> QString;
+
+  /// How many wrong PINs that card still takes, or -1 when not known.
+  [[nodiscard]] auto GetCardTriesLeft() const -> int;
+
  private:
   // Initialised here: the object comes from the secure allocator, whose
   // memory is recycled.
@@ -103,6 +122,8 @@ class GF_CORE_EXPORT GpgPassphraseContext : public QObject {
   bool should_confirm_ = false;
   bool cancelled_ = false;
   int timeout_seconds_ = 0;
+  QString card_serial_;
+  int card_tries_left_ = -1;
 };
 
 }  // namespace GpgFrontend

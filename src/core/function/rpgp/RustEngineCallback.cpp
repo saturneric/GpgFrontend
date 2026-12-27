@@ -223,7 +223,13 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
       .retry = state.retry,
       .ask_for_new = state.ask_for_new,
       .should_confirm = state.should_confirm,
+      .card_serial = QString::fromUtf8(state.card_serial),
+      .card_tries_left = state.card_tries_left,
+      .card_pin_each_signature = state.card_pin_each_signature,
   };
+  // Whatever answers for the user knows passphrases. Sent to a card as its
+  // PIN, a passphrase costs one of the card's few tries.
+  const bool card_pin = !pp_state.card_serial.isEmpty();
 
   // A passphrase given up front for this symmetric encryption or decryption
   // answers its request for a new password, and nothing else.
@@ -236,7 +242,8 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
   // fails, as declined (nothing) or as having none for this key (an empty
   // one), which lets a decryption go on to another of its keys.
   if (t_passphrase_source != nullptr) {
-    auto given = (*t_passphrase_source)(pp_state);
+    auto given = card_pin ? std::make_optional(GFBuffer())
+                          : (*t_passphrase_source)(pp_state);
     if (given.has_value() && !given->Empty()) {
       return HandOutPassword(*given, out_pwd, out_status);
     }
@@ -252,7 +259,7 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
   // precedence over prompting the user. A non-empty result is always a provided
   // passphrase; an empty one falls through to the interactive prompt below.
   GFBuffer result_pwd;
-  {
+  if (!card_pin) {
     // Copy the fetcher out under the lock, then release the lock BEFORE invoking
     // it. The lock only protects the map; holding it across an arbitrary
     // user-supplied callback would risk a self-deadlock (if the callback

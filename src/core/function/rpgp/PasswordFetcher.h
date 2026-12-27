@@ -44,6 +44,8 @@ using PasswordFetcher = std::function<GFBuffer(const PassphraseState&)>;
  * When set, the RPGP engine's FetchPasswordCallback will call this fetcher
  * directly for the given channel, bypassing the UI-based PassphraseService.
  * Pass an empty function to clear and restore the default UI behaviour.
+ * It is never asked for the PIN of a smart card: a wrong one costs the user
+ * one of the card's few tries.
  *
  * @param channel the channel to register the fetcher for
  * @param fetcher callback that returns a passphrase given a PassphraseState
@@ -117,6 +119,8 @@ using PassphraseSource =
  * front of GpgFrontend to answer a prompt: what the source cannot answer fails
  * at once, as cancelled or as unavailable (see PassphraseSource), and the
  * source has seen which key it was for.
+ * The PIN of a smart card is not asked of the source, which only knows
+ * passphrases: the card counts as having none.
  * Consulted after ScopedSymmetricPassphrase and before the channel's
  * PasswordFetcher. Scopes nest; the innermost answers.
  */
