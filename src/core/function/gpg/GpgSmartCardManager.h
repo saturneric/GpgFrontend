@@ -117,11 +117,11 @@ class GF_CORE_EXPORT GpgSmartCardManager
       -> std::tuple<GpgError, QString>;
 
   /**
-   * @brief Change or reset a card PIN (SCD PASSWD); gpg-agent asks for the
+   * @brief Change a card PIN (SCD PASSWD); gpg-agent asks for the
    * PINs through pinentry.
    *
    * @param pin_ref OPENPGP.1 (PIN), OPENPGP.3 (Admin PIN) or OPENPGP.2
-   * (resets the PIN with the Reset Code); other values are passed as they are.
+   * (sets the Reset Code); other values are passed as they are.
    * @return {GPG_ERR_NO_ERROR, status} on success; {error, message} otherwise
    */
   auto ModifyPin(const QString& pin_ref) -> std::tuple<GpgError, QString>;
@@ -191,5 +191,22 @@ class GF_CORE_EXPORT GpgSmartCardManager
   QString cached_scd_serialno_status_hash_;
   QList<QString> cache_scd_card_serial_numbers_;
 };
+
+/// SmartCardOperation::List() with GnuPG.
+auto ListCardsGnuPGImpl(OpenPGPContext& ctx)
+    -> std::tuple<GFError, QStringList>;
+
+/// SmartCardOperation::Read() with GnuPG.
+auto ReadCardGnuPGImpl(OpenPGPContext& ctx, const QString& serial)
+    -> std::tuple<GFError, GpgOpenPGPCard>;
+
+/// SmartCardOperation::SetAttribute() with GnuPG.
+auto SetCardAttributeGnuPGImpl(OpenPGPContext& ctx, const QString& serial,
+                               const QString& name, const QString& value)
+    -> std::tuple<GFError, QString>;
+
+/// SmartCardOperation::ChangeCode() with GnuPG.
+auto ChangeCardCodeGnuPGImpl(OpenPGPContext& ctx, const QString& serial,
+                             CardCode code) -> std::tuple<GFError, QString>;
 
 }  // namespace GpgFrontend

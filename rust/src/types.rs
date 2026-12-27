@@ -119,7 +119,7 @@ pub enum GfrStatus {
     ErrorCardPinBlocked = -30,
     /// The card refused the operation or answered something unexpected.
     ErrorCardFailed = -31,
-    /// Smart cards are not used through this engine.
+    /// Smart cards cannot be used here.
     ErrorCardDisabled = -32,
     /// The card's PIN was wrong, which cost one of its few tries.
     ErrorCardWrongPin = -33,
@@ -677,6 +677,17 @@ pub struct GfrPassphraseState {
     /// True if the card wants its PIN for every signature: each one is to be
     /// agreed to, so one answer must not serve two requests.
     pub card_pin_each_signature: bool,
+    /// Which of the card's codes is asked for.
+    pub card_code: GfrCardCode,
+}
+
+/// The codes of a smart card, as `OPENPGP.n` numbers them.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GfrCardCode {
+    Pin = 1,
+    ResetCode = 2,
+    AdminPin = 3,
 }
 
 /// Outcome of a passphrase fetch callback, reported via its `out_status`
@@ -1557,6 +1568,7 @@ mod abi_tests {
             card_serial: std::ptr::null_mut(),
             card_tries_left: -1,
             card_pin_each_signature: false,
+            card_code: GfrCardCode::Pin,
         };
         assert!(s.retry && !s.ask_for_new && s.should_confirm);
         assert!(s.card_serial.is_null() && s.card_tries_left == -1);

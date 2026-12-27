@@ -50,8 +50,8 @@ use crate::{
     err::set_last_error,
     host::gfc_secure_free_buffer,
     types::{
-        GfrKeyAlgo, GfrKeyConfig, GfrPassphraseState, GfrPasswordFetchCb, GfrPasswordFetchStatus,
-        GfrRevocationCode, GfrStatus,
+        GfrCardCode, GfrKeyAlgo, GfrKeyConfig, GfrPassphraseState, GfrPasswordFetchCb,
+        GfrPasswordFetchStatus, GfrRevocationCode, GfrStatus,
     },
 };
 use std::{
@@ -243,6 +243,8 @@ pub struct CardPinRequest {
     pub tries_left: Option<u8>,
     /// The card wants the PIN for this one signature only.
     pub each_signature: bool,
+    /// Which of the card's codes it is.
+    pub code: GfrCardCode,
 }
 
 /// Invoke the C++ passphrase callback and return the passphrase as owned bytes.
@@ -277,6 +279,7 @@ pub fn fetch_secret(
     let fpr_c = CString::new(state.fpr.to_uppercase()).unwrap_or_default();
     let tries_left = card.as_ref().and_then(|card| card.tries_left);
     let each_signature = card.as_ref().is_some_and(|card| card.each_signature);
+    let card_code = card.as_ref().map_or(GfrCardCode::Pin, |card| card.code);
     let serial_c = card.map(|card| CString::new(card.serial).unwrap_or_default());
 
     let passphrase_state = GfrPassphraseState {
@@ -290,6 +293,7 @@ pub fn fetch_secret(
             .map_or(null_mut(), |serial| serial.as_ptr() as *mut c_char),
         card_tries_left: tries_left.map_or(-1, i32::from),
         card_pin_each_signature: each_signature,
+        card_code,
     };
 
     let mut pwd_ptr: *mut u8 = null_mut();

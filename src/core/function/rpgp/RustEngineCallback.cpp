@@ -225,6 +225,7 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
       .ask_for_new = state.ask_for_new,
       .should_confirm = state.should_confirm,
       .card_serial = QString::fromUtf8(state.card_serial),
+      .card_code = static_cast<CardCode>(state.card_code),
       .card_tries_left = state.card_tries_left,
       .card_pin_each_signature = state.card_pin_each_signature,
   };
@@ -234,8 +235,9 @@ auto PasswordFor(int channel, Rust::GfrPassphraseState state, uint8_t** out_pwd,
 
   // A passphrase given up front for this symmetric encryption or decryption
   // answers its request for a new password, and nothing else.
-  if (t_symmetric_passphrase != nullptr && !t_symmetric_passphrase->Empty() &&
-      pp_state.fpr.isEmpty() && pp_state.ask_for_new) {
+  if (!card_pin && t_symmetric_passphrase != nullptr &&
+      !t_symmetric_passphrase->Empty() && pp_state.fpr.isEmpty() &&
+      pp_state.ask_for_new) {
     return HandOutPassword(*t_symmetric_passphrase, out_pwd, out_status);
   }
 

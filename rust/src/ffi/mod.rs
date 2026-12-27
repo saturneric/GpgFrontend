@@ -94,6 +94,7 @@ abi_layouts!(
     GfrDecryptAndVerifyResultC,
     GfrPassphraseState,
     GfrPasswordFetchStatus,
+    GfrCardCode,
     GfrCardPrompt,
     GfrCardConnection,
     GfrCardHost,

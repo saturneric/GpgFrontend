@@ -41,11 +41,13 @@ struct SmartCardLinkResult {
 };
 
 /**
- * @brief Smart cards for the keys of one rPGP key database.
+ * @brief Smart cards, as the engine of one key database reaches them: rPGP
+ * through this application's own reader, GnuPG through its card daemon.
  *
- * A key is linked to the card that holds its secret, and signs and decrypts
- * with it from then on. What is on the card is never changed. GnuPG's cards
- * are GpgSmartCardManager's.
+ * What only one of them can do is told apart with IsOpSupported() and the tags
+ * of support/SmartCardOpSupport.h. rPGP uses a card for a key once it is
+ * linked to it. GnuPG links by itself, and makes and moves keys onto cards
+ * with GpgSmartCardManager.
  *
  * Every call but KeysOn() may wait for a card or its answer: not for the
  * interface's own thread.
@@ -61,12 +63,35 @@ class GF_CORE_EXPORT SmartCardOperation
       int channel = SingletonFunctionObject::GetDefaultChannel());
 
   /**
-   * @brief Read every OpenPGP card present.
+   * @brief The serial numbers of the OpenPGP cards present.
    *
-   * @param wait ask the user for a card, and wait for it, if there is none
-   * @return the error (kCARD_DISABLED when cards are GnuPG's) and the cards
+   * @return the error (kCARD_DISABLED when another GnuPG key database has the
+   * cards, kNOT_SUPPORTED when GnuPG's card daemon is missing or too old) and
+   * the serial numbers
    */
-  auto Read(bool wait) -> std::tuple<GFError, QList<GpgOpenPGPCard>>;
+  auto List() -> std::tuple<GFError, QStringList>;
+
+  /// Read the card @p serial, which is the one changed from then on.
+  auto Read(const QString& serial) -> std::tuple<GFError, GpgOpenPGPCard>;
+
+  /**
+   * @brief Set what the card @p serial says about its holder. The engine asks
+   * for the Admin PIN.
+   *
+   * @param name DISP-NAME, DISP-LANG, DISP-SEX, LOGIN-DATA or PUBKEY-URL
+   * @return the error, and the engine's own words for it
+   */
+  auto SetAttribute(const QString& serial, const QString& name,
+                    const QString& value) -> std::tuple<GFError, QString>;
+
+  /**
+   * @brief Change a code of the card @p serial. The engine asks for the PIN to
+   * change it, or for the Admin PIN, and for the new code.
+   *
+   * @return the error, and the engine's own words for it
+   */
+  auto ChangeCode(const QString& serial, CardCode code)
+      -> std::tuple<GFError, QString>;
 
   /// The keys of this database that @p card holds a part of.
   auto KeysOn(const GpgOpenPGPCard& card) -> GpgKeyPtrList;
@@ -103,14 +128,5 @@ class GF_CORE_EXPORT SmartCardOperation
  * returned as it is
  */
 auto GF_CORE_EXPORT CardIdent(const QString& serial) -> QString;
-
-/**
- * @brief Read what gfr_card_read() gives.
- *
- * @param json its answer
- * @return the cards; empty when it is not one
- */
-auto GF_CORE_EXPORT ParseCardReports(const QByteArray& json)
-    -> QList<GpgOpenPGPCard>;
 
 }  // namespace GpgFrontend

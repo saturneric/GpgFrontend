@@ -26,13 +26,19 @@
  *
  */
 
+#include "CardHost.h"
+
 #include <map>
 #include <mutex>
+#include <vector>
 
 #include "core/GFCoreRust.h"
 #include "core/function/openpgp/CardPromptService.h"
 #include "core/function/openpgp/CardTransport.h"
 #include "core/function/openpgp/SmartCardEngine.h"
+#include "core/function/rpgp/ResultHandler.h"
+#include "core/function/rpgp/RustEngineCallback.h"
+#include "core/model/GpgKey.h"
 
 namespace GpgFrontend {
 
@@ -210,6 +216,27 @@ auto GFCardWait(uint32_t timeout_ms, void* /*user_data*/) -> Rust::GfrStatus {
 
 }  // extern "C"
 
+/// Every card present, read by the rPGP engine.
+auto ReadCardsRpgp(OpenPGPContext& ctx)
+    -> std::tuple<GFError, QList<GpgOpenPGPCard>> {
+  char* text = nullptr;
+  const auto status = Rust::gfr_card_read(ctx.GetChannel(), &text);
+  if (status != Rust::GfrStatus::Success) {
+    TakeEngineErrorDetail(status, "read smart cards");
+    return {FromRpgpStatus(status), {}};
+  }
+  const auto lines =
+      QString::fromUtf8(text).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+  Rust::gfr_crypto_free_string(text);
+
+  QList<QStringList> cards;
+  for (const auto& line : lines) {
+    if (line.startsWith(u"SERIALNO "_s)) cards.append(QStringList{});
+    if (!cards.isEmpty()) cards.last().append(line);
+  }
+  return {GFError{}, QList<GpgOpenPGPCard>(cards.begin(), cards.end())};
+}
+
 }  // namespace
 
 void RegisterCardTransport(std::unique_ptr<CardTransport> transport) {
@@ -236,6 +263,91 @@ void RegisterCardTransport(std::unique_ptr<CardTransport> transport) {
 auto CardTransportProblem() -> QString {
   const auto transport = CurrentTransport();
   return transport != nullptr ? transport->Problem() : QString();
+}
+
+auto ListCardsRpgpImpl(OpenPGPContext& ctx)
+    -> std::tuple<GFError, QStringList> {
+  const auto [err, cards] = ReadCardsRpgp(ctx);
+  QStringList serials;
+  for (const auto& card : cards) serials.append(card.serial_number);
+  return {err, serials};
+}
+
+auto ReadCardRpgpImpl(OpenPGPContext& ctx, const QString& serial)
+    -> std::tuple<GFError, GpgOpenPGPCard> {
+  const auto [err, cards] = ReadCardsRpgp(ctx);
+  if (!err.Ok()) return {err, {}};
+  for (const auto& card : cards) {
+    if (CardIdent(card.serial_number) == CardIdent(serial)) return {err, card};
+  }
+  return {GFError::Application(GFErrorCode::kNO_CARD), {}};
+}
+
+auto SetCardAttributeRpgpImpl(OpenPGPContext& ctx, const QString& serial,
+                              const QString& name, const QString& value)
+    -> std::tuple<GFError, QString> {
+  const auto status = Rust::gfr_card_set_attribute(
+      ctx.GetChannel(), serial.toUtf8().constData(), name.toUtf8().constData(),
+      value.toUtf8().constData(), FetchPasswordCallback);
+  return {FromRpgpStatus(status),
+          TakeEngineErrorDetail(status, "set smart card attribute")};
+}
+
+auto ChangeCardCodeRpgpImpl(OpenPGPContext& ctx, const QString& serial,
+                            CardCode code) -> std::tuple<GFError, QString> {
+  const auto status = Rust::gfr_card_change_code(
+      ctx.GetChannel(), serial.toUtf8().constData(),
+      static_cast<Rust::GfrCardCode>(code), FetchPasswordCallback);
+  return {FromRpgpStatus(status),
+          TakeEngineErrorDetail(status, "change smart card code")};
+}
+
+auto LinkCardRpgpImpl(OpenPGPContext& ctx, const GpgOpenPGPCard& card,
+                      const GpgKeyPtr& key)
+    -> std::tuple<GFError, SmartCardLinkResult> {
+  const auto serial = card.serial_number.toUtf8();
+  QByteArrayList held;
+  for (const auto& on_card : card.card_keys_info) {
+    held.append(on_card.fingerprint.toUtf8());
+  }
+  std::vector<const char*> fprs;
+  fprs.reserve(held.size());
+  for (const auto& fpr : held) fprs.push_back(fpr.constData());
+
+  SmartCardLinkResult result;
+  const auto err =
+      EditKeyRpgp(ctx, key->Fingerprint(), "link smart card",
+                  [&](const GFKeyMetadata& /*meta*/,
+                      const Rust::GfrBuffer& block, char** out) {
+                    size_t linked = 0;
+                    size_t kept = 0;
+                    const auto status = Rust::gfr_card_link_key(
+                        block, serial.constData(), fprs.data(), fprs.size(),
+                        out, &linked, &kept);
+                    result = {static_cast<int>(linked), static_cast<int>(kept)};
+                    return status;
+                  });
+  return {err, result};
+}
+
+auto UnlinkCardRpgpImpl(OpenPGPContext& ctx, const GpgOpenPGPCard& card,
+                        const GpgKeyPtr& key) -> GFError {
+  const auto serial = card.serial_number.toUtf8();
+  return EditKeyRpgp(ctx, key->Fingerprint(), "unlink smart card",
+                     [&serial](const GFKeyMetadata& /*meta*/,
+                               const Rust::GfrBuffer& block, char** out) {
+                       bool is_secret = false;
+                       return Rust::gfr_card_unlink_key(
+                           block, serial.constData(), out, &is_secret);
+                     });
+}
+
+auto CardIdent(const QString& serial) -> QString {
+  auto* ident = Rust::gfr_card_ident(serial.toUtf8().constData());
+  if (ident == nullptr) return serial;
+  auto text = QString::fromUtf8(ident);
+  Rust::gfr_crypto_free_string(ident);
+  return text;
 }
 
 }  // namespace GpgFrontend

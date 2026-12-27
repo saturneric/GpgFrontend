@@ -33,7 +33,7 @@
 //! everything above the bytes is what runs in the application.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -55,12 +55,14 @@ use rsa::traits::PublicKeyParts;
 use super::CardSerial;
 use crate::testutil::{CACHE_CLEARING, leak_as_c_buffer};
 use crate::types::{
-    GfrCardConnection, GfrCardHost, GfrCardPrompt, GfrPassphraseState, GfrPasswordFetchStatus,
-    GfrStatus,
+    GfrCardCode, GfrCardConnection, GfrCardHost, GfrCardPrompt, GfrPassphraseState,
+    GfrPasswordFetchStatus, GfrStatus,
 };
 
 /// The PIN every software card starts with.
 pub(crate) const PIN: &str = "123456";
+/// The Admin PIN every software card starts with.
+pub(crate) const ADMIN_PIN: &str = "12345678";
 
 const OK: [u8; 2] = [0x90, 0x00];
 /// What a DigestInfo has before the digest, for SHA-2.
@@ -80,22 +82,24 @@ struct SoftKey {
 }
 
 /// What `VERIFY` turns a PIN into first (OpenPGP card 3.4.1, section 4.3.2).
-#[derive(Clone)]
-struct SoftKdf {
-    salt: [u8; 8],
-}
+struct SoftKdf;
 
 impl SoftKdf {
     /// 65536 octets, which an S2K writes as 0x60.
     const COUNT: u32 = 65536;
 
-    fn derive(&self, pin: &str) -> Vec<u8> {
+    /// Each code has a salt of its own.
+    fn salt(code: GfrCardCode) -> [u8; 8] {
+        [b'0' + code as u8; 8]
+    }
+
+    fn derive(code: GfrCardCode, typed: &str) -> Vec<u8> {
         StringToKey::IteratedAndSalted {
             hash_alg: HashAlgorithm::Sha256,
-            salt: self.salt,
+            salt: Self::salt(code),
             count: 0x60,
         }
-        .derive_key(pin.as_bytes(), 32)
+        .derive_key(typed.as_bytes(), 32)
         .expect("S2K")
         .as_ref()
         .to_vec()
@@ -107,18 +111,22 @@ pub(crate) struct SoftCard {
     pub(crate) serial: CardSerial,
     /// Not an OpenPGP card at all: SELECT finds no such application.
     pub(crate) foreign: bool,
-    pin: String,
-    pub(crate) tries: u8,
+    /// The PIN, the Reset Code and the Admin PIN, as they are sent.
+    codes: [Vec<u8>; 3],
+    /// Wrong ones it still takes.
+    pub(crate) tries: [u8; 3],
     /// The PIN counts for one signature only.
     pub(crate) pin_each_signature: bool,
     /// The card wants to be touched, and is not.
     pub(crate) touch: Option<bool>,
-    kdf: Option<SoftKdf>,
+    kdf: bool,
     /// The card can derive its PIN, whether it does or not.
     pub(crate) offers_kdf: bool,
     /// Extended commands, as over USB; without them only chained short ones.
     pub(crate) extended: bool,
     slots: [Option<SoftKey>; 3],
+    /// What the holder wrote, by its tag.
+    pub(crate) written: BTreeMap<[u8; 2], Vec<u8>>,
     /// Every signature has one bit wrong.
     pub(crate) wrong_signatures: bool,
     /// Long answers come in pieces, even to extended commands.
@@ -139,6 +147,7 @@ pub(crate) struct SoftCard {
     signatures: u32,
     may_sign: bool,
     may_decrypt: bool,
+    may_write: bool,
     chained: Vec<u8>,
     pending: Vec<u8>,
 }
@@ -199,14 +208,20 @@ impl SoftCard {
         Self {
             serial: CardSerial::from_bytes(&aid).expect("AID"),
             foreign: false,
-            pin: PIN.to_string(),
-            tries: 3,
+            codes: [PIN.into(), Vec::new(), ADMIN_PIN.into()],
+            tries: [3, 0, 3],
             pin_each_signature: false,
             touch: None,
-            kdf: None,
+            kdf: false,
             offers_kdf: false,
             extended: true,
             slots: [None, None, None],
+            written: BTreeMap::from([
+                ([0x00, 0x5B], b"Fixture<<Card".to_vec()),
+                ([0x5F, 0x2D], b"deen".to_vec()),
+                ([0x5F, 0x35], b"9".to_vec()),
+                ([0x5F, 0x50], b"https://example.test/key.asc".to_vec()),
+            ]),
             wrong_signatures: false,
             answers_in_pieces: false,
             forced: None,
@@ -219,6 +234,7 @@ impl SoftCard {
             signatures: 0,
             may_sign: false,
             may_decrypt: false,
+            may_write: false,
             chained: Vec::new(),
             pending: Vec::new(),
         }
@@ -269,12 +285,27 @@ impl SoftCard {
 
     /// A card that derives its PIN before comparing it.
     pub(crate) fn with_kdf(mut self) -> Self {
-        self.kdf = Some(SoftKdf { salt: *b"saltsalt" });
+        self.kdf = true;
+        self.set_code(GfrCardCode::Pin, PIN);
+        self.set_code(GfrCardCode::AdminPin, ADMIN_PIN);
         self
     }
 
-    pub(crate) fn set_pin(&mut self, pin: &str) {
-        self.pin = pin.to_string();
+    /// `typed` as this card is sent it.
+    fn sent(&self, code: GfrCardCode, typed: &str) -> Vec<u8> {
+        if self.kdf {
+            SoftKdf::derive(code, typed)
+        } else {
+            typed.into()
+        }
+    }
+
+    pub(crate) fn set_code(&mut self, code: GfrCardCode, typed: &str) {
+        self.codes[code as usize - 1] = self.sent(code, typed);
+    }
+
+    pub(crate) fn has_code(&self, code: GfrCardCode, typed: &str) -> bool {
+        self.codes[code as usize - 1] == self.sent(code, typed)
     }
 
     /// The fingerprints the card holds.
@@ -289,6 +320,7 @@ impl SoftCard {
     fn reset(&mut self) {
         self.may_sign = false;
         self.may_decrypt = false;
+        self.may_write = false;
         self.chained.clear();
         self.pending.clear();
     }
@@ -308,11 +340,12 @@ impl SoftCard {
 
     fn pin_status(&self) -> [u8; 7] {
         let once = u8::from(!self.pin_each_signature);
-        [once, 127, 127, 127, self.tries, 0, 3]
+        let [pin, reset_code, admin_pin] = self.tries;
+        [once, 127, 127, 127, pin, reset_code, admin_pin]
     }
 
     fn data_object(&self, tag: [u8; 2]) -> Option<Vec<u8>> {
-        let kdf = u8::from(self.kdf.is_some() || self.offers_kdf);
+        let kdf = u8::from(self.kdf || self.offers_kdf);
         Some(match tag {
             [0x00, 0x6E] => {
                 let of_slots = |size: usize, get: &dyn Fn(&SoftKey) -> Vec<u8>| -> Vec<u8> {
@@ -376,46 +409,103 @@ impl SoftCard {
                 out
             }
             [0x00, 0x65] => {
-                let mut out = tlv(&[0x5B], b"Fixture<<Card");
-                out.extend(tlv(&[0x5F, 0x2D], b"deen"));
-                out.extend(tlv(&[0x5F, 0x35], b"9"));
+                let of = |tag: [u8; 2]| self.written.get(&tag).map_or(&[][..], Vec::as_slice);
+                let mut out = tlv(&[0x5B], of([0x00, 0x5B]));
+                out.extend(tlv(&[0x5F, 0x2D], of([0x5F, 0x2D])));
+                out.extend(tlv(&[0x5F, 0x35], of([0x5F, 0x35])));
                 out
             }
             [0x00, 0x7A] => tlv(&[0x93], &self.signatures.to_be_bytes()[1..]),
             [0x00, 0xC4] => self.pin_status().to_vec(),
-            [0x5F, 0x50] => b"https://example.test/key.asc".to_vec(),
-            [0x00, 0xF9] => {
-                let kdf = self.kdf.as_ref()?;
+            [0x5F, 0x50] | [0x00, 0x5E] => self.written.get(&tag)?.clone(),
+            [0x00, 0xF9] if self.kdf => {
                 let mut out = tlv(&[0x81], &[0x03]);
                 out.extend(tlv(&[0x82], &[0x08]));
                 out.extend(tlv(&[0x83], &SoftKdf::COUNT.to_be_bytes()));
-                out.extend(tlv(&[0x84], &kdf.salt));
-                out.extend(tlv(&[0x87], &kdf.derive(PIN)));
+                for (tag, code) in [
+                    (0x84, GfrCardCode::Pin),
+                    (0x85, GfrCardCode::ResetCode),
+                    (0x86, GfrCardCode::AdminPin),
+                ] {
+                    out.extend(tlv(&[tag], &SoftKdf::salt(code)));
+                }
+                out.extend(tlv(&[0x87], &SoftKdf::derive(GfrCardCode::Pin, PIN)));
+                out.extend(tlv(
+                    &[0x88],
+                    &SoftKdf::derive(GfrCardCode::AdminPin, ADMIN_PIN),
+                ));
                 out
             }
             _ => return None,
         })
     }
 
-    fn verify(&mut self, reference: u8, shown: &[u8]) -> [u8; 2] {
+    /// Compare what `shown` begins with to `code`, and count a wrong one.
+    /// Gives what comes after it.
+    fn check<'a>(&mut self, code: GfrCardCode, shown: &'a [u8]) -> Result<&'a [u8], [u8; 2]> {
         self.verify_count += 1;
-        if self.tries == 0 {
-            return [0x69, 0x83];
+        let index = code as usize - 1;
+        let tries = &mut self.tries[index];
+        if *tries == 0 {
+            return Err([0x69, 0x83]);
         }
-        let expected = match &self.kdf {
-            Some(kdf) => kdf.derive(&self.pin),
-            None => self.pin.as_bytes().to_vec(),
+        let Some(rest) = shown.strip_prefix(self.codes[index].as_slice()) else {
+            *tries -= 1;
+            return Err([0x63, 0xC0 | *tries]);
         };
-        if shown != expected {
-            self.tries -= 1;
-            return [0x63, 0xC0 | self.tries];
+        *tries = 3;
+        Ok(rest)
+    }
+
+    /// VERIFY.
+    fn verify(&mut self, reference: u8, shown: &[u8]) -> Result<Vec<u8>, [u8; 2]> {
+        let code = match reference {
+            0x83 => GfrCardCode::AdminPin,
+            _ => GfrCardCode::Pin,
+        };
+        if !self.check(code, shown)?.is_empty() {
+            let left = &mut self.tries[code as usize - 1];
+            *left -= 1;
+            return Err([0x63, 0xC0 | *left]);
         }
-        self.tries = 3;
         match reference {
             0x81 => self.may_sign = true,
-            _ => self.may_decrypt = true,
+            0x82 => self.may_decrypt = true,
+            _ => self.may_write = true,
         }
-        OK
+        Ok(Vec::new())
+    }
+
+    /// CHANGE REFERENCE DATA: the old code, then the new one.
+    fn change(&mut self, reference: u8, both: &[u8]) -> Result<Vec<u8>, [u8; 2]> {
+        let (code, shortest) = match reference {
+            0x83 => (GfrCardCode::AdminPin, 8),
+            _ => (GfrCardCode::Pin, 6),
+        };
+        let new = self.check(code, both)?;
+        if !(shortest..=127).contains(&new.len()) {
+            return Err([0x6A, 0x80]);
+        }
+        self.codes[code as usize - 1] = new.to_vec();
+        Ok(Vec::new())
+    }
+
+    /// PUT DATA.
+    fn write(&mut self, tag: [u8; 2], value: Vec<u8>) -> Result<Vec<u8>, [u8; 2]> {
+        if !self.may_write {
+            return Err([0x69, 0x82]);
+        }
+        match tag {
+            [0x00, 0xD3] => {
+                self.codes[1] = value;
+                self.tries[1] = 3;
+            }
+            [0x00, 0x5B | 0x5E] | [0x5F, 0x2D | 0x35 | 0x50] => {
+                self.written.insert(tag, value);
+            }
+            _ => return Err([0x6A, 0x88]),
+        }
+        Ok(Vec::new())
     }
 
     fn sign(&mut self, data: &[u8]) -> Result<Vec<u8>, [u8; 2]> {
@@ -581,10 +671,9 @@ impl SoftCard {
             (0xA4, 0x04, _) if self.foreign => Err([0x6A, 0x82]),
             (0xA4, 0x04, _) => Ok(Vec::new()),
             (0xCA, hi, lo) => self.data_object([hi, lo]).ok_or([0x6A, 0x88]),
-            (0x20, 0x00, reference @ (0x81 | 0x82)) => match self.verify(reference, &data_in) {
-                OK => Ok(Vec::new()),
-                status => Err(status),
-            },
+            (0x20, 0x00, reference @ 0x81..=0x83) => self.verify(reference, &data_in),
+            (0x24, 0x00, reference @ (0x81 | 0x83)) => self.change(reference, &data_in),
+            (0xDA, hi, lo) => self.write([hi, lo], data_in),
             (0x2A, 0x9E, 0x9A) => self.sign(&data_in),
             (0x2A, 0x80, 0x86) => self.decipher(&data_in),
             (0xC0, 0x00, 0x00) => Ok(std::mem::take(&mut self.pending)),
@@ -856,6 +945,9 @@ pub(crate) struct Asked {
     pub(crate) tries_left: i32,
     pub(crate) each_signature: bool,
     pub(crate) fpr: String,
+    pub(crate) code: GfrCardCode,
+    /// A new code is asked for, not the one the card has.
+    pub(crate) is_new: bool,
 }
 
 /// What the user will type, one entry per prompt; `None` cancels. A prompt
@@ -884,6 +976,8 @@ pub(crate) extern "C" fn ask_pin(
             tries_left: state.card_tries_left,
             each_signature: state.card_pin_each_signature,
             fpr: owned(state.fpr).unwrap_or_default(),
+            code: state.card_code,
+            is_new: state.ask_for_new && state.should_confirm,
         });
     });
     let pin = PINS

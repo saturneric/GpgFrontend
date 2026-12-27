@@ -279,10 +279,12 @@ void SmartCardKeysDialog::refresh(bool quiet) {
   RunGpgOperaAsync(
       channels.front(),
       [channels, answer](const DataObjectPtr&) -> GFError {
-        QList<GpgOpenPGPCard> cards;
-        std::tie(answer->err, cards) =
-            SmartCardOperation::GetInstance(channels.front()).Read(false);
-        for (const auto& card : cards) {
+        auto& cards = SmartCardOperation::GetInstance(channels.front());
+        QStringList serials;
+        std::tie(answer->err, serials) = cards.List();
+        for (const auto& serial : serials) {
+          const auto [err, card] = cards.Read(serial);
+          if (!err.Ok()) continue;
           answer->cards.append({card, Shell::DescribeCardKeys(card, channels)});
         }
         return {};

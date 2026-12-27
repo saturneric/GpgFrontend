@@ -41,8 +41,9 @@
 // A card that answers as an OpenPGP card does, behind the interface a reader
 // stands behind. As it is it has no secrets: it says what it holds, and every
 // PIN is a wrong one. HoldSecrets() makes it sign and decrypt with a key made
-// for these tests. What a card may do wrong, and the other algorithms, are the
-// business of the engine's own one (rust/src/card/soft.rs).
+// for these tests, and lets it be changed. What a card may do wrong, and the
+// other algorithms, are the business of the engine's own one
+// (rust/src/card/soft.rs).
 
 namespace GpgFrontend::Test {
 
@@ -67,6 +68,9 @@ struct SoftCard {
   /// Connecting throws, as when the system has no thread to give.
   std::atomic_bool throws{false};
   std::atomic_int tries{3};
+  std::atomic_int admin_tries{3};
+  /// How often a card was looked for.
+  std::atomic_int looks{0};
   std::atomic_int pins_shown{0};
   std::atomic_int connections{0};
   std::atomic_int resets{0};
@@ -75,6 +79,7 @@ struct SoftCard {
   /// The key HoldSecrets() puts on the card, and its PIN. Its secrets are on
   /// no other card and protect nothing.
   static constexpr auto kPin = "123456";
+  static constexpr auto kAdminPin = "12345678";
   static constexpr auto kEmail = "card@example.test";
   static constexpr auto kPublicKey = R"(-----BEGIN PGP PUBLIC KEY BLOCK-----
 
@@ -107,11 +112,13 @@ zbmob6dlTKE/3GkWZsHKqMRBjncHpIKuNkkB
     ++resets;
     may_sign_ = false;
     may_decrypt_ = false;
+    may_change_ = false;
   }
 
   [[nodiscard]] auto PinStatus() const -> QByteArray {
     auto status = QByteArray::fromHex("017F7F7F000003");
     status[4] = static_cast<char>(tries.load());
+    status[6] = static_cast<char>(admin_tries.load());
     return status;
   }
 
@@ -148,7 +155,7 @@ zbmob6dlTKE/3GkWZsHKqMRBjncHpIKuNkkB
       if (p1p2 == "006e") return ApplicationData() + kOkAnswer;
       if (p1p2 == "00c4") return PinStatus() + kOkAnswer;
       if (p1p2 == "0065") {
-        return Tlv("5B", "Doe<<Jane") + Tlv("5F2D", "en") + Tlv("5F35", "9") +
+        return Tlv("5B", holder_) + Tlv("5F2D", "en") + Tlv("5F35", "9") +
                kOkAnswer;
       }
       if (p1p2 == "007a") {
@@ -158,14 +165,27 @@ zbmob6dlTKE/3GkWZsHKqMRBjncHpIKuNkkB
       return QByteArray::fromHex("6A88");
     }
     if (ins == 0x20) {
-      ++pins_shown;
-      if (tries > 0 && !signing_seed_.isEmpty() && DataOf(command) == kPin) {
-        tries = 3;
-        (p1p2 == "0081" ? may_sign_ : may_decrypt_) = true;
-        return kOkAnswer;
+      const auto status = Check(p1p2 == "0083", DataOf(command));
+      if (status == kOkAnswer) {
+        (p1p2 == "0081"   ? may_sign_
+         : p1p2 == "0083" ? may_change_
+                          : may_decrypt_) = true;
       }
-      if (tries > 0) --tries;
-      return QByteArray(1, 0x63) + static_cast<char>(0xC0 | tries.load());
+      return status;
+    }
+    // The code it has, and right after it the new one.
+    if (ins == 0x24) {
+      const bool admin = p1p2 == "0083";
+      auto& code = admin ? admin_pin_ : pin_;
+      const auto both = DataOf(command);
+      const auto status = Check(admin, both.left(code.size()));
+      if (status == kOkAnswer) code = both.mid(code.size());
+      return status;
+    }
+    if (ins == 0xDA) {
+      if (!may_change_) return QByteArray::fromHex("6982");
+      if (p1p2 == "005b") holder_ = DataOf(command);
+      return kOkAnswer;
     }
     if (ins == 0x2A && p1p2 == "9e9a" && may_sign_) return Sign(command);
     if (ins == 0x2A && p1p2 == "8086" && may_decrypt_) return Agree(command);
@@ -175,8 +195,25 @@ zbmob6dlTKE/3GkWZsHKqMRBjncHpIKuNkkB
  private:
   QByteArray signing_seed_;
   QByteArray decryption_key_;
+  QByteArray pin_ = kPin;
+  QByteArray admin_pin_ = kAdminPin;
+  QByteArray holder_ = "Doe<<Jane";
   std::atomic_bool may_sign_{false};
   std::atomic_bool may_decrypt_{false};
+  std::atomic_bool may_change_{false};
+
+  /// Compare @p code with the PIN, or the Admin PIN. A wrong one costs a try.
+  auto Check(bool admin, const QByteArray& code) -> QByteArray {
+    ++pins_shown;
+    auto& left = admin ? admin_tries : tries;
+    if (left > 0 && !signing_seed_.isEmpty() &&
+        code == (admin ? admin_pin_ : pin_)) {
+      left = 3;
+      return kOkAnswer;
+    }
+    if (left > 0) --left;
+    return QByteArray(1, 0x63) + static_cast<char>(0xC0 | left.load());
+  }
 
   static auto Bytes(const QByteArray& data) -> const unsigned char* {
     return reinterpret_cast<const unsigned char*>(data.constData());
@@ -261,7 +298,10 @@ class SoftTransport : public CardTransport {
 
   auto Connect(quint32 index, std::unique_ptr<CardConnection>* connection)
       -> CardStatus override {
-    if (index == 0) seen_ = card_->present;
+    if (index == 0) {
+      ++card_->looks;
+      seen_ = card_->present;
+    }
     if (index > 0 || !card_->present) return CardStatus::kNO_CARD;
     if (card_->throws) throw std::runtime_error("no thread");
     if (card_->given_up) CardPromptService::Cancel();

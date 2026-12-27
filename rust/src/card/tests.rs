@@ -37,8 +37,7 @@ use pgp::crypto::hash::HashAlgorithm;
 use pgp::types::{KeyDetails, KeyVersion, Password, SecretParams, SigningKey};
 
 use super::link::LinkedKey;
-use super::read::CardReport;
-use super::soft::{Asked, PIN, SoftCard, SoftReader, ask_pin, asked, set_pins};
+use super::soft::{ADMIN_PIN, Asked, PIN, SoftCard, SoftReader, ask_pin, asked, set_pins};
 use super::stub::{card_secret_params, card_serial};
 use super::*;
 use crate::crypto::{
@@ -50,7 +49,7 @@ use crate::key::{
     is_gnu_stub, merge_key_block_internal,
 };
 use crate::testutil::{assert as ta, cb, interop, keys};
-use crate::types::{GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrRevocationCode, GfrSignMode};
+use crate::types::{GfrCardCode, GfrKeyAlgo, GfrOpenPGPKeyVersion, GfrRevocationCode, GfrSignMode};
 
 /// GnuPG's usual key: a certifying Ed25519 primary, an Ed25519 signing and a
 /// Cv25519 encryption subkey, in the legacy formats, made by gpg 2.4.7. This
@@ -292,6 +291,8 @@ fn a_card_key_signs_in_every_mode_after_one_pin() {
                 tries_left: 3,
                 each_signature: false,
                 fpr: key.sign.clone(),
+                code: GfrCardCode::Pin,
+                is_new: false,
             }]
         );
         assert_eq!(reader.lock().cards[0].verify_count, 3);
@@ -468,7 +469,7 @@ fn a_wrong_pin_is_sent_once_and_the_next_prompt_counts_down() {
     );
     assert_eq!(asked().len(), 1);
     assert_eq!(reader.lock().cards[0].verify_count, 1);
-    assert_eq!(reader.lock().cards[0].tries, 2);
+    assert_eq!(reader.lock().cards[0].tries[0], 2);
 
     sign(&block, GfrSignMode::Detached).expect("sign");
     let tries: Vec<i32> = asked().iter().map(|asked| asked.tries_left).collect();
@@ -543,7 +544,7 @@ fn a_wrong_pin_from_before_another_is_not_sent_again() {
     assert_eq!(sign(&retry, &second), Err(GfrStatus::ErrorCardWrongPin));
     assert_eq!(sign(&slow, &early), Err(GfrStatus::ErrorCardWrongPin));
     let card = &reader.lock().cards[0];
-    assert_eq!((card.verify_count, card.tries), (2, 1));
+    assert_eq!((card.verify_count, card.tries[0]), (2, 1));
 }
 
 #[test]
@@ -552,7 +553,7 @@ fn a_changed_pin_is_asked_for_again() {
     let reader = SoftReader::with([card]);
     set_pins(&[Some(PIN), Some("654321")]);
     sign(&block, GfrSignMode::Detached).expect("sign");
-    reader.lock().cards[0].set_pin("654321");
+    reader.lock().cards[0].set_code(GfrCardCode::Pin, "654321");
     // The cached PIN costs one try, and is then forgotten.
     assert_eq!(
         sign(&block, GfrSignMode::Detached),
@@ -565,7 +566,7 @@ fn a_changed_pin_is_asked_for_again() {
 #[test]
 fn a_blocked_pin_is_not_asked_for() {
     let (mut card, block) = ED25519.on_card();
-    card.tries = 0;
+    card.tries[0] = 0;
     let reader = SoftReader::with([card]);
     set_pins(&[]);
     assert_eq!(
@@ -580,7 +581,7 @@ fn a_blocked_pin_is_not_asked_for() {
 #[test]
 fn a_pin_unblocked_elsewhere_is_asked_for_again() {
     let (mut card, block) = ED25519.on_card();
-    card.tries = 0;
+    card.tries[0] = 0;
     let reader = SoftReader::with([card]);
     set_pins(&[Some(PIN)]);
     assert_eq!(
@@ -588,7 +589,7 @@ fn a_pin_unblocked_elsewhere_is_asked_for_again() {
         Err(GfrStatus::ErrorCardPinBlocked)
     );
     let mut card = reader.lock().cards.remove(0);
-    card.tries = 3;
+    card.tries[0] = 3;
     reader.then(move |cards| {
         cards.push(card);
         GfrStatus::Success
@@ -615,7 +616,7 @@ fn a_plain_pin_is_not_shown_to_a_card_that_wants_a_derived_one() {
             "{answer:02X?}"
         );
         assert_eq!(reader.lock().cards[0].verify_count, 0, "{answer:02X?}");
-        assert_eq!(reader.lock().cards[0].tries, 3);
+        assert_eq!(reader.lock().cards[0].tries[0], 3);
     }
 }
 
@@ -641,7 +642,7 @@ fn a_card_that_only_could_derive_its_pin_takes_the_plain_one() {
 #[test]
 fn a_pin_with_other_letters_than_ascii_is_shown_as_it_is() {
     let (mut card, block) = ED25519.on_card();
-    card.set_pin("pin\u{e4}\u{f6}\u{fc}\u{4e2d}");
+    card.set_code(GfrCardCode::Pin, "pin\u{e4}\u{f6}\u{fc}\u{4e2d}");
     let _reader = SoftReader::with([card]);
     set_pins(&[Some("pin\u{e4}\u{f6}\u{fc}\u{4e2d}")]);
     sign(&block, GfrSignMode::Detached).expect("sign");
@@ -650,7 +651,7 @@ fn a_pin_with_other_letters_than_ascii_is_shown_as_it_is() {
 #[test]
 fn the_last_wrong_pin_blocks_the_card() {
     let (mut card, block) = ED25519.on_card();
-    card.tries = 1;
+    card.tries[0] = 1;
     let _reader = SoftReader::with([card]);
     set_pins(&[Some("999999")]);
     assert_eq!(
@@ -831,7 +832,7 @@ fn a_blocked_card_leaves_the_message_to_the_other() {
     let message = encrypt_to_both();
     let (mut first, first_block) = ED25519.on_card();
     let (second, second_block) = P256.on_card();
-    first.tries = 0;
+    first.tries[0] = 0;
     let _reader = SoftReader::with([first, second]);
     set_pins(&[Some(PIN)]);
     let opened = decrypt_with([&first_block, &second_block], &message);
@@ -861,7 +862,7 @@ fn a_wrong_pin_ends_a_message_for_two_cards() {
 fn a_card_that_failed_is_not_tried_for_its_other_key() {
     let message = encrypt_to_both();
     let (mut card, first_block) = ED25519.on_card();
-    card.tries = 0;
+    card.tries[0] = 0;
     let second_block = {
         let mut other = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
         other.serial = card.serial;
@@ -1018,7 +1019,7 @@ fn a_card_that_another_program_uses_is_reported_before_the_pin() {
 }
 
 #[test]
-fn cards_used_by_the_other_engine_are_refused_before_the_pin() {
+fn cards_that_cannot_be_used_are_refused_before_the_pin() {
     let message = encrypt_to(&ED25519);
     let (card, block) = ED25519.on_card();
     let reader = SoftReader::with([card]);
@@ -1599,88 +1600,309 @@ fn gnupg_reads_the_link_as_its_own() {
 #[test]
 fn cards_report_what_is_on_them() {
     let (mut card, _) = ED25519.on_card();
-    card.tries = 2;
+    card.tries[0] = 2;
     card.pin_each_signature = true;
     card.touch = Some(true);
     let serial = card.serial;
     let mut foreign = SoftCard::new();
     foreign.foreign = true;
     let _reader = SoftReader::with([foreign, card, SoftCard::new()]);
-    let reports = read_cards(0, false).expect("read");
+    let reports = read_cards(0).expect("read");
     assert_eq!(reports.len(), 2);
 
-    let report = &reports[0];
-    assert_eq!(CardSerial::from_hex(&report.serial), Some(serial));
-    assert_eq!(report.version, 0x0304);
-    assert_eq!(report.manufacturer, "Yubico AB");
-    assert_eq!(report.holder, "Card Fixture");
-    assert_eq!(report.languages, "de en");
-    assert_eq!(report.url, "https://example.test/key.asc");
-    assert_eq!(report.tries, [2, 0, 3]);
-    assert!(report.pin_each_signature);
-    let keys: Vec<(u8, &str, bool)> = report
-        .keys
-        .iter()
-        .map(|key| (key.slot, key.fingerprint.as_str(), key.touch))
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            (1, ED25519.sign.as_str(), true),
-            (2, ED25519.encrypt.as_str(), true)
-        ]
+    let created = |fpr: &str| {
+        let key = &ED25519.secret.secret_subkeys;
+        let part = key.iter().find(|sub| fpr == fingerprint_of(&sub.key));
+        part.expect("subkey").key.created_at().as_secs()
+    };
+    let (sign, encrypt) = (&ED25519.sign, &ED25519.encrypt);
+    let (sign_time, encrypt_time) = (created(sign), created(encrypt));
+    let expected = format!(
+        "SERIALNO {}\n\
+         APPTYPE openpgp\n\
+         APPVERSION 304\n\
+         MANUFACTURER 6 Yubico+AB\n\
+         CHV-STATUS +0+127+127+127+2+0+3\n\
+         UIF-1 %01+\n\
+         KEY-FPR 1 {sign}\n\
+         KEY-TIME 1 {sign_time}\n\
+         KEYPAIRINFO X OPENPGP.1 sc - ed25519\n\
+         UIF-2 %01+\n\
+         KEY-FPR 2 {encrypt}\n\
+         KEY-TIME 2 {encrypt_time}\n\
+         KEYPAIRINFO X OPENPGP.2 e - cv25519\n\
+         UIF-3 %00+\n\
+         EXTCAP ki=1+aac=1+bt=1+kdf=0\n\
+         DISP-NAME Fixture<<Card\n\
+         DISP-LANG deen\n\
+         DISP-SEX 9\n\
+         PUBKEY-URL https://example.test/key.asc\n\
+         SIG-COUNTER 0\n",
+        serial.hex()
     );
-    assert_ne!(report.keys[0].created, 0);
-    // As the keys' own lists say it, not as the card library does.
-    assert_eq!(report.keys[0].algorithm, "ED25519");
-    assert_eq!(report.keys[1].algorithm, "CV25519");
-    assert!(reports[1].keys.is_empty());
+    assert_eq!(reports[0], expected);
+    assert!(!reports[1].contains("KEY-FPR"), "{}", reports[1]);
+}
+
+fn fingerprint_of(key: &dyn KeyDetails) -> String {
+    key.fingerprint().to_string().to_uppercase()
 }
 
 #[test]
-fn every_kind_of_key_on_a_card_is_named_as_the_application_does() {
-    for (fixture, name) in [(&*P256, "NIST P-256"), (&*RSA, "RSA 2048")] {
+fn what_a_card_says_cannot_forge_a_line() {
+    let mut card = SoftCard::new();
+    let name = "M\u{fc}ller\nSERIALNO 00%+<<\u{c4}nne".chars();
+    let name = name.map(|c| u32::from(c) as u8).collect();
+    card.written.insert([0x00, 0x5B], name);
+    card.written
+        .insert([0x00, 0x5E], "m\u{fc}ller \u{4e2d}".into());
+    let _reader = SoftReader::with([card.with_kdf()]);
+    let report = read_cards(0).expect("read").concat();
+    let line = |name: &str| report.lines().find_map(|line| line.strip_prefix(name));
+    assert_eq!(
+        line("DISP-NAME "),
+        Some("M\u{fc}ller%0ASERIALNO+00%25%2B<<\u{c4}nne")
+    );
+    assert_eq!(line("LOGIN-DATA "), Some("m\u{fc}ller+\u{4e2d}"));
+    assert_eq!(report.matches("\nSERIALNO").count(), 0);
+    let kdf = line("KDF ").expect("a KDF object").replace('%', "");
+    let kdf = hex::decode(kdf).expect("hex");
+    assert_eq!((kdf[2], kdf[22], kdf.len()), (3, 0x85, 42));
+}
+
+#[test]
+fn every_kind_of_key_on_a_card_is_named_as_gnupg_does() {
+    for (fixture, name) in [(&*P256, "nistp256"), (&*RSA, "rsa2048")] {
         let (card, _) = fixture.on_card();
         let _reader = SoftReader::with([card]);
-        let reports = read_cards(0, false).expect("read");
-        assert_eq!(reports[0].keys[0].algorithm, name);
-        assert_eq!(reports[0].keys[1].algorithm, name);
+        let report = read_cards(0).expect("read").concat();
+        assert_eq!(
+            report.matches(&format!(" - {name}\n")).count(),
+            2,
+            "{report}"
+        );
     }
 }
 
 #[test]
 fn reading_says_why_there_is_no_card() {
     let reader = SoftReader::with([]);
-    assert_eq!(read_cards(0, false), Ok(Vec::new()));
+    assert_eq!(read_cards(0), Ok(Vec::new()));
 
     reader.lock().cards.push(SoftCard::new());
     reader.lock().busy = true;
-    let status = |result: Result<Vec<CardReport>, CardFailure>| result.map_err(|e| e.status);
-    assert_eq!(status(read_cards(0, false)), Err(GfrStatus::ErrorCardBusy));
+    let status = |result: Result<Vec<String>, CardFailure>| result.map_err(|e| e.status);
+    assert_eq!(status(read_cards(0)), Err(GfrStatus::ErrorCardBusy));
 
     reader.lock().refusal = Some(GfrStatus::ErrorCardDisabled);
-    assert_eq!(
-        status(read_cards(0, false)),
-        Err(GfrStatus::ErrorCardDisabled)
-    );
+    assert_eq!(status(read_cards(0)), Err(GfrStatus::ErrorCardDisabled));
+}
+
+// ------------------------------------------------------------------- editing
+
+fn set(card: &CardSerial, name: &str, value: &str) -> Result<(), GfrStatus> {
+    set_attribute(0, card, name, value, Some(ask_pin))
+}
+
+fn change(card: &CardSerial, code: GfrCardCode) -> Result<(), GfrStatus> {
+    change_code(0, card, code, Some(ask_pin))
+}
+
+/// Which codes were asked for, with the tries left; none for a new one.
+fn asked_codes() -> Vec<(GfrCardCode, Option<i32>)> {
+    asked()
+        .iter()
+        .map(|asked| (asked.code, (!asked.is_new).then_some(asked.tries_left)))
+        .collect()
 }
 
 #[test]
-fn reading_can_wait_for_a_card() {
-    let reader = SoftReader::with([]);
-    reader.then(|cards| {
-        cards.push(SoftCard::new());
-        GfrStatus::Success
-    });
-    assert_eq!(read_cards(0, true).expect("read").len(), 1);
+fn the_holder_s_data_is_written_with_the_admin_pin() {
+    for (name, value, tag, written) in [
+        (
+            "DISP-NAME",
+            "M\u{fc}ller<<Ann",
+            [0x00, 0x5B],
+            &b"M\xFCller<<Ann"[..],
+        ),
+        ("DISP-NAME", "", [0x00, 0x5B], b""),
+        ("DISP-LANG", "frde", [0x5F, 0x2D], b"frde"),
+        ("DISP-SEX", "2", [0x5F, 0x35], b"2"),
+        ("LOGIN-DATA", "ann", [0x00, 0x5E], b"ann"),
+        (
+            "PUBKEY-URL",
+            "https://a.test/",
+            [0x5F, 0x50],
+            b"https://a.test/",
+        ),
+    ] {
+        for card in [SoftCard::new(), SoftCard::new().with_kdf()] {
+            let serial = card.serial;
+            let reader = SoftReader::with([card]);
+            set_pins(&[Some(ADMIN_PIN)]);
+            set(&serial, name, value).expect("set");
+            assert_eq!(asked_codes(), [(GfrCardCode::AdminPin, Some(3))]);
+            assert_eq!(reader.lock().cards[0].written[&tag], written, "{name}");
+        }
+    }
+}
+
+#[test]
+fn what_a_card_cannot_hold_is_refused_before_a_prompt() {
+    let card = SoftCard::new();
+    let serial = card.serial;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[]);
+    let long = "n".repeat(40);
+    for (name, value) in [
+        ("DISP-NAME", long.as_str()),
+        ("DISP-NAME", "\u{4e2d}"),
+        ("DISP-LANG", ""),
+        ("DISP-LANG", "deu"),
+        ("DISP-LANG", "DE"),
+        ("DISP-LANG", "deenfritpl"),
+        ("DISP-SEX", "3"),
+        ("DISP-SEX", "12"),
+        ("KDF", "x"),
+    ] {
+        assert_eq!(
+            set(&serial, name, value),
+            Err(GfrStatus::ErrorInvalidInput),
+            "{name} {value}"
+        );
+    }
+}
+
+#[test]
+fn every_code_of_a_card_can_be_changed() {
+    use GfrCardCode::{AdminPin, Pin, ResetCode};
+    for (code, current, shown, new) in [
+        (Pin, PIN, Pin, "654321"),
+        (AdminPin, ADMIN_PIN, AdminPin, "87654321"),
+        (ResetCode, ADMIN_PIN, AdminPin, "87654321"),
+    ] {
+        for card in [SoftCard::new(), SoftCard::new().with_kdf()] {
+            let serial = card.serial;
+            let reader = SoftReader::with([card]);
+            set_pins(&[Some(current), Some(new)]);
+            change(&serial, code).expect("change");
+            assert_eq!(asked_codes(), [(shown, Some(3)), (code, None)]);
+            let card = &reader.lock().cards[0];
+            assert!(card.has_code(code, new));
+            assert_eq!(card.verify_count, 1);
+            assert_eq!(card.tries, [3, if code == ResetCode { 3 } else { 0 }, 3]);
+        }
+    }
+}
+
+#[test]
+fn a_wrong_code_costs_one_try_and_changes_nothing() {
+    use GfrCardCode::{AdminPin, Pin, ResetCode};
+    for (code, tries) in [
+        (Pin, [2, 0, 3]),
+        (AdminPin, [3, 0, 2]),
+        (ResetCode, [3, 0, 2]),
+    ] {
+        let card = SoftCard::new();
+        let serial = card.serial;
+        let reader = SoftReader::with([card]);
+        set_pins(&[Some("99999999"), Some("87654321")]);
+        assert_eq!(change(&serial, code), Err(GfrStatus::ErrorCardWrongPin));
+        let card = &reader.lock().cards[0];
+        assert_eq!((card.verify_count, card.tries), (1, tries));
+        assert!(!card.has_code(code, "87654321"));
+    }
+}
+
+#[test]
+fn a_blocked_code_is_not_asked_for_and_a_short_one_not_sent() {
+    use GfrCardCode::{AdminPin, Pin, ResetCode};
+    for code in [Pin, AdminPin, ResetCode] {
+        let mut card = SoftCard::new();
+        card.tries = [0, 0, 0];
+        let serial = card.serial;
+        let reader = SoftReader::with([card]);
+        set_pins(&[]);
+        assert_eq!(change(&serial, code), Err(GfrStatus::ErrorCardPinBlocked));
+        assert_eq!(reader.lock().cards[0].verify_count, 0);
+
+        reader.lock().cards[0].tries = [3, 0, 3];
+        set_pins(&[Some("12345"), Some("87654321")]);
+        assert_eq!(change(&serial, code), Err(GfrStatus::ErrorCardWrongPin));
+        // A new one that is too short, after the right one.
+        let right = if code == Pin { PIN } else { ADMIN_PIN };
+        set_pins(&[Some(right), Some("12345")]);
+        assert_eq!(change(&serial, code), Err(GfrStatus::ErrorInvalidInput));
+        // Changed their mind.
+        set_pins(&[Some(right), None]);
+        assert_eq!(change(&serial, code), Err(GfrStatus::ErrorCanceled));
+        assert_eq!(reader.lock().cards[0].verify_count, 0);
+    }
+}
+
+#[test]
+fn a_new_code_that_the_card_refuses_is_not_a_wrong_one() {
+    let card = SoftCard::new();
+    let serial = card.serial;
+    let reader = SoftReader::with([card]);
+    let long = "7".repeat(128);
+    set_pins(&[Some(PIN), Some(&long)]);
     assert_eq!(
-        reader.prompts(),
-        [
-            GfrCardPrompt::Insert,
-            GfrCardPrompt::Working,
-            GfrCardPrompt::Hide
-        ]
+        change(&serial, GfrCardCode::Pin),
+        Err(GfrStatus::ErrorCardFailed)
     );
+    assert_eq!(reader.lock().cards[0].tries, [3, 0, 3]);
+}
+
+#[test]
+fn a_changed_pin_leaves_the_cache() {
+    let (card, block) = ED25519.on_card();
+    let serial = card.serial;
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN), Some(PIN), Some("654321"), Some("654321")]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    change(&serial, GfrCardCode::Pin).expect("change");
+    sign(&block, GfrSignMode::Detached).expect("sign with the new PIN");
+    assert_eq!(asked().len(), 4);
+    assert_eq!(reader.lock().cards[0].tries[0], 3);
+}
+
+#[test]
+fn the_admin_pin_is_asked_for_each_time() {
+    let card = SoftCard::new();
+    let serial = card.serial;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(ADMIN_PIN), Some(ADMIN_PIN)]);
+    set(&serial, "LOGIN-DATA", "ann").expect("set");
+    set(&serial, "LOGIN-DATA", "bob").expect("set again");
+    assert_eq!(asked().len(), 2);
+}
+
+/// Whenever the card goes, an error is reported, and a code is right or still
+/// the old one.
+#[test]
+fn a_card_removed_while_it_is_changed_is_reported() {
+    for silently in [false, true] {
+        for after in 0..200 {
+            let mut card = SoftCard::new();
+            card.removed_after = Some(after);
+            card.removed_silently = silently;
+            let serial = card.serial;
+            let reader = SoftReader::with([card]);
+            // The card is asked for again, and does not come.
+            reader.then(|_| GfrStatus::ErrorCanceled);
+            set_pins(&[Some(ADMIN_PIN)]);
+            let set = set(&serial, "LOGIN-DATA", "ann");
+            if set.is_ok() {
+                let written = &reader.lock().cards[0].written;
+                assert_eq!(written[&[0x00, 0x5E]], b"ann");
+                assert!(after > 4);
+                break;
+            }
+            assert_ne!(set, Err(GfrStatus::ErrorCardWrongPin), "after {after}");
+            assert!(after < 199, "the card was never kept long enough");
+        }
+    }
 }
 
 // --------------------------------------------------------------------- stubs

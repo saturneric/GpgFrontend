@@ -29,6 +29,7 @@
 #include "GpgSmartCardManager.h"
 
 #include "core/function/gpg/GpgAutomatonHandler.h"
+#include "core/function/gpg/GpgContext.h"
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/KeyImportExport.h"
@@ -565,4 +566,55 @@ auto GpgSmartCardManager::MoveKeyToCard(const GpgKeyPtr& key, int subkey_index,
       assuan_.SendStatusCommand(GpgComponentType::kGPG_AGENT, command);
   return {err, status.join(' ')};
 }
+
+namespace {
+
+auto CardManager(OpenPGPContext& ctx) -> GpgSmartCardManager& {
+  return GpgSmartCardManager::GetInstance(ctx.GetChannel());
+}
+
+}  // namespace
+
+auto ListCardsGnuPGImpl(OpenPGPContext& ctx)
+    -> std::tuple<GFError, QStringList> {
+  auto& manager = CardManager(ctx);
+  // An agent kept away from the cards has no card daemon to ask.
+  if (!manager.IsSCDVersionSupported()) {
+    return {GFError::Application(GpgCtx(ctx).MayUseSmartCards()
+                                     ? GFErrorCode::kNOT_SUPPORTED
+                                     : GFErrorCode::kCARD_DISABLED),
+            {}};
+  }
+  return {GFError{}, manager.GetSerialNumbers()};
+}
+
+auto ReadCardGnuPGImpl(OpenPGPContext& ctx, const QString& serial)
+    -> std::tuple<GFError, GpgOpenPGPCard> {
+  auto& manager = CardManager(ctx);
+  const auto [err, status] = manager.SelectCardBySerialNumber(serial);
+  if (err != GPG_ERR_NO_ERROR) {
+    LOG_E() << "select smart card failed:" << status;
+    return {FromGpgError(err), {}};
+  }
+  const auto card = manager.FetchCardInfoBySerialNumber(serial);
+  if (card == nullptr) {
+    return {GFError::Application(GFErrorCode::kCARD_FAILED), {}};
+  }
+  return {GFError{}, *card};
+}
+
+auto SetCardAttributeGnuPGImpl(OpenPGPContext& ctx, const QString& /*serial*/,
+                               const QString& name, const QString& value)
+    -> std::tuple<GFError, QString> {
+  const auto [err, status] = CardManager(ctx).ModifyAttr(name, value);
+  return {FromGpgError(err), status};
+}
+
+auto ChangeCardCodeGnuPGImpl(OpenPGPContext& ctx, const QString& /*serial*/,
+                             CardCode code) -> std::tuple<GFError, QString> {
+  const auto [err, status] =
+      CardManager(ctx).ModifyPin(u"OPENPGP.%1"_s.arg(static_cast<int>(code)));
+  return {FromGpgError(err), status};
+}
+
 }  // namespace GpgFrontend

@@ -37,6 +37,7 @@
 //! `DecryptionKey` for rPGP, and takes the PIN where they take a passphrase.
 //! The card is opened for one operation only, and reset after it.
 
+mod edit;
 mod key;
 mod link;
 mod read;
@@ -59,6 +60,7 @@ use openpgp_card::state::{Open, Transaction};
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use zeroize::Zeroizing;
 
+pub(crate) use edit::{change_code, set_attribute};
 pub(crate) use key::{CardKey, unsupported_reason};
 pub(crate) use link::{link_key, unlink_key};
 pub(crate) use read::read_cards;
@@ -66,7 +68,7 @@ pub(crate) use stub::CardSerial;
 
 use crate::cancel::is_cancelled;
 use crate::err::set_last_error;
-use crate::types::{GfrCardConnection, GfrCardHost, GfrCardPrompt, GfrStatus};
+use crate::types::{GfrCardCode, GfrCardConnection, GfrCardHost, GfrCardPrompt, GfrStatus};
 
 /// The longest answer a card gives: 65536 bytes and the two status bytes.
 const MAX_ANSWER: usize = 65538;
@@ -127,7 +129,7 @@ impl CardFailure {
                 GfrStatus::ErrorNoCard => "no smart card is present",
                 GfrStatus::ErrorCardRemoved => "the smart card was removed",
                 GfrStatus::ErrorCardBusy => "another program is using the smart card",
-                GfrStatus::ErrorCardDisabled => "smart cards are not used through this engine",
+                GfrStatus::ErrorCardDisabled => "smart cards cannot be used here",
                 GfrStatus::ErrorCanceled => "canceled while waiting for the smart card",
                 _ => "the smart card cannot be reached",
             },
@@ -434,10 +436,9 @@ impl CardSession {
         ) == GfrStatus::Success
     }
 
-    /// The card `wanted` among those present, or the first OpenPGP card for
-    /// `None`. Says why there is none: another card is there, or it is in use,
-    /// or no card at all.
-    fn find(&mut self, wanted: Option<&CardSerial>) -> Result<OpenCard, CardFailure> {
+    /// The card `wanted` among those present. Says why there is none: another
+    /// card is there, or it is in use, or no card at all.
+    fn find(&mut self, wanted: &CardSerial) -> Result<OpenCard, CardFailure> {
         self.unreadable = false;
         let mut why = CardFailure::of_host(GfrStatus::ErrorNoCard);
         for (index, card) in cards_in(self.host) {
@@ -464,7 +465,7 @@ impl CardSession {
                 }
             };
             match open_application(backend) {
-                Ok(open) if wanted.is_none_or(|w| w.same_card(&open.serial)) => return Ok(open),
+                Ok(open) if wanted.same_card(&open.serial) => return Ok(open),
                 // A card in use may be the wanted one, so that says more.
                 Ok(_) | Err(_) if why.status == GfrStatus::ErrorCardBusy => {}
                 Ok(open) => {
@@ -498,7 +499,7 @@ impl CardSession {
 
     /// [`CardSession::find`], asking the user for the card and waiting for it
     /// for as long as it is not there.
-    fn wait_for(&mut self, wanted: Option<&CardSerial>) -> Result<OpenCard, CardFailure> {
+    fn wait_for(&mut self, wanted: &CardSerial) -> Result<OpenCard, CardFailure> {
         let mut looks_left = EXTRA_LOOKS;
         loop {
             if is_cancelled(self.channel) {
@@ -513,7 +514,7 @@ impl CardSession {
                 GfrStatus::ErrorWrongCard => GfrCardPrompt::WrongCard,
                 _ => return Err(why),
             };
-            if !self.show(prompt, wanted) {
+            if !self.show(prompt, Some(wanted)) {
                 return Err(why);
             }
             // Cards are looked at again only once something changed: every
@@ -610,9 +611,16 @@ fn touch_required(tx: &mut Card<Transaction<'_>>, slot: KeyType) -> bool {
 /// changed or unblocked with another program since.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PinFacts {
-    pub(crate) tries_left: u8,
+    /// Wrong ones it still takes: of the PIN, the Reset Code and the Admin PIN.
+    pub(crate) tries: [u8; 3],
     /// The card wants the PIN for every signature.
     pub(crate) each_signature: bool,
+}
+
+impl PinFacts {
+    pub(crate) fn left(&self, code: GfrCardCode) -> u8 {
+        self.tries[code as usize - 1]
+    }
 }
 
 static PIN_FACTS: LazyLock<Mutex<HashMap<String, PinFacts>>> =
@@ -633,7 +641,11 @@ fn read_pin_facts(
 ) -> Result<PinFacts, openpgp_card::Error> {
     let status = tx.card().application_related_data()?.pw_status_bytes()?;
     let facts = PinFacts {
-        tries_left: status.err_count_pw1(),
+        tries: [
+            status.err_count_pw1(),
+            status.err_count_rc(),
+            status.err_count_pw3(),
+        ],
         each_signature: status.pw1_cds_valid_once(),
     };
     PIN_FACTS.lock().insert(serial.ident(), facts);

@@ -113,9 +113,34 @@ class RpgpSmartCardTest : public RpgpCoreTest {
   }
 
   static auto ReadOne() -> GpgOpenPGPCard {
-    const auto [err, cards] = Cards().Read(false);
+    const auto [err, card] = Cards().Read(QString::fromLatin1(kSerial));
     EXPECT_TRUE(err.Ok());
-    return cards.value(0);
+    return card;
+  }
+
+  /// An operation that waits for the card, and how it ended.
+  static auto NeedTheCard() -> GFErrorCode {
+    return std::get<0>(
+               Cards().ChangeCode(QString::fromLatin1(kSerial), CardCode::kPIN))
+        .code;
+  }
+
+  /// Answer what is asked for with @p codes, one after another; @p asked
+  /// gets which ones that were.
+  static void AnswerWith(QObject* receiver, QStringList codes,
+                         QList<CardCode>* asked) {
+    QObject::connect(
+        CoreSignalStation::GetInstance(),
+        &CoreSignalStation::SignalNeedUserInputPassphrase, receiver,
+        [codes,
+         asked](const QSharedPointer<GpgPassphraseContext>& context) mutable {
+          EXPECT_TRUE(context->IsCardPin());
+          asked->append(context->GetCardCode());
+          AnswerPassphraseRequest(
+              context, codes.isEmpty()
+                           ? std::nullopt
+                           : std::optional(GFBuffer(codes.takeFirst())));
+        });
   }
 
   std::shared_ptr<SoftCard> card_;
@@ -125,11 +150,11 @@ class RpgpSmartCardTest : public RpgpCoreTest {
 };
 
 TEST_F(RpgpSmartCardTest, ACardSaysWhatIsOnIt) {
-  const auto [err, cards] = Cards().Read(false);
+  const auto [err, serials] = Cards().List();
   ASSERT_TRUE(err.Ok());
-  ASSERT_EQ(cards.size(), 1);
+  EXPECT_EQ(serials, QStringList{QString::fromLatin1(kSerial)});
 
-  const auto& card = cards.first();
+  const auto card = ReadOne();
   EXPECT_TRUE(card.good);
   EXPECT_EQ(card.serial_number, QString::fromLatin1(kSerial));
   EXPECT_EQ(card.app_version, 0x0304);
@@ -148,39 +173,39 @@ TEST_F(RpgpSmartCardTest, ACardSaysWhatIsOnIt) {
   EXPECT_EQ(card_->connections, card_->resets);
 }
 
-TEST_F(RpgpSmartCardTest, NoCardIsNotAnErrorUnlessOneIsWaitedFor) {
+TEST_F(RpgpSmartCardTest, NoCardIsNotAnErrorUnlessOneIsNeeded) {
   card_->present = false;
-  const auto [err, cards] = Cards().Read(false);
+  const auto [err, cards] = Cards().List();
   EXPECT_TRUE(err.Ok());
   EXPECT_TRUE(cards.isEmpty());
 
+  const auto serial = QString::fromLatin1(kSerial);
+  EXPECT_EQ(std::get<0>(Cards().Read(serial)).code, GFErrorCode::kNO_CARD);
   // Nobody is there to put one in.
-  const auto [waited, none] = Cards().Read(true);
-  EXPECT_EQ(waited.code, GFErrorCode::kNO_CARD);
-  EXPECT_TRUE(none.isEmpty());
+  EXPECT_EQ(NeedTheCard(), GFErrorCode::kNO_CARD);
 }
 
 TEST_F(RpgpSmartCardTest, ACardInUseElsewhereIsSaid) {
   card_->busy = true;
-  const auto [err, cards] = Cards().Read(false);
-  EXPECT_EQ(err.code, GFErrorCode::kCARD_BUSY);
+  EXPECT_EQ(std::get<0>(Cards().List()).code, GFErrorCode::kCARD_BUSY);
 }
 
 TEST_F(RpgpSmartCardTest, GivingUpOnACardInUseIsNoError) {
   card_->busy = true;
   card_->given_up = true;
-  EXPECT_TRUE(std::get<0>(Cards().Read(false)).Canceled());
+  EXPECT_TRUE(std::get<0>(Cards().List()).Canceled());
 }
 
 TEST_F(RpgpSmartCardTest, AnExceptionEndsTheOperationOnly) {
   card_->throws = true;
-  EXPECT_EQ(std::get<0>(Cards().Read(false)).code, GFErrorCode::kCARD_FAILED);
+  EXPECT_EQ(std::get<0>(Cards().List()).code, GFErrorCode::kCARD_FAILED);
   card_->throws = false;
-  EXPECT_TRUE(std::get<0>(Cards().Read(false)).Ok());
+  EXPECT_TRUE(std::get<0>(Cards().List()).Ok());
 }
 
 // The user is asked for the card, and the operation goes on once it is there.
-TEST_F(RpgpSmartCardTest, ACardIsAskedForAndWaitedFor) {
+TEST_F(RpgpSmartCardTest, ACardIsAskedForAndItsPinChanged) {
+  card_->HoldSecrets();
   card_->present = false;
   CardPromptService::SetAnswered(true);
   QObject receiver;
@@ -194,13 +219,45 @@ TEST_F(RpgpSmartCardTest, ACardIsAskedForAndWaitedFor) {
         if (prompt == CardPrompt::kINSERT) card_->present = true;
       },
       Qt::DirectConnection);
+  QList<CardCode> asked;
+  AnswerWith(&receiver, {u"123456"_s, u"newpin1"_s, u"newpin1"_s, u"123456"_s},
+             &asked);
 
-  const auto [err, cards] = Cards().Read(true);
-  EXPECT_TRUE(err.Ok());
-  EXPECT_EQ(cards.size(), 1);
-  EXPECT_EQ(prompts,
-            (QList<CardPrompt>{CardPrompt::kINSERT, CardPrompt::kWORKING,
-                               CardPrompt::kNONE}));
+  const auto change = [] {
+    return std::get<0>(
+        Cards().ChangeCode(QString::fromLatin1(kSerial), CardCode::kPIN));
+  };
+  EXPECT_TRUE(change().Ok());
+  EXPECT_EQ(asked, (QList<CardCode>{CardCode::kPIN, CardCode::kPIN}));
+  EXPECT_EQ(prompts.first(), CardPrompt::kINSERT);
+  EXPECT_EQ(prompts.last(), CardPrompt::kNONE);
+  // The new one counts now, and the old one is as good as any wrong one.
+  EXPECT_TRUE(change().Ok());
+  EXPECT_EQ(card_->connections, card_->resets);
+}
+
+// The holder's data takes the Admin PIN, which is asked for each time.
+TEST_F(RpgpSmartCardTest, TheHolderIsChangedWithTheAdminPin) {
+  card_->HoldSecrets();
+  QObject receiver;
+  QList<CardCode> asked;
+  AnswerWith(&receiver, {u"12345678"_s, u"87654321"_s}, &asked);
+  const auto name = [](const QString& value) {
+    return std::get<0>(Cards().SetAttribute(QString::fromLatin1(kSerial),
+                                            u"DISP-NAME"_s, value));
+  };
+
+  EXPECT_TRUE(name(u"Lee<<Chris"_s).Ok());
+  EXPECT_EQ(ReadOne().card_holder, u"Chris Lee"_s);
+  EXPECT_EQ(name(u"Doe<<Jane"_s).code, GFErrorCode::kCARD_WRONG_PIN);
+  EXPECT_EQ(ReadOne().card_holder, u"Chris Lee"_s);
+  EXPECT_EQ(ReadOne().chv_retry, (std::array<int, 3>{3, 0, 2}));
+  EXPECT_EQ(asked,
+            (QList<CardCode>{CardCode::kADMIN_PIN, CardCode::kADMIN_PIN}));
+
+  // Nothing is asked for what no card takes.
+  EXPECT_FALSE(name(QString(40, u'x')).Ok());
+  EXPECT_EQ(asked.size(), 2);
 }
 
 TEST_F(RpgpSmartCardTest, TheUserMayGiveUpWaiting) {
@@ -215,11 +272,11 @@ TEST_F(RpgpSmartCardTest, TheUserMayGiveUpWaiting) {
       },
       Qt::DirectConnection);
 
-  EXPECT_EQ(std::get<0>(Cards().Read(true)).code, GFErrorCode::kCANCELED);
+  EXPECT_EQ(NeedTheCard(), GFErrorCode::kCANCELED);
 
   // Given up once, not for good.
   card_->present = true;
-  EXPECT_EQ(std::get<1>(Cards().Read(true)).size(), 1);
+  EXPECT_EQ(std::get<1>(Cards().List()).size(), 1);
 }
 
 // At shutdown nothing may wait for a card that nobody will put in.
@@ -236,7 +293,7 @@ TEST_F(RpgpSmartCardTest, ClosingThePromptsEndsTheWait) {
       },
       Qt::DirectConnection);
 
-  EXPECT_EQ(std::get<0>(Cards().Read(true)).code, GFErrorCode::kCANCELED);
+  EXPECT_EQ(NeedTheCard(), GFErrorCode::kCANCELED);
   EXPECT_FALSE(CardPromptService::Show(CardPrompt::kINSERT, 0, {}));
 }
 
@@ -338,11 +395,11 @@ TEST_F(RpgpSmartCardTest, ACardIsTheSameAfterAnUpdateOfItsSoftware) {
 TEST_F(RpgpSmartCardTest, LookingForACardUndoesNoCancel) {
   const GpgOperationCancelScope batch(kRpgpChannelForUnitTest);
   RequestCancelGpgOperation(kRpgpChannelForUnitTest);
-  std::ignore = Cards().Read(false);
+  std::ignore = Cards().List();
 
   card_->present = false;
   CardPromptService::SetAnswered(true);
-  EXPECT_EQ(std::get<0>(Cards().Read(true)).code, GFErrorCode::kCANCELED);
+  EXPECT_EQ(NeedTheCard(), GFErrorCode::kCANCELED);
 }
 
 // Every file of a batch needs the same card: giving up on it once is enough.
@@ -629,7 +686,7 @@ TEST_F(RpgpSmartCardTest, CardsAreLeftToTheEngineTheUserChose) {
   SetSmartCardEngine(OpenPGPEngine::kGNUPG);
   EXPECT_EQ(SmartCardEngine(), OpenPGPEngine::kGNUPG);
   const int before = card_->connections;
-  EXPECT_EQ(std::get<0>(Cards().Read(false)).code, GFErrorCode::kCARD_DISABLED);
+  EXPECT_EQ(std::get<0>(Cards().List()).code, GFErrorCode::kCARD_DISABLED);
   const auto [err, data_object] =
       MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
           .SignSync({Key()}, GFBuffer(u"hello"_s), GpgSignMode::kDETACH, true);
@@ -640,11 +697,11 @@ TEST_F(RpgpSmartCardTest, CardsAreLeftToTheEngineTheUserChose) {
 // Without a transport a key on a card is one whose secret is not here.
 TEST_F(RpgpSmartCardTest, WithoutATransportThereIsNoCard) {
   RegisterCardTransport(nullptr);
-  EXPECT_FALSE(std::get<0>(Cards().Read(false)).Ok());
+  EXPECT_FALSE(std::get<0>(Cards().List()).Ok());
   EXPECT_TRUE(CardTransportProblem().isEmpty());
 }
 
-TEST(SmartCardReportTest, ACardIsNamedAsItsMakerNamesIt) {
+TEST(SmartCardIdentTest, ACardIsNamedAsItsMakerNamesIt) {
   EXPECT_EQ(CardIdent(u"D2760001240103040006123456780000"_s),
             u"0006 12345678"_s);
   // The version in it and its case do not name the card.
@@ -655,18 +712,6 @@ TEST(SmartCardReportTest, ACardIsNamedAsItsMakerNamesIt) {
        {u"FF020001"_s, u"D27600012401030700061234567800FF"_s, QString()}) {
     EXPECT_EQ(CardIdent(other), other);
   }
-}
-
-TEST(SmartCardReportTest, WhatIsNoReportGivesNoCard) {
-  EXPECT_TRUE(ParseCardReports({}).isEmpty());
-  EXPECT_TRUE(ParseCardReports("{}").isEmpty());
-  EXPECT_TRUE(ParseCardReports("[{}, 1, null]").isEmpty());
-  const auto cards = ParseCardReports(
-      R"([{"serial":"D276","keys":[{"slot":4},{"slot":1,"touch":true}]}])");
-  ASSERT_EQ(cards.size(), 1);
-  EXPECT_TRUE(cards.first().uif.sign);
-  EXPECT_EQ(cards.first().card_keys_info.size(), 1);
-  EXPECT_EQ(cards.first().chv_retry, (std::array<int, 3>{-1, -1, -1}));
 }
 
 }  // namespace GpgFrontend::Test

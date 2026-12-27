@@ -158,6 +158,7 @@ auto RustAbiLayoutMismatches() -> QStringList {
       GF_RUST_ABI_LAYOUT(GfrDecryptAndVerifyResultC),
       GF_RUST_ABI_LAYOUT(GfrPassphraseState),
       GF_RUST_ABI_LAYOUT(GfrPasswordFetchStatus),
+      GF_RUST_ABI_LAYOUT(GfrCardCode),
       GF_RUST_ABI_LAYOUT(GfrCardPrompt),
       GF_RUST_ABI_LAYOUT(GfrCardConnection),
       GF_RUST_ABI_LAYOUT(GfrCardHost),

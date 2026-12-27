@@ -52,7 +52,7 @@ use pgp::types::{
 use rsa::traits::PublicKeyParts;
 use secrecy::SecretString;
 use sha2::{Digest, Sha256};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use super::stub::CardSerial;
 use super::{
@@ -60,7 +60,7 @@ use super::{
 };
 use crate::cache::{PASSWORD_CACHE, PasswordCacheKey, channel_scope};
 use crate::cancel::is_cancelled;
-use crate::types::{GfrCardPrompt, GfrPasswordFetchCb, GfrStatus};
+use crate::types::{GfrCardCode, GfrCardPrompt, GfrPasswordFetchCb, GfrStatus};
 use crate::utils::{
     CardPinRequest, PassphraseStateInternal, fetch_secret, password_from_zeroizing_bytes,
 };
@@ -68,6 +68,8 @@ use crate::utils::{
 /// The shortest user PIN an OpenPGP card takes. A shorter one is refused here,
 /// where it does not cost one of the card's few tries.
 const MIN_PIN_LEN: usize = 6;
+/// The same for the Admin PIN and the Reset Code.
+const MIN_ADMIN_PIN_LEN: usize = 8;
 
 /// The PINs that a card refused.
 #[derive(Default)]
@@ -99,6 +101,130 @@ fn pin_digest(pin: &[u8]) -> [u8; 32] {
 
 fn refused_pins() -> MutexGuard<'static, HashMap<String, RefusedPins>> {
     REFUSED_PINS.lock()
+}
+
+fn cache_name(serial: &CardSerial) -> String {
+    format!("CARD {}", serial.ident())
+}
+
+/// Forget what is known of a card's PIN, which was changed.
+pub(super) fn forget_pin(serial: &CardSerial) {
+    PASSWORD_CACHE.remove_by_fpr(&cache_name(serial));
+    // The count stays: operations that run now compare with it.
+    if let Some(refused) = refused_pins().get_mut(&serial.ident()) {
+        refused.pins.clear();
+    }
+}
+
+fn name_of(code: GfrCardCode) -> &'static str {
+    match code {
+        GfrCardCode::Pin => "PIN",
+        GfrCardCode::ResetCode => "Reset Code",
+        GfrCardCode::AdminPin => "Admin PIN",
+    }
+}
+
+/// `typed` as the card library takes it, if it is long enough to be `code`.
+pub(super) fn as_code(code: GfrCardCode, typed: &[u8]) -> Result<SecretString, String> {
+    let name = name_of(code);
+    let shortest = match code {
+        GfrCardCode::Pin => MIN_PIN_LEN,
+        _ => MIN_ADMIN_PIN_LEN,
+    };
+    if typed.len() < shortest {
+        return Err(format!(
+            "a smart card's {name} has at least {shortest} characters"
+        ));
+    }
+    std::str::from_utf8(typed)
+        .map(SecretString::from)
+        .map_err(|_| format!("the {name} is not text"))
+}
+
+pub(super) fn blocked(serial: &CardSerial, code: GfrCardCode) -> CardFailure {
+    CardFailure::new(
+        GfrStatus::ErrorCardPinBlocked,
+        format!(
+            "the {} of smart card {} is blocked",
+            name_of(code),
+            serial.ident()
+        ),
+    )
+}
+
+/// Let `send` show the card what the user typed for `code`, once: a wrong one
+/// costs one of a few tries. Nothing is sent that cannot be right, or that is
+/// `known_wrong` by its digest.
+pub(super) fn show_code(
+    tx: &mut Card<Transaction<'_>>,
+    serial: &CardSerial,
+    code: GfrCardCode,
+    typed: &[u8],
+    known_wrong: impl FnOnce(&[u8; 32]) -> bool,
+    send: impl FnOnce(&mut Card<Transaction<'_>>, SecretString) -> Result<(), openpgp_card::Error>,
+) -> Result<PinFacts, CardFailure> {
+    let name = name_of(code);
+    let wrong = |detail: String| CardFailure::new(GfrStatus::ErrorCardWrongPin, detail);
+    let forget = || {
+        if code == GfrCardCode::Pin {
+            PASSWORD_CACHE.remove_by_fpr(&cache_name(serial));
+        }
+    };
+    let facts = read_pin_facts(tx, serial).map_err(|e| refused(&e))?;
+    if facts.left(code) == 0 {
+        forget();
+        return Err(blocked(serial, code));
+    }
+    let secret = as_code(code, typed).map_err(wrong)?;
+    let digest = pin_digest(typed);
+    if known_wrong(&digest) {
+        return Err(wrong(format!(
+            "wrong {name}; {} tries left",
+            facts.left(code)
+        )));
+    }
+    check_derivation(tx).map_err(|e| refused(&e))?;
+    let Err(err) = send(tx, secret) else {
+        return Ok(facts);
+    };
+    forget();
+    let openpgp_card::Error::CardStatus(status) = err else {
+        return Err(refused(&err));
+    };
+    // The counter is read rather than taken from the answer: not every
+    // card gives it there.
+    let left = match read_pin_facts(tx, serial) {
+        Ok(facts) => Some(facts.left(code)),
+        Err(_) => match status {
+            StatusBytes::PasswordNotChecked(left) => Some(left),
+            StatusBytes::AuthenticationMethodBlocked => Some(0),
+            _ => None,
+        },
+    };
+    let cost_a_try = left.is_none_or(|left| left < facts.left(code));
+    if !cost_a_try
+        && !matches!(
+            status,
+            StatusBytes::PasswordNotChecked(_) | StatusBytes::SecurityStatusNotSatisfied
+        )
+    {
+        // Such as a new PIN that the card does not take.
+        return Err(refused(&openpgp_card::Error::CardStatus(status)));
+    }
+    if code == GfrCardCode::Pin {
+        let mut refused = refused_pins();
+        let refused = refused.entry(serial.ident()).or_default();
+        refused.count += 1;
+        refused.pins.insert(digest, refused.count);
+    }
+    Err(match left {
+        Some(0) => blocked(serial, code),
+        Some(1) => wrong(format!(
+            "wrong {name}; one more wrong {name} blocks the smart card"
+        )),
+        Some(left) => wrong(format!("wrong {name}; {left} tries left")),
+        None => wrong(format!("the smart card did not accept the {name}")),
+    })
 }
 
 /// A key whose secret is on a smart card.
@@ -185,7 +311,7 @@ impl CardKey {
 
         // A card that is there already can tell how many tries are left, and
         // whether it is worth asking at all.
-        let (facts, tries_left) = match session.find(Some(&self.serial)) {
+        let (facts, tries_left) = match session.find(&self.serial) {
             Ok(mut open) => {
                 let facts = open
                     .with(|tx| {
@@ -193,14 +319,14 @@ impl CardKey {
                         read_pin_facts(tx, &self.serial).map_err(|e| refused(&e))
                     })
                     .map_err(|e| e.report())?;
-                if facts.tries_left == 0 {
-                    return Err(self.blocked().report());
+                if facts.left(GfrCardCode::Pin) == 0 {
+                    return Err(blocked(&self.serial, GfrCardCode::Pin).report());
                 }
-                (Some(facts), Some(facts.tries_left))
+                (Some(facts), Some(facts.left(GfrCardCode::Pin)))
             }
             Err(e) if matches!(e.status, GfrStatus::ErrorNoCard | GfrStatus::ErrorWrongCard) => {
                 let facts = known_pin_facts(&self.serial);
-                let tries_left = facts.map(|facts| facts.tries_left);
+                let tries_left = facts.map(|facts| facts.left(GfrCardCode::Pin));
                 (facts, tries_left.filter(|left| *left > 0))
             }
             Err(e) => return Err(e.report()),
@@ -220,6 +346,7 @@ impl CardKey {
                 serial: self.serial.ident(),
                 tries_left,
                 each_signature: for_each(facts),
+                code: GfrCardCode::Pin,
             }),
             fetch_cb,
         )?;
@@ -230,20 +357,9 @@ impl CardKey {
     fn cache_key(&self) -> PasswordCacheKey {
         PasswordCacheKey {
             scope: channel_scope(self.channel),
-            fpr: self.cache_name(),
+            fpr: cache_name(&self.serial),
             info: String::new(),
         }
-    }
-
-    fn cache_name(&self) -> String {
-        format!("CARD {}", self.serial.ident())
-    }
-
-    fn blocked(&self) -> CardFailure {
-        CardFailure::new(
-            GfrStatus::ErrorCardPinBlocked,
-            format!("the PIN of smart card {} is blocked", self.serial.ident()),
-        )
     }
 
     /// Refuse a card whose `slot` holds another key: after a reset or a new
@@ -271,73 +387,30 @@ impl CardKey {
             .is_some_and(|at| at > self.refused_before.load(Ordering::Relaxed))
     }
 
-    /// Show the card `pin`. A wrong one is never sent again: it is dropped
-    /// from the cache, and the tries left are read for the next prompt.
+    /// Show the card `pin`, and keep it if it is right. One that the card
+    /// refused before is not sent again.
     fn verify(
         &self,
         tx: &mut Card<Transaction<'_>>,
         slot: KeyType,
         pin: &Password,
     ) -> Result<(), CardFailure> {
-        let wrong = |detail: String| CardFailure::new(GfrStatus::ErrorCardWrongPin, detail);
-        let facts = read_pin_facts(tx, &self.serial).map_err(|e| refused(&e))?;
-        if facts.tries_left == 0 {
-            PASSWORD_CACHE.remove_by_fpr(&self.cache_name());
-            return Err(self.blocked());
-        }
-
-        let mut bytes = pin.read();
-        if bytes.len() < MIN_PIN_LEN {
-            return Err(wrong(format!(
-                "a smart card's PIN has at least {MIN_PIN_LEN} characters"
-            )));
-        }
-        let digest = pin_digest(&bytes);
-        if self.refused_meanwhile(&digest) {
-            return Err(wrong(format!("wrong PIN; {} tries left", facts.tries_left)));
-        }
-        let text = String::from_utf8(std::mem::take(&mut *bytes)).map_err(|e| {
-            e.into_bytes().zeroize();
-            wrong("the PIN is not text".to_string())
-        })?;
-        let secret = SecretString::from(text);
-        check_derivation(tx).map_err(|e| refused(&e))?;
-        let shown = match slot {
-            KeyType::Signing => tx.verify_user_signing_pin(secret),
-            _ => tx.verify_user_pin(secret),
-        };
-        let Err(err) = shown else {
-            if !(slot == KeyType::Signing && facts.each_signature) {
-                PASSWORD_CACHE.put(self.cache_key(), pin.read().to_vec());
-            }
-            return Ok(());
-        };
-        PASSWORD_CACHE.remove_by_fpr(&self.cache_name());
-        let openpgp_card::Error::CardStatus(status) = err else {
-            return Err(refused(&err));
-        };
-        {
-            let mut refused = refused_pins();
-            let refused = refused.entry(self.serial.ident()).or_default();
-            refused.count += 1;
-            refused.pins.insert(digest, refused.count);
-        }
-        // The counter is read rather than taken from the answer: not every
-        // card gives it there.
-        let left = match read_pin_facts(tx, &self.serial) {
-            Ok(facts) => Some(facts.tries_left),
-            Err(_) => match status {
-                StatusBytes::PasswordNotChecked(left) => Some(left),
-                StatusBytes::AuthenticationMethodBlocked => Some(0),
-                _ => None,
+        let known_wrong = |digest: &[u8; 32]| self.refused_meanwhile(digest);
+        let facts = show_code(
+            tx,
+            &self.serial,
+            GfrCardCode::Pin,
+            &pin.read(),
+            known_wrong,
+            |tx, pin| match slot {
+                KeyType::Signing => tx.verify_user_signing_pin(pin),
+                _ => tx.verify_user_pin(pin),
             },
-        };
-        Err(match left {
-            Some(0) => self.blocked(),
-            Some(1) => wrong("wrong PIN; one more wrong PIN blocks the smart card".to_string()),
-            Some(left) => wrong(format!("wrong PIN; {left} tries left")),
-            None => wrong("the smart card did not accept the PIN".to_string()),
-        })
+        )?;
+        if !(slot == KeyType::Signing && facts.each_signature) {
+            PASSWORD_CACHE.put(self.cache_key(), pin.read().to_vec());
+        }
+        Ok(())
     }
 
     /// Get the card, show it `pin` and run `operate` on it. A failure of the
@@ -351,7 +424,7 @@ impl CardKey {
     ) -> Result<Result<R, CardFailure>, CardFailure> {
         let result = (|| {
             let mut session = CardSession::begin(self.channel)?;
-            let mut open = session.wait_for(Some(&self.serial))?;
+            let mut open = session.wait_for(&self.serial)?;
             session.show(GfrCardPrompt::Working, Some(&self.serial));
             let link = open.link.clone();
             open.with(|tx| {

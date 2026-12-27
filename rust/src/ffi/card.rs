@@ -31,10 +31,12 @@
 use std::ffi::{CStr, CString, c_char};
 use std::panic::catch_unwind;
 
-use crate::card::{CardSerial, link_key, read_cards, set_host, unlink_key};
+use crate::card::{
+    CardSerial, change_code, link_key, read_cards, set_attribute, set_host, unlink_key,
+};
 use crate::err::{clear_last_error, set_last_error};
 use crate::ffi::key::c_str_array;
-use crate::types::{GfrBuffer, GfrCardHost, GfrStatus};
+use crate::types::{GfrBuffer, GfrCardCode, GfrCardHost, GfrPasswordFetchCb, GfrStatus};
 
 /// Give the engine access to smart cards, or take it away with a null `host`.
 ///
@@ -52,32 +54,97 @@ pub unsafe extern "C" fn gfr_card_set_host(host: *const GfrCardHost) {
     set_host(unsafe { host.as_ref() }.copied());
 }
 
-/// Read every OpenPGP card present. With `wait`, the user is asked for a card
-/// and it is waited for if there is none.
+/// Read every OpenPGP card present.
 ///
-/// On success `*out_json` is a heap-allocated UTF-8 JSON array with an object
-/// per card (see `CardReport` in `card/read.rs`), empty if no card is present.
-/// Free it with `gfr_crypto_free_string`.
+/// On success `*out_lines` has the status lines of every card, as scdaemon's
+/// `LEARN` gives them; each card begins with its `SERIALNO`. Empty if no card
+/// is present. Free it with `gfr_crypto_free_string`.
 ///
 /// # Safety
-/// `out_json` must be non-null.
+/// `out_lines` must be non-null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gfr_card_read(
-    channel: i32,
-    wait: bool,
-    out_json: *mut *mut c_char,
-) -> GfrStatus {
+pub unsafe extern "C" fn gfr_card_read(channel: i32, out_lines: *mut *mut c_char) -> GfrStatus {
     clear_last_error();
-    if out_json.is_null() {
+    if out_lines.is_null() {
         return GfrStatus::ErrorInvalidInput;
     }
     // SAFETY: checked for null above.
-    unsafe { *out_json = std::ptr::null_mut() };
-    let read = hand_over(out_json, || {
-        let cards = read_cards(channel, wait).map_err(|e| e.report())?;
-        serde_json::to_string(&cards).map_err(|_| GfrStatus::ErrorInternal)
+    unsafe { *out_lines = std::ptr::null_mut() };
+    let read = hand_over(out_lines, || {
+        let cards = read_cards(channel).map_err(|e| e.report())?;
+        Ok(cards.concat())
     });
     read.map_or_else(|status| status, |_| GfrStatus::Success)
+}
+
+/// Set what the card with the hex serial number `serial` says about its holder:
+/// `name` is one of scdaemon's `DISP-NAME`, `DISP-LANG`, `DISP-SEX`,
+/// `LOGIN-DATA` and `PUBKEY-URL`. The Admin PIN is asked for with `fetch_pwd_cb`
+/// and not kept.
+///
+/// `ErrorInvalidInput` if the card could not hold `value`; nothing is asked
+/// then.
+///
+/// # Safety
+/// `serial`, `name` and `value` must be C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gfr_card_set_attribute(
+    channel: i32,
+    serial: *const c_char,
+    name: *const c_char,
+    value: *const c_char,
+    fetch_pwd_cb: GfrPasswordFetchCb,
+) -> GfrStatus {
+    clear_last_error();
+    if serial.is_null() || name.is_null() || value.is_null() {
+        return GfrStatus::ErrorInvalidInput;
+    }
+    done(|| {
+        // SAFETY: checked for null above, and by the contract.
+        let (serial, name, value) = unsafe {
+            (
+                card_serial(serial)?,
+                CStr::from_ptr(name),
+                CStr::from_ptr(value),
+            )
+        };
+        let text = |text: &CStr| text.to_str().map(str::to_owned);
+        let name = text(name).map_err(|_| GfrStatus::ErrorInvalidInput)?;
+        let value = text(value).map_err(|_| GfrStatus::ErrorInvalidInput)?;
+        set_attribute(channel, &serial, &name, &value, Some(fetch_pwd_cb))
+    })
+}
+
+/// Change `code` of the card with the hex serial number `serial`: the PIN and
+/// the Admin PIN with the one the card has, the Reset Code with the Admin PIN.
+/// Both the old and the new one are asked for with `fetch_pwd_cb`.
+///
+/// # Safety
+/// `serial` must be a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gfr_card_change_code(
+    channel: i32,
+    serial: *const c_char,
+    code: GfrCardCode,
+    fetch_pwd_cb: GfrPasswordFetchCb,
+) -> GfrStatus {
+    clear_last_error();
+    if serial.is_null() {
+        return GfrStatus::ErrorInvalidInput;
+    }
+    done(|| {
+        // SAFETY: checked for null above, and by the contract.
+        let serial = unsafe { card_serial(serial) }?;
+        change_code(channel, &serial, code, Some(fetch_pwd_cb))
+    })
+}
+
+/// The status of `work`, which gives nothing else.
+fn done(work: impl FnOnce() -> Result<(), GfrStatus> + std::panic::UnwindSafe) -> GfrStatus {
+    match catch_unwind(work).unwrap_or(Err(GfrStatus::ErrorPanic)) {
+        Ok(()) => GfrStatus::Success,
+        Err(status) => status,
+    }
 }
 
 /// The short number of the card with the hex serial number `serial`, as it is
@@ -229,7 +296,7 @@ fn hand_over<T: AsRef<str>>(
 #[cfg(test)]
 mod ffi_card_tests {
     use super::*;
-    use crate::card::soft::{SoftCard, SoftReader};
+    use crate::card::soft::{ADMIN_PIN, PIN, SoftCard, SoftReader, ask_pin, set_pins};
     use crate::ffi::mem::gfr_crypto_free_string;
     use crate::testutil::keys;
 
@@ -256,21 +323,35 @@ mod ffi_card_tests {
         let card = SoftCard::new().hold(0, &key.secret, key.sign_subkey_fpr());
         let reader = SoftReader::with([card]);
 
-        let mut json = std::ptr::null_mut();
-        assert_eq!(
-            unsafe { gfr_card_read(0, false, &mut json) },
-            GfrStatus::Success
-        );
-        let cards: serde_json::Value = serde_json::from_str(&take(json)).expect("JSON");
-        let serial = cards[0]["serial"].as_str().expect("serial").to_string();
-        assert_eq!(cards[0]["keys"][0]["slot"], 1);
-        assert_eq!(cards[0]["keys"][0]["fingerprint"], key.sign_subkey_fpr());
+        let mut lines = std::ptr::null_mut();
+        assert_eq!(unsafe { gfr_card_read(0, &mut lines) }, GfrStatus::Success);
+        let lines = take(lines);
+        let first = lines.lines().next().expect("a line");
+        let serial = first.strip_prefix("SERIALNO ").expect("serial").to_string();
+        let held = format!("\nKEY-FPR 1 {}\n", key.sign_subkey_fpr());
+        assert!(lines.contains(&held), "{lines}");
 
         let c_serial = CString::new(serial.as_str()).expect("serial");
         let ident = take(unsafe { gfr_card_ident(c_serial.as_ptr()) });
         assert_eq!(ident, format!("{} {}", &serial[16..20], &serial[20..28]));
         let c_fpr = CString::new(key.sign_subkey_fpr()).expect("fingerprint");
         let fprs = [c_fpr.as_ptr()];
+        set_pins(&[Some(ADMIN_PIN), Some(PIN), Some("654321")]);
+        let status = unsafe {
+            gfr_card_set_attribute(
+                0,
+                c_serial.as_ptr(),
+                c"LOGIN-DATA".as_ptr(),
+                c"ann".as_ptr(),
+                ask_pin,
+            )
+        };
+        assert_eq!(status, GfrStatus::Success);
+        let status =
+            unsafe { gfr_card_change_code(0, c_serial.as_ptr(), GfrCardCode::Pin, ask_pin) };
+        assert_eq!(status, GfrStatus::Success);
+        assert!(reader.lock().cards[0].has_code(GfrCardCode::Pin, "654321"));
+
         let (mut block, mut changed, mut kept) = (std::ptr::null_mut(), 0, 0);
         let status = unsafe {
             gfr_card_link_key(
@@ -309,10 +390,18 @@ mod ffi_card_tests {
         let (mut changed, mut kept, mut is_secret) = (7, 7, true);
         unsafe {
             assert_eq!(
-                gfr_card_read(0, false, std::ptr::null_mut()),
+                gfr_card_read(0, std::ptr::null_mut()),
                 GfrStatus::ErrorInvalidInput
             );
             for serial in [std::ptr::null(), text.as_ptr()] {
+                assert_eq!(
+                    gfr_card_set_attribute(0, serial, text.as_ptr(), text.as_ptr(), ask_pin),
+                    GfrStatus::ErrorInvalidInput
+                );
+                assert_eq!(
+                    gfr_card_change_code(0, serial, GfrCardCode::Pin, ask_pin),
+                    GfrStatus::ErrorInvalidInput
+                );
                 assert_eq!(
                     gfr_card_link_key(
                         block,
