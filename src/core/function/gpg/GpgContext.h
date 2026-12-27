@@ -121,6 +121,19 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
   auto RestartGpgAgent() -> bool;
 
   /**
+   * @brief Put a change of SmartCardEngine() into effect for this home's agent.
+   *
+   * What an agent does with smart cards is fixed when it starts, so one that
+   * would do otherwise now is started again. One this application found
+   * running serves the user's other programs and is left alone: when cards are
+   * the rPGP engine's, its card daemon only lets go of the card, and starts
+   * again as soon as that agent needs one.
+   *
+   * @return false when the agent could not be started again
+   */
+  auto UpdateSmartCardRole() -> bool;
+
+  /**
    * @brief Stop every GnuPG component of this home (`gpgconf --kill all`).
    *
    * An explicit request, so it stops an agent this application found running
@@ -278,7 +291,8 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
 
   void get_gpg_conf_dirs();
 
-  auto kill_gpg_agent() -> bool;
+  /// Stop @p component of this home, or every one of them.
+  auto kill_gpg_agent(const QString &component = "all") -> bool;
 
   /**
    * @brief Whether an agent already answers on this home's agent socket.

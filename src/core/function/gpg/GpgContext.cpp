@@ -38,6 +38,7 @@
 
 #include "core/function/gpg/GnuPGHome.h"
 #include "core/function/gpg/GpgErrorMap.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/module/ModuleManager.h"
 #include "core/utils/GpgUtils.h"
 
@@ -90,6 +91,15 @@ auto TakeSessionAgent(const QString& home) -> QSharedPointer<GpgAgentProcess> {
   auto it = g_agent_sessions.find(home);
   if (it == g_agent_sessions.end()) return nullptr;
   return std::exchange(it->second.agent, nullptr);
+}
+
+/// The agent started for @p home, and whether it is one found running.
+auto SessionAgentOf(const QString& home)
+    -> std::pair<QSharedPointer<GpgAgentProcess>, bool> {
+  std::lock_guard<std::mutex> lock(g_agent_sessions_lock);
+  const auto it = g_agent_sessions.find(home);
+  if (it == g_agent_sessions.end()) return {nullptr, false};
+  return {it->second.agent, it->second.preexisting};
 }
 
 /// Record whether the agent serving @p home is one this application found
@@ -296,6 +306,17 @@ auto GpgContext::RestartGpgAgent() -> bool {
     MarkSessionAgentPreexisting(agent_session_home_, false);
   }
   return ok;
+}
+
+auto GpgContext::UpdateSmartCardRole() -> bool {
+  const auto [agent, preexisting] = SessionAgentOf(agent_session_home_);
+  if (preexisting) {
+    // No card daemon running is what was asked for as well.
+    if (SmartCardEngine() != OpenPGPEngine::kGNUPG) kill_gpg_agent("scdaemon");
+    return true;
+  }
+  if (agent != nullptr && agent->IsSmartCardRoleCurrent()) return true;
+  return RestartGpgAgent();
 }
 
 auto GpgContext::KillGpgAgent() -> bool {
@@ -615,7 +636,7 @@ void GpgContext::get_gpg_conf_dirs() {
   }
 }
 
-auto GpgContext::kill_gpg_agent() -> bool {
+auto GpgContext::kill_gpg_agent(const QString& component) -> bool {
   auto gpgconf_path = QFileInfo(this->gpgconf_path_).absoluteFilePath();
 
   if (gpgconf_path.trimmed().isEmpty()) {
@@ -631,10 +652,10 @@ auto GpgContext::kill_gpg_agent() -> bool {
     args.append({"--homedir", QDir::toNativeSeparators(EngineHomePath())});
   }
 
-  // Kill *all* gnupg components (gpg-agent, scdaemon, dirmngr, keyboxd, ...),
-  // not just gpg-agent: any of them can hold an assuan connection that blocks
-  // gpgme_release() at shutdown.
-  args.append({"--kill", "all"});
+  // Normally *all* gnupg components (gpg-agent, scdaemon, dirmngr, keyboxd,
+  // ...), not just gpg-agent: any of them can hold an assuan connection that
+  // blocks gpgme_release() at shutdown.
+  args.append({"--kill", component});
 
   LOG_D() << "gpgconf kill args: " << args << "channel:" << GetChannel();
 
@@ -661,7 +682,7 @@ auto GpgContext::kill_gpg_agent() -> bool {
     return false;
   }
 
-  LOG_D() << "try to kill all gnupg components: " << process.exitCode()
+  LOG_D() << "try to kill gnupg components: " << component << process.exitCode()
           << "output: " << process.readAll();
   return process.exitCode() == 0;
 }

@@ -77,6 +77,14 @@ class GF_CORE_EXPORT GpgAdvancedOperator
   auto RestartGpgComponents() -> bool;
 
   /**
+   * @brief Put a change of SmartCardEngine() into effect for this home's
+   * agent; see GpgContext::UpdateSmartCardRole().
+   *
+   * @return false when the agent could not be started again
+   */
+  auto UpdateSmartCardRole() -> bool;
+
+  /**
    * @brief Stop every GnuPG component of this home; see
    * GpgContext::KillGpgAgent().
    *
