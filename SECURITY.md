@@ -37,7 +37,7 @@ Releases from 2.1.5 on can be checked file by file.
 Stable releases (vX.Y.Z) are signed with OpenPGP, a detached `.sig` per file,
 by the maintainer's key:
 
-    12F7E8858CF15BEC9975FF3C5CA3DA246843FD03
+    05F8003A89D1F7C61A51914ABBA45F5EE309F29C
 
 Nightly builds (main), betas (release/X.Y) and release candidates (vX.Y.0-rc.N)
 are signed with Sigstore, on the build's manifest
