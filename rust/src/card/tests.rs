@@ -34,6 +34,46 @@ use super::stub::{card_secret_params, card_serial};
 use super::*;
 use crate::key::gnu_dummy_secret_params;
 
+// ------------------------------------------------------- the card in the way
+
+/// The files of one job are worked on at once. One waits for the other's turn
+/// with the card instead of finding it in use.
+#[test]
+fn operations_take_turns_with_the_card() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static INSIDE: AtomicUsize = AtomicUsize::new(0);
+    let workers: Vec<_> = (0..4)
+        .map(|_| {
+            std::thread::spawn(|| {
+                for _ in 0..5 {
+                    let turn = take_turn(0).expect("a turn");
+                    assert_eq!(INSIDE.fetch_add(1, Ordering::SeqCst), 0);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    INSIDE.fetch_sub(1, Ordering::SeqCst);
+                    drop(turn);
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.join().expect("one at a time");
+    }
+}
+
+#[test]
+fn waiting_for_a_turn_can_be_canceled() {
+    // A channel of this test's own.
+    const CHANNEL: i32 = 7_301;
+    let turn = take_turn(0).expect("a turn");
+    crate::cancel::set_cancelled(CHANNEL, true);
+    let refused = std::thread::spawn(|| take_turn(CHANNEL).map(|_| ()))
+        .join()
+        .expect("no panic");
+    crate::cancel::set_cancelled(CHANNEL, false);
+    drop(turn);
+    assert_eq!(refused.map_err(|e| e.status), Err(GfrStatus::ErrorCanceled));
+}
+
 // --------------------------------------------------------------------- stubs
 
 #[test]

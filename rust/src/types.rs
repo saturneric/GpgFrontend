@@ -720,6 +720,80 @@ pub type GfrPasswordFetchCb = extern "C" fn(
     user_data: *mut c_void,
 ) -> i32;
 
+// ---------------------------------------------------------------- smart cards
+
+/// What the host shows while the engine works with a smart card.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GfrCardPrompt {
+    /// Nothing: the engine is done with the card.
+    Hide = 0,
+    /// Ask for the card to be inserted, or held to the phone.
+    Insert = 1,
+    /// Another card is there: ask for the right one.
+    WrongCard = 2,
+    /// The card is working and must stay where it is.
+    Working = 3,
+    /// The card waits to be touched.
+    Touch = 4,
+}
+
+/// A card the host connected to (see [`GfrCardHost::connect`]).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GfrCardConnection {
+    /// Names the connection in the later calls. Chosen by the host.
+    pub session: u64,
+    /// The longest command the connection carries, or 0 for no limit.
+    pub max_command_bytes: u32,
+}
+
+/// The smart card access the host gives the engine: it carries bytes to a
+/// card and shows prompts, and knows nothing of OpenPGP. Every function is
+/// called on the thread the operation runs on and gets `user_data` back.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct GfrCardHost {
+    /// Whether the engine may use a card now, asked before any PIN:
+    /// `Success`, or why not (`ErrorCardDisabled`, `ErrorNoCard`).
+    pub begin: extern "C" fn(channel: i32, user_data: *mut c_void) -> GfrStatus,
+    /// Connect to the `index`-th card present, for this engine alone.
+    /// `ErrorNoCard` when there are no more than `index` cards,
+    /// `ErrorCardBusy` when another program uses that one.
+    pub connect: extern "C" fn(
+        index: u32,
+        out_connection: *mut GfrCardConnection,
+        user_data: *mut c_void,
+    ) -> GfrStatus,
+    /// Send one command and write the answer, its two status bytes included,
+    /// to `answer`, of which `*answer_len` bytes may be used and then are.
+    /// `ErrorCardRemoved` when the card is gone.
+    pub transmit: extern "C" fn(
+        session: u64,
+        command: *const u8,
+        command_len: usize,
+        answer: *mut u8,
+        answer_len: *mut usize,
+        user_data: *mut c_void,
+    ) -> GfrStatus,
+    /// End a connection and reset the card, so that no other program finds
+    /// the PIN still verified.
+    pub disconnect: extern "C" fn(session: u64, user_data: *mut c_void),
+    /// Show `prompt` for the card `serial` (null for any card). Any status
+    /// but `Success` means nobody can be asked, which ends the wait.
+    pub prompt: extern "C" fn(
+        channel: i32,
+        prompt: GfrCardPrompt,
+        serial: *const c_char,
+        user_data: *mut c_void,
+    ) -> GfrStatus,
+    /// Wait up to `timeout_ms` for the cards present to change: `Success` when
+    /// they did, `ErrorNoCard` when they did not, `ErrorCanceled` when the
+    /// user gave up.
+    pub wait: extern "C" fn(timeout_ms: u32, user_data: *mut c_void) -> GfrStatus,
+    pub user_data: *mut c_void,
+}
+
 // ------------------------------------------------------------ key package v3
 
 /// How a key package v3 is protected.

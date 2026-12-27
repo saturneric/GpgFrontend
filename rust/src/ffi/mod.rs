@@ -32,6 +32,7 @@ use std::ffi::{CString, c_char};
 
 use log::LevelFilter;
 
+pub mod card;
 pub mod crypto;
 pub mod inspect;
 pub mod key;
@@ -93,6 +94,9 @@ abi_layouts!(
     GfrDecryptAndVerifyResultC,
     GfrPassphraseState,
     GfrPasswordFetchStatus,
+    GfrCardPrompt,
+    GfrCardConnection,
+    GfrCardHost,
     GfrKeypackProtection,
     GfrKeypackHeaderC,
     GfrKeypackWriteResultC,
@@ -325,11 +329,40 @@ pub extern "C" fn gfr_init_logger() {
     // Here because this is the call every program makes before any other:
     // from now on an `ErrorPanic` comes with its cause.
     crate::err::install_panic_message_hook();
-    let _ = env_logger::builder()
+    let logger = env_logger::builder()
         .target(log_target())
         .filter_level(LevelFilter::Info)
         .parse_default_env()
-        .try_init();
+        .build();
+    let level = logger.filter();
+    if log::set_boxed_logger(Box::new(WithoutCardTraffic(logger))).is_ok() {
+        log::set_max_level(level);
+    }
+}
+
+/// A logger that never writes what goes to a smart card and comes back.
+///
+/// The openpgp-card crate logs that from the debug level down: PINs and
+/// session keys. A filter would not do, as `RUST_LOG` can name one module of
+/// the crate and so overrule it.
+struct WithoutCardTraffic<L>(L);
+
+impl<L: log::Log> log::Log for WithoutCardTraffic<L> {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        let is_traffic =
+            metadata.level() > log::Level::Warn && metadata.target().starts_with("openpgp_card");
+        !is_traffic && self.0.enabled(metadata)
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            self.0.log(record);
+        }
+    }
+
+    fn flush(&self) {
+        self.0.flush();
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -665,6 +698,26 @@ mod ffi_mod_tests {
     }
 
     #[test]
+    fn what_goes_to_a_smart_card_is_never_logged() {
+        use log::Log;
+
+        // As loud as `RUST_LOG` can make it.
+        let loud = env_logger::Builder::new()
+            .parse_filters("trace,openpgp_card::ocard::apdu=trace")
+            .build();
+        let logger = WithoutCardTraffic(loud);
+        let enabled = |target: &str, level: log::Level| {
+            logger.enabled(&log::Metadata::builder().target(target).level(level).build())
+        };
+        for level in [log::Level::Info, log::Level::Debug, log::Level::Trace] {
+            assert!(!enabled("openpgp_card::ocard::apdu", level));
+            assert!(!enabled("openpgp_card", level));
+        }
+        assert!(enabled("openpgp_card::ocard::apdu", log::Level::Warn));
+        assert!(enabled("gf_rust::card", log::Level::Trace));
+    }
+
+    #[test]
     fn clearing_the_password_cache_does_not_panic() {
         gfr_clear_password_cache();
     }
@@ -702,6 +755,7 @@ mod ffi_mod_tests {
         // entry point that does not clear it first can surface a stale
         // message from an earlier, unrelated operation on the same thread.
         let sources = [
+            ("ffi/card.rs", include_str!("card.rs")),
             ("ffi/key.rs", include_str!("key.rs")),
             ("ffi/keygen.rs", include_str!("keygen.rs")),
             ("ffi/user_id.rs", include_str!("user_id.rs")),
@@ -715,7 +769,10 @@ mod ffi_mod_tests {
             let parts: Vec<&str> = src.split("extern \"C\" fn ").collect();
             for part in &parts[1..] {
                 let name: String = part.chars().take_while(|c| *c != '(').collect();
-                if !(name.starts_with("gfr_crypto_") || name.starts_with("gfr_export_")) {
+                let reports = ["gfr_crypto_", "gfr_export_", "gfr_card_"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix));
+                if !reports || name == "gfr_card_set_host" {
                     continue;
                 }
                 checked += 1;

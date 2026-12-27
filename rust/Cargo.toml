@@ -27,12 +27,17 @@ hex = "0.4.3"
 serde_bytes = "0.11"
 sha2 = "0.11.3"
 base64 = "0.22.1"
+# OpenPGP smart cards (src/card): openpgp-card speaks the card protocol,
+# card-backend is its interface to the reader, which the host provides.
+card-backend = "0.2"
 # A fixed-format logger: timestamps, but no colours and no regex filters.
 env_logger = { version = "0.11.10", default-features = false, features = [
   "humantime",
 ] }
 log = "0.4.29"
 openpgp-card = "0.8"
+# Locks for src/card: with a time limit, and without poisoning.
+parking_lot = "0.12"
 pgp = { version = "0.23.1", features = ["pqc"] }
 rand = "0.10"
 rsa = "0.10"
