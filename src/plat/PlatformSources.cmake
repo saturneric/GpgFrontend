@@ -58,6 +58,7 @@ set(GF_PLATFORM_UI_SOURCES
 # which links no library of GpgFrontend's, compiles it itself (see
 # GF_PLATFORM_PIPE_SOURCES).
 set(GF_PLATFORM_APP_SOURCES
+  ${GF_PLATFORM_DIR}/common/PcscCard.cpp
   ${GF_PLATFORM_DIR}/common/PlatformHardening.cpp
   ${GF_PLATFORM_DIR}/common/PlatformLog.cpp
   ${GF_PLATFORM_DIR}/common/StubSecretStore.cpp

@@ -55,6 +55,7 @@
 #include "core/thread/TaskRunnerGetter.h"
 #include "core/utils/BuildInfoUtils.h"
 #include "core/utils/CommonUtils.h"
+#include "plat/common/PlatformCardTransport.h"
 #include "plat/common/PlatformSecretStore.h"
 
 // boot
@@ -136,6 +137,8 @@ auto OpenProfile(const BootCxtWPtr &p_ctx,
   // loads a library and registers, never probing the store, so it cannot raise
   // a keyring unlock prompt from a command that just prints to stdout.
   InstallPlatformSecretStore();
+  // Registered only: no reader is looked at before a card is needed.
+  InstallPlatformCardTransport();
 
   // The compatibility gate, the migrations and the key set. Everything that
   // needs a human goes through the delegate.
