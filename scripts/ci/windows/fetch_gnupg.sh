@@ -30,73 +30,31 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 
 URL="https://ftp.bktus.com/GnuPG/${GNUPG_VERSION}"
-KEY_URL="https://bktus.com/pgp/saturneric-code-signing.asc"
 KEY_FPR="05F8003A89D1F7C61A51914ABBA45F5EE309F29C"
-KEY_FILE="saturneric-code-signing.asc"
 FILE="gnupg.zip"
 CHECKSUM_FILE="SHA256SUMS.txt"
 SIGNATURE_FILE="gnupg.zip.sig"
-GNUPGHOME="$(mktemp -d)"
-export GNUPGHOME
+TOOLS="$(mktemp -d)"
+trap 'rm -rf "$TOOLS"' EXIT
 
 DL=build/downloads
 mkdir -p "$DL"
 curl -fL --retry 3 -o "$DL/$FILE" "$URL/$FILE"
 curl -fL --retry 3 -o "$DL/$CHECKSUM_FILE" "$URL/$CHECKSUM_FILE"
-curl -fL --retry 3 -o "$DL/$KEY_FILE" "$KEY_URL"
 curl -fL --retry 3 -o "$DL/$SIGNATURE_FILE" "$URL/$SIGNATURE_FILE"
 
-gpg --import "$DL/$KEY_FILE"
-
-# Trust is pinned to this exact fingerprint, not to whatever the downloaded key
-# file happens to contain.
-if ! KEY_INFO=$(gpg --batch --with-colons --list-keys "$KEY_FPR"); then
-  echo "Imported key does not match fingerprint $KEY_FPR!" >&2
-  exit 1
-fi
-
-# Field 2 is the key's validity: r once a revocation of it is imported, e once
-# it has expired.
-VALIDITY=$(echo "$KEY_INFO" | awk -F: '/^pub:/ {print $2; exit}')
-case "$VALIDITY" in
-  r)
-    echo "Signing key has been revoked!" >&2
-    exit 1
-    ;;
-  e)
-    echo "Signing key has expired!" >&2
-    exit 1
-    ;;
-esac
-
-EXPIRES=$(echo "$KEY_INFO" | awk -F: '/^pub:/ {print $7; exit}')
-if [ -n "$EXPIRES" ]; then
-  echo "Signing key expires: $(date -u -d "@$EXPIRES")"
-  if [ "$EXPIRES" -le "$(date +%s)" ]; then
-    echo "Signing key has expired!" >&2
-    exit 1
-  fi
-else
-  echo "Signing key has no expiration date"
-fi
-
-# VALIDSIG carries the primary key fingerprint as its last field, so this also
-# rejects a valid signature from any other imported key. gpg still reports
-# VALIDSIG, and exits 0, for a signature by a revoked or expired key: only
-# GOODSIG says the key was good, and the other lines say why it was not.
-if ! STATUS=$(gpg --batch --status-fd 1 --verify "$DL/$SIGNATURE_FILE" "$DL/$FILE"); then
-  echo "GnuPG signature verification failed!" >&2
-  exit 1
-fi
-if ! echo "$STATUS" | grep -q '^\[GNUPG:\] GOODSIG ' \
-    || ! echo "$STATUS" | awk -v fpr="$KEY_FPR" \
-      '$2 == "VALIDSIG" && $NF == fpr {found = 1} END {exit !found}' \
-    || echo "$STATUS" \
-      | grep -qE '^\[GNUPG:\] (BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|KEYREVOKED)( |$)'; then
-  echo "$STATUS" >&2
-  echo "GnuPG signature verification failed!" >&2
-  exit 1
-fi
+# Signed as a release's files are, and checked by the same rules
+# (gfrelease/adapters/openpgp.py): by the one key pinned here, out of the
+# maintainers' keys this repository has.
+scripts/release/install_gfpipe.sh "$TOOLS"
+PATH="$TOOLS:$PATH" PYTHONPATH=scripts/release python -B -c '
+import sys
+from pathlib import Path
+from gfrelease.adapters.openpgp import Keyring
+key, data, sig = sys.argv[1:]
+with Keyring(Path("release/maintainers.asc"), [key]) as ring:
+    print("signed by", ring.verify(Path(data), Path(sig))["primary"])
+' "$KEY_FPR" "$DL/$FILE" "$DL/$SIGNATURE_FILE"
 
 CHECKSUM=$(grep "$FILE\$" "$DL/$CHECKSUM_FILE" | awk '{print $1}')
 ACTUAL_CHECKSUM=$(sha256sum "$DL/$FILE" | awk '{print $1}')
