@@ -43,6 +43,7 @@
 #include "shell/present/ProjectLinks.h"
 #include "ui/GpgFrontendUIInit.h"
 #include "ui/function/LanguageOptions.h"
+#include "ui/function/SmartCards.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/LinkCard.h"
 
@@ -324,16 +325,12 @@ ChoosePage::ChoosePage(QWidget* parent) : WizardPage(parent) {
   auto* import_export_card = new LinkCard(
       u"https://gpgfrontend.bktus.com/guides/import-export-key-pair/"_s);
 
-  // Smart cards need GnuPG, and sandboxes leave the card controller out, so
-  // the guide is offered only where the Advanced menu offers the controller.
+  // Offered only where the Advanced menu offers smart cards.
   LinkCard* smart_card_card = nullptr;
-#if GF_ENGINE_GNUPG
-  if (!IsRunningInSandBox() &&
-      GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG)) {
+  if (AreSmartCardsOffered()) {
     smart_card_card =
         new LinkCard(u"https://gpgfrontend.bktus.com/guides/smart-card/"_s);
   }
-#endif
 
   auto* hint_label = CreateMutedLabel();
 

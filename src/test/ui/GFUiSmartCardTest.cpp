@@ -29,12 +29,36 @@
 #include "GpgFrontendTest.h"
 #include "core/function/CoreSignalStation.h"
 #include "core/function/openpgp/CardPromptService.h"
+#include "core/utils/CommonUtils.h"
 #include "ui/dialog/SmartCardPromptDialog.h"
+#include "ui/dialog/controller/SmartCardKeysDialog.h"
 #include "ui/function/SmartCards.h"
 
 namespace GpgFrontend::Test {
 
 namespace {
+
+using State = Shell::CardKeyState;
+using CardView = UI::SmartCardKeysDialog::CardView;
+
+auto MakeCard(const QString& number, int tries) -> GpgOpenPGPCard {
+  GpgOpenPGPCard card;
+  card.serial_number = u"D27600012401030400061234"_s + number + u"0000"_s;
+  card.card_holder = u"Jane <b>Doe</b>"_s;
+  card.manufacturer = u"Yubico"_s;
+  card.chv_retry = {tries, 0, 3};
+  return card;
+}
+
+auto MakeRow(int slot, State state) -> Shell::CardKeyRow {
+  Shell::CardKeyRow row;
+  row.slot = slot;
+  row.fingerprint = u"3BEDAB48EAAAA195006330414DD9733454846D0C"_s;
+  row.algorithm = u"NistP384r1"_s;
+  row.state = state;
+  if (state != State::kNO_KEY) row.key_name = u"Jane"_s;
+  return row;
+}
 
 template <typename T>
 auto Child(const QObject& parent, const char* name) -> T* {
@@ -44,6 +68,96 @@ auto Child(const QObject& parent, const char* name) -> T* {
 }
 
 }  // namespace
+
+TEST(SmartCardKeysDialogTest, WithoutACardItSaysWhatToDo) {
+  RunOnMainThread([] {
+    const UI::SmartCardKeysDialog dialog;
+    EXPECT_EQ(Child<QStackedWidget>(dialog, "detailStackedWidget")
+                  ->currentWidget()
+                  ->objectName(),
+              u"noCardPage"_s);
+    EXPECT_FALSE(Child<QLabel>(dialog, "noCardTextLabel")->text().isEmpty());
+    EXPECT_FALSE(Child<QPushButton>(dialog, "linkButton")->isEnabled());
+    EXPECT_FALSE(Child<QAction>(dialog, "unlinkAction")->isEnabled());
+  });
+}
+
+TEST(SmartCardKeysDialogTest, ItShowsTheKeysAndWhatCanBeDone) {
+  RunOnMainThread([] {
+    UI::SmartCardKeysDialog dialog;
+    dialog.ShowCards(
+        {{MakeCard(u"5678"_s, 3),
+          {MakeRow(1, State::kNOT_LINKED), MakeRow(2, State::kNO_KEY)}}});
+
+    EXPECT_EQ(Child<QStackedWidget>(dialog, "detailStackedWidget")
+                  ->currentWidget()
+                  ->objectName(),
+              u"cardPage"_s);
+    // What is written on a card is text, whatever it looks like.
+    const auto* holder = Child<QLabel>(dialog, "cardHolderLabel");
+    EXPECT_EQ(holder->text(), u"Jane <b>Doe</b>"_s);
+    EXPECT_EQ(holder->textFormat(), Qt::PlainText);
+    EXPECT_TRUE(Child<QLabel>(dialog, "cardIdentLabel")
+                    ->text()
+                    .contains(u"0006 12345678"_s));
+
+    const auto* table = Child<QTableWidget>(dialog, "cardKeysTable");
+    ASSERT_EQ(table->rowCount(), 2);
+    EXPECT_EQ(table->item(0, 2)->text(), u"Jane"_s);
+    // A key the user does not have goes by its fingerprint.
+    EXPECT_EQ(table->item(1, 2)->text(),
+              BeautifyFingerprint(MakeRow(2, State::kNO_KEY).fingerprint));
+
+    EXPECT_TRUE(Child<QPushButton>(dialog, "linkButton")->isEnabled());
+    EXPECT_FALSE(Child<QAction>(dialog, "unlinkAction")->isEnabled());
+    EXPECT_FALSE(Child<QLabel>(dialog, "cardHintLabel")->text().isEmpty());
+
+    dialog.ShowCards({{MakeCard(u"5678"_s, 3), {MakeRow(1, State::kLINKED)}}});
+    EXPECT_FALSE(Child<QPushButton>(dialog, "linkButton")->isEnabled());
+    EXPECT_TRUE(Child<QAction>(dialog, "unlinkAction")->isEnabled());
+    EXPECT_TRUE(Child<QLabel>(dialog, "cardHintLabel")->text().isEmpty());
+  });
+}
+
+TEST(SmartCardKeysDialogTest, SeveralCardsAreChosenFrom) {
+  RunOnMainThread([] {
+    UI::SmartCardKeysDialog dialog;
+    const CardView first{MakeCard(u"0001"_s, 3), {MakeRow(1, State::kLINKED)}};
+    const CardView second{MakeCard(u"0002"_s, 0),
+                          {MakeRow(1, State::kNOT_LINKED)}};
+    auto* box = Child<QComboBox>(dialog, "cardBox");
+    dialog.ShowCards({first});
+    EXPECT_TRUE(box->isHidden());
+
+    dialog.ShowCards({first, second});
+    EXPECT_FALSE(box->isHidden());
+    EXPECT_EQ(box->count(), 2);
+    const auto pin_of_first = Child<QLabel>(dialog, "cardPinLabel")->text();
+    box->setCurrentIndex(1);
+    EXPECT_TRUE(Child<QPushButton>(dialog, "linkButton")->isEnabled());
+    EXPECT_NE(Child<QLabel>(dialog, "cardPinLabel")->text(), pin_of_first);
+
+    // Read again, in another order: the one looked at stays.
+    dialog.ShowCards({second, first});
+    EXPECT_EQ(box->currentIndex(), 0);
+    EXPECT_TRUE(box->currentText().endsWith(u"12340002"_s));
+  });
+}
+
+TEST(SmartCardKeysDialogTest, AFailureIsSaidInItsPlace) {
+  RunOnMainThread([] {
+    UI::SmartCardKeysDialog dialog;
+    dialog.ShowCards(
+        {{MakeCard(u"5678"_s, 3), {MakeRow(1, State::kNOT_LINKED)}}});
+    dialog.ShowFailure(GFError::Application(GFErrorCode::kCARD_BUSY));
+    EXPECT_EQ(Child<QStackedWidget>(dialog, "detailStackedWidget")
+                  ->currentWidget()
+                  ->objectName(),
+              u"noCardPage"_s);
+    EXPECT_FALSE(Child<QLabel>(dialog, "noCardTextLabel")->text().isEmpty());
+    EXPECT_FALSE(Child<QPushButton>(dialog, "linkButton")->isEnabled());
+  });
+}
 
 // Giving up on a card ends the operation that waits for it. A card waiting
 // for a touch cannot be told, so nothing is canceled there.

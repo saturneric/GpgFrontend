@@ -33,6 +33,7 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgSmartCardManager.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/GpgUtils.h"
 #include "ui/UISignalStation.h"
@@ -41,6 +42,7 @@
 #include "ui/function/GpgErrorMessageBox.h"
 #include "ui/function/GpgOperaHelper.h"
 #include "ui/function/MoveKeyToCard.h"
+#include "ui/function/SmartCards.h"
 #include "ui/function/UIStyle.h"
 
 //
@@ -236,6 +238,15 @@ void SmartCardControllerDialog::init_actions() {
           tr("Failed to restart all or one of the GnuPG's component(s)"));
     }
   });
+  if (CanChooseSmartCardEngine()) {
+    auto* use_rpgp = overflow_menu->addAction(
+        tr("Use Smart Cards with the rPGP Engine"), this, [this]() {
+          const QPointer<QWidget> owner(parentWidget());
+          close();
+          UseSmartCardsWith(owner, OpenPGPEngine::kRPGP);
+        });
+    use_rpgp->setObjectName(u"useRpgpAction"_s);
+  }
   overflow_menu->addSeparator();
   overflow_menu->addAction(tr("Open GnuPG Smart Card HOWTO"), this, [=]() {
     QDesktopServices::openUrl(QUrl(QLatin1StringView(kCardHowToUrl)));
