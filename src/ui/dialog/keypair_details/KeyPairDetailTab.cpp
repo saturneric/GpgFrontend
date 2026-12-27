@@ -270,7 +270,11 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   if (!key_->IsPrivateKey()) {
     primary_key_exist_var_label_->setText(tr("Public key only"));
     SetLabelTextTone(primary_key_exist_var_label_, TextTone::kMUTED);
-  } else if (key_->IsHasMasterKey()) {
+  } else if (const auto secret = Shell::KeySecretStateOf(key_.get());
+             secret.primary_on_card) {
+    primary_key_exist_var_label_->setText(tr("On a smart card"));
+    SetLabelTextTone(primary_key_exist_var_label_, TextTone::kPOSITIVE);
+  } else if (secret.primary_secret) {
     primary_key_exist_var_label_->setText(tr("Exists"));
     SetLabelTextTone(primary_key_exist_var_label_, TextTone::kPOSITIVE);
   } else {
@@ -349,7 +353,12 @@ void KeyPairDetailTab::slot_refresh_key_info() {
   } else if (key_->IsExpired()) {
     slot_refresh_notice(":/icons/warning.png", tr("This key has expired."),
                         TextTone::kWARNING);
-  } else if (key_->IsPrivateKey() && !key_->IsHasMasterKey()) {
+  } else if (const auto change = Shell::CheckOwnKeyChange(key_.get());
+             change == Shell::OwnKeyChange::kPrimaryOnCard ||
+             change == Shell::OwnKeyChange::kCardsElsewhere) {
+    slot_refresh_notice(":/icons/info.png", Shell::DescribeOwnKeyChange(change),
+                        TextTone::kMUTED);
+  } else if (change == Shell::OwnKeyChange::kPrimaryOffline) {
     slot_refresh_notice(
         ":/icons/info.png",
         tr("The primary key's secret is not on this device. The subkeys can "

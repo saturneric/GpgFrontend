@@ -170,6 +170,8 @@ enum class OwnKeyChange {
   kNotAKey,         ///< nothing, or a key group or a subkey
   kNotOwn,          ///< no secret key here
   kPrimaryOffline,  ///< secret subkeys only: the primary's secret is not here
+  kPrimaryOnCard,   ///< the engine cannot certify with the card it is on
+  kCardsElsewhere,  ///< on a card of GnuPG's, which may not use cards now
   kRevoked,         ///< revoked keys are changed no more
 };
 

@@ -223,6 +223,26 @@ TEST(ShellKeyPresentationTest, OnlyAnOwnKeyWithItsPrimarySecretIsChanged) {
   EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
   EXPECT_TRUE(DescribeOwnKeyChange(OwnKeyChange::kAllowed).isEmpty());
 
+  // On a smart card that only signs: said, as the key does have its secret.
+  meta.subkeys[0].is_card_key = true;
+  meta.primary_has_secret = false;
+  EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kPrimaryOnCard);
+  // GnuPG certifies with the card as well, if cards are its to use.
+  meta.primary_has_secret = true;
+  if (CanChooseSmartCardEngine()) {
+    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
+    const SmartCardEngineScope engine(OpenPGPEngine::kRPGP);
+    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()),
+              OwnKeyChange::kCardsElsewhere);
+    EXPECT_FALSE(DescribeOwnKeyChange(OwnKeyChange::kCardsElsewhere).isEmpty());
+    // A card with only a subkey certifies nothing.
+    meta.subkeys[0].is_card_key = false;
+    meta.subkeys[1].is_card_key = true;
+    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
+    meta.subkeys[1].is_card_key = false;
+  }
+  meta.subkeys[0].is_card_key = false;
+
   meta.is_revoked = true;
   EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kRevoked);
 
@@ -231,7 +251,8 @@ TEST(ShellKeyPresentationTest, OnlyAnOwnKeyWithItsPrimarySecretIsChanged) {
   EXPECT_EQ(CheckOwnKeyChange(nullptr), OwnKeyChange::kNotAKey);
   for (const auto change :
        {OwnKeyChange::kNotAKey, OwnKeyChange::kNotOwn,
-        OwnKeyChange::kPrimaryOffline, OwnKeyChange::kRevoked}) {
+        OwnKeyChange::kPrimaryOffline, OwnKeyChange::kPrimaryOnCard,
+        OwnKeyChange::kRevoked}) {
     EXPECT_FALSE(DescribeOwnKeyChange(change).isEmpty());
   }
 }
@@ -252,7 +273,12 @@ TEST(ShellKeyPresentationTest, AKeyThatMayNotBeChangedOffersNoChange) {
   revoked.has_secret = true;
   revoked.subkeys[0].has_secret = true;
   revoked.is_revoked = true;
-  for (const auto& meta : {PublicKeyMeta(), offline, revoked}) {
+  auto on_card = PublicKeyMeta();
+  on_card.has_secret = true;
+  on_card.primary_has_secret = false;
+  on_card.subkeys[0].has_secret = true;
+  on_card.subkeys[0].is_card_key = true;
+  for (const auto& meta : {PublicKeyMeta(), offline, revoked, on_card}) {
     EXPECT_TRUE(none(Shell::KeyEditCapabilitiesOf(KeyOf(meta).get(), 0)));
   }
   GpgKeyGroup group(u"Team"_s, {}, {}, {});
@@ -471,6 +497,16 @@ TEST(ShellKeyPresentationTest, TheSecretStateIsReadOnce) {
 
   meta.subkeys[0].is_card_key = true;
   EXPECT_TRUE(KeySecretStateOf(KeyOf(meta).get()).primary_on_card);
+
+  // Also where the engine cannot certify with the card: it is not missing.
+  meta.primary_has_secret = false;
+  const auto primary_on_card = KeySecretStateOf(KeyOf(meta).get());
+  EXPECT_TRUE(primary_on_card.primary_secret);
+  EXPECT_TRUE(primary_on_card.primary_on_card);
+  EXPECT_EQ(KeyTypeMark(primary_on_card), u"pub/sec^"_s);
+  EXPECT_FALSE(MatchesBuiltinKeyCategory(BuiltinKeyCategory::kNoPrimaryKey,
+                                         KeyOf(meta).get()));
+  meta.primary_has_secret = true;
 
   meta.subkeys[0].is_card_key = false;
   meta.subkeys[0].has_secret = false;

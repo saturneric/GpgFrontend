@@ -133,11 +133,12 @@ auto KeySecretStateOf(const GpgAbstractKey* key) -> KeySecretState {
   if (!g_key->IsPrivateKey()) return state;
 
   state.secret = true;
-  state.primary_secret = g_key->IsHasMasterKey();
   // The primary is surfaced as the first of the subkeys.
   const auto subkeys = g_key->SubKeys();
-  state.primary_on_card =
-      state.primary_secret && !subkeys.isEmpty() && subkeys.front().IsCardKey();
+  state.primary_on_card = !subkeys.isEmpty() &&
+                          subkeys.front().IsPrivateKey() &&
+                          subkeys.front().IsCardKey();
+  state.primary_secret = g_key->IsHasMasterKey() || state.primary_on_card;
   state.any_on_card =
       std::any_of(subkeys.cbegin(), subkeys.cend(),
                   [](const GpgSubKey& s_key) { return s_key.IsCardKey(); });
@@ -202,8 +203,18 @@ auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
   if (g_key == nullptr) return OwnKeyChange::kNotAKey;
   if (!g_key->IsPrivateKey()) return OwnKeyChange::kNotOwn;
   // Every change is certified by the primary key, whose secret it takes.
-  if (!g_key->IsHasMasterKey()) return OwnKeyChange::kPrimaryOffline;
+  if (!g_key->IsHasMasterKey()) {
+    return KeySecretStateOf(key).primary_on_card
+               ? OwnKeyChange::kPrimaryOnCard
+               : OwnKeyChange::kPrimaryOffline;
+  }
   if (g_key->IsRevoked()) return OwnKeyChange::kRevoked;
+  // Only GnuPG has the whole primary key on a card. While cards are the other
+  // engine's, it would ask for one it never sees.
+  if (KeySecretStateOf(key).primary_on_card &&
+      SmartCardEngine() != OpenPGPEngine::kGNUPG) {
+    return OwnKeyChange::kCardsElsewhere;
+  }
   return OwnKeyChange::kAllowed;
 }
 
@@ -265,6 +276,13 @@ auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {
           "GpgFrontend::Shell::KeyPresentation",
           "The secret of this key's primary key is not here, so the key "
           "cannot be changed here.");
+    case OwnKeyChange::kPrimaryOnCard:
+      return QCoreApplication::translate(
+          "GpgFrontend::Shell::KeyPresentation",
+          "The primary key is on a smart card. The rPGP engine can sign with "
+          "it, but cannot change the key.");
+    case OwnKeyChange::kCardsElsewhere:
+      return FailureExplanation(u"card_disabled"_s);
     case OwnKeyChange::kRevoked:
       return QCoreApplication::translate(
           "GpgFrontend::Shell::KeyPresentation",

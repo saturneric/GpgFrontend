@@ -81,7 +81,7 @@ auto MatchesBuiltinKeyCategory(BuiltinKeyCategory category,
       // By its class, not its type alone: anything may say it is a key.
       const auto* g_key = dynamic_cast<const GpgKey*>(key);
       if (g_key == nullptr) return false;
-      return !g_key->IsHasMasterKey() && !lapsed;
+      return !Shell::KeySecretStateOf(g_key).primary_secret && !lapsed;
     }
     case BuiltinKeyCategory::kRevoked:
       return key->IsRevoked();
