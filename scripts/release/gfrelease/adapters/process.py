@@ -16,9 +16,9 @@ from ..errors import ReleaseError, ToolFailed, ToolTimeout
 # own software is; the signing host and CI are Linux.
 WINDOWS = os.name == "nt"
 
-# The longest any one tool (rclone, git, gpg, minisign, cosign, cmake) may
-# run: a transfer that hangs ends as a failed step, and the next round tries
-# again, rather than holding the host's lock for ever.
+# The longest any one tool (rclone, git, gfpipe, minisign, cosign, cmake)
+# may run: a transfer that hangs ends as a failed step, and the next round
+# tries again, rather than holding the host's lock for ever.
 TOOL_TIMEOUT = 3600
 
 # Told of every tool about to run (the command line's --verbose sets it).

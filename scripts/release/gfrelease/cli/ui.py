@@ -5,8 +5,8 @@
 stdout carries what a command did or found (the signing host's steps print
 one JSON document there). stderr carries the problems, each starting
 "error:" or "warning:", the first naming the first problem. -v prints each
-tool gfrelease runs (rclone, git, gpg, cosign, minisign) on stderr as it
-starts, prefixed "+".
+tool gfrelease runs (rclone, git, gfpipe, cosign, minisign) on stderr as
+it starts, prefixed "+".
 """
 
 from __future__ import annotations

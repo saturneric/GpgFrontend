@@ -1,12 +1,14 @@
 # What the release tooling and its tests drive for real, as
-# "<command> <Debian/Ubuntu package>". CI's setup job installs the packages;
-# scripts/tests fail rather than skip when GF_REQUIRE_RELEASE_TOOLS=1 and a
-# command is missing.
+# "<command> <Debian/Ubuntu package>". scripts/tests skip what needs a
+# missing one, or fail with GF_REQUIRE_RELEASE_TOOLS=1. gfpipe has no
+# package: install_gfpipe.sh beside this file installs it. gpg is for the
+# tests alone, which make their keys and tags with it.
 minisign minisign
 rclone rclone
 osslsigncode osslsigncode
 msiinfo msitools
 msibuild msitools
+gfpipe install_gfpipe.sh
 gpg gnupg
 openssl openssl
 git git

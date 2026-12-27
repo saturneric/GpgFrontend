@@ -1855,159 +1855,222 @@ class HelperTest(unittest.TestCase):
 
 
 class OpenPgpStatusTest(unittest.TestCase):
-    """What the gate accepts from gpg's status lines, as gpg 2.4 writes
-    them for a good, an expired, a revoked and an unpinned signature."""
+    """What the gate accepts from gfpipe's status lines, as it writes them
+    for a good, an expired, a revoked and an unpinned signature."""
 
     PINNED = "C2560D443EE7DEA358920754852C77E84E7E7DBC"
     OTHER = "255A96F33D8EC3547D09B9E9FBE7B7AA7F0E8517"
 
-    def ring(self, expiry=None, revoked=False):
-        ring = openpgp.Keyring.__new__(openpgp.Keyring)
-        ring.pinned = {self.PINNED}
-        ring._key_state = lambda fpr: (expiry, revoked)
-        return ring
-
-    def accept(self, ring, status):
+    def accept(self, status):
+        ring = openpgp.Keyring(Path("maintainers.asc"), [self.PINNED])
         return ring._accept(status, "f")["primary"]
 
-    def status(self, judgement, fpr, created=1794134474):
-        return (f"[GNUPG:] NEWSIG x\n[GNUPG:] {judgement} 852C77E84E7E7DBC u\n"
-                f"[GNUPG:] VALIDSIG {fpr} 2026-11-08 {created} 0 4 0 22 10 00 "
-                f"{fpr}\n")
+    def assert_refused(self, status, pattern):
+        with self.assertRaisesRegex(errors.ReleaseError, pattern):
+            self.accept(status)
+
+    def status(self, judgement, fpr, *more):
+        return "".join(f"[GNUPG:] {line}\n" for line in (
+            "NEWSIG", f"KEY_CONSIDERED {fpr} 0",
+            f"{judgement} 852C77E84E7E7DBC u",
+            f"VALIDSIG {fpr} 2026-11-08 1794134474 0 4 0 22 10 00 {fpr}",
+            *more, "TRUST_FULLY 0 pgp"))
 
     def test_good(self):
-        self.assertEqual(self.accept(self.ring(),
-                                     self.status("GOODSIG", self.PINNED)),
+        self.assertEqual(self.accept(self.status("GOODSIG", self.PINNED)),
                          self.PINNED)
 
     def test_revoked_is_refused(self):
-        with self.assertRaisesRegex(errors.ReleaseError, "revoked"):
-            self.ring()._accept(self.status("REVKEYSIG", self.PINNED), "f")
+        self.assert_refused(self.status("REVKEYSIG", self.PINNED), "revoked")
+
+    def test_revoked_after_it_signed_is_refused(self):
+        self.assert_refused(
+            self.status("GOODSIG", self.PINNED, "KEYREVOKED"), "revoked")
+        # It says so of its own signature only.
+        self.assertEqual(self.accept(
+            self.status("GOODSIG", self.PINNED, "KEYREVOKED") +
+            self.status("GOODSIG", self.PINNED)), self.PINNED)
 
     def test_expired_counts_only_for_what_it_signed_in_time(self):
-        before = self.status("EXPKEYSIG", self.PINNED, created=100)
-        self.assertEqual(self.accept(self.ring(expiry=200), before),
+        self.assertEqual(self.accept(self.status("EXPKEYSIG", self.PINNED)),
                          self.PINNED)
-        with self.assertRaisesRegex(errors.ReleaseError, "revoked"):
-            self.ring(expiry=200, revoked=True)._accept(before, "f")
-        after = self.status("EXPKEYSIG", self.PINNED, created=300)
-        with self.assertRaisesRegex(errors.ReleaseError, "after its key"):
-            self.ring(expiry=200)._accept(after, "f")
+        self.assert_refused(
+            self.status("EXPKEYSIG", self.PINNED, "KEYREVOKED"), "revoked")
+        # What gfpipe says of one made after the key expired.
+        self.assert_refused("[GNUPG:] NEWSIG\n"
+                            "[GNUPG:] BADSIG 852C77E84E7E7DBC u\n",
+                            "no valid signature")
 
     def test_an_expired_signature_is_refused(self):
-        with self.assertRaisesRegex(errors.ReleaseError, "EXPSIG"):
-            self.ring()._accept(self.status("EXPSIG", self.PINNED), "f")
+        self.assert_refused(self.status("EXPSIG", self.PINNED), "EXPSIG")
 
     def test_every_signature_is_looked_at(self):
-        both = self.status("GOODSIG", self.OTHER) + \
-            self.status("GOODSIG", self.PINNED)
-        self.assertEqual(self.accept(self.ring(), both), self.PINNED)
+        self.assertEqual(self.accept(self.status("GOODSIG", self.OTHER) +
+                                     self.status("GOODSIG", self.PINNED)),
+                         self.PINNED)
 
     def test_none_valid(self):
-        with self.assertRaisesRegex(errors.ReleaseError, "not a pinned"):
-            self.ring()._accept(self.status("GOODSIG", self.OTHER), "f")
-        with self.assertRaisesRegex(errors.ReleaseError, "no valid signature"):
-            self.ring()._accept("[GNUPG:] NEWSIG\n[GNUPG:] BADSIG x u\n", "f")
+        self.assert_refused(self.status("GOODSIG", self.OTHER), "not a pinned")
+        self.assert_refused("", "no valid signature")
 
 
-@unittest.skipUnless(tools("gpg", "git"), "needs gpg and git")
-class OpenPgpKeyLifecycleTest(unittest.TestCase):
-    """Real keys whose life is played out on a faked clock: made in 2020,
-    expired in 2021, signing in between."""
+class MaintainerCase(RepoCase):
+    """A test with maintainers' keys: those of fixtures/openpgp, which
+    gfpipe signs files with out of KEYPACK, and gpg the tags out of a home
+    of the test's own (gnupg). The key fpr signs unless told otherwise."""
 
-    MADE, SIGNED = "20200101T000000", "20200601T000000"
+    KEYS = Path(__file__).resolve().parent / "fixtures" / "openpgp"
+    KEYPACK = str(KEYS / "keys.gfpack")
+    fpr = ""
+
+    @property
+    def gnupg(self) -> Path:
+        return self.tmp / "gnupg"
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-life-"))
-        self.home = self.tmp / "g"
-        self.home.mkdir(mode=0o700)
-        self.gpg("--faked-system-time", self.MADE, "--passphrase", "",
-                 "--quick-gen-key", "Old Maintainer <old@example.org>",
-                 "ed25519", "sign", "1y")
-        listing = self.gpg("--with-colons", "--list-keys", "old@example.org")
-        self.fpr = [l.split(":")[9] for l in listing.splitlines()
-                    if l.startswith("fpr:")][0]
-        self.keys = self.tmp / "maintainers.asc"
-        self.export()
-        # git signs through gpg on the faked clock.
-        # (A shell script on Windows too: Git for Windows runs it.)
-        self.wrapper = self.tmp / "gpg-then"
-        self.wrapper.write_bytes(
-            f"#!/bin/sh\nexec '{Path(shutil.which('gpg')).as_posix()}' "
-            f"--homedir '{self.home.as_posix()}' "
-            f"--faked-system-time {self.SIGNED} \"$@\"\n".encode())
-        self.wrapper.chmod(0o755)
-        self.repo = self.tmp / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("commit", "-q", "--allow-empty", "-m", "c")
-        self.git("-c", f"gpg.program={self.wrapper}", "-c",
-                 f"user.signingkey={self.fpr}", "tag", "-s", "v1.0.0",
-                 "-m", "signed in time")
-        self.data = self.tmp / "data"
-        self.data.write_bytes(b"payload\n")
-        self.gpg("--faked-system-time", self.SIGNED, "--local-user",
-                 f"{self.fpr}!", "--detach-sign", "--output",
-                 f"{self.data}.sig", self.data)
+        super().setUp()
+        self.gnupg.mkdir(mode=0o700)
 
     def tearDown(self):
-        subprocess.run(["gpgconf", "--homedir", self.home, "--kill", "all"],
-                       capture_output=True)
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.kill_agent()
+        super().tearDown()
 
     def gpg(self, *args):
-        return run_gpg(self.home, *args)
+        return run_gpg(self.gnupg, *args)
 
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=git_env(),
-                              check=True, capture_output=True, text=True)
+    def kill_agent(self) -> None:
+        subprocess.run(["gpgconf", "--homedir", self.gnupg, "--kill", "all"],
+                       capture_output=True)
+
+    def take_key(self, name) -> str:
+        """The key KEYS / "<name>.asc" in this test's home, too: its
+        fingerprint."""
+        self.gpg("--import", self.KEYS / f"{name}.asc")
+        listing = self.gpg("--with-colons", "--list-keys",
+                           f"{name}@example.org")
+        return [l.split(":")[9] for l in listing.splitlines()
+                if l.startswith("fpr:")][0]
+
+    def public_keys(self, *fingerprints) -> str:
+        return self.gpg("--armor", "--export", *fingerprints)
+
+    def git(self, *args, **env):
+        return super().git("-c", f"user.signingkey={self.fpr}", *args,
+                           GNUPGHOME=str(self.gnupg), **env)
+
+    def retag_later(self, version, signed):
+        """v<version> made again on the same commit, dated long after every
+        signature: what an older release's signatures look like to it."""
+        self.git("tag", "-f", "-s" if signed else "-a", f"v{version}",
+                 f"v{version}^{{commit}}", "-m", "dated later",
+                 GIT_COMMITTER_DATE="2099-01-01T00:00:00+0000")
+
+    def write_product(self, directory, fingerprints, retired=(),
+                      exported=None, **policy):
+        """A product whose root pins @p fingerprints (and @p retired), with
+        @p policy over this test's host policy, and a key file holding
+        @p exported (by default every one of them)."""
+        product = make_product(directory, [self.idx_pub],
+                               after=getattr(self, "product", None), **{
+            "stable_pgp": {"fingerprints": list(fingerprints),
+                           "fingerprints_retired": list(retired)},
+            "authenticode_subject": self.subject,
+            # A rehearsal certificate has no time-stamping service to use.
+            "authenticode_timestamp": "optional", **policy})
+        (directory / "maintainers.asc").write_text(self.public_keys(
+            *(exported if exported is not None
+              else [*fingerprints, *retired])))
+        return product
+
+
+@unittest.skipUnless(tools("gfpipe", "gpg", "gpgconf", "git"),
+                     "needs gfpipe, gpg and git")
+class OpenPgpKeyLifecycleTest(MaintainerCase):
+    """The maintainer's key, of January 2026, as one that expired that June:
+    what it signed in time and what later, by gpg's faked clock."""
+
+    SIGNED, EXPIRES, LATE = "20260201T000000", "20260601T000000", \
+        "20260701T000000"
+
+    def setUp(self):
+        super().setUp()
+        self.fpr = self.take_key("maintainer")
+        self.at(self.SIGNED)
+        self.gpg("--quick-set-expire", self.fpr, self.EXPIRES)
+        published = self.tmp / "published"
+        published.mkdir()
+        self.keys = published / "maintainers.asc"
+        self.export()
+        self.git("commit", "-q", "--allow-empty", "-m", "c")
+        self.data = self.tmp / "data"
+        self.data.write_bytes(b"payload\n")
+        self.sign()
+
+    def at(self, when):
+        """The time it is from now on, for gpg."""
+        (self.gnupg / "gpg.conf").write_text(f"faked-system-time {when}\n")
 
     def export(self):
-        self.keys.write_text(self.gpg("--armor", "--export", self.fpr))
+        self.keys.write_text(self.public_keys(self.fpr))
 
-    def revoke(self):
-        cert = self.home / "openpgp-revocs.d" / f"{self.fpr}.rev"
-        revocation = self.tmp / "revoke.asc"
-        revocation.write_text(cert.read_text().replace(":-----BEGIN",
-                                                       "-----BEGIN"))
-        self.gpg("--import", str(revocation))
+    def sign(self):
+        """The file and the tag v1.0.0."""
+        self.gpg("--yes", "--local-user", f"{self.fpr}!", "--detach-sign",
+                 "--output", f"{self.data}.sig", self.data)
+        self.git("tag", "-f", "-s", "v1.0.0", "-m", "signed")
+
+    def revoke(self, how):
+        self.gpg("--import", self.KEYS / f"maintainer.{how}.asc")
         self.export()
+
+    def assert_neither_verifies(self, why):
+        with openpgp.Keyring(self.keys, [self.fpr]) as ring:
+            self.assert_refused(
+                lambda: ring.verify(self.data, Path(f"{self.data}.sig")), why)
+            self.assert_refused(
+                lambda: ring.verify_tag(self.repo, "v1.0.0"), why)
 
     def test_a_file_signed_before_the_key_expired_is_accepted(self):
         with openpgp.Keyring(self.keys, [self.fpr]) as ring:
-            self.assertEqual(ring.verify(self.data, Path(f"{self.data}.sig")),
-                             self.fpr)
+            signed = ring.verify(self.data, Path(f"{self.data}.sig"))
+        self.assertEqual(signed["primary"], self.fpr)
+        # Nothing is left beside the key file, which is a checkout's.
+        self.assertEqual(list(self.keys.parent.iterdir()), [self.keys])
 
     def test_a_tag_signed_before_the_key_expired_is_accepted(self):
         with openpgp.Keyring(self.keys, [self.fpr]) as ring:
-            self.assertEqual(ring.verify_tag(self.repo, "v1.0.0"), self.fpr)
+            signed = ring.verify_tag(self.repo, "v1.0.0")
+        self.assertEqual(signed["primary"], self.fpr)
+
+    def test_what_is_signed_after_the_key_expired_is_refused(self):
+        # Extended where it signs, but not in the published key file.
+        self.at(self.LATE)
+        self.gpg("--quick-set-expire", self.fpr, "0")
+        self.sign()
+        self.assert_neither_verifies("no valid signature")
+        self.export()
+        with openpgp.Keyring(self.keys, [self.fpr]) as ring:
+            ring.verify(self.data, Path(f"{self.data}.sig"))
 
     def test_an_expired_and_revoked_key_signs_nothing(self):
-        self.revoke()
-        with openpgp.Keyring(self.keys, [self.fpr]) as ring:
-            with self.assertRaisesRegex(errors.ReleaseError, "revoked"):
-                ring.verify(self.data, Path(f"{self.data}.sig"))
-            with self.assertRaisesRegex(errors.ReleaseError, "revoked"):
-                ring.verify_tag(self.repo, "v1.0.0")
+        self.revoke("rev")
+        self.assert_neither_verifies("revoked")
+
+    def test_a_replaced_key_signs_nothing_either(self):
+        # Revoked long after it signed: gfpipe calls the signatures good.
+        self.revoke("replaced")
+        self.assert_neither_verifies("revoked")
 
     def test_the_callers_git_config_has_no_say(self):
         hostile = self.tmp / "gitconfig"
         hostile.write_text("[gpg]\n\tminTrustLevel = ultimate\n"
                            "\tprogram = /bin/false\n")
-        saved = os.environ.get("GIT_CONFIG_GLOBAL")
-        os.environ["GIT_CONFIG_GLOBAL"] = str(hostile)
-        try:
-            # A key that has not expired: only the config could refuse it.
-            self.gpg("--quick-set-expire", self.fpr, "0")
-            self.export()
-            with openpgp.Keyring(self.keys, [self.fpr]) as ring:
-                self.assertEqual(ring.verify_tag(self.repo, "v1.0.0"),
-                                 self.fpr)
-        finally:
-            if saved is None:
-                del os.environ["GIT_CONFIG_GLOBAL"]
-            else:
-                os.environ["GIT_CONFIG_GLOBAL"] = saved
+        # A key that has not expired: only the config could refuse it.
+        self.gpg("--quick-set-expire", self.fpr, "0")
+        self.export()
+        with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(hostile)), \
+                openpgp.Keyring(self.keys, [self.fpr]) as ring:
+            ring.verify_tag(self.repo, "v1.0.0")
 
 
 class AuthenticodeSubjectTest(unittest.TestCase):
@@ -2061,7 +2124,7 @@ class AuthenticodeSubjectTest(unittest.TestCase):
             with self.assertRaises(errors.ReleaseError):
                 self.rdns(bad)
 
-STABLE_TOOLS = TOOLS and tools("gpg", "gpgconf") and signing_tools()
+STABLE_TOOLS = TOOLS and tools("gfpipe", "gpg", "gpgconf") and signing_tools()
 
 
 class HandedOver(stable_mod.Stage):
@@ -2083,9 +2146,9 @@ class HandedOver(stable_mod.Stage):
         return digest
 
 
-@unittest.skipUnless(STABLE_TOOLS, "needs gpg, and osslsigncode, openssl and "
-                     "msitools, or on Windows signtool")
-class StableTest(unittest.TestCase):
+@unittest.skipUnless(STABLE_TOOLS, "needs gfpipe and gpg, and osslsigncode, "
+                     "openssl and msitools, or on Windows signtool")
+class StableTest(MaintainerCase):
     """The offline stage and the host's admission of what it made.
 
     Most tests start from one of three states: the fixture as setUp makes
@@ -2108,7 +2171,7 @@ class StableTest(unittest.TestCase):
         shutil.rmtree(cls._snapshot_root, ignore_errors=True)
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-stable-"))
+        super().setUp()
         self.from_snapshot("fresh", self.make_fixture)
         # The MSIX the stage makes of the test MSI, wherever this runs.
         packs_msix(self)
@@ -2117,19 +2180,16 @@ class StableTest(unittest.TestCase):
     def make_fixture(self):
         """What every test starts from: a maintainer's key, the product
         pinning it, a certificate, stores and a repository with notes."""
-        self.gnupg.mkdir(mode=0o700)
         # The certificate first: the product pins its subject.
         type(self)._certificate = SigningCertificate(self.tmp)
         self.subject = self._certificate.subject
-        self.fpr = self.new_key("Test Maintainer <maintainer@example.org>")
+        self.fpr = self.take_key("maintainer")
         keys = self.tmp / "keys"
         keys.mkdir()
         _, self.idx_pub = keypair(keys, "index")
         self.write_product(self.tmp / "product", [self.fpr])
         stand_in(self.tmp, "cosign", FAKE_COSIGN)
 
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "start")
         self.git("tag", "v2.2.4")
         (self.repo / "release" / "notes").mkdir(parents=True)
@@ -2142,8 +2202,6 @@ class StableTest(unittest.TestCase):
     def attach(self, fixture: dict) -> None:
         """This test's attributes, over its directory and @p fixture."""
         self.fpr, self.idx_pub = fixture["fpr"], fixture["idx_pub"]
-        self.gnupg = self.tmp / "gnupg"
-        self.repo = self.tmp / "repo"
         self.idx_key = self.tmp / "keys" / "index.key"
         product = self.tmp / "product"
         self.product = product_mod.Product(
@@ -2169,13 +2227,7 @@ class StableTest(unittest.TestCase):
         earlier test made it, or made now by @p make (which returns what
         the state's tests need to know of it) and kept for the next."""
         if name not in self._snapshots:
-            if name == "fresh":
-                self.gnupg = self.tmp / "gnupg"
-                self.repo = self.tmp / "repo"
-                made = make()
-                self.attach(made)
-            else:
-                made = make()
+            made = make()
             self.kill_agent()
             snapshot = self._snapshot_root / name
             shutil.copytree(self.tmp, snapshot, symlinks=True)
@@ -2194,63 +2246,7 @@ class StableTest(unittest.TestCase):
         return self.from_snapshot(
             "staged", lambda: (self.tag(), self.build(), self.stage().run())[2])
 
-    def kill_agent(self) -> None:
-        if getattr(self, "gnupg", None) is not None and self.gnupg.is_dir():
-            subprocess.run(["gpgconf", "--homedir", self.gnupg, "--kill",
-                            "all"], capture_output=True)
-
-    def tearDown(self):
-        self.kill_agent()
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
     # --- fixtures ------------------------------------------------------
-
-    def gpg(self, *args):
-        return run_gpg(self.gnupg, *args)
-
-    def new_key(self, uid):
-        self.gpg("--passphrase", "", "--quick-gen-key", uid, "ed25519",
-                 "sign", "never")
-        listing = self.gpg("--with-colons", "--list-keys", uid)
-        return [l.split(":")[9] for l in listing.splitlines()
-                if l.startswith("fpr:")][0]
-
-    def write_product(self, directory, fingerprints, retired=(),
-                      exported=None, **policy):
-        """A product whose root pins @p fingerprints (and @p retired), with
-        @p policy over this test's host policy, and a key file holding
-        @p exported (by default every one of them)."""
-        product = make_product(directory, [self.idx_pub],
-                               after=getattr(self, "product", None), **{
-            "stable_pgp": {"fingerprints": list(fingerprints),
-                           "fingerprints_retired": list(retired)},
-            "authenticode_subject": self.subject,
-            # A rehearsal certificate has no time-stamping service to use.
-            "authenticode_timestamp": "optional", **policy})
-        (directory / "maintainers.asc").write_text(self.gpg(
-            "--armor", "--export",
-            *(exported if exported is not None
-              else [*fingerprints, *retired])))
-        return product
-
-    def git(self, *args):
-        env = git_env()
-        env["GNUPGHOME"] = str(self.gnupg)
-        return subprocess.run(["git", "-c", f"user.signingkey={self.fpr}",
-                               *args], cwd=self.repo, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    def retag_later(self, version, signed):
-        """v<version> made again on the same commit, dated long after every
-        signature: what an older release's signatures look like to it."""
-        env = git_env()
-        env["GNUPGHOME"] = str(self.gnupg)
-        env["GIT_COMMITTER_DATE"] = "2099-01-01T00:00:00+0000"
-        subprocess.run(["git", "-c", f"user.signingkey={self.fpr}", "tag",
-                        "-f", "-s" if signed else "-a", f"v{version}",
-                        f"v{version}^{{commit}}", "-m", "dated later"],
-                       cwd=self.repo, env=env, check=True,
-                       capture_output=True)
 
     def tag(self, version="2.3.0", signed=True):
         self.git("tag", "-s" if signed else "-a", f"v{version}", "-m",
@@ -2286,7 +2282,7 @@ class StableTest(unittest.TestCase):
         received by the host as soon as it has."""
         args = dict(staging=self.staging,
                     git_dir=self.repo, cosign=str(self.cosign),
-                    gnupghome=str(self.gnupg),
+                    keypack=self.KEYPACK,
                     signer=self.certificate.signer(),
                     authenticode_ca=str(self.cert))
         args.update(kw)
@@ -2316,10 +2312,6 @@ class StableTest(unittest.TestCase):
     def check(self, deep=True):
         return verify_mod.verify(self.product, self.update, self.builds,
                                  deep=deep)
-
-    def assert_refused(self, fn, pattern):
-        with self.assertRaisesRegex(errors.ReleaseError, pattern):
-            fn()
 
     # --- the stable path -----------------------------------------------
 
@@ -2351,7 +2343,7 @@ class StableTest(unittest.TestCase):
                 "--work", str(self.tmp / "work"),
                 "--staging", self.staging.root,
                 "--git-dir", str(self.repo), "--cosign", str(self.cosign),
-                "--gnupghome", str(self.gnupg),
+                "--keypack", self.KEYPACK,
                 *self.certificate.options(),
                 "--authenticode-ca", str(self.cert), *extra]
         out, err = io.StringIO(), io.StringIO()
@@ -2635,7 +2627,7 @@ class StableTest(unittest.TestCase):
         self.assertTrue(self.builds.exists(f"notes/2.3.0/{digest}.md.sig"))
 
     def rotate_maintainer(self):
-        other = self.new_key("Next Maintainer <next@example.org>")
+        other = self.take_key("other")
         self.product = self.write_product(self.tmp / "p2", [other],
                                           retired=[self.fpr])
         return other
@@ -2669,7 +2661,7 @@ class StableTest(unittest.TestCase):
                                      staging=self.staging,
                                      git_dir=self.repo,
                                      cosign=str(self.cosign),
-                                     gnupghome=str(self.gnupg),
+                                     keypack=self.KEYPACK,
                                      signer=self.certificate.signer(),
                                      authenticode_ca=str(self.cert)).run(),
             "timestamp")
@@ -2689,7 +2681,7 @@ class StableTest(unittest.TestCase):
         (self.repo / "release" / "notes" / "2.3.0.md").write_text(
             "## 2.3.0\n\n- Everything, signed. Fixed.\n")
         self.git("commit", "-qam", "notes: typo")
-        other = self.new_key("Another Key <another@example.org>")
+        other = self.take_key("other")
         self.product = self.write_product(self.tmp / "p2", [self.fpr],
                                           exported=[self.fpr, other])
         with contextlib.redirect_stderr(io.StringIO()):
@@ -2703,15 +2695,14 @@ class StableTest(unittest.TestCase):
         nothing for what was admitted, nor for its notes."""
         self.admitted()
         before = self.index()["releases"]["2.3.0"]
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         for name, exported in (("an unpinned key added", [self.fpr, other]),
                                ("the pinned key dropped", [other]),
                                ("nothing left", [])):
             with self.subTest(name):
                 product = self.tmp / "product"
                 (product / "maintainers.asc").write_text(
-                    self.gpg("--armor", "--export", *exported)
-                    if exported else "")
+                    self.public_keys(*exported) if exported else "")
                 self.assertEqual(self.index()["releases"]["2.3.0"], before)
         (self.tmp / "product" / "maintainers.asc").unlink()
         self.assertEqual(self.index()["releases"]["2.3.0"], before)
@@ -2776,7 +2767,7 @@ class StableTest(unittest.TestCase):
 
     def test_an_unpinned_key_unlists_its_releases(self):
         self.admitted()
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         self.product = self.write_product(self.tmp / "p2", [other])
         self.assert_refused(self.index, "not signed with a pinned maintainer")
 
@@ -2784,7 +2775,7 @@ class StableTest(unittest.TestCase):
         self.admitted()
         # 2.3.1, signed by the same key, not admitted yet when it retires.
         self.release_2_3_1()
-        other = self.new_key("Next Maintainer <next@example.org>")
+        other = self.take_key("other")
         self.product = self.write_product(self.tmp / "p2", [other],
                                           retired=[self.fpr])
         with self.assertRaises(index_mod.IndexIncomplete) as caught:
@@ -2796,7 +2787,7 @@ class StableTest(unittest.TestCase):
 
     def test_a_retired_key_keeps_its_releases(self):
         self.admitted()
-        other = self.new_key("Next Maintainer <next@example.org>")
+        other = self.take_key("other")
         self.product = self.write_product(self.tmp / "p2", [other],
                                           retired=[self.fpr])
         self.assertIn("2.3.0", self.index()["releases"])
@@ -2817,17 +2808,13 @@ class StableTest(unittest.TestCase):
 
     def test_a_revoked_key_unlists_its_releases_once_the_root_says_so(self):
         self.admitted()
-        cert = self.gnupg / "openpgp-revocs.d" / f"{self.fpr}.rev"
-        revocation = self.tmp / "revoke.asc"
-        revocation.write_text(cert.read_text().replace(":-----BEGIN",
-                                                       "-----BEGIN"))
-        self.gpg("--import", str(revocation))
+        self.gpg("--import", self.KEYS / "maintainer.rev.asc")
         # The key file carries the revocation: alone, it unlists nothing.
-        (self.tmp / "product" / "maintainers.asc").write_text(self.gpg(
-            "--armor", "--export", self.fpr))
+        (self.tmp / "product" / "maintainers.asc").write_text(
+            self.public_keys(self.fpr))
         self.assertIn("2.3.0", self.index()["releases"])
         # A new root (here: any change of its host policy) has everything
-        # checked again, and gpg's REVKEYSIG is refused.
+        # checked again, and a REVKEYSIG is refused.
         self.product = self.write_product(
             self.tmp / "p2", [self.fpr],
             authenticode_subjects_retired=["/CN=An Old Certificate"])
@@ -2842,11 +2829,11 @@ class StableTest(unittest.TestCase):
         (self.repo / "release" / "notes" / "2.3.0.md").write_bytes(
             b"Edited.\n")
         self.git("commit", "-qam", "notes: edited")
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         digest = formats.sha256_bytes(b"Edited.\n")
         local = self.tmp / "notes.md"
         local.write_bytes(b"Edited.\n")
-        openpgp.sign(local, other, str(self.gnupg))
+        openpgp.sign(local, other, self.KEYPACK)
         self.builds.put_file(local, f"notes/2.3.0/{digest}.md")
         self.builds.put_file(self.tmp / "notes.md.sig",
                              f"notes/2.3.0/{digest}.md.sig")
@@ -2855,9 +2842,8 @@ class StableTest(unittest.TestCase):
     def test_an_interrupted_stage_resumes(self):
         self.tag()
         self.build()
-        empty = self.tmp / "no-keys"
-        empty.mkdir(mode=0o700)
-        broken = self.stage(gnupghome=str(empty))  # no secret key: pgp fails
+        # No secret key: pgp fails.
+        broken = self.stage(keypack=str(self.tmp / "none.gfpack"))
         self.assert_refused(broken.run, "failed")
         done = json.loads((self.tmp / "work" / "2.3.0" / "state.json")
                           .read_text())["done"]
@@ -2887,14 +2873,16 @@ class StableTest(unittest.TestCase):
     def test_an_unsigned_tag_is_never_signed_for(self):
         self.tag(signed=False)
         self.build()
-        self.assert_refused(self.stage().run, "not signed by a maintainer")
+        self.assert_refused(self.stage().run,
+                            "no valid signature by a maintainer")
 
     def test_a_tag_signed_by_someone_else_is_refused(self):
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         self.git("-c", f"user.signingkey={other}", "tag", "-s", "v2.3.0",
                  "-m", "not the maintainer")
         self.build()
-        self.assert_refused(self.stage().run, "not .*maintainer")
+        self.assert_refused(self.stage().run,
+                            "no valid signature by a maintainer")
 
     def test_a_certificate_with_another_subject_is_refused(self):
         self.tag()
@@ -3061,17 +3049,17 @@ class StableTest(unittest.TestCase):
     def test_notes_handed_over_are_received_when_a_maintainer_signed_them(
             self):
         self.admitted()
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         handed = self.tmp / "staging" / "signed" / "notes" / "2.3.0"
         for text, key in ((b"Signed by us.\n", self.fpr),
                           (b"Signed by another.\n", other)):
             notes = handed / f"{formats.sha256_bytes(text)}.md"
             notes.parent.mkdir(parents=True, exist_ok=True)
             notes.write_bytes(text)
-            openpgp.sign(notes, key, str(self.gnupg))
+            openpgp.sign(notes, key, self.KEYPACK)
         misnamed = handed / ("0" * 64 + ".md")
         misnamed.write_bytes(b"Signed by us.\n")
-        openpgp.sign(misnamed, self.fpr, str(self.gnupg))
+        openpgp.sign(misnamed, self.fpr, self.KEYPACK)
         with self.assertRaises(promote_mod.ReceiveIncomplete) as caught:
             self.receive()
         self.assertEqual(len(caught.exception.failed), 2)
@@ -3115,28 +3103,21 @@ class StableTest(unittest.TestCase):
 
 from gfrelease.domain import descriptor as descriptor_mod  # noqa: E402
 
-IMPORT_TOOLS = TOOLS and tools("gpg", "gpgconf")
+IMPORT_TOOLS = TOOLS and tools("gfpipe", "gpg", "gpgconf")
 
 
-@unittest.skipUnless(IMPORT_TOOLS, "needs gpg, minisign, rclone, git and cmake")
-class ImportTest(unittest.TestCase):
+@unittest.skipUnless(IMPORT_TOOLS, "needs gfpipe, gpg, minisign, rclone, git "
+                     "and cmake")
+class ImportTest(MaintainerCase):
     """Releases from before the pipeline, imported once on their original
     signatures: admitted by the host only when every file still verifies."""
 
-    gpg = StableTest.gpg
-    retag_later = StableTest.retag_later
-    new_key = StableTest.new_key
-    write_product = StableTest.write_product
-    git = StableTest.git
-    assert_refused = StableTest.assert_refused
     # Pinned, as every product pins one; nothing here is signed with it.
     subject = "/CN=GpgFrontend Test Signing/O=Rehearsal/C=DE"
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-import-"))
-        self.gnupg = self.tmp / "gnupg"
-        self.gnupg.mkdir(mode=0o700)
-        self.fpr = self.new_key("Test Maintainer <maintainer@example.org>")
+        super().setUp()
+        self.fpr = self.take_key("maintainer")
         keys = self.tmp / "keys"
         keys.mkdir()
         self.idx_key, self.idx_pub = keypair(keys, "index")
@@ -3146,18 +3127,10 @@ class ImportTest(unittest.TestCase):
         self.update = Store(str(self.tmp / "update" / self.product.slug))
         self.state = self.tmp / "state"
 
-        self.repo = self.tmp / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "2.1.13")
         self.git("tag", "v2.1.13")
         self.git("commit", "-q", "--allow-empty", "-m", "2.2.4")
         self.git("tag", "v2.2.4")
-
-    def tearDown(self):
-        subprocess.run(["gpgconf", "--homedir", self.gnupg, "--kill", "all"],
-                       capture_output=True)
-        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def place(self, version, legs=None, *, signer=None):
         """An imported release as the builds store holds it: each file with
@@ -3219,7 +3192,7 @@ class ImportTest(unittest.TestCase):
                          [("2.1.13", "imported", 2), ("2.2.4", "imported", 4)])
 
     def test_another_key_is_refused(self):
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         self.place("2.2.4", signer=other)
         self.assert_refused(self.index, "signature does not verify|not a pinned")
 
@@ -3247,7 +3220,7 @@ class ImportTest(unittest.TestCase):
     def sign_notes(self, version):
         digest = stable_mod.Stage(
             self.product, version, self.tmp / "work", staging=self.staging,
-            git_dir=self.repo, gnupghome=str(self.gnupg)).publish_notes()
+            git_dir=self.repo, keypack=self.KEYPACK).publish_notes()
         self.receive()
         return digest
 
@@ -3286,7 +3259,8 @@ class ImportTest(unittest.TestCase):
         a = next(x for x in d["artifacts"] if x["name"].endswith("15.dmg"))
         fixed = self.tmp / a["name"]
         fixed.write_bytes(b"hotfix\n" * 100)
-        self.gpg("--faked-system-time", str(int(time.time()) + 3600),
+        # Within what a clock may be ahead: later ones are no signature yet.
+        self.gpg("--faked-system-time", str(int(time.time()) + 30),
                  "--local-user", f"{self.fpr}!", "--detach-sign",
                  "--output", f"{fixed}.sig", fixed)
         # A new file never replaces a published one: it gets its own path.
@@ -3378,11 +3352,11 @@ class ImportTest(unittest.TestCase):
     def test_notes_signed_by_someone_else_are_refused(self):
         self.place("2.2.4")
         self.notes_on_main("2.2.4", "Fixes.\n")
-        other = self.new_key("Someone Else <else@example.org>")
+        other = self.take_key("other")
         digest = formats.sha256_bytes(b"Fixes.\n")
         local = self.tmp / "notes.md"
         local.write_bytes(b"Fixes.\n")
-        openpgp.sign(local, other, str(self.gnupg))
+        openpgp.sign(local, other, self.KEYPACK)
         self.builds.put_file(local, f"notes/2.2.4/{digest}.md")
         self.builds.put_file(self.tmp / "notes.md.sig",
                              f"notes/2.2.4/{digest}.md.sig")

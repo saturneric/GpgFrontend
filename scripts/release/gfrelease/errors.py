@@ -11,10 +11,10 @@ class ReleaseError(Exception):
 
 
 class ToolFailed(ReleaseError):
-    """A tool could not do its job (git, cmake, rclone, gpg importing keys,
-    minisign signing): nothing was decided about what it worked on, and the
-    next run may well succeed. Unlike a verification that ran and said no,
-    which is a ReleaseError."""
+    """A tool could not do its job (git, cmake, rclone, gfpipe reading the
+    keys, minisign signing): nothing was decided about what it worked on,
+    and the next run may well succeed. Unlike a verification that ran and
+    said no, which is a ReleaseError."""
 
     passing = True  # is_passing
 

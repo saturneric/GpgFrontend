@@ -23,9 +23,9 @@ the rules after each layer.
              Runs no tool, prints nothing, reads no environment.
 
   adapters/  one outside thing each: process (running a tool), files,
-             clock, git, store (rclone), minisign, openpgp (gpg), cosign,
-             github (its REST API), and windows/ (cab, msi, authenticode, msix, x509). Prints
-             nothing.
+             clock, git, store (rclone), minisign, openpgp (gfpipe),
+             cosign, github (its REST API), and windows/ (cab, msi,
+             authenticode, msix, x509). Prints nothing.
 
   app/       what each role does, from the domain and the adapters:
              product (the product and the trust it is published under),

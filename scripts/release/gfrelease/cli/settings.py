@@ -28,7 +28,7 @@ KNOWN = (
     # The stores and tools.
     "staging", "builds", "update", "git_dir", "rclone", "cosign", "cafile",
     # The maintainer's signing.
-    "work", "key", "gnupghome", "authenticode_thumbprint", "signtool",
+    "work", "key", "keypack", "authenticode_thumbprint", "signtool",
     "timestamp_url", "authenticode_cert", "authenticode_key",
     "authenticode_ca",
     # The signing host's.
@@ -37,7 +37,7 @@ KNOWN = (
 
 # The settings that name a file or directory: "~" is expanded in them.
 PATHS = {"product", "policy", "root_dir", "index_keys_dir", "git_dir",
-         "cafile", "work", "gnupghome", "signtool", "authenticode_cert",
+         "cafile", "work", "keypack", "signtool", "authenticode_cert",
          "authenticode_key", "authenticode_ca", "state_dir", "index_key"}
 
 

@@ -398,8 +398,7 @@ def checked_artifact(d: dict, artifact: dict, entry: dict, fetch,
     if sha256_file(local) != artifact["sha256"]:
         raise ReleaseError(f"{name}: the download does not match its sha256")
     if d["kind"] != layout.KIND_NIGHTLY:
-        signed = ring.verify_signature(local,
-                                       fetch(artifact["sig"], name + SIG))
+        signed = ring.verify(local, fetch(artifact["sig"], name + SIG))
         recorded = entry["signatures"][name]
         if signed["primary"] != recorded["signer"] or \
                 signed["created"] != int(parse_iso(

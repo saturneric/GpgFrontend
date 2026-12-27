@@ -166,15 +166,17 @@ jobs:
       # What the battle phase needs: an X server for each run, the X libraries
       # Qt's xcb plugin loads, as battle-test.yml installs them, and a
       # graphical pinentry, without which the program warns at start and
-      # GnuPG cannot ask for a passphrase. minisign and openssl let the script
-      # tests' trust and signing cases run instead of skipping, and PyYAML
-      # reads the workflows in one of them.
+      # GnuPG cannot ask for a passphrase. minisign, openssl and gfpipe let the
+      # script tests' trust and signing cases run instead of skipping, and
+      # PyYAML reads the workflows in one of them.
       - name: Install Test Tools
         run: |
           sudo apt-get -y install xvfb xauth pinentry-qt minisign openssl \
             python3-yaml libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0
+          scripts/release/install_gfpipe.sh "$RUNNER_TEMP/gfpipe"
+          echo "$RUNNER_TEMP/gfpipe" >> "$GITHUB_PATH"
 
       # The whole test, in one call: the unit phase (the C++ programs with
       # stress and coverage, the module tests, Rust, the script tests), then

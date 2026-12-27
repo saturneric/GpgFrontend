@@ -41,7 +41,7 @@ def cmd_stable(ctx) -> int:
         staging=ctx.store(args.staging),
         git_dir=Path(args.git_dir) if args.git_dir else None,
         cosign=args.cosign or "cosign", key=args.key,
-        gnupghome=args.gnupghome, signer=signer_of(args),
+        keypack=args.keypack, signer=signer_of(args),
         authenticode_ca=args.authenticode_ca,
         on_signed=lambda name, n, total, path:
         ui.info(f"  {name}: [{n}/{total}] {path or 'the package itself'}"))

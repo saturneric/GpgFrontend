@@ -83,7 +83,7 @@ class Stage:
     def __init__(self, product: Product, version: str, work: Path, *,
                  staging: Store | None = None,
                  git_dir: Path | None = None, cosign: str = "cosign",
-                 key: str | None = None, gnupghome: str | None = None,
+                 key: str | None = None, keypack: str | None = None,
                  signer: authenticode.Signer | None = None,
                  authenticode_ca: str | None = None, on_signed=None):
         v = parse_version(version)
@@ -99,7 +99,7 @@ class Stage:
         self.outbox = staging.sub(layout.SIGNED) if staging else None
         self.git_dir, self.cosign = git_dir, cosign
         self.requested_key = (key or "").upper()
-        self.gnupghome = gnupghome
+        self.keypack = keypack
         self.signer = signer
         self.authenticode_ca = authenticode_ca
         # on_signed(file, done, total, path): each program signed inside a
@@ -199,7 +199,7 @@ class Stage:
         """The notes written to @p local (named after their hash), and
         signed with @p key."""
         atomic_write(local, data)
-        openpgp.sign(local, key, self.gnupghome)
+        openpgp.sign(local, key, self.keypack)
 
     def _hand_over_notes(self, local: Path) -> None:
         """The notes at @p local and their signature, which goes first:
@@ -423,7 +423,7 @@ class Stage:
             {n: files[n]["sha256"] for n in files}))
         signed = [*sorted(files), SUMS]
         for name in signed:
-            openpgp.sign(self.final_dir / name, self.key, self.gnupghome)
+            openpgp.sign(self.final_dir / name, self.key, self.keypack)
 
         # The notes the tag carries, reviewed before it was made.
         if self.notes_dir.exists():

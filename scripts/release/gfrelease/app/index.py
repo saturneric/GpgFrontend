@@ -470,7 +470,7 @@ def _verified_artifact(ring: openpgp.Keyring, builds: Store, a: dict,
     if sha256_file(local) != a["sha256"]:
         raise ReleaseError(f"{a['name']}: not the published bytes")
     sig = builds.fetch_to(a["sig"], work / (a["name"] + SIG))
-    return _signed(ring.verify_signature(local, sig), a["sha256"])
+    return _signed(ring.verify(local, sig), a["sha256"])
 
 
 def _check_stable(product: Product, builds: Store, d: dict, path: str, *,
@@ -494,7 +494,7 @@ def _check_stable(product: Product, builds: Store, d: dict, path: str, *,
         # The final manifest, signed by a maintainer, and exactly the
         # descriptor's hashes.
         sums = builds.fetch_to(d["sums"], work / SUMS)
-        signatures[SUMS] = _signed(ring.verify_signature(
+        signatures[SUMS] = _signed(ring.verify(
             sums, builds.fetch_to(d["sums_sig"], work / (SUMS + SIG))),
             sha256_file(sums))
         if parse_manifest(sums.read_bytes(), d["sums"]) != \

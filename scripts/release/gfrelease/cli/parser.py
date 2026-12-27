@@ -42,7 +42,8 @@ SETTINGS = {
     "work": ("where files and progress are kept", "DIR"),
     "key": ("your signing key's fingerprint (default: the first pinned "
             "maintainer)", "FINGERPRINT"),
-    "gnupghome": ("the GnuPG home holding that key", "DIR"),
+    "keypack": ("the key package holding that key (default: the one beside "
+                "gfpipe)", "PATH"),
     "authenticode_thumbprint": ("SHA-1 thumbprint of the certificate in "
                                 "your Windows store", "SHA1"),
     "signtool": ("signtool.exe (default: PATH, else the newest Windows "
@@ -107,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--version", action=Version,
                     help="the product commit this tooling comes from")
     ap.add_argument("-v", "--verbose", action="store_true",
-                    help="print each tool run (rclone, git, gpg, ...)")
+                    help="print each tool run (rclone, git, gfpipe, ...)")
     settings(ap, *GLOBAL)
     sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -117,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
                 "it stopped)", release.cmd_stable)
     p.add_argument("version", metavar="VERSION",
                    help="X.Y.Z, its tag vX.Y.Z already pushed")
-    settings(p, "work", "staging", "git_dir", "cosign", "key", "gnupghome",
+    settings(p, "work", "staging", "git_dir", "cosign", "key", "keypack",
              "authenticode_thumbprint", "signtool", "timestamp_url",
              "authenticode_cert", "authenticode_key", "authenticode_ca")
     p.add_argument("--redo", choices=stable_mod.STEPS,
