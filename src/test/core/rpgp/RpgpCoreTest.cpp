@@ -100,6 +100,12 @@ void InstallDefaultPassphraseFetcher() {
 }  // namespace
 
 void RpgpCoreTest::SetUpTestSuite() {
+  // A fixture derived from this one is a suite of its own and comes here too.
+  // The operations of the channel keep the context they were made with, so it
+  // is not replaced once it is there.
+  static bool set_up = false;
+  if (std::exchange(set_up, true)) return;
+
   RpgpCoreTest::is_rpgp_available =
       GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP);
 
