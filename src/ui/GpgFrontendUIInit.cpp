@@ -51,6 +51,7 @@
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/OpenPGPEnvGuard.h"
 #include "ui/function/PassphrasePrompt.h"
+#include "ui/function/SmartCards.h"
 #include "ui/function/UIStyle.h"
 #include "ui/main_window/MainWindow.h"
 
@@ -401,6 +402,7 @@ void PreInitGpgFrontendUI() {
   InstallRestartHandler();
   InstallKeyDatabaseRefreshHandler();
   InstallPassphrasePromptHandler();
+  InstallSmartCardPromptHandler();
   // Before any module can embed a view; the renderer lands once its engine
   // is ready, and HTML mail shows as source until then.
   RegisterPlatformHtmlViewRenderer();
