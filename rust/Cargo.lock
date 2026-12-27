@@ -978,6 +978,7 @@ dependencies = [
  "pgp",
  "rand",
  "rsa",
+ "secrecy",
  "serde",
  "serde_bytes",
  "serde_json",

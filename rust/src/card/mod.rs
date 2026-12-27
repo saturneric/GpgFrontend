@@ -37,6 +37,7 @@
 //! `DecryptionKey` for rPGP, and takes the PIN where they take a passphrase.
 //! The card is opened for one operation only, and reset after it.
 
+mod key;
 #[cfg(test)]
 pub(crate) mod soft;
 pub(crate) mod stub;
@@ -56,6 +57,7 @@ use openpgp_card::state::{Open, Transaction};
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use zeroize::Zeroizing;
 
+pub(crate) use key::{CardKey, unsupported_reason};
 pub(crate) use stub::CardSerial;
 
 use crate::cancel::is_cancelled;
