@@ -38,6 +38,7 @@
 //! The card is opened for one operation only, and reset after it.
 
 mod key;
+mod link;
 #[cfg(test)]
 pub(crate) mod soft;
 pub(crate) mod stub;
@@ -58,6 +59,7 @@ use parking_lot::{Mutex, MutexGuard, RwLock};
 use zeroize::Zeroizing;
 
 pub(crate) use key::{CardKey, unsupported_reason};
+pub(crate) use link::{link_key, unlink_key};
 pub(crate) use stub::CardSerial;
 
 use crate::cancel::is_cancelled;

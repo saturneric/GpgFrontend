@@ -438,7 +438,7 @@ pub unsafe extern "C" fn gfr_export_merged_keys_as(
 /// # Safety
 /// `ptr` must be null or point to `len` pointers that are each null or a valid
 /// C string, all living as long as `'a`.
-unsafe fn c_str_array<'a>(
+pub(crate) unsafe fn c_str_array<'a>(
     ptr: *const *const c_char,
     len: usize,
 ) -> Result<Vec<&'a str>, GfrStatus> {

@@ -28,11 +28,168 @@
 
 //! Using, linking and reading cards, against the software card.
 
-use pgp::types::{KeyVersion, SecretParams};
+use std::ffi::OsStr;
+use std::sync::LazyLock;
 
+use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
+use pgp::types::{KeyDetails, KeyVersion, SecretParams};
+
+use super::link::LinkedKey;
+use super::soft::SoftCard;
 use super::stub::{card_secret_params, card_serial};
 use super::*;
-use crate::key::gnu_dummy_secret_params;
+use crate::key::{
+    canonicalize_key_block_internal, extract_metadata_many_internal, gnu_dummy_secret_params,
+    is_gnu_stub, merge_key_block_internal,
+};
+use crate::testutil::{interop, keys};
+
+/// GnuPG's usual key: a certifying Ed25519 primary, an Ed25519 signing and a
+/// Cv25519 encryption subkey, in the legacy formats, made by gpg 2.4.7. This
+/// is what most cards hold, and the engine makes no such keys itself.
+const GNUPG_25519: &str = r"-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+lFgEay+3XhYJKwYBBAHaRw8BAQdA2VEn8zVEcRHfqnHWDdO1/8ojkGtWqaXxUjE+
+C2Cs+ycAAP91+PUkVyUGPS39M+he9PmDW6+ACAh2oCwPkQY39Y2nCQ9CtCBDYXJk
+IEZpeHR1cmUgPGNhcmRAZXhhbXBsZS50ZXN0PoiQBBMWCgA4FiEEKWpKvENLhuDT
+Up4RFRouKsxcPfkFAmsvt14CGwEFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AACgkQ
+FRouKsxcPfkxyQEA+Otw/4MRJMfiEXGpkJ2/Y3bLywClQA93fcN/mPssVRUBAPcf
+BITPhUYJkYygFKwXgJPkk6q70FnBoE1fYhw9OBEOnFgEay+3XhYJKwYBBAHaRw8B
+AQdAKVJymvBo2/Dxcvn0pLcvGnvkHUjxza6AwGtuGT4eSWMAAQCb0TBR/fc3rUaH
+f30SNzGKNySsXE+29Pu2dmh6EOSjSg/ZiO8EGBYKACAWIQQpakq8Q0uG4NNSnhEV
+Gi4qzFw9+QUCay+3XgIbAgCBCRAVGi4qzFw9+XYgBBkWCgAdFiEE59mF0vmQM77j
+35ijAm+czrBPiB0FAmsvt14ACgkQAm+czrBPiB30EwD+Jv3cgPzMK0C3PEXjgreI
+gz9H508lhNwlBL4hh6cnVYMBANdCC+OnmN0PIS2PqzyGZxvMfdvYum30tp2rrt8s
+w/8P4wQA/2k6g5xJWRBEFsHVWP3bKFJA5jkHtic3RPsskRC6F9N9AP9Lvm4t5Q7W
+xaMTx6BVz9ykAmOM1QsnyDuv0J8coeG7ApxdBGsvt14SCisGAQQBl1UBBQEBB0CJ
+gvDD1qmIt7Lr+ROi8ADjS/SMjbAG5jrCoHucP3w3ZAMBCAcAAP9EDNZVEYxh6Zmy
+hJKC94LOJI20+PurZXjHmw7g9a3iuBP3iHgEGBYKACAWIQQpakq8Q0uG4NNSnhEV
+Gi4qzFw9+QUCay+3XgIbDAAKCRAVGi4qzFw9+UvPAQD0DsaFvcDPEc7S6vUiZvwx
+IKXeCuYBxkngV7QS1k9GmgD8DwkhYaXtjETdT8U/kyLkeMrrunFe/dUjOrPtxjtW
+Ag8=
+=UJA4
+-----END PGP PRIVATE KEY BLOCK-----
+";
+
+/// The same with RSA-2048 subkeys, which older cards hold. Made once: the
+/// engine takes seconds for an RSA key.
+const GNUPG_RSA: &str = r"-----BEGIN PGP PRIVATE KEY BLOCK-----
+
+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
+=P1JZ
+-----END PGP PRIVATE KEY BLOCK-----
+";
+
+/// A key to put on cards.
+struct TestKey {
+    secret: SignedSecretKey,
+    public: String,
+    primary: String,
+    sign: String,
+    encrypt: String,
+}
+
+impl TestKey {
+    /// `secret`, whose subkeys are one to sign and one to encrypt.
+    fn new(secret: SignedSecretKey) -> Self {
+        let fpr = |key: &dyn KeyDetails| key.fingerprint().to_string().to_uppercase();
+        let opts = crate::utils::key_armor_opts(secret.primary_key.version());
+        let [sign, encrypt] = &secret.secret_subkeys[..] else {
+            panic!("a signing and an encryption subkey");
+        };
+        Self {
+            primary: fpr(&secret.primary_key),
+            sign: fpr(&sign.key),
+            encrypt: fpr(&encrypt.key),
+            public: SignedPublicKey::from(secret.clone())
+                .to_armored_string(opts)
+                .expect("armor"),
+            secret,
+        }
+    }
+
+    /// A card with both subkeys, and the key linked to it.
+    fn on_card(&self) -> (SoftCard, String) {
+        let card =
+            SoftCard::new()
+                .hold(0, &self.secret, &self.sign)
+                .hold(1, &self.secret, &self.encrypt);
+        let block = self.linked_to(&card);
+        (card, block)
+    }
+
+    fn linked_to(&self, card: &SoftCard) -> String {
+        link(&self.public, card).expect("link").block.to_string()
+    }
+}
+
+fn link(block: &str, card: &SoftCard) -> Result<LinkedKey, GfrStatus> {
+    let held = card.held();
+    let held: Vec<&str> = held.iter().map(String::as_str).collect();
+    link_key(block, &card.serial, &held)
+}
+
+static ED25519: LazyLock<TestKey> =
+    LazyLock::new(|| TestKey::new(SignedSecretKey::from_string(GNUPG_25519).expect("key").0));
+static P256: LazyLock<TestKey> =
+    LazyLock::new(|| TestKey::new(keys::V4_SIGN_GNUPG24.secret.clone()));
+static RSA: LazyLock<TestKey> =
+    LazyLock::new(|| TestKey::new(SignedSecretKey::from_string(GNUPG_RSA).expect("key").0));
 
 // ------------------------------------------------------- the card in the way
 
@@ -72,6 +229,256 @@ fn waiting_for_a_turn_can_be_canceled() {
     crate::cancel::set_cancelled(CHANNEL, false);
     drop(turn);
     assert_eq!(refused.map_err(|e| e.status), Err(GfrStatus::ErrorCanceled));
+}
+
+// ------------------------------------------------------------------- linking
+
+fn parse(block: &str) -> SignedSecretKey {
+    SignedSecretKey::from_string(block).expect("secret key").0
+}
+
+#[test]
+fn linking_a_public_key_names_the_card_in_the_parts_it_holds() {
+    let card = SoftCard::new().hold(0, &P256.secret, &P256.sign);
+    let linked = link(&P256.public, &card).expect("link");
+    assert!(linked.is_secret);
+    assert_eq!(linked.changed, std::slice::from_ref(&P256.sign));
+    assert!(linked.kept.is_empty());
+
+    let key = parse(&linked.block);
+    // The primary is not on the card: a stub that names nothing.
+    assert!(is_gnu_stub(key.primary_key.secret_params()));
+    assert_eq!(card_serial(key.primary_key.secret_params()), None);
+    assert_eq!(key.secret_subkeys.len(), 1);
+    assert_eq!(
+        card_serial(key.secret_subkeys[0].key.secret_params()),
+        Some(card.serial)
+    );
+    assert_eq!(key.public_subkeys.len(), 1);
+}
+
+#[test]
+fn linking_never_replaces_a_secret_held_here() {
+    let block = &keys::V4_SIGN_GNUPG24.secret_armored;
+    let (card, _) = P256.on_card();
+    let linked = link(block, &card).expect("link");
+    assert!(linked.changed.is_empty());
+    assert_eq!(linked.kept, [P256.sign.clone(), P256.encrypt.clone()]);
+    let key = parse(&linked.block);
+    assert!(
+        key.secret_subkeys
+            .iter()
+            .all(|sub| !is_gnu_stub(sub.key.secret_params()))
+    );
+}
+
+#[test]
+fn linking_moves_to_a_second_card_with_the_same_keys() {
+    let (first, block) = P256.on_card();
+    let (second, _) = P256.on_card();
+    let linked = link(&block, &second).expect("link");
+    assert_eq!(linked.changed.len(), 2);
+    let key = parse(&linked.block);
+    for sub in &key.secret_subkeys {
+        let serial = card_serial(sub.key.secret_params()).expect("linked");
+        assert!(serial.same_card(&second.serial) && !serial.same_card(&first.serial));
+    }
+}
+
+#[test]
+fn a_card_without_the_key_is_not_linked() {
+    let (card, _) = ED25519.on_card();
+    assert_eq!(
+        link(&P256.public, &card).map(|_| ()),
+        Err(GfrStatus::ErrorNoKey)
+    );
+    assert_eq!(
+        link(&P256.public, &SoftCard::new()).map(|_| ()),
+        Err(GfrStatus::ErrorNoKey)
+    );
+    assert_eq!(
+        link("not a key", &card).map(|_| ()),
+        Err(GfrStatus::ErrorInvalidData)
+    );
+}
+
+#[test]
+fn keys_that_no_card_can_use_are_not_linked() {
+    // Native Ed25519 (algorithm 27), and a version 6 key.
+    for key in [&keys::V4_SIGN, &keys::V6_SIGN] {
+        let serial = SoftCard::new().serial;
+        assert_eq!(
+            link_key(&key.public_armored, &serial, &[key.sign_subkey_fpr()]).map(|_| ()),
+            Err(GfrStatus::ErrorUnsupportedAlgorithm)
+        );
+    }
+}
+
+/// The serial numbers that the stored key `block` names, one for each subkey.
+fn linked_subkeys(block: &str) -> Vec<Option<String>> {
+    extract_metadata_many_internal(block).expect("metadata")[0]
+        .subkeys
+        .iter()
+        .map(|sub| sub.card_serial.clone())
+        .collect()
+}
+
+#[test]
+fn a_link_outlives_an_update_of_the_public_key() {
+    let (card, block) = P256.on_card();
+    let linked = vec![Some(card.serial.hex()); 2];
+    for update in [&P256.public, &block] {
+        let merged = merge_key_block_internal(&block, update).expect("merge");
+        assert_eq!(linked_subkeys(&merged.secret), linked);
+    }
+}
+
+/// `P256` as most people set it up: the primary key here, both subkeys on a
+/// card.
+fn primary_here() -> (SoftCard, String) {
+    let mut key = P256.secret.clone();
+    for sub in std::mem::take(&mut key.secret_subkeys) {
+        key.public_subkeys
+            .push(pgp::composed::SignedPublicSubKey::new(
+                sub.key.public_key().clone(),
+                sub.signatures,
+            ));
+    }
+    let (card, _) = P256.on_card();
+    let block = key.to_armored_string(None.into()).expect("armor");
+    let block = link(&block, &card).expect("link").block.to_string();
+    (card, block)
+}
+
+#[test]
+fn a_secret_that_is_imported_takes_the_place_of_a_link() {
+    let (_, block) = P256.on_card();
+    let whole = &keys::V4_SIGN_GNUPG24.secret_armored;
+    let merged = merge_key_block_internal(&block, whole).expect("merge");
+    assert_eq!(linked_subkeys(&merged.secret), [None, None]);
+    assert!(
+        parse(&merged.secret)
+            .secret_subkeys
+            .iter()
+            .all(|sub| !is_gnu_stub(sub.key.secret_params()))
+    );
+}
+
+/// A file cannot link a card: that takes the card itself.
+#[test]
+fn an_imported_stub_links_nothing() {
+    let (_, block) = P256.on_card();
+    let stored = canonicalize_key_block_internal(&block).expect("import");
+    assert!(stored.secret.is_empty());
+    let merged = merge_key_block_internal(&P256.public, &block).expect("merge");
+    assert!(merged.secret.is_empty());
+}
+
+#[test]
+fn the_metadata_names_the_card() {
+    let (card, block) = P256.on_card();
+    let meta = &extract_metadata_many_internal(&block).expect("metadata")[0];
+    assert!(meta.has_secret);
+    assert!(!meta.primary_has_secret);
+    assert_eq!(meta.card_serial, None);
+    for sub in &meta.subkeys {
+        assert!(sub.has_secret);
+        assert_eq!(sub.card_serial, Some(card.serial.hex()));
+    }
+
+    // A primary key on a card signs, but this engine cannot certify with it.
+    let key = &keys::V4_RSA2048;
+    let card = SoftCard::new().hold(0, &key.secret, &key.primary_fpr);
+    let block = link(&key.public_armored, &card).expect("link").block;
+    let meta = &extract_metadata_many_internal(&block).expect("metadata")[0];
+    assert!(meta.has_secret && !meta.primary_has_secret);
+    assert_eq!(meta.card_serial, Some(card.serial.hex()));
+
+    let public = &extract_metadata_many_internal(&P256.public).expect("metadata")[0];
+    assert!(public.subkeys.iter().all(|sub| sub.card_serial.is_none()));
+}
+
+#[test]
+fn unlinking_leaves_the_key_as_it_was() {
+    let (card, block) = P256.on_card();
+    let unlinked = unlink_key(&block, &card.serial).expect("unlink");
+    assert!(!unlinked.is_secret);
+    assert_eq!(unlinked.changed.len(), 2);
+    let before = SignedPublicKey::from_string(&P256.public).expect("key").0;
+    let after = SignedPublicKey::from_string(&unlinked.block)
+        .expect("key")
+        .0;
+    assert_eq!(before, after);
+
+    assert_eq!(
+        unlink_key(&unlinked.block, &card.serial).map(|_| ()),
+        Err(GfrStatus::ErrorNoKey)
+    );
+}
+
+#[test]
+fn unlinking_a_card_keeps_the_links_to_another() {
+    let signs = SoftCard::new().hold(0, &P256.secret, &P256.sign);
+    let decrypts = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
+    let block = link(&P256.linked_to(&signs), &decrypts)
+        .expect("link")
+        .block;
+    let unlinked = unlink_key(&block, &signs.serial).expect("unlink");
+    assert_eq!(unlinked.changed, std::slice::from_ref(&P256.sign));
+    assert!(unlinked.is_secret);
+    let left: Vec<_> = linked_subkeys(&unlinked.block)
+        .into_iter()
+        .flatten()
+        .collect();
+    assert_eq!(left, [decrypts.serial.hex()]);
+
+    assert_eq!(
+        unlink_key(&unlinked.block, &signs.serial).map(|_| ()),
+        Err(GfrStatus::ErrorNoKey)
+    );
+}
+
+#[test]
+fn unlinking_keeps_the_secrets_held_here() {
+    // One subkey is held here, one is on a card.
+    let mut key = P256.secret.clone();
+    let encrypt = key.secret_subkeys.pop().expect("subkey");
+    key.public_subkeys
+        .push(pgp::composed::SignedPublicSubKey::new(
+            encrypt.key.public_key().clone(),
+            encrypt.signatures,
+        ));
+    let block = key.to_armored_string(None.into()).expect("armor");
+    let card = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
+    let linked = link(&block, &card).expect("link");
+    assert_eq!(linked.changed, std::slice::from_ref(&P256.encrypt));
+
+    let unlinked = unlink_key(&linked.block, &card.serial).expect("unlink");
+    assert!(unlinked.is_secret);
+    assert_eq!(parse(&unlinked.block), key);
+}
+
+#[test]
+fn gnupg_reads_the_link_as_its_own() {
+    let Some(gpg) = interop::Gnupg::new() else {
+        return;
+    };
+    let (card, block) = P256.on_card();
+    // An import makes GnuPG's own stubs only once the card is there, so the
+    // packets are looked at.
+    gpg.import(&block);
+    let file = tempfile::NamedTempFile::new().expect("file");
+    std::fs::write(file.path(), &block).expect("write");
+    let listed = gpg.gpg([OsStr::new("--list-packets"), file.path().as_os_str()]);
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    assert_eq!(listed.matches("gnu-dummy").count(), 1, "{listed}");
+    assert_eq!(listed.matches("gnu-divert-to-card").count(), 2, "{listed}");
+    let serials: Vec<String> = listed
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("serial-number:"))
+        .map(|serial| serial.replace(' ', "").to_uppercase())
+        .collect();
+    assert_eq!(serials, [card.serial.hex(), card.serial.hex()], "{listed}");
 }
 
 // --------------------------------------------------------------------- stubs

@@ -2347,6 +2347,16 @@ fn change_whole_key_password(
         .to_string()
         .to_uppercase();
 
+    // Stubs hold no secret to protect, such as those of a key on a smart card.
+    if is_gnu_stub(secret_key.primary_key.secret_params())
+        && secret_key
+            .secret_subkeys
+            .iter()
+            .all(|sub| is_gnu_stub(sub.key.secret_params()))
+    {
+        return Err(GfrStatus::ErrorInvalidInput);
+    }
+
     // Unlock everything first, so the new passphrase is only asked for once the
     // key is proven to open: never prompt for a new password before the old one
     // is verified.
