@@ -29,7 +29,6 @@
 #include "GpgAgentProcess.h"
 
 #include "core/function/openpgp/ChannelHandle.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/utils/GpgUtils.h"
 
 namespace GpgFrontend {
@@ -79,8 +78,11 @@ auto GpgAgentProcess::Start() -> bool {
     args.append({"--pinentry-program", pinentry});
   }
 
-  started_with_smart_cards_ = TalksToSmartCards();
-  if (!*started_with_smart_cards_) args.append("--disable-scdaemon");
+  // Only one agent at a time talks to a card reader
+  // (ChooseSmartCardKeyDatabaseIndex()).
+  if (!smart_cards_.value_or(channel_ == DefaultChannelHandle())) {
+    args.append("--disable-scdaemon");
+  }
 
   LOG_D() << "gpg-agent start args: " << args << "channel:" << channel_;
 
@@ -131,12 +133,6 @@ auto GpgAgentProcess::Start() -> bool {
   }
 
   return true;
-}
-
-auto GpgAgentProcess::TalksToSmartCards() const -> bool {
-  // Cards follow the default database, whichever handle it was given.
-  return SmartCardEngine() == OpenPGPEngine::kGNUPG &&
-         smart_cards_.value_or(channel_ == DefaultChannelHandle());
 }
 
 GpgAgentProcess::~GpgAgentProcess() {

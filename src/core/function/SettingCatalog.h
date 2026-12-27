@@ -77,16 +77,6 @@ inline constexpr StringSetting kDefaultEngine{
      .inheritable = true},
     "GNUPG"};
 
-/// The engine that uses smart cards, GNUPG or RPGP: read it through
-/// SmartCardEngine(), which knows whether there is a choice at all.
-inline constexpr StringSetting kSmartCardEngine{
-    {.key = "engine/smart_card_engine",
-     .group = kENGINE,
-     .title = QT_TRANSLATE_NOOP("GpgFrontend::SettingItem",
-                                "Engine that uses smart cards"),
-     .inheritable = true},
-    "GNUPG"};
-
 inline constexpr BoolSetting kUseCustomGnuPGInstallPath{
     {.key = "gnupg/use_custom_gnupg_install_path",
      .group = kENGINE,
@@ -681,9 +671,8 @@ inline constexpr StateSetting kLastOperation{.key = "mobile/last_operation",
 /// Every entry above. A setting missing from here is invisible to every
 /// policy that walks the catalog, so a new entry is added in both places;
 /// SettingCatalogTest checks that each key appears once.
-inline constexpr std::array<const SettingMeta *, 69> kAll = {
+inline constexpr std::array<const SettingMeta *, 68> kAll = {
     &kDefaultEngine,
-    &kSmartCardEngine,
     &kUseCustomGnuPGInstallPath,
     &kCustomGnuPGInstallPath,
     &kEnableGpgmeDebugLog,

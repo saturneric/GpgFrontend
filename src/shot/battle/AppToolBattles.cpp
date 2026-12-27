@@ -42,7 +42,6 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
 #include "shot/battle/prim/Adapt.h"
@@ -346,7 +345,6 @@ class CardInReader {
  public:
   CardInReader() {
     card_->HoldSecrets();
-    SetSmartCardEngine(OpenPGPEngine::kRPGP);
     RegisterCardTransport(std::make_unique<Test::SoftTransport>(card_));
   }
   ~CardInReader() { RegisterCardTransport(nullptr); }

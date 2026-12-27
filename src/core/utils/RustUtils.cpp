@@ -525,10 +525,6 @@ auto IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool {
   return err == Rust::GfrStatus::Success && password_only;
 }
 
-auto TakesPassword(const GFBuffer& in_buffer) -> bool {
-  return Rust::gfr_crypto_takes_password(AsRustBuffer(in_buffer));
-}
-
 auto GetArmoredKeyBlocksForKeys(GFKeyDatabase& key_db,
                                 const QStringList& key_ids, bool secret)
     -> QList<GFBuffer> {

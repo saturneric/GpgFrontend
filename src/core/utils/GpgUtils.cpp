@@ -41,7 +41,6 @@
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeyGroup.h"
@@ -89,7 +88,7 @@ auto DescribeCardErrorCode(GFErrorCode code) -> QString {
     case GFErrorCode::kCARD_PIN_BLOCKED:
       return QCoreApplication::tr("The PIN of the smart card is blocked");
     case GFErrorCode::kCARD_DISABLED:
-      return QCoreApplication::tr("Smart cards are used by the other engine");
+      return QCoreApplication::tr("Smart cards cannot be used here");
     default:
       return QCoreApplication::tr("The smart card reported an error");
   }
@@ -99,13 +98,6 @@ auto DescribeCardErrorCode(GFErrorCode code) -> QString {
 
 #if GF_ENGINE_GNUPG
 auto DescribeGFError(const GFError& err) -> GpgErrorDesc {
-  // GnuPG says so itself of its own card daemon; only a refusal of ours, as
-  // the user gave the cards to the other engine, is in our words.
-  if (err.origin == GFErrorOrigin::kGNUPG &&
-      err.code == GFErrorCode::kCARD_DISABLED &&
-      SmartCardEngine() != OpenPGPEngine::kGNUPG) {
-    return {QStringLiteral("GpgFrontend"), DescribeCardErrorCode(err.code)};
-  }
   if (IsCardError(err.code) && err.origin != GFErrorOrigin::kGNUPG) {
     return {QStringLiteral("rPGP"), DescribeCardErrorCode(err.code)};
   }

@@ -63,13 +63,6 @@ auto GpgAdvancedOperator::RestartGpgComponents() -> bool {
   return GpgCtx(ctx_).RestartGpgAgent();
 }
 
-auto GpgAdvancedOperator::UpdateSmartCardRole() -> bool {
-  if (!GPG_CTX_MIN_SUPPORT()) return false;
-
-  mgr_.Reset();
-  return GpgCtx(ctx_).UpdateSmartCardRole();
-}
-
 GpgAdvancedOperator::GpgAdvancedOperator(int channel)
     : SingletonFunctionObject<GpgAdvancedOperator>(channel) {}
 }  // namespace GpgFrontend

@@ -29,12 +29,12 @@
 #include <QScopeGuard>
 
 #include "RpgpCoreTest.h"
-#include "SmartCardEngineScope.h"
 #include "SoftSmartCard.h"
 #include "core/function/CoreSignalStation.h"
 #include "core/function/KeyPackageOperator.h"
 #include "core/function/openpgp/CardPromptService.h"
 #include "core/function/openpgp/CardTransport.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
 #include "core/function/openpgp/KeyImportExportOperation.h"
 #include "core/function/openpgp/KeyManagementOperation.h"
@@ -73,8 +73,6 @@ class RpgpSmartCardTest : public RpgpCoreTest {
     RpgpCoreTest::SetUp();
     if (IsSkipped() || HasFatalFailure()) return;
 
-    engine_.emplace(OpenPGPEngine::kRPGP);
-
     card_ = std::make_shared<SoftCard>();
     card_->fingerprints = {QByteArray::fromHex(kCardPrimary),
                            QByteArray::fromHex(kCardSubkey), QByteArray()};
@@ -86,7 +84,6 @@ class RpgpSmartCardTest : public RpgpCoreTest {
       RegisterCardTransport(nullptr);
       CardPromptService::SetAnswered(false);
     }
-    engine_.reset();
     RpgpCoreTest::TearDown();
   }
 
@@ -144,9 +141,6 @@ class RpgpSmartCardTest : public RpgpCoreTest {
   }
 
   std::shared_ptr<SoftCard> card_;
-
- private:
-  std::optional<SmartCardEngineScope> engine_;
 };
 
 TEST_F(RpgpSmartCardTest, ACardSaysWhatIsOnIt) {
@@ -188,6 +182,29 @@ TEST_F(RpgpSmartCardTest, NoCardIsNotAnErrorUnlessOneIsNeeded) {
 TEST_F(RpgpSmartCardTest, ACardInUseElsewhereIsSaid) {
   card_->busy = true;
   EXPECT_EQ(std::get<0>(Cards().List()).code, GFErrorCode::kCARD_BUSY);
+}
+
+// GnuPG keeps a card for as long as its card daemon runs, so it is made to let
+// go, once for each operation. Not when the card is there to be had.
+TEST_F(RpgpSmartCardTest, GnuPGIsMadeToLetGoOfTheCardOnce) {
+  const auto channels = ListRuntimeChannels();
+  const bool has_gnupg =
+      std::any_of(channels.begin(), channels.end(), [](const auto& info) {
+        const auto lease = TryAcquireEngineLease(info.handle);
+        if (!lease.has_value()) return false;
+        const auto& ctx = OpenPGPContext::GetInstance(info.handle);
+        return ctx.Engine() == OpenPGPEngine::kGNUPG && ctx.Good();
+      });
+  const auto looks = [this]() {
+    const int before = card_->looks;
+    std::ignore = Cards().List();
+    return card_->looks - before;
+  };
+
+  EXPECT_EQ(looks(), 1);
+  card_->present = false;
+  EXPECT_EQ(looks(), has_gnupg ? 2 : 1);
+  EXPECT_EQ(looks(), has_gnupg ? 2 : 1);
 }
 
 TEST_F(RpgpSmartCardTest, GivingUpOnACardInUseIsNoError) {
@@ -674,24 +691,6 @@ TEST_F(RpgpSmartCardTest, WhatTakesTheSecretIsRefusedWithoutAPin) {
   EXPECT_EQ(after->UIDs().size(), key->UIDs().size());
   EXPECT_TRUE(after->SubKeys().front().IsCardKey());
   EXPECT_FALSE(after->SubKeys().front().IsRevoked());
-}
-
-// With cards left to GnuPG, no reader is touched and no PIN asked for.
-TEST_F(RpgpSmartCardTest, CardsAreLeftToTheEngineTheUserChose) {
-  if (!CanChooseSmartCardEngine()) GTEST_SKIP() << "only one engine here";
-
-  KeepPublicKeyOnly();
-  ASSERT_TRUE(std::get<0>(Cards().Link(ReadOne(), Key())).Ok());
-
-  SetSmartCardEngine(OpenPGPEngine::kGNUPG);
-  EXPECT_EQ(SmartCardEngine(), OpenPGPEngine::kGNUPG);
-  const int before = card_->connections;
-  EXPECT_EQ(std::get<0>(Cards().List()).code, GFErrorCode::kCARD_DISABLED);
-  const auto [err, data_object] =
-      MessageCryptoOperation::GetInstance(kRpgpChannelForUnitTest)
-          .SignSync({Key()}, GFBuffer(u"hello"_s), GpgSignMode::kDETACH, true);
-  EXPECT_EQ(err.code, GFErrorCode::kCARD_DISABLED);
-  EXPECT_EQ(card_->connections, before);
 }
 
 // Without a transport a key on a card is one whose secret is not here.

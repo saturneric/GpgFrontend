@@ -35,71 +35,14 @@
 #include "core/function/gpg/GpgErrorMap.h"
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/ScopedLoopbackPassphrase.h"
-#include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
 #include "core/model/GpgSignResult.h"
 #include "core/model/GpgVerifyResult.h"
 #include "core/utils/CommonUtils.h"
 #include "core/utils/GpgUtils.h"
-#include "core/utils/RustUtils.h"
 
 namespace GpgFrontend {
-
-namespace {
-
-/// Whether the part of @p key gpg signs data with is on a smart card. It
-/// takes the newest signing subkey, and the primary key when there is none.
-auto SignsFromCard(const GpgKey& key) -> bool {
-  const auto parts = key.SubKeys();
-  const GpgSubKey* signer = nullptr;
-  for (const auto& part : parts) {
-    if (!part.IsHasSignCap() || !part.IsPrivateKey() || part.IsExpired() ||
-        part.IsRevoked() || part.IsDisabled()) {
-      continue;
-    }
-    // The primary key is the first part.
-    if (signer == nullptr || signer == &parts.front() ||
-        part.CreationTime() >= signer->CreationTime()) {
-      signer = &part;
-    }
-  }
-  return signer != nullptr && signer->IsCardKey();
-}
-
-}  // namespace
-
-auto RefuseCardRecipientsGnuPG(OpenPGPContext& ctx_, const GFBuffer& message)
-    -> GpgError {
-  if (SmartCardEngine() == OpenPGPEngine::kGNUPG) return GPG_ERR_NO_ERROR;
-
-  auto& keys = GpgKeyRepository::GetInstance(ctx_.GetChannel());
-  bool on_card = false;
-  for (const auto& id : SniffRecipientKeyIds(message)) {
-    // One not named (--hidden-recipient) may be any key: gpg tries them all.
-    const bool hidden = id.count(u'0') == id.size();
-    const auto candidates =
-        hidden ? keys.Fetch() : GpgKeyPtrList{keys.GetPubkeyPtr(id)};
-    for (const auto& key : candidates) {
-      if (key == nullptr) continue;
-      for (const auto& part : key->SubKeys()) {
-        if (hidden ? !part.IsHasEncrCap()
-                   : part.ID() != id && part.Fingerprint() != id) {
-          continue;
-        }
-        if (!part.IsPrivateKey()) continue;
-        // A secret held here opens it as well.
-        if (!part.IsCardKey()) return GPG_ERR_NO_ERROR;
-        on_card = true;
-      }
-    }
-  }
-  // gpg asks for a password once it has no key.
-  if (!on_card || TakesPassword(message)) return GPG_ERR_NO_ERROR;
-  LOG_W() << "not decrypting: smart cards are not GnuPG's to use";
-  return GPG_ERR_NO_SCDAEMON;
-}
 
 auto SetSignersGnuPGImpl(OpenPGPContext& ctx_,
                          const GpgAbstractKeyPtrList& signers, bool ascii)
@@ -132,13 +75,6 @@ auto SetSignersGnuPGImpl(OpenPGPContext& ctx_,
       LOG_W() << "signer has no usable signing key:" << key->Fingerprint();
       gpgme_signers_clear(ctx);
       return GPG_ERR_NO_SECKEY;
-    }
-    // gpg would ask for the card and wait for one our agents never see.
-    if (SmartCardEngine() != OpenPGPEngine::kGNUPG && SignsFromCard(*key)) {
-      LOG_W() << "not signing: smart cards are not GnuPG's to use:"
-              << key->Fingerprint();
-      gpgme_signers_clear(ctx);
-      return GPG_ERR_NO_SCDAEMON;
     }
     auto error = CheckGpgError(gpgme_signers_add(ctx, GpgmeKeyOf(*key)));
     if (error != GPG_ERR_NO_ERROR) {
@@ -184,12 +120,6 @@ auto EncryptSymmetricGnuPGImpl(OpenPGPContext& ctx, const GFBuffer& in_buffer,
 
 auto DecryptGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                       const DataObjectPtr& data_object) -> GpgError {
-  if (const auto refused = RefuseCardRecipientsGnuPG(ctx_, in_buffer);
-      refused != GPG_ERR_NO_ERROR) {
-    data_object->Swap({GpgDecryptResult(GFDecryptResult{}), GFBuffer()});
-    return refused;
-  }
-
   auto& g_ctx = GpgCtx(ctx_);
   GpgData data_in(in_buffer);
   GpgData data_out;
@@ -336,12 +266,7 @@ auto EncryptSignGnuPGImpl(OpenPGPContext& ctx_,
 
 auto DecryptVerifyGnuPGImpl(OpenPGPContext& ctx_, const GFBuffer& in_buffer,
                             const DataObjectPtr& data_object) -> GpgError {
-  GpgError err = RefuseCardRecipientsGnuPG(ctx_, in_buffer);
-  if (err != GPG_ERR_NO_ERROR) {
-    data_object->Swap({GpgDecryptResult(GFDecryptResult{}),
-                       GpgVerifyResult(GFVerifyResult{}), GFBuffer()});
-    return err;
-  }
+  GpgError err;
 
   GpgData data_in(in_buffer);
   GpgData data_out;

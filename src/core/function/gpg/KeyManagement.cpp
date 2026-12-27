@@ -38,7 +38,6 @@
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/MessageCryptoOperation.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/model/DataObject.h"
 #include "core/model/GpgGenerateKeyResult.h"
 #include "core/module/ModuleManager.h"
@@ -359,23 +358,6 @@ auto SetOwnerTrustLevelGnuPGImpl(OpenPGPContext& ctx,
   return all_succ;
 }
 
-namespace {
-
-/// Whether @p key certifies with a smart card while cards are not GnuPG's to
-/// use. gpg would ask for the card and wait for one our agents never see, as in
-/// SetSignersGnuPGImpl().
-auto CertifiesWithCardOfOtherEngine(const GpgKey& key) -> bool {
-  if (SmartCardEngine() == OpenPGPEngine::kGNUPG) return false;
-  // Only the primary key certifies, and it is the first part.
-  const auto parts = key.SubKeys();
-  if (parts.isEmpty() || !parts.front().IsCardKey()) return false;
-  LOG_W() << "not certifying: smart cards are not GnuPG's to use:"
-          << key.Fingerprint();
-  return true;
-}
-
-}  // namespace
-
 auto RevKeySignatureGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
                               const SignIdArgsList& signature_id,
                               const DataObjectPtr&) -> GpgError {
@@ -389,7 +371,6 @@ auto RevKeySignatureGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     if (!signing_key.IsGood() || !signing_key.IsPrivateKey()) {
       return GPG_ERR_NO_SECKEY;
     }
-    if (CertifiesWithCardOfOtherEngine(signing_key)) return GPG_ERR_NO_SCDAEMON;
 
     // An empty user ID would make gpg search for "", so pass NULL to mean
     // every user ID instead.
@@ -519,10 +500,6 @@ auto SignKeyGnuPGImpl(OpenPGPContext& ctx, const GpgKeyPtr& key,
     if (!signer->IsGood() || !signer->IsPrivateKey() ||
         !signer->IsHasCertCap()) {
       continue;
-    }
-    if (CertifiesWithCardOfOtherEngine(*signer)) {
-      gpgme_signers_clear(gpg_ctx);
-      return GPG_ERR_NO_SCDAEMON;
     }
     CheckGpgError(gpgme_signers_add(gpg_ctx, GpgmeKeyOf(*signer)));
   }

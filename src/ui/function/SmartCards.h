@@ -35,16 +35,6 @@ namespace GpgFrontend::UI {
 auto GF_UI_EXPORT AreSmartCardsOffered() -> bool;
 
 /**
- * @brief Put a new choice of the engine that uses smart cards into effect:
- * the agents of the GnuPG databases take the cards, or let go of them.
- *
- * Behind a waiting dialog, as it starts agents. A failure is shown.
- *
- * @return whether it is in effect
- */
-auto GF_UI_EXPORT ApplySmartCardEngineChange(QWidget* parent) -> bool;
-
-/**
  * @brief Show what an operation needs the user to do with a smart card
  * (CoreSignalStation::SignalCardPrompt). Idempotent.
  */

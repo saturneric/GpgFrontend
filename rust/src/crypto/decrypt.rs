@@ -35,9 +35,7 @@ use pgp::{
 };
 use zeroize::Zeroizing;
 
-use crate::{
-    card::CardSerial, host::gfc_secure_free_cstr, utils::password_from_zeroizing_bytes,
-};
+use crate::{card::CardSerial, host::gfc_secure_free_cstr, utils::password_from_zeroizing_bytes};
 
 use super::*;
 
@@ -562,7 +560,9 @@ fn card_session_key<'a>(
     let on = |serial: &CardSerial, cards: &[CardSerial]| cards.iter().any(|c| c.same_card(serial));
     // A card that is there goes before one that the user would have to fetch.
     if let Some((first, ..)) = chances.first()
-        && !chances.iter().all(|(card, ..)| card.serial().same_card(first.serial()))
+        && !chances
+            .iter()
+            .all(|(card, ..)| card.serial().same_card(first.serial()))
     {
         let present = crate::card::cards_present(channel);
         chances.sort_by_key(|(card, ..)| !on(card.serial(), &present));
@@ -2010,17 +2010,6 @@ fn in_memory_message(data: &[u8]) -> (std::borrow::Cow<'_, [u8]>, bool) {
 /// opens: one or more SKESK packets and no PKESK (RFC 9580 §5.1, §5.3).
 /// Nothing is decrypted; anything that is not such a message is false.
 pub fn is_password_only_message(data: &[u8]) -> bool {
-    envelope_keys(data) == Some((false, true))
-}
-
-/// True if a password is one of the ways to open the encrypted message
-/// `data`, armored or binary, of which the start is enough.
-pub fn takes_password(data: &[u8]) -> bool {
-    envelope_keys(data).is_some_and(|(_, password)| password)
-}
-
-/// Whether the encrypted message `data` has a PKESK, and whether an SKESK.
-fn envelope_keys(data: &[u8]) -> Option<(bool, bool)> {
     let (normalized, is_armor) = in_memory_message(data);
     let input = Cursor::new(&normalized[..]);
     let parsed = if is_armor {
@@ -2028,8 +2017,7 @@ fn envelope_keys(data: &[u8]) -> Option<(bool, bool)> {
     } else {
         Message::from_reader(input).map(|(msg, _)| msg)
     };
-    let (for_keys, for_passwords, _) = analyze_encrypted_envelope(&parsed.ok()?).ok()?;
-    Some((for_keys, for_passwords))
+    parsed.is_ok_and(|msg| matches!(analyze_encrypted_envelope(&msg), Ok((false, true, _))))
 }
 
 /// Decrypt and verify a combined encrypt+sign in-memory buffer.
@@ -2136,21 +2124,6 @@ mod rfc9580_envelope_tests {
         ));
         assert!(!is_password_only_message(b"not OpenPGP at all"));
         assert!(!is_password_only_message(b""));
-    }
-
-    #[test]
-    fn a_password_may_be_one_way_among_others() {
-        assert!(takes_password(ENC_SYM_V1));
-        assert!(!takes_password(ENC_MULTI));
-        assert!(!takes_password(b""));
-
-        // The packets of a password go before the ones of a key as well.
-        let binary = |data: &[u8]| dearmor_all(data).to_vec();
-        let (for_key, for_password) = (binary(ENC_V1), binary(ENC_SYM_V1));
-        let skesk = 2 + usize::from(for_password[1]);
-        let both = [&for_password[..skesk], &for_key[..]].concat();
-        assert!(takes_password(&both));
-        assert!(!is_password_only_message(&both));
     }
 
     #[test]

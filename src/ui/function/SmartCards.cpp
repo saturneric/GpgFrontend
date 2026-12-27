@@ -31,13 +31,10 @@
 #include "core/function/CoreSignalStation.h"
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/openpgp/CardPromptService.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/module/GlobalRegisterTableKeys.h"
 #include "core/module/ModuleManager.h"
-#include "core/utils/AsyncUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "ui/dialog/SmartCardPromptDialog.h"
-#include "ui/function/GpgOperaHelper.h"
 
 namespace GpgFrontend::UI {
 
@@ -99,35 +96,6 @@ auto AreSmartCardsOffered() -> bool {
   return !IsRunningInSandBox() &&
          (GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG) ||
           GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP));
-}
-
-auto ApplySmartCardEngineChange(QWidget* parent) -> bool {
-  auto applied = std::make_shared<bool>(false);
-  const QPointer<QWidget> owner(parent);
-  GpgOperaHelper::WaitForOpera(
-      parent,
-      QCoreApplication::translate("GpgFrontend::UI::SmartCards",
-                                  "Restarting GnuPG"),
-      [applied](const OperaWaitingHd& hd) {
-        RunOperaAsync(
-            [applied](const DataObjectPtr&) -> GFOperaStatus {
-              *applied = ApplySmartCardEngine();
-              return 0;
-            },
-            [hd](GFOperaStatus, const DataObjectPtr&) { hd(); },
-            "apply_smart_card_engine");
-      });
-  if (!*applied) {
-    QMessageBox::warning(
-        owner,
-        QCoreApplication::translate("GpgFrontend::UI::SmartCards",
-                                    "Smart Cards"),
-        QCoreApplication::translate(
-            "GpgFrontend::UI::SmartCards",
-            "GnuPG could not be restarted, so it may keep the smart card to "
-            "itself until you restart GpgFrontend."));
-  }
-  return *applied;
 }
 
 void InstallSmartCardPromptHandler() {

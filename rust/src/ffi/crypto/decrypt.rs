@@ -66,16 +66,6 @@ pub extern "C" fn gfr_crypto_is_password_only_message(
     }
 }
 
-/// Tell whether a password is one of the ways to open the encrypted message
-/// `in_data`, armored or binary, of which the start is enough. Nothing is
-/// decrypted, and input that is not such a message gives `false`.
-#[unsafe(no_mangle)]
-pub extern "C" fn gfr_crypto_takes_password(in_data: crate::types::GfrBuffer) -> bool {
-    clear_last_error();
-    catch_unwind(|| crypto::takes_password(unsafe { in_data.as_slice() }.unwrap_or(&[])))
-        .unwrap_or(false)
-}
-
 /// Decrypt an in-memory ciphertext buffer.
 ///
 /// Secret keys and passphrases are fetched via the provided callbacks.

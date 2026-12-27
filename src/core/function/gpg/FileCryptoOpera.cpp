@@ -36,7 +36,6 @@
 #include "core/function/gpg/GpgModelConvert.h"
 #include "core/function/gpg/MessageCryptoOperation.h"
 #include "core/function/gpg/ScopedLoopbackPassphrase.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/function/openpgp/support/FileCryptoOpSupport.h"
 #include "core/model/GpgDecryptResult.h"
 #include "core/model/GpgEncryptResult.h"
@@ -77,28 +76,6 @@ auto ExtractArchiveHelper(const QString& out_path, qint64 ciphertext_bytes,
 auto DataError(const GpgData& a, const GpgData& b) -> GpgError {
   if (a.Error() != GPG_ERR_NO_ERROR) return a.Error();
   return b.Error();
-}
-
-/// RefuseCardRecipientsGnuPG() for a file, of which the start names everyone
-/// it is encrypted to.
-auto RefuseCardRecipients(OpenPGPContext& ctx, GpgData& data_in) -> GpgError {
-  constexpr size_t kStart = 64 * 1024;
-  // Nothing is taken from what cannot be put back, such as a pipe.
-  if (SmartCardEngine() == OpenPGPEngine::kGNUPG ||
-      gpgme_data_seek(data_in, 0, SEEK_CUR) != 0) {
-    return GPG_ERR_NO_ERROR;
-  }
-  GFBuffer start(kStart);
-  size_t length = 0;
-  while (length < kStart) {
-    const auto got =
-        gpgme_data_read(data_in, start.Data() + length, kStart - length);
-    if (got <= 0) break;
-    length += static_cast<size_t>(got);
-  }
-  if (gpgme_data_seek(data_in, 0, SEEK_SET) != 0) return GPG_ERR_EIO;
-  start.Resize(static_cast<ssize_t>(length));
-  return RefuseCardRecipientsGnuPG(ctx, start);
 }
 
 // gpg succeeding says nothing about the archive: the tar inside may be
@@ -294,12 +271,6 @@ auto DecryptVerifyFileGpgDataImpl(OpenPGPContext& ctx_, GpgData& data_in,
                        GpgVerifyResult(GFVerifyResult{})});
     return data_err;
   }
-  if (const auto refused = RefuseCardRecipients(ctx_, data_in);
-      refused != GPG_ERR_NO_ERROR) {
-    data_object->Swap({GpgDecryptResult(GFDecryptResult{}),
-                       GpgVerifyResult(GFVerifyResult{})});
-    return refused;
-  }
 
   auto& g_ctx = GpgCtx(ctx_);
   auto err = CheckGpgError(
@@ -386,11 +357,6 @@ auto DecryptFileGpgDataImpl(OpenPGPContext& ctx_, GpgData& data_in,
       data_err != GPG_ERR_NO_ERROR) {
     data_object->Swap({GpgDecryptResult(GFDecryptResult{})});
     return data_err;
-  }
-  if (const auto refused = RefuseCardRecipients(ctx_, data_in);
-      refused != GPG_ERR_NO_ERROR) {
-    data_object->Swap({GpgDecryptResult(GFDecryptResult{})});
-    return refused;
   }
 
   auto& g_ctx = GpgCtx(ctx_);

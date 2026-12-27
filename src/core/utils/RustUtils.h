@@ -233,12 +233,6 @@ auto GF_CORE_EXPORT SniffSignerIssuers(const GFBuffer& in_buffer)
 auto GF_CORE_EXPORT IsPasswordOnlyMessage(const GFBuffer& in_buffer) -> bool;
 
 /**
- * @brief Whether a password is one of the ways to open the encrypted message
- * @p in_buffer, of which the start is enough. Nothing is decrypted.
- */
-auto GF_CORE_EXPORT TakesPassword(const GFBuffer& in_buffer) -> bool;
-
-/**
  * @brief Describe the packet structure of an OpenPGP blob as JSON.
  *
  * Accepts anything: armored or binary, message, detached signature,

@@ -35,10 +35,13 @@
 #include "core/GFCoreRust.h"
 #include "core/function/openpgp/CardPromptService.h"
 #include "core/function/openpgp/CardTransport.h"
-#include "core/function/openpgp/SmartCardEngine.h"
+#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/rpgp/ResultHandler.h"
 #include "core/function/rpgp/RustEngineCallback.h"
 #include "core/model/GpgKey.h"
+#if GF_ENGINE_GNUPG
+#include "core/function/gpg/GpgContext.h"
+#endif
 
 namespace GpgFrontend {
 
@@ -50,6 +53,8 @@ struct CardAccess {
   std::shared_ptr<CardTransport> transport;
   std::map<uint64_t, std::shared_ptr<CardConnection>> connections;
   uint64_t last_connection = 0;
+  /// GnuPG was made to let go of the card for the operation running now.
+  bool asked_gnupg = false;
 };
 
 std::mutex g_access_lock;
@@ -109,13 +114,48 @@ auto Guarded(const Work& work) noexcept -> Rust::GfrStatus {
   }
 }
 
+/**
+ * @brief Make GnuPG's card daemons let go of the card, once per operation.
+ *
+ * A daemon keeps the card for as long as it runs, and with its own USB driver
+ * it even hides the reader from PC/SC. gpg-agent starts it again when needed.
+ *
+ * @return whether it is worth another look at the readers
+ */
+auto TakeCardFromGnuPG() -> bool {
+#if GF_ENGINE_GNUPG
+  {
+    std::lock_guard<std::mutex> lock(g_access_lock);
+    if (std::exchange(g_access.asked_gnupg, true)) return false;
+  }
+  bool released = false;
+  for (const auto& info : ListRuntimeChannels()) {
+    // Held, so a change of the key databases does not take it away meanwhile.
+    const auto lease = TryAcquireEngineLease(info.handle);
+    if (!lease.has_value()) continue;
+    auto& ctx = OpenPGPContext::GetInstance(info.handle);
+    if (ctx.Engine() != OpenPGPEngine::kGNUPG || !ctx.Good()) continue;
+    released = GpgCtx(ctx).ReleaseSmartCard() || released;
+  }
+  return released;
+#else
+  return false;
+#endif
+}
+
 auto Connect(uint32_t index, Rust::GfrCardConnection* out_connection)
     -> Rust::GfrStatus {
   const auto transport = CurrentTransport();
   if (transport == nullptr) return Rust::GfrStatus::ErrorNoCard;
 
   std::unique_ptr<CardConnection> connection;
-  const auto status = transport->Connect(index, &connection);
+  auto status = transport->Connect(index, &connection);
+  // No card at a later place only ends the list.
+  if ((status == CardStatus::kBUSY ||
+       (status == CardStatus::kNO_CARD && index == 0)) &&
+      !CardPromptService::IsCanceled() && TakeCardFromGnuPG()) {
+    status = transport->Connect(index, &connection);
+  }
   if (status != CardStatus::kOK) {
     // Given up on, such as one that another program holds.
     if (CardPromptService::IsCanceled()) return Rust::GfrStatus::ErrorCanceled;
@@ -179,10 +219,9 @@ extern "C" {
 
 auto GFCardBegin(int32_t /*channel*/, void* /*user_data*/) -> Rust::GfrStatus {
   return Guarded([]() {
-    if (SmartCardEngine() != OpenPGPEngine::kRPGP) {
-      return Rust::GfrStatus::ErrorCardDisabled;
-    }
     CardPromptService::Reset();
+    std::lock_guard<std::mutex> lock(g_access_lock);
+    g_access.asked_gnupg = false;
     return Rust::GfrStatus::Success;
   });
 }

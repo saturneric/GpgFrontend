@@ -31,7 +31,6 @@
 
 #include <gtest/gtest.h>
 
-#include "SmartCardEngineScope.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
@@ -227,20 +226,9 @@ TEST(ShellKeyPresentationTest, OnlyAnOwnKeyWithItsPrimarySecretIsChanged) {
   meta.subkeys[0].is_card_key = true;
   meta.primary_has_secret = false;
   EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kPrimaryOnCard);
-  // GnuPG certifies with the card as well, if cards are its to use.
+  // GnuPG certifies with the card as well.
   meta.primary_has_secret = true;
-  if (CanChooseSmartCardEngine()) {
-    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
-    const SmartCardEngineScope engine(OpenPGPEngine::kRPGP);
-    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()),
-              OwnKeyChange::kCardsElsewhere);
-    EXPECT_FALSE(DescribeOwnKeyChange(OwnKeyChange::kCardsElsewhere).isEmpty());
-    // A card with only a subkey certifies nothing.
-    meta.subkeys[0].is_card_key = false;
-    meta.subkeys[1].is_card_key = true;
-    EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
-    meta.subkeys[1].is_card_key = false;
-  }
+  EXPECT_EQ(CheckOwnKeyChange(KeyOf(meta).get()), OwnKeyChange::kAllowed);
   meta.subkeys[0].is_card_key = false;
 
   meta.is_revoked = true;
@@ -370,20 +358,7 @@ TEST(ShellKeyPresentationTest, GnuPGsOwnErrorsAreNotBlamedOnACard) {
   };
   EXPECT_TRUE(kind(GFErrorCode::kCARD_BUSY).isEmpty());
   EXPECT_EQ(kind(GFErrorCode::kNO_CARD), u"no_card"_s);
-  if (!CanChooseSmartCardEngine()) GTEST_SKIP() << "only one engine here";
-  {
-    const SmartCardEngineScope engine(OpenPGPEngine::kGNUPG);
-    EXPECT_TRUE(kind(GFErrorCode::kCARD_DISABLED).isEmpty());
-  }
-  // Refused by us, as the user gave the cards to the other engine.
-  const SmartCardEngineScope engine(OpenPGPEngine::kRPGP);
-  EXPECT_EQ(kind(GFErrorCode::kCARD_DISABLED), u"card_disabled"_s);
-  EXPECT_EQ(
-      DescribeGFError({GFErrorCode::kCARD_DISABLED, GFErrorOrigin::kGNUPG, 0}),
-      GpgErrorDesc(
-          u"GpgFrontend"_s,
-          DescribeGFError(GFError::Application(GFErrorCode::kCARD_DISABLED))
-              .second));
+  EXPECT_TRUE(kind(GFErrorCode::kCARD_DISABLED).isEmpty());
 }
 
 // Every kind FailureKindOf() names has a sentence; nothing else has one.

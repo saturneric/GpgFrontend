@@ -32,7 +32,7 @@
 
 namespace GpgFrontend {
 
-class GF_CORE_EXPORT GpgAgentProcess {
+class GpgAgentProcess {
  public:
   explicit GpgAgentProcess(int channel, QString gpg_agent_path, QString db_path)
       : channel_(channel),
@@ -50,29 +50,11 @@ class GF_CORE_EXPORT GpgAgentProcess {
    */
   void SetSmartCards(bool smart_cards) { smart_cards_ = smart_cards; }
 
-  /**
-   * @brief Whether an agent started now talks to smart cards: the one of the
-   * default database does, as long as smart cards are GnuPG's at all
-   * (SmartCardEngine()).
-   *
-   * One agent at a time, as a card answers only one program.
-   */
-  [[nodiscard]] auto TalksToSmartCards() const -> bool;
-
-  /**
-   * @brief Whether the running agent does what TalksToSmartCards() says now.
-   * An agent keeps for its life what it was started with.
-   */
-  [[nodiscard]] auto IsSmartCardRoleCurrent() const -> bool {
-    return started_with_smart_cards_ == TalksToSmartCards();
-  }
-
   ~GpgAgentProcess();
 
  private:
   int channel_;
   std::optional<bool> smart_cards_;
-  std::optional<bool> started_with_smart_cards_;
   QProcess process_;
   QString db_path_;
   QString gpg_agent_path_;

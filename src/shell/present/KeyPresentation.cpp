@@ -30,7 +30,6 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyNoteRepository.h"
-#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/function/openpgp/helper/OpSupport.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/function/openpgp/support/KeyImportExportOpSupport.h"
@@ -209,12 +208,6 @@ auto CheckOwnKeyChange(const GpgAbstractKey* key) -> OwnKeyChange {
                : OwnKeyChange::kPrimaryOffline;
   }
   if (g_key->IsRevoked()) return OwnKeyChange::kRevoked;
-  // Only GnuPG has the whole primary key on a card. While cards are the other
-  // engine's, it would ask for one it never sees.
-  if (KeySecretStateOf(key).primary_on_card &&
-      SmartCardEngine() != OpenPGPEngine::kGNUPG) {
-    return OwnKeyChange::kCardsElsewhere;
-  }
   return OwnKeyChange::kAllowed;
 }
 
@@ -281,8 +274,6 @@ auto DescribeOwnKeyChange(OwnKeyChange change) -> QString {
           "GpgFrontend::Shell::KeyPresentation",
           "The primary key is on a smart card. The rPGP engine can sign with "
           "it, but cannot change the key.");
-    case OwnKeyChange::kCardsElsewhere:
-      return FailureExplanation(u"card_disabled"_s);
     case OwnKeyChange::kRevoked:
       return QCoreApplication::translate(
           "GpgFrontend::Shell::KeyPresentation",
@@ -528,11 +519,8 @@ auto FailureKindOf(const GFError& err) -> QString {
   if (err.origin == GFErrorOrigin::kGNUPG) {
     // Any file or lock in use, to GnuPG.
     if (err.code == GFErrorCode::kCARD_BUSY) return {};
-    // Its card daemon is not installed, unless cards are not its to use.
-    if (err.code == GFErrorCode::kCARD_DISABLED &&
-        SmartCardEngine() == OpenPGPEngine::kGNUPG) {
-      return {};
-    }
+    // Its card daemon is not installed.
+    if (err.code == GFErrorCode::kCARD_DISABLED) return {};
   }
   switch (err.code) {
     case GFErrorCode::kNO_SECRET_KEY:
@@ -674,9 +662,7 @@ auto FailureExplanation(const QString& kind) -> QString {
   }
   if (kind == u"card_disabled"_s) {
     return QCoreApplication::translate(
-        "Wording",
-        "Smart cards are set to be used by the other engine. You can change "
-        "this in the settings.");
+        "Wording", "This key database does not use the smart card.");
   }
   return {};
 }

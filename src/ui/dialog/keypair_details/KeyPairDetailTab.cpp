@@ -354,8 +354,7 @@ void KeyPairDetailTab::slot_refresh_key_info() {
     slot_refresh_notice(":/icons/warning.png", tr("This key has expired."),
                         TextTone::kWARNING);
   } else if (const auto change = Shell::CheckOwnKeyChange(key_.get());
-             change == Shell::OwnKeyChange::kPrimaryOnCard ||
-             change == Shell::OwnKeyChange::kCardsElsewhere) {
+             change == Shell::OwnKeyChange::kPrimaryOnCard) {
     slot_refresh_notice(":/icons/info.png", Shell::DescribeOwnKeyChange(change),
                         TextTone::kMUTED);
   } else if (change == Shell::OwnKeyChange::kPrimaryOffline) {

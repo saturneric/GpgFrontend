@@ -79,7 +79,7 @@ enum class GFErrorCode : std::uint16_t {
   kCARD_WRONG_PIN,    ///< it cost one of the card's few tries
   kCARD_PIN_BLOCKED,  ///< too many wrong PINs
   kCARD_FAILED,       ///< the card refused, or answered nonsense
-  kCARD_DISABLED,     ///< smart cards are not used through this engine
+  kCARD_DISABLED,     ///< the key database does not use smart cards
   kBUG,               ///< the engine failed in a way it should never fail
 };
 
