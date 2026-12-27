@@ -41,7 +41,10 @@ use super::read::CardReport;
 use super::soft::{Asked, PIN, SoftCard, SoftReader, ask_pin, asked, set_pins};
 use super::stub::{card_secret_params, card_serial};
 use super::*;
-use crate::crypto::{sign_internal, verify_internal};
+use crate::crypto::{
+    decrypt_and_verify_internal, encrypt_and_sign_internal,
+    encrypt_and_sign_stream_hiding_internal, encrypt_internal, sign_internal, verify_internal,
+};
 use crate::key::{
     canonicalize_key_block_internal, extract_metadata_many_internal, gnu_dummy_secret_params,
     is_gnu_stub, merge_key_block_internal,
@@ -220,6 +223,25 @@ fn assert_signed_by(key: &TestKey, signature: &[u8], mode: GfrSignMode) {
     ta::is_valid(&verified.signatures[0]);
 }
 
+fn encrypt_to(key: &TestKey) -> Vec<u8> {
+    encrypt_internal(0, "", TEXT, &[&key.public], false)
+        .expect("encrypt")
+        .data
+}
+
+fn decrypt(block: &str, message: &[u8]) -> Result<Vec<u8>, GfrStatus> {
+    cb::set_seckey_answer(block);
+    decrypt_and_verify_internal(
+        0,
+        message,
+        Some(cb::seckey_fetch),
+        Some(ask_pin),
+        None,
+        std::ptr::null_mut(),
+    )
+    .map(|decrypted| decrypted.data)
+}
+
 /// Keys on the longer curves, made by this engine.
 static LONGER_CURVES: LazyLock<Vec<TestKey>> = LazyLock::new(|| {
     [
@@ -297,6 +319,94 @@ fn gnupg_accepts_a_card_signature() {
 }
 
 #[test]
+fn a_card_key_decrypts() {
+    for key in all_keys() {
+        let message = encrypt_to(key);
+        let (card, block) = key.on_card();
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        assert_eq!(decrypt(&block, &message).expect("decrypt"), TEXT);
+        assert_eq!(decrypt(&block, &message).expect("decrypt again"), TEXT);
+        assert_eq!(asked().len(), 1);
+    }
+}
+
+#[test]
+fn a_card_key_decrypts_what_gnupg_encrypted() {
+    let Some(gpg) = interop::Gnupg::new() else {
+        return;
+    };
+    for key in all_keys() {
+        gpg.import(&key.public);
+        let message = gpg.encrypt(&key.primary, TEXT, "none", false);
+        let (card, block) = key.on_card();
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        assert_eq!(decrypt(&block, &message).expect("decrypt"), TEXT);
+    }
+}
+
+#[test]
+fn a_card_key_encrypts_and_signs() {
+    for key in all_keys() {
+        let (card, block) = key.on_card();
+        let _reader = SoftReader::with([card]);
+        set_pins(&[Some(PIN)]);
+        let message =
+            encrypt_and_sign_internal(0, "", TEXT, &[&key.public], &[&block], Some(ask_pin), true)
+                .expect("encrypt and sign");
+        assert_eq!(message.signatures.len(), 1);
+
+        cb::set_seckey_answer(&block);
+        cb::set_pubkey_answer(&key.public);
+        let opened = decrypt_and_verify_internal(
+            0,
+            &message.data,
+            Some(cb::seckey_fetch),
+            Some(ask_pin),
+            Some(cb::pubkey_fetch),
+            std::ptr::null_mut(),
+        )
+        .expect("decrypt");
+        assert_eq!(opened.data, TEXT);
+        ta::is_valid(&opened.signatures[0]);
+        // The PIN is the card's: one prompt does for both of its keys.
+        assert_eq!(asked().len(), 1);
+    }
+}
+
+#[test]
+fn a_hidden_recipient_is_found_on_a_card() {
+    let mut message = Vec::new();
+    encrypt_and_sign_stream_hiding_internal(
+        0,
+        "",
+        TEXT,
+        &mut message,
+        &[&P256.public],
+        &[true],
+        &[],
+        None,
+        false,
+    )
+    .expect("encrypt");
+    let (card, block) = P256.on_card();
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    assert_eq!(decrypt(&block, &message).expect("decrypt"), TEXT);
+}
+
+#[test]
+fn a_message_for_someone_else_needs_no_pin() {
+    let message = encrypt_to(&P256);
+    let (card, block) = ED25519.on_card();
+    let _reader = SoftReader::with([card]);
+    set_pins(&[]);
+    assert!(decrypt(&block, &message).is_err());
+    assert!(asked().is_empty());
+}
+
+#[test]
 fn a_secret_held_here_goes_before_the_card() {
     // The encryption subkey is on a card, the signing one is not.
     let card = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
@@ -363,6 +473,16 @@ fn a_wrong_pin_is_sent_once_and_the_next_prompt_counts_down() {
     sign(&block, GfrSignMode::Detached).expect("sign");
     let tries: Vec<i32> = asked().iter().map(|asked| asked.tries_left).collect();
     assert_eq!(tries, [3, 2]);
+}
+
+#[test]
+fn a_wrong_pin_is_sent_once_for_a_decryption() {
+    let message = encrypt_to(&ED25519);
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    set_pins(&[Some("999999")]);
+    assert_eq!(decrypt(&block, &message), Err(GfrStatus::ErrorCardWrongPin));
+    assert_eq!(reader.lock().cards[0].verify_count, 1);
 }
 
 /// Operations that run at once share one prompt, so they all have the same
@@ -560,6 +680,37 @@ fn a_pin_is_derived_for_a_card_that_wants_it() {
     assert_signed_by(&ED25519, &signature, GfrSignMode::Detached);
 }
 
+#[test]
+fn a_card_can_want_the_pin_for_each_signature() {
+    let message = encrypt_to(&ED25519);
+    let (mut card, block) = ED25519.on_card();
+    card.pin_each_signature = true;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN); 3]);
+    sign(&block, GfrSignMode::Detached).expect("sign");
+    sign(&block, GfrSignMode::Detached).expect("sign again");
+    let for_one: Vec<bool> = asked().iter().map(|asked| asked.each_signature).collect();
+    assert_eq!(for_one, [true, true]);
+    // Decrypting does not follow that rule.
+    decrypt(&block, &message).expect("decrypt");
+    decrypt(&block, &message).expect("decrypt again");
+    assert_eq!(asked().len(), 3);
+}
+
+#[test]
+fn canceling_the_pin_prompt_cancels() {
+    let message = encrypt_to(&ED25519);
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    set_pins(&[None, None]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCanceled)
+    );
+    assert_eq!(decrypt(&block, &message), Err(GfrStatus::ErrorCanceled));
+    assert_eq!(reader.lock().cards[0].verify_count, 0);
+}
+
 // ------------------------------------------------------- the card in the way
 
 #[test]
@@ -635,6 +786,141 @@ fn the_right_card_is_found_among_several() {
     sign(&block, GfrSignMode::Detached).expect("sign");
 }
 
+fn encrypt_to_both() -> Vec<u8> {
+    encrypt_internal(0, "", TEXT, &[&ED25519.public, &P256.public], false)
+        .expect("encrypt")
+        .data
+}
+
+/// [`decrypt`] for a person who has both keys, each linked in its block.
+fn decrypt_with(blocks: [&str; 2], message: &[u8]) -> Result<Vec<u8>, GfrStatus> {
+    cb::set_seckey_keyring(&blocks);
+    decrypt_and_verify_internal(
+        0,
+        message,
+        Some(cb::seckey_by_id),
+        Some(ask_pin),
+        None,
+        std::ptr::null_mut(),
+    )
+    .map(|decrypted| decrypted.data)
+}
+
+#[test]
+fn the_card_that_is_there_is_used_before_one_that_is_not() {
+    let message = encrypt_to_both();
+    let (first, first_block) = ED25519.on_card();
+    let (second, second_block) = P256.on_card();
+    for present in [first, second] {
+        let ident = present.serial.ident();
+        let reader = SoftReader::with([present]);
+        set_pins(&[Some(PIN)]);
+        let opened = decrypt_with([&first_block, &second_block], &message);
+        assert_eq!(opened.expect("decrypt"), TEXT);
+        assert_eq!(asked().len(), 1);
+        assert_eq!(asked()[0].card, Some(ident));
+        assert_eq!(
+            reader.prompts(),
+            [GfrCardPrompt::Working, GfrCardPrompt::Hide]
+        );
+    }
+}
+
+#[test]
+fn a_blocked_card_leaves_the_message_to_the_other() {
+    let message = encrypt_to_both();
+    let (mut first, first_block) = ED25519.on_card();
+    let (second, second_block) = P256.on_card();
+    first.tries = 0;
+    let _reader = SoftReader::with([first, second]);
+    set_pins(&[Some(PIN)]);
+    let opened = decrypt_with([&first_block, &second_block], &message);
+    assert_eq!(opened.expect("decrypt"), TEXT);
+}
+
+/// One mistyped PIN: no other PIN is asked for, and no other card.
+#[test]
+fn a_wrong_pin_ends_a_message_for_two_cards() {
+    let message = encrypt_to_both();
+    let (first, first_block) = ED25519.on_card();
+    let (second, second_block) = P256.on_card();
+    for cards in [vec![first], vec![second]] {
+        let reader = SoftReader::with(cards);
+        set_pins(&[Some("999999")]);
+        assert_eq!(
+            decrypt_with([&first_block, &second_block], &message),
+            Err(GfrStatus::ErrorCardWrongPin)
+        );
+        assert_eq!(asked().len(), 1);
+        assert_eq!(reader.lock().cards[0].verify_count, 1);
+    }
+}
+
+/// Two keys on one card: its PIN is wrong for both.
+#[test]
+fn a_card_that_failed_is_not_tried_for_its_other_key() {
+    let message = encrypt_to_both();
+    let (mut card, first_block) = ED25519.on_card();
+    card.tries = 0;
+    let second_block = {
+        let mut other = SoftCard::new().hold(1, &P256.secret, &P256.encrypt);
+        other.serial = card.serial;
+        P256.linked_to(&other)
+    };
+    let _reader = SoftReader::with([card]);
+    set_pins(&[]);
+    assert_eq!(
+        decrypt_with([&first_block, &second_block], &message),
+        Err(GfrStatus::ErrorCardPinBlocked)
+    );
+}
+
+/// The card was given a new key: the stub of the old one still names it.
+#[test]
+fn a_key_no_longer_on_its_card_leaves_the_message_to_the_next() {
+    let message = encrypt_to_both();
+    let (card, second_block) = P256.on_card();
+    let first_block = {
+        let mut other = SoftCard::new().hold(1, &ED25519.secret, &ED25519.encrypt);
+        other.serial = card.serial;
+        ED25519.linked_to(&other)
+    };
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    let opened = decrypt_with([&first_block, &second_block], &message);
+    assert_eq!(opened.expect("decrypt"), TEXT);
+}
+
+/// The PIN is not worth asking for when the readers cannot be used.
+#[test]
+fn a_canceled_or_failed_look_for_the_card_asks_for_no_pin() {
+    let message = encrypt_to(&ED25519);
+    for status in [GfrStatus::ErrorCanceled, GfrStatus::ErrorCardFailed] {
+        let (card, block) = ED25519.on_card();
+        let reader = SoftReader::with([card]);
+        reader.lock().connect_fails = Some(status);
+        set_pins(&[]);
+        assert_eq!(sign(&block, GfrSignMode::Detached), Err(status));
+        assert_eq!(decrypt(&block, &message), Err(status));
+    }
+}
+
+#[test]
+fn waiting_for_a_card_can_be_canceled() {
+    let message = encrypt_to(&ED25519);
+    let (_, block) = ED25519.on_card();
+    let reader = SoftReader::with([]);
+    set_pins(&[Some(PIN), Some(PIN)]);
+    reader.then(|_| GfrStatus::ErrorCanceled);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCanceled)
+    );
+    reader.then(|_| GfrStatus::ErrorCanceled);
+    assert_eq!(decrypt(&block, &message), Err(GfrStatus::ErrorCanceled));
+    assert_eq!(reader.prompts().last(), Some(&GfrCardPrompt::Hide));
+}
+
 #[test]
 fn a_card_is_not_waited_for_when_nobody_can_be_asked() {
     let (_, block) = ED25519.on_card();
@@ -645,6 +931,38 @@ fn a_card_is_not_waited_for_when_nobody_can_be_asked() {
         sign(&block, GfrSignMode::Detached),
         Err(GfrStatus::ErrorNoCard)
     );
+}
+
+#[test]
+fn a_card_removed_at_any_moment_is_reported() {
+    let message = encrypt_to(&ED25519);
+    let mut finished = 0;
+    for commands in 0..60 {
+        for (decrypting, silently) in [(false, false), (true, false), (false, true), (true, true)] {
+            let (mut card, block) = ED25519.on_card();
+            card.removed_after = Some(commands);
+            card.removed_silently = silently;
+            let reader = SoftReader::with([card]);
+            // What is gone when it is looked for is asked for once more.
+            reader.then(|_| GfrStatus::ErrorCanceled);
+            set_pins(&[Some(PIN)]);
+            let result = match decrypting {
+                true => decrypt(&block, &message).map(|_| ()),
+                false => sign(&block, GfrSignMode::Detached).map(|_| ()),
+            };
+            match result {
+                Ok(()) => finished += 1,
+                Err(status) => assert!(
+                    matches!(
+                        status,
+                        GfrStatus::ErrorCardRemoved | GfrStatus::ErrorCanceled
+                    ),
+                    "{status:?} after {commands} commands"
+                ),
+            }
+        }
+    }
+    assert!(finished > 0, "no operation ever finished");
 }
 
 /// The files of one job are worked on at once. One waits for the other's turn
@@ -686,6 +1004,45 @@ fn waiting_for_a_turn_can_be_canceled() {
 }
 
 #[test]
+fn a_card_that_another_program_uses_is_reported_before_the_pin() {
+    let message = encrypt_to(&ED25519);
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    reader.lock().busy = true;
+    set_pins(&[]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardBusy)
+    );
+    assert_eq!(decrypt(&block, &message), Err(GfrStatus::ErrorCardBusy));
+}
+
+#[test]
+fn cards_used_by_the_other_engine_are_refused_before_the_pin() {
+    let message = encrypt_to(&ED25519);
+    let (card, block) = ED25519.on_card();
+    let reader = SoftReader::with([card]);
+    reader.lock().refusal = Some(GfrStatus::ErrorCardDisabled);
+    set_pins(&[]);
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorCardDisabled)
+    );
+    assert_eq!(decrypt(&block, &message), Err(GfrStatus::ErrorCardDisabled));
+}
+
+#[test]
+fn without_card_access_a_card_key_is_no_secret_key() {
+    let message = encrypt_to(&ED25519);
+    let (_, block) = ED25519.on_card();
+    assert_eq!(
+        sign(&block, GfrSignMode::Detached),
+        Err(GfrStatus::ErrorUnusableKey)
+    );
+    assert!(decrypt(&block, &message).is_err());
+}
+
+#[test]
 fn a_card_that_holds_another_key_now_is_not_shown_the_pin() {
     let (card, block) = ED25519.on_card();
     let replaced = card.hold(0, &P256.secret, &P256.sign);
@@ -719,6 +1076,113 @@ fn a_card_asks_to_be_touched() {
         sign(&block, GfrSignMode::Detached),
         Err(GfrStatus::ErrorCardFailed)
     );
+}
+
+#[test]
+fn a_malformed_answer_fails_the_operation_only() {
+    let message = encrypt_to(&ED25519);
+    let answers: [&[u8]; 9] = [
+        &[],
+        &[0x90],
+        &[0x90, 0x00],
+        &[0x00, 0x90, 0x00],
+        &[0x40, 0x01, 0x90, 0x00],
+        &[0u8; 34],
+        &[0xFF; 34],
+        &[0xFF; 300],
+        &[0x6F, 0x00],
+    ];
+    for ins in [0xCA, 0x20, 0x2A] {
+        for mut answer in answers.map(<[u8]>::to_vec) {
+            if answer.len() >= 34 {
+                answer.extend([0x90, 0x00]);
+            }
+            let (mut card, block) = ED25519.on_card();
+            card.forced = Some((ins, answer.clone()));
+            let reader = SoftReader::with([card]);
+            // Without its data objects it is not taken for the wanted card.
+            reader.then(|_| GfrStatus::ErrorCanceled);
+            reader.then(|_| GfrStatus::ErrorCanceled);
+            set_pins(&[Some(PIN), Some(PIN)]);
+            // A `VERIFY` answered with success alone is a right PIN.
+            let accepted = ins == 0x20 && answer == [0x90, 0x00];
+            let signed = sign(&block, GfrSignMode::Detached);
+            let opened = decrypt(&block, &message);
+            // An unverified PIN is refused by the card when the key is used.
+            assert!(signed.is_err(), "{ins:02X} {answer:02X?} signed");
+            assert!(opened.is_err(), "{ins:02X} {answer:02X?} decrypted");
+            if accepted {
+                assert_eq!(signed, Err(GfrStatus::ErrorCardFailed));
+            }
+        }
+    }
+}
+
+/// What a failed test says about the round it was in.
+struct SaidOnPanic(String);
+
+impl Drop for SaidOnPanic {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            println!("{}", self.0);
+        }
+    }
+}
+
+/// A card may answer anything to any command. That is an error, never a panic,
+/// a signature that does not verify, or another text.
+#[test]
+fn a_random_answer_never_gives_a_wrong_result() {
+    use rand::{Rng, RngExt, SeedableRng};
+    let seed = rand::random::<u64>();
+    let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+    let keys = [&ED25519, &P256];
+    let messages = keys.map(|key| encrypt_to(key));
+    let (mut signed, mut opened) = (0, 0);
+    for round in 0..200 {
+        let which = rng.random_range(0..keys.len());
+        let (mut card, block) = keys[which].on_card();
+        card.extended = rng.random();
+        // Short ones and those the size of a signature are the likely traps.
+        let len = [rng.random_range(0..8), 32, 64, rng.random_range(0..600)];
+        let mut answer = vec![0u8; len[rng.random_range(0..len.len())]];
+        rng.fill_bytes(&mut answer);
+        if rng.random_range(0..4) != 0 {
+            answer.extend([0x90, 0x00]);
+        }
+        let at = rng.random_range(0..16);
+        let _round = SaidOnPanic(format!(
+            "seed {seed}, round {round}: command {at} is answered {answer:02X?}"
+        ));
+        card.garbled = Some((at, answer));
+        let reader = SoftReader::with([card]);
+        reader.lock().no_prompts = true;
+        set_pins(&[Some(PIN)]);
+        if round % 2 == 0 {
+            if let Ok(signature) = sign(&block, GfrSignMode::Detached) {
+                assert_signed_by(keys[which], &signature, GfrSignMode::Detached);
+                signed += 1;
+            }
+        } else if let Ok(text) = decrypt(&block, &messages[which]) {
+            assert_eq!(text, TEXT);
+            opened += 1;
+        }
+    }
+    // Not every round may have failed, or nothing was tested.
+    assert!(signed > 5 && opened > 5, "{signed} {opened}");
+}
+
+/// ISO 7816-4 lets a card give any answer in pieces, or ask for another length.
+#[test]
+fn a_card_may_give_a_long_answer_in_pieces_to_a_long_command() {
+    let message = encrypt_to(&RSA);
+    let (mut card, block) = RSA.on_card();
+    card.answers_in_pieces = true;
+    let _reader = SoftReader::with([card]);
+    set_pins(&[Some(PIN)]);
+    let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+    assert_signed_by(&RSA, &signature, GfrSignMode::Detached);
+    assert_eq!(decrypt(&block, &message).expect("decrypt"), TEXT);
 }
 
 /// A signature of the right size that is not one, from a faulty card.
@@ -759,6 +1223,33 @@ fn an_answer_without_an_end_is_given_up() {
     reader.lock().no_prompts = true;
     set_pins(&[Some(PIN)]);
     assert!(sign(&block, GfrSignMode::Detached).is_err());
+}
+
+#[test]
+fn long_commands_and_answers_are_split_for_a_short_connection() {
+    let message = encrypt_to(&RSA);
+    for (extended, max_command_bytes) in [(false, 0), (true, 261), (true, 100), (true, 1024)] {
+        let (mut card, block) = RSA.on_card();
+        card.extended = extended;
+        let reader = SoftReader::with([card]);
+        // No connection carries less than a short command.
+        reader.lock().max_command_bytes = max_command_bytes;
+        let limit = match (extended, max_command_bytes) {
+            (true, 0) => usize::MAX,
+            (false, _) => 261,
+            (true, limit) => (limit as usize).max(261),
+        };
+        reader.lock().max_command_bytes = if max_command_bytes == 0 {
+            0
+        } else {
+            limit as u32
+        };
+        set_pins(&[Some(PIN)]);
+        let signature = sign(&block, GfrSignMode::Detached).expect("sign");
+        assert_signed_by(&RSA, &signature, GfrSignMode::Detached);
+        assert_eq!(decrypt(&block, &message).expect("decrypt"), TEXT);
+        assert!(reader.lock().cards[0].longest_command <= limit);
+    }
 }
 
 // ------------------------------------------------------------------- linking

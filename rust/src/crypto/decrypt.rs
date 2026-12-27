@@ -35,7 +35,9 @@ use pgp::{
 };
 use zeroize::Zeroizing;
 
-use crate::{host::gfc_secure_free_cstr, utils::password_from_zeroizing_bytes};
+use crate::{
+    card::CardSerial, host::gfc_secure_free_cstr, utils::password_from_zeroizing_bytes,
+};
 
 use super::*;
 
@@ -398,9 +400,9 @@ fn pkesk_session_key(
     user_data: *mut c_void,
 ) -> Result<(PlainSessionKey, String, AcceptedCiphers), GfrStatus> {
     let mut tried: Vec<String> = Vec::new();
-    // The most telling failure so far, with the detail it set: a later key
-    // that fails less tellingly sets its own detail, which must not show.
-    let mut failure: Option<(GfrStatus, String)> = None;
+    // Keys with a part on a smart card, tried once no secret held here works.
+    let mut on_card: Vec<(SignedSecretKey, &str)> = Vec::new();
+    let mut failure = TellingFailure::default();
 
     if let Some(cb) = fetch_seckey_cb {
         for rec in recipients {
@@ -429,6 +431,7 @@ fn pkesk_session_key(
                 // A failure that sets no detail of its own must not take an
                 // earlier key's.
                 crate::err::clear_last_error();
+                let has_card_part = !card_parts(&skey, esks).is_empty();
                 match pkesk_session_key_with(
                     channel,
                     esks,
@@ -444,20 +447,25 @@ fn pkesk_session_key(
                         return Ok((session_key, rec.key_id.clone(), accepted));
                     }
                     Err(GfrStatus::ErrorCanceled) => return Err(GfrStatus::ErrorCanceled),
-                    Err(status) => {
-                        if failure
-                            .as_ref()
-                            .is_none_or(|(kept, _)| more_telling_failure(*kept, status))
-                        {
-                            failure = Some((status, crate::err::last_error()));
-                        }
-                    }
+                    Err(status) => failure.note(status),
+                }
+                if has_card_part {
+                    on_card.push((skey, &rec.key_id));
                 }
             }
         }
     }
 
-    Err(match failure {
+    if let Some((session_key, skey, key_id)) =
+        card_session_key(channel, esks, payload, &on_card, fetch_pwd_cb, &mut failure)?
+    {
+        let accepted = crate::crypto::encrypt::accepted_ciphers(
+            &pgp::composed::SignedPublicKey::from(skey.clone()),
+        );
+        return Ok((session_key, key_id.to_string(), accepted));
+    }
+
+    Err(match failure.0 {
         Some((status, detail)) => {
             set_last_error(&detail);
             status
@@ -469,14 +477,180 @@ fn pkesk_session_key(
     })
 }
 
+/// The parts of `skey` that a packet among `esks` is for and whose secret is
+/// on a smart card, each with its packet. A hidden recipient's packet is for
+/// any key, so its algorithm must fit: a PIN is not asked for one that cannot
+/// open.
+fn card_parts<'a>(
+    skey: &'a SignedSecretKey,
+    esks: &'a [Esk],
+) -> Vec<(
+    SelectedKey<'a>,
+    &'a pgp::packet::PublicKeyEncryptedSessionKey,
+    EskType,
+)> {
+    let primary = std::iter::once(SelectedKey::Primary(&skey.primary_key))
+        .filter(|_| crate::key::secret_component_may_decrypt(skey, None));
+    let subkeys = skey
+        .secret_subkeys
+        .iter()
+        .filter(|sub| crate::key::secret_component_may_decrypt(skey, Some(sub)))
+        .map(|sub| SelectedKey::Sub(&sub.key));
+    let parts: Vec<SelectedKey> = primary
+        .chain(subkeys)
+        .filter(|part| part.is_on_card())
+        .collect();
+    if parts.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for esk in esks {
+        let Esk::PublicKeyEncryptedSessionKey(pkesk) = esk else {
+            continue;
+        };
+        let typ = match pkesk.version() {
+            PkeskVersion::V3 => EskType::V3_4,
+            PkeskVersion::V6 => EskType::V6,
+            _ => continue,
+        };
+        for part in &parts {
+            if part.is_recipient(pkesk) {
+                found.push((*part, pkesk, typ));
+            }
+        }
+    }
+    found
+}
+
+impl SelectedKey<'_> {
+    fn is_on_card(&self) -> bool {
+        let place = match self {
+            SelectedKey::Primary(k) => secret_place(*k, k.secret_params()),
+            SelectedKey::Sub(k) => secret_place(*k, k.secret_params()),
+        };
+        place == SecretPlace::Card
+    }
+
+    fn is_recipient(&self, pkesk: &pgp::packet::PublicKeyEncryptedSessionKey) -> bool {
+        let named = match self {
+            SelectedKey::Primary(k) => pkesk.match_identity(k.public_key()),
+            SelectedKey::Sub(k) => pkesk.match_identity(k.public_key()),
+        };
+        named && pkesk.algorithm().is_ok_and(|alg| alg == self.algorithm())
+    }
+}
+
+/// [`pkesk_session_key`] for the parts of the keys `on_card` that are on smart
+/// cards: the session key, with the key that opened it. Failures go to
+/// `failure`; those that end the search are the error.
+fn card_session_key<'a>(
+    channel: i32,
+    esks: &[Esk],
+    payload: Option<SymmetricKeyAlgorithm>,
+    on_card: &'a [(SignedSecretKey, &'a str)],
+    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
+    failure: &mut TellingFailure,
+) -> Result<Option<(PlainSessionKey, &'a SignedSecretKey, &'a str)>, GfrStatus> {
+    let mut chances = Vec::new();
+    for (skey, key_id) in on_card {
+        for (part, pkesk, typ) in card_parts(skey, esks) {
+            if let Some(card) = part.card_key(channel) {
+                chances.push((card, pkesk, typ, skey, *key_id));
+            }
+        }
+    }
+    let on = |serial: &CardSerial, cards: &[CardSerial]| cards.iter().any(|c| c.same_card(serial));
+    // A card that is there goes before one that the user would have to fetch.
+    if let Some((first, ..)) = chances.first()
+        && !chances.iter().all(|(card, ..)| card.serial().same_card(first.serial()))
+    {
+        let present = crate::card::cards_present(channel);
+        chances.sort_by_key(|(card, ..)| !on(card.serial(), &present));
+    }
+
+    let mut failed: Vec<CardSerial> = Vec::new();
+    for (card, pkesk, typ, skey, key_id) in chances {
+        if on(card.serial(), &failed) {
+            continue;
+        }
+        crate::err::clear_last_error();
+        match open_on_card(&card, pkesk, typ, payload, fetch_pwd_cb) {
+            Ok(session_key) => return Ok(Some((session_key, skey, key_id))),
+            // The user learns of a mistyped PIN before another is asked for.
+            Err(status @ (GfrStatus::ErrorCanceled | GfrStatus::ErrorCardWrongPin)) => {
+                return Err(status);
+            }
+            Err(status) => {
+                failure.note(status);
+                // Another packet would only fail again, unless the card just
+                // does not hold this key.
+                if crate::card::is_card_status(status) && status != GfrStatus::ErrorWrongCard {
+                    failed.push(*card.serial());
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Open `pkesk` with the key `card`.
+fn open_on_card(
+    card: &CardKey,
+    pkesk: &pgp::packet::PublicKeyEncryptedSessionKey,
+    typ: EskType,
+    payload: Option<SymmetricKeyAlgorithm>,
+    fetch_pwd_cb: Option<GfrPasswordFetchCb>,
+) -> Result<PlainSessionKey, GfrStatus> {
+    let failed = |status: GfrStatus, detail: &str| {
+        set_last_error(detail);
+        status
+    };
+    let values = pkesk
+        .values()
+        .map_err(|e| failed(GfrStatus::ErrorInvalidData, &e.to_string()))?;
+    let pin = card.pin(KeyType::Decryption, fetch_pwd_cb)?;
+    let session_key = card
+        .decrypt(&pin, values, typ)
+        .map_err(|e| {
+            card.take_failure().map_or_else(
+                || failed(GfrStatus::ErrorCardFailed, &e.to_string()),
+                |failure| failure.report(),
+            )
+        })?
+        .map_err(|e| failed(GfrStatus::ErrorDecryptionFailed, &e.to_string()))?;
+    match session_key_problem(pkesk, &session_key, payload) {
+        None => Ok(session_key),
+        Some(problem) => Err(failed(GfrStatus::ErrorInvalidData, &problem)),
+    }
+}
+
+/// The most telling failure so far, with the detail it set: a later key that
+/// fails less tellingly sets its own detail, which must not show.
+#[derive(Default)]
+struct TellingFailure(Option<(GfrStatus, String)>);
+
+impl TellingFailure {
+    fn note(&mut self, status: GfrStatus) {
+        if self
+            .0
+            .as_ref()
+            .is_none_or(|(kept, _)| more_telling_failure(*kept, status))
+        {
+            self.0 = Some((status, crate::err::last_error()));
+        }
+    }
+}
+
 /// Whether the session-key failure `next` tells more than `kept`: a
-/// passphrase problem (a wrong one, or none to be had) over a packet that did
+/// passphrase problem (a wrong one, or none to be had) or one with the smart
+/// card that holds the key over a packet that did
 /// not open or a session key that was refused, over "no packet for this key".
 /// Of two that tell as much, the first is kept, so the order the keys are
 /// tried in cannot swap one for the other.
 fn more_telling_failure(kept: GfrStatus, next: GfrStatus) -> bool {
     let rank = |status| match status {
         GfrStatus::ErrorBadPassphrase | GfrStatus::ErrorFetchPasswordFailed => 2,
+        status if crate::card::is_card_status(status) => 2,
         GfrStatus::ErrorNoKey => 0,
         _ => 1,
     };
