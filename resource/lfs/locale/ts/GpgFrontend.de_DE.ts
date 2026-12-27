@@ -21965,6 +21965,11 @@ Im Browser öffnen?</translation>
         <translation>Nicht hier</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>Auf einer Smartcard</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>Auf diesem Gerät</translation>

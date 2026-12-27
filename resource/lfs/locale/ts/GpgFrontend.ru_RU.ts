@@ -22061,6 +22061,11 @@ Open it in your browser?</source>
         <translation>Не здесь</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>На смарт-карте</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>На этом устройстве</translation>

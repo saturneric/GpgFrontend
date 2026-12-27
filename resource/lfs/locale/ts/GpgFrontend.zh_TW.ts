@@ -21612,6 +21612,11 @@ Open it in your browser?</source>
         <translation>不在這裡</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>在智慧卡上</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>在此裝置上</translation>

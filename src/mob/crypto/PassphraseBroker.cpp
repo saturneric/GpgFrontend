@@ -279,9 +279,10 @@ void PassphraseBroker::answer_front(const std::optional<GFBuffer>& passphrase) {
 auto PassphraseBroker::entry_for(
     const QSharedPointer<GpgPassphraseContext>& context) -> QString {
   // Only a key's own passphrase, asked to use it: not one being chosen, and
-  // not a message's (rPGP asks for those as new ones).
+  // not a message's (rPGP asks for those as new ones). Nor a smart card's
+  // PIN: one saved and changed since would cost a try each time.
   if (context == nullptr || context->IsAskForNew() ||
-      context->ShouldConfirm()) {
+      context->ShouldConfirm() || context->IsCardPin()) {
     return {};
   }
   const auto key = context->GetKey();

@@ -21970,6 +21970,11 @@ Aprirlo nel browser?</translation>
         <translation>Non presente</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>Su una smart card</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>Su questo dispositivo</translation>

@@ -34,8 +34,11 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
+#include "core/function/openpgp/KeyImportExportOperation.h"
+#include "core/function/openpgp/KeyManagementOperation.h"
 #include "core/function/openpgp/MessageCryptoOperation.h"
 #include "core/function/openpgp/PassphraseService.h"
+#include "core/function/openpgp/SmartCardOperation.h"
 #include "core/function/rpgp/PasswordFetcher.h"
 #include "crypto/BiometricUnlock.h"
 #include "model/OtherAppsController.h"
@@ -50,6 +53,8 @@ using GpgFrontend::Mobile::AddressOf;
 using GpgFrontend::Mobile::ApiAppStatus;
 using GpgFrontend::Mobile::ApiKeyId;
 using GpgFrontend::Mobile::ApiPassphrases;
+using GpgFrontend::Mobile::CanEncryptTo;
+using GpgFrontend::Mobile::CanSignWith;
 using GpgFrontend::Mobile::KeyIdOfFingerprint;
 using GpgFrontend::Mobile::OpenPgpApiHandler;
 using GpgFrontend::Mobile::OpenPgpApiUnlock;
@@ -785,6 +790,49 @@ TEST(OpenPgpApiAppsTest, TheSettingsPageShowsAndTakesThemBack) {
     page.SetEnabled(true);
     EXPECT_TRUE(other.Enabled());
   });
+}
+
+// The mail application waits for an answer, and nobody is asked to fetch a
+// card for it: a key that only signs with one is not offered to sign.
+TEST_F(OpenPgpApiTest, AKeyOnASmartCardIsNotOfferedToSign) {
+  constexpr auto kHolder = "50407FC934913D5A7AF50CED177B9C8327AF33E3";
+  constexpr auto kHolderSubkey = "C6352DDEEED77B24BEF95D09FC32FBE0C4209257";
+  constexpr auto kHolderKey = R"(-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEay/CYRYJKwYBBAHaRw8BAQdA0GQ4SKlp0Le5DqfKpdYj6BvmbSnS9mR/96YP
+YkJ8PSq0H0NhcmQgSG9sZGVyIDxjYXJkQGV4YW1wbGUudGVzdD6IkAQTFgoAOBYh
+BFBAf8k0kT1aevUM7Rd7nIMnrzPjBQJrL8JhAhsDBQsJCAcCBhUKCQgLAgQWAgMB
+Ah4BAheAAAoJEBd7nIMnrzPjLMEBALZGQjl6cAo7WuXWdrDhCtnaOff7xBNpro+g
+uYGsmgMNAP48xIBxbR+WVN1JQS3czpC54rwvp0ZI00HCXD20U3awCLg4BGsvwmES
+CisGAQQBl1UBBQEBB0AyMS7E1xClMki3qbExiW0mcIqNM87LVgOvs+11x3wqawMB
+CAeIeAQYFgoAIBYhBFBAf8k0kT1aevUM7Rd7nIMnrzPjBQJrL8JhAhsMAAoJEBd7
+nIMnrzPjxTQA/j7vfeic+8WG6Wrihfup9kc+KaxunXo/+3aWyg61JdumAP4lGLsm
+w4ukAyJCX2HBoAVJlxlB7nQFOjzzDpvu9RytBQ==
+=FBxN
+-----END PGP PUBLIC KEY BLOCK-----
+)";
+  const auto channel = UsableDefaultChannelHandle();
+  ASSERT_NE(KeyImportExportOperation::GetInstance(channel).ImportKey(
+                GFBuffer(kHolderKey)),
+            nullptr);
+
+  GpgOpenPGPCard card;
+  card.serial_number = QStringLiteral("D2760001240103040006123456780000");
+  card.card_keys_info[1].fingerprint = kHolder;
+  card.card_keys_info[2].fingerprint = kHolderSubkey;
+  const auto [err, linked] =
+      SmartCardOperation::GetInstance(channel).Link(card, KeyOf(kHolder));
+  EXPECT_TRUE(err.Ok());
+  EXPECT_EQ(linked.linked, 2);
+
+  const auto key = KeyOf(kHolder);
+  ASSERT_NE(key, nullptr);
+  EXPECT_TRUE(key->IsPrivateKey());
+  EXPECT_TRUE(CanEncryptTo(*key));
+  EXPECT_FALSE(CanSignWith(*key));
+  EXPECT_TRUE(CanSignWith(*KeyOf(bob_)));
+
+  KeyManagementOperation::GetInstance(channel).DeleteKeys({key});
 }
 
 }  // namespace GpgFrontend::Test::Mobile

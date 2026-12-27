@@ -21113,6 +21113,11 @@ Otworzyć go w przeglądarce?</translation>
         <translation>Nie tutaj</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>Na karcie inteligentnej</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>Na tym urządzeniu</translation>

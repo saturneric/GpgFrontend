@@ -20412,6 +20412,11 @@ Tarayıcınızda açılsın mı?</translation>
         <translation>Burada değil</translation>
     </message>
     <message>
+        <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="319"/>
+        <source>On a smart card</source>
+        <translation>Akıllı kartta</translation>
+    </message>
+    <message>
         <location filename="../../../../src/mob/qml/KeyDetailPage.qml" line="290"/>
         <source>On this device</source>
         <translation>Bu cihazda</translation>

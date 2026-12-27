@@ -34,6 +34,7 @@
 #include "core/model/GpgSubKey.h"
 #include "core/model/GpgUID.h"
 #include "shell/present/KeyPresentation.h"
+#include "shell/rules/RecipientRules.h"
 
 namespace GpgFrontend::Mobile {
 
@@ -85,7 +86,13 @@ auto CanEncryptTo(const GpgKey& key) -> bool {
 }
 
 auto CanSignWith(const GpgKey& key) -> bool {
-  return Usable(key) && key.IsPrivateKey() && key.IsHasSignCap();
+  // Not a key that signs on a smart card only: the mail application is
+  // waiting, and nobody is asked to fetch a card for it.
+  const auto parts = key.SubKeys();
+  return Usable(key) && key.IsPrivateKey() &&
+         std::any_of(parts.cbegin(), parts.cend(), [](const GpgSubKey& part) {
+           return IsUsableSigningSubkey(part) && !part.IsCardKey();
+         });
 }
 
 auto UserIdsOf(const GpgKey& key) -> QStringList {

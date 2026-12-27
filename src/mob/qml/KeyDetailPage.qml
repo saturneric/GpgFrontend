@@ -316,6 +316,7 @@ Page {
                 expiresColor: page.details.expired === true ? Theme.danger : Material.foreground
                 lastUpdate: Theme.date(page.details.lastUpdate)
                 secretText: page.details.hasSecret !== true ? qsTr("Not here")
+                          : page.secretState === "card" ? qsTr("On a smart card")
                           : page.details.primarySecret === true ? qsTr("On this device")
                           : qsTr("Subkeys only: the primary key's is not here")
                 cardText: page.details.cardKey === true ? qsTr("Some parts are on a smart card") : ""
