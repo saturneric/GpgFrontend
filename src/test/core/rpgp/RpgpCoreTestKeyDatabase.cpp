@@ -239,7 +239,7 @@ TEST(RpgpKeyDatabaseTest, AVersion3DatabaseIsMigrated) {
 
   scratch.db.emplace();
   ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
-  EXPECT_EQ(scratch.db->GetSchemaVersion(), 5);
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 6);
   EXPECT_EQ(scratch.db->ResolvePrimaryFpr(kSharedSubkey), kSquatter);
 
   auto real = WithSubkey(FakeKey(kRealKey, "real"), kSharedSubkey);
@@ -314,11 +314,107 @@ TEST(RpgpKeyDatabaseTest, AVersion4DatabaseIsMigrated) {
 
   scratch.db.emplace();
   ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
-  EXPECT_EQ(scratch.db->GetSchemaVersion(), 5);
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 6);
   const auto meta = scratch.db->GetKeyMetadata(kRealKey);
   ASSERT_TRUE(meta.has_value());
   EXPECT_TRUE(meta->primary_has_secret);
   EXPECT_TRUE(meta->subkeys.front().has_secret);
+}
+
+// A part whose secret is on a smart card names the card, wherever the key is
+// read, and counts as one that signs. The key cannot be changed with it.
+TEST(RpgpKeyDatabaseTest, ThePartsOnASmartCardNameIt) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+
+  const auto card = u"D2760001240103040006123456780000"_s;
+  auto primary_on_card = WithSubkey(FakeKey(kRealKey, "card"), kSharedSubkey);
+  primary_on_card.metadata.has_secret = true;
+  primary_on_card.metadata.primary_has_secret = false;
+  primary_on_card.metadata.card_serial = card;
+  primary_on_card.blocks.secret_key = GFBuffer(QString("secret"));
+  auto subkey_on_card = WithSubkey(FakeKey(kSquatter, "sub"), kSharedSubkey);
+  subkey_on_card.metadata.has_secret = true;
+  subkey_on_card.metadata.subkeys.last().has_secret = true;
+  subkey_on_card.metadata.subkeys.last().card_serial = card;
+  subkey_on_card.blocks.secret_key = GFBuffer(QString("secret"));
+  for (const auto& key : {primary_on_card, subkey_on_card}) {
+    ASSERT_TRUE(scratch.db->SaveKey(key.metadata, key.blocks));
+  }
+
+  const auto listed = [&](const QString& fpr) {
+    for (const auto& meta : scratch.db->GetMetadataList()) {
+      if (meta.fpr == fpr) return meta;
+    }
+    return GFKeyMetadata{};
+  };
+  const auto read = [&](const QString& fpr) {
+    return scratch.db->GetKeyMetadata(fpr).value_or(GFKeyMetadata{});
+  };
+
+  for (const auto& meta : {read(kRealKey), listed(kRealKey)}) {
+    ASSERT_EQ(meta.subkeys.size(), 2);
+    EXPECT_EQ(meta.card_serial, card);
+    EXPECT_FALSE(meta.primary_has_secret) << "it cannot certify";
+    EXPECT_TRUE(meta.subkeys.front().has_secret) << "it can sign";
+    EXPECT_TRUE(meta.subkeys.front().is_card_key);
+    EXPECT_EQ(meta.subkeys.front().card_serial, card);
+    EXPECT_FALSE(meta.subkeys.back().is_card_key);
+
+    const GpgKey key(meta);
+    EXPECT_TRUE(key.IsPrivateKey());
+    EXPECT_FALSE(key.IsHasMasterKey());
+  }
+  for (const auto& meta : {read(kSquatter), listed(kSquatter)}) {
+    ASSERT_EQ(meta.subkeys.size(), 2);
+    EXPECT_TRUE(meta.card_serial.isEmpty());
+    EXPECT_FALSE(meta.subkeys.front().is_card_key);
+    EXPECT_TRUE(meta.subkeys.back().is_card_key);
+    EXPECT_EQ(meta.subkeys.back().card_serial, card);
+    EXPECT_TRUE(GpgKey(meta).IsHasMasterKey());
+  }
+}
+
+// A version 5 database gains the names of smart cards, and no key it held has
+// one.
+TEST(RpgpKeyDatabaseTest, AVersion5DatabaseIsMigrated) {
+  ScratchKeyDatabase scratch;
+  ASSERT_TRUE(scratch.initialized);
+  auto whole = WithSubkey(FakeKey(kRealKey, "whole"), kSharedSubkey);
+  whole.metadata.has_secret = true;
+  whole.metadata.subkeys.last().has_secret = true;
+  whole.blocks.secret_key = GFBuffer(QString("secret"));
+  ASSERT_TRUE(scratch.db->SaveKey(whole.metadata, whole.blocks));
+  scratch.db.reset();
+
+  const auto file = scratch.home.canonicalPath() + "/gf_keydb.sqlite";
+  {
+    auto sql = QSqlDatabase::addDatabase("QSQLITE", "v5-downgrade");
+    sql.setDatabaseName(file);
+    ASSERT_TRUE(sql.open());
+    QSqlQuery query(sql);
+    for (const auto* step : {
+             "ALTER TABLE key_metadata DROP COLUMN card_serial",
+             "ALTER TABLE subkey_metadata DROP COLUMN card_serial",
+             "PRAGMA user_version = 5",
+         }) {
+      ASSERT_TRUE(query.exec(step)) << query.lastError().text().toStdString();
+    }
+    query.finish();
+    sql.close();
+  }
+  QSqlDatabase::removeDatabase("v5-downgrade");
+
+  scratch.db.emplace();
+  ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 6);
+  const auto meta = scratch.db->GetKeyMetadata(kRealKey);
+  ASSERT_TRUE(meta.has_value());
+  ASSERT_EQ(meta->subkeys.size(), 2);
+  for (const auto& part : meta->subkeys) {
+    EXPECT_TRUE(part.has_secret);
+    EXPECT_FALSE(part.is_card_key);
+  }
 }
 
 namespace {
@@ -771,7 +867,7 @@ TEST(RpgpKeyDatabaseTest, AFailedMigrationKeepsTheVersionBefore) {
   run("v3-unblock", {"DROP TABLE subkey_metadata_v4"});
   scratch.db.emplace();
   ASSERT_TRUE(scratch.db->Init(scratch.home.canonicalPath()));
-  EXPECT_EQ(scratch.db->GetSchemaVersion(), 5);
+  EXPECT_EQ(scratch.db->GetSchemaVersion(), 6);
   EXPECT_EQ(scratch.db->ResolvePrimaryFpr(kSharedSubkey), kRealKey);
 }
 

@@ -189,13 +189,15 @@ auto UserIdText(const GFUserId& uid) -> QString {
 }
 
 /// The secret parts @p meta holds: "" for the primary key's own, then the
-/// fingerprint of every subkey whose secret is held (a GnuPG stub is none).
+/// fingerprint of every subkey whose secret is held (a GnuPG stub is none,
+/// nor is one that names a smart card).
 auto HeldSecrets(const GFKeyMetadata& meta) -> QSet<QString> {
   QSet<QString> held;
   if (!meta.has_secret) return held;
   if (meta.primary_has_secret) held.insert(QString());
   for (const auto& sub : meta.subkeys) {
-    if (sub.has_secret && sub.fpr.compare(meta.fpr, Qt::CaseInsensitive) != 0) {
+    if (sub.has_secret && !sub.is_card_key &&
+        sub.fpr.compare(meta.fpr, Qt::CaseInsensitive) != 0) {
       held.insert(sub.fpr.toUpper());
     }
   }

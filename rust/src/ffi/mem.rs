@@ -432,6 +432,8 @@ pub unsafe extern "C" fn gfr_free_metadata_array(metadata_ptr: *mut GfrKeyMetada
             gfr_crypto_free_string(meta.key_id);
         }
 
+        gfr_crypto_free_string(meta.card_serial);
+
         if !meta.public_key_block.is_null() {
             gfr_crypto_free_string(meta.public_key_block);
         }
@@ -463,6 +465,7 @@ pub unsafe extern "C" fn gfr_free_metadata_array(metadata_ptr: *mut GfrKeyMetada
                 if !sub.key_id.is_null() {
                     gfr_crypto_free_string(sub.key_id);
                 }
+                gfr_crypto_free_string(sub.card_serial);
             }
             // Free the subkeys array itself
             let _ =

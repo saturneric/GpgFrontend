@@ -336,7 +336,7 @@ pub struct GfrSubkeyMetadataC {
     pub created_at: u32,
     /// Expiration timestamp (Unix epoch, seconds); `0` means never expires.
     pub expires_at: u32,
-    /// True if the secret component is available.
+    /// True if the secret component is available, here or on a smart card.
     pub has_secret: bool,
     /// True if the subkey has been revoked.
     pub is_revoked: bool,
@@ -347,6 +347,9 @@ pub struct GfrSubkeyMetadataC {
     /// True if the subkey is an Additional Decryption Subkey (Key Flags
     /// 0x0400, GnuPG's ADSK).
     pub can_renc: bool,
+    /// The hex serial number of the smart card that holds the secret, or null
+    /// if it is held here or not at all.
+    pub card_serial: *mut c_char,
 }
 
 /// A single OpenPGP user ID with its revocation and primary status.
@@ -390,8 +393,12 @@ pub struct GfrKeyMetadataC {
     pub has_secret: bool,
     /// True if the primary key's own secret is available: false for a
     /// public key and for a GnuPG primary stub, whose secret subkeys are
-    /// usable but which cannot certify.
+    /// usable but which cannot certify. False for a primary key on a smart
+    /// card as well: this engine signs with one but does not certify.
     pub primary_has_secret: bool,
+    /// The hex serial number of the smart card that holds the primary key's
+    /// secret, or null.
+    pub card_serial: *mut c_char,
     /// True if the key has been revoked.
     pub is_revoked: bool,
 

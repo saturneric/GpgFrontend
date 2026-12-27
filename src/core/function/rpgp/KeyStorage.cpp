@@ -51,6 +51,7 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
   meta.expires_at = static_cast<qint64>(gfr_meta.expires_at);
   meta.has_secret = gfr_meta.has_secret;
   meta.primary_has_secret = gfr_meta.primary_has_secret;
+  meta.card_serial = QString::fromUtf8(gfr_meta.card_serial);
   meta.is_revoked = gfr_meta.is_revoked;
   // GpgFrontend itself will be responsible for handling disabled keys
   meta.is_disabled = false;
@@ -84,6 +85,8 @@ auto ParseGfrMetadata(const Rust::GfrKeyMetadataC& gfr_meta) -> GFKey {
     sub_meta.created_at = static_cast<qint64>(subkey_meta.created_at);
     sub_meta.expires_at = static_cast<qint64>(subkey_meta.expires_at);
     sub_meta.has_secret = subkey_meta.has_secret;
+    sub_meta.card_serial = QString::fromUtf8(subkey_meta.card_serial);
+    sub_meta.is_card_key = !sub_meta.card_serial.isEmpty();
     sub_meta.algo = static_cast<int>(subkey_meta.algo);
     sub_meta.key_length = static_cast<unsigned int>(subkey_meta.key_length);
     sub_meta.can_sign = subkey_meta.can_sign;

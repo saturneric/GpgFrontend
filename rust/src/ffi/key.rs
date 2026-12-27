@@ -52,6 +52,13 @@ use std::{
     panic::catch_unwind,
 };
 
+/// `text` for C, or null for `None`.
+fn optional_c_string(text: Option<String>) -> *mut c_char {
+    text.map_or(std::ptr::null_mut(), |text| {
+        CString::new(text).unwrap_or_default().into_raw()
+    })
+}
+
 /// Parse an armored key block and return an array of key metadata structs.
 ///
 /// On success `*out_metadata` points to a heap-allocated array of
@@ -136,6 +143,7 @@ pub extern "C" fn gfr_crypto_extract_metadata(
                     can_certify: sub.can_certify,
                     can_renc: sub.can_renc,
                     key_length: sub.key_length,
+                    card_serial: optional_c_string(sub.card_serial),
                 });
             }
 
@@ -172,6 +180,7 @@ pub extern "C" fn gfr_crypto_extract_metadata(
                 expires_at: meta.expires_at,
                 has_secret: meta.has_secret,
                 primary_has_secret: meta.primary_has_secret,
+                card_serial: optional_c_string(meta.card_serial),
                 is_revoked: meta.is_revoked,
                 can_sign: meta.can_sign,
                 can_encrypt: meta.can_encrypt,

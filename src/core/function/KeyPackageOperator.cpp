@@ -413,7 +413,9 @@ auto KeyPackageOperator::ListKeyPackageKeys(const GFBuffer& key_data)
         meta.has_secret &&
         (meta.primary_has_secret ||
          std::any_of(meta.subkeys.begin(), meta.subkeys.end(),
-                     [](const auto& sub) { return sub.has_secret; }));
+                     [](const auto& sub) {
+                       return sub.has_secret && !sub.is_card_key;
+                     }));
     if (it != keys.end()) {
       it->has_secret = it->has_secret || has_secret;
       continue;

@@ -211,8 +211,8 @@ struct GFSubKeyMetadata {
   // otherwise.
   QString keygrip;
   bool is_disabled = false;
-  bool is_card_key = false;
-  QString card_serial;
+  bool is_card_key = false;        ///< the secret is on a smart card
+  QString card_serial;             ///< that card's serial number (AID), in hex
   bool can_renc = false;           ///< an ADSK: may be used to re-encrypt
   std::optional<bool> is_expired;  ///< the engine's verdict; else from the date
 
@@ -239,6 +239,11 @@ struct GFKeyMetadata {
   /// a key whose primary is a GnuPG stub (`gpg --export-secret-subkeys`): its
   /// secret subkeys sign and decrypt, but it cannot certify.
   bool primary_has_secret = true;
+  /// The serial number of the smart card that holds the primary key's secret,
+  /// for an rPGP key; empty otherwise. That engine signs with such a primary
+  /// but cannot certify with it, so primary_has_secret is false then. (GnuPG
+  /// can do both, and says where the secret is on the first subkey.)
+  QString card_serial;
   bool is_revoked = false;
   bool is_disabled = false;
 

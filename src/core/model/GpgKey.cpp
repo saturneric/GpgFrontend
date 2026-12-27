@@ -192,10 +192,13 @@ auto GpgKey::IsDisabled() const -> bool { return Meta(km_ref_).is_disabled; }
 
 auto GpgKey::IsHasMasterKey() const -> bool {
   // The primary key's own secret: a key whose primary is offline still has
-  // secret subkeys.
-  if (!Meta(km_ref_).subkeys.empty())
-    return Meta(km_ref_).subkeys.front().has_secret;
-  return Meta(km_ref_).has_secret;
+  // secret subkeys. One on a card that the engine can only sign with is no
+  // use for certifying or changing the key either.
+  const auto &meta = Meta(km_ref_);
+  if (!meta.subkeys.empty()) {
+    return meta.subkeys.front().has_secret && meta.primary_has_secret;
+  }
+  return meta.has_secret && meta.primary_has_secret;
 }
 
 auto GpgKey::SubKeys() const -> QList<GpgSubKey> {

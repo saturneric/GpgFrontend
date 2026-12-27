@@ -38,16 +38,16 @@
 
 namespace GpgFrontend {
 
-static constexpr int kCurrentSchemaVersion = 5;
+static constexpr int kCurrentSchemaVersion = 6;
 
 /// The oldest schema whose code still reads and writes a database of
 /// kCurrentSchemaVersion correctly. Kept in the database under
 /// kMinReaderSchemaName, so an older release that finds a newer database can
 /// tell whether it may open it. Whoever bumps the schema sets this: leave it
 /// for a change older code tolerates (v4 only widened subkey_metadata's
-/// primary key, v5 only added key_metadata.primary_has_secret, which older
-/// code leaves at its default), raise it to the new version for one it does
-/// not.
+/// primary key, v5 only added key_metadata.primary_has_secret and v6 the two
+/// card_serial columns, which older code leaves at their defaults), raise it
+/// to the new version for one it does not.
 static constexpr int kMinReaderSchemaVersion = 3;
 static constexpr auto kMinReaderSchemaName = "min_reader_schema";
 
@@ -70,7 +70,10 @@ auto PrimaryKeyAsSubKey(const GFKeyMetadata& meta) -> GFSubKeyMetadata {
   sub.algo = meta.algo;
   sub.created_at = meta.created_at;
   sub.expires_at = meta.expires_at;
-  sub.has_secret = meta.has_secret && meta.primary_has_secret;
+  sub.is_card_key = !meta.card_serial.isEmpty();
+  sub.card_serial = meta.card_serial;
+  sub.has_secret =
+      meta.has_secret && (meta.primary_has_secret || sub.is_card_key);
   sub.can_sign = meta.can_sign;
   sub.can_encrypt = meta.can_encrypt;
   sub.can_auth = meta.can_auth;
@@ -89,7 +92,7 @@ auto PrimaryKeyAsSubKey(const GFKeyMetadata& meta) -> GFSubKeyMetadata {
 constexpr auto kKeyMetadataColumns =
     "fpr, key_id, algo, created_at, has_secret, is_revoked, is_disabled, "
     "key_length, can_sign, can_encrypt, can_auth, can_certify, update_time, "
-    "key_ver, expires_at, primary_has_secret";
+    "key_ver, expires_at, primary_has_secret, card_serial";
 
 /// The primary key's own columns of the current row of @p query, selected
 /// as kKeyMetadataColumns; user IDs and subkeys are loaded separately.
@@ -113,6 +116,7 @@ auto ReadKeyMetadataRow(const QSqlQuery& query) -> GFKeyMetadata {
   meta.key_ver = query.value(13).toInt();
   meta.expires_at = query.value(14).toLongLong();
   meta.primary_has_secret = query.value(15).toBool();
+  meta.card_serial = query.value(16).toString();
   return meta;
 }
 
@@ -392,8 +396,8 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   // 1. Save Primary Key Metadata
   query.prepare(R"(
     INSERT OR REPLACE INTO key_metadata
-    (fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, primary_has_secret, is_revoked, is_disabled, key_length, can_sign, can_encrypt, can_auth, can_certify, update_time)
-    VALUES (:fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :primary_has_secret, :is_revoked, :is_disabled, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :update_time)
+    (fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, primary_has_secret, card_serial, is_revoked, is_disabled, key_length, can_sign, can_encrypt, can_auth, can_certify, update_time)
+    VALUES (:fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :primary_has_secret, :card_serial, :is_revoked, :is_disabled, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :update_time)
   )");
   query.bindValue(":fpr", meta.fpr.toUpper());
   query.bindValue(":key_id", meta.key_id.toUpper());
@@ -403,6 +407,7 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
   query.bindValue(":expires_at", meta.expires_at);
   query.bindValue(":has_secret", meta.has_secret ? 1 : 0);
   query.bindValue(":primary_has_secret", meta.primary_has_secret ? 1 : 0);
+  query.bindValue(":card_serial", meta.card_serial);
   query.bindValue(":is_revoked", meta.is_revoked ? 1 : 0);
   query.bindValue(":is_disabled", meta.is_disabled ? 1 : 0);
   query.bindValue(":key_length", meta.key_length);
@@ -459,8 +464,8 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
 
   query.prepare(R"(
     INSERT INTO subkey_metadata
-    (fpr, parent_fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, key_length, can_sign, can_encrypt, can_auth, can_certify, is_revoked)
-    VALUES (:fpr, :parent_fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :is_revoked)
+    (fpr, parent_fpr, key_id, algo, key_ver, created_at, expires_at, has_secret, card_serial, key_length, can_sign, can_encrypt, can_auth, can_certify, is_revoked)
+    VALUES (:fpr, :parent_fpr, :key_id, :algo, :key_ver, :created_at, :expires_at, :has_secret, :card_serial, :key_length, :can_sign, :can_encrypt, :can_auth, :can_certify, :is_revoked)
   )");
 
   for (const auto& sub : meta.subkeys) {
@@ -478,6 +483,7 @@ auto GFKeyDatabase::SaveKey(const GFKeyMetadata& meta,
     query.bindValue(":created_at", sub.created_at);
     query.bindValue(":expires_at", sub.expires_at);
     query.bindValue(":has_secret", sub.has_secret ? 1 : 0);
+    query.bindValue(":card_serial", sub.card_serial);
     query.bindValue(":can_sign", sub.can_sign ? 1 : 0);
     query.bindValue(":can_encrypt", sub.can_encrypt ? 1 : 0);
     query.bindValue(":can_auth", sub.can_auth ? 1 : 0);
@@ -577,6 +583,7 @@ auto GFKeyDatabase::create_schema_latest() -> bool {
       expires_at INTEGER DEFAULT 0,
       has_secret INTEGER DEFAULT 0,
       primary_has_secret INTEGER DEFAULT 1,
+      card_serial TEXT DEFAULT '',
       is_revoked INTEGER DEFAULT 0,
       is_disabled INTEGER DEFAULT 0,
       can_sign INTEGER DEFAULT 0,
@@ -599,6 +606,7 @@ auto GFKeyDatabase::create_schema_latest() -> bool {
       expires_at INTEGER DEFAULT 0,
       key_length INTEGER DEFAULT 0,
       has_secret INTEGER DEFAULT 0,
+      card_serial TEXT DEFAULT '',
       is_revoked INTEGER DEFAULT 0,
       can_sign INTEGER DEFAULT 0,
       can_encrypt INTEGER DEFAULT 0,
@@ -662,7 +670,7 @@ auto GFKeyDatabase::load_subkeys_for_parent(const QString& parent_fpr)
   QList<GFSubKeyMetadata> subkeys;
   QSqlQuery query(db_);
   query.prepare(R"(
-    SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, key_length, can_sign, can_encrypt, can_auth, can_certify, key_ver, expires_at
+    SELECT fpr, key_id, algo, created_at, has_secret, is_revoked, key_length, can_sign, can_encrypt, can_auth, can_certify, key_ver, expires_at, card_serial
     FROM subkey_metadata WHERE parent_fpr = :parent_fpr
   )");
   query.bindValue(":parent_fpr", parent_fpr);
@@ -684,6 +692,8 @@ auto GFKeyDatabase::load_subkeys_for_parent(const QString& parent_fpr)
       sub.can_certify = query.value(10).toBool();
       sub.key_ver = query.value(11).toInt();
       sub.expires_at = query.value(12).toLongLong();
+      sub.card_serial = query.value(13).toString();
+      sub.is_card_key = !sub.card_serial.isEmpty();
       subkeys.append(sub);
     }
   }
@@ -940,6 +950,10 @@ auto GFKeyDatabase::ensure_schema() -> bool {
         if (!step([this]() { return migrate_v4_to_v5(); }, 5)) return false;
         version = 5;
         break;
+      case 5:
+        if (!step([this]() { return migrate_v5_to_v6(); }, 6)) return false;
+        version = 6;
+        break;
       default:
         LOG_E() << "unsupported schema version:" << version;
         return false;
@@ -1182,6 +1196,24 @@ auto GFKeyDatabase::migrate_v4_to_v5() -> bool {
     if (!query.exec("ALTER TABLE key_metadata "
                     "ADD COLUMN primary_has_secret INTEGER DEFAULT 1")) {
       LOG_E() << "failed to add key_metadata.primary_has_secret:"
+              << query.lastError().text();
+      return false;
+    }
+  }
+  return true;
+}
+
+auto GFKeyDatabase::migrate_v5_to_v6() -> bool {
+  QSqlQuery query(db_);
+
+  // Which smart card holds a part's secret. What an imported key says of it is
+  // read from the key when a new build derives the metadata again.
+  for (const auto& table : {u"key_metadata"_s, u"subkey_metadata"_s}) {
+    if (column_exists(table, "card_serial")) continue;
+    if (!query.exec(
+            u"ALTER TABLE %1 ADD COLUMN card_serial TEXT DEFAULT ''"_s.arg(
+                table))) {
+      LOG_E() << "failed to add card_serial to" << table << ":"
               << query.lastError().text();
       return false;
     }

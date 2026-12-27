@@ -375,6 +375,17 @@ class GF_CORE_EXPORT GFKeyDatabase {
   auto migrate_v4_to_v5() -> bool;
 
   /**
+   * @brief Migrate the schema from version 5 to version 6.
+   *
+   * Adds card_serial to key_metadata and subkey_metadata: the serial number
+   * of the smart card that holds the secret, empty for one that is not on a
+   * card.
+   *
+   * @return true on success, false if a column cannot be added
+   */
+  auto migrate_v5_to_v6() -> bool;
+
+  /**
    * @brief Create the lookup indexes if missing: primary key IDs, subkey
    * fingerprints and subkey key IDs.
    *

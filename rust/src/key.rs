@@ -92,6 +92,8 @@ pub struct ExtractedSubkey {
     /// An Additional Decryption Subkey (Key Flags 0x0400, GnuPG's ADSK):
     /// another holder's key the owner asks senders to encrypt to as well.
     pub can_renc: bool,
+    /// The hex serial number of the smart card that holds the secret.
+    pub card_serial: Option<String>,
 }
 
 /// Full metadata for a primary key, including its subkeys and user IDs.
@@ -111,8 +113,11 @@ pub struct ExtractedMetadata {
     /// True if any secret of the key is held (the primary's or a subkey's).
     pub has_secret: bool,
     /// True if the primary key's own secret is held: false for a public key
-    /// and for a GnuPG primary stub (`gpg --export-secret-subkeys`).
+    /// and for a GnuPG primary stub (`gpg --export-secret-subkeys`), and for
+    /// one on a smart card, which this engine cannot certify with.
     pub primary_has_secret: bool,
+    /// The hex serial number of the smart card that holds the primary's secret.
+    pub card_serial: Option<String>,
     pub is_revoked: bool,
     pub can_sign: bool,
     pub can_encrypt: bool,
@@ -983,9 +988,14 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
         .iter()
         .filter(|sub| subkey_is_bound(primary, sub.key.public_key(), &sub.signatures))
         .map(|sub| {
-            // A GnuPG stub carries no secret (see `is_gnu_stub`).
-            let has_secret = !is_gnu_stub(sub.key.secret_params());
-            subkey_metadata(primary, sub.key.public_key(), &sub.signatures, has_secret)
+            // A GnuPG stub carries no secret (see `is_gnu_stub`), but one that
+            // names a smart card says where it is.
+            let card_serial = card_serial_of(sub.key.secret_params());
+            let has_secret = card_serial.is_some() || !is_gnu_stub(sub.key.secret_params());
+            ExtractedSubkey {
+                card_serial,
+                ..subkey_metadata(primary, sub.key.public_key(), &sub.signatures, has_secret)
+            }
         });
     let subkeys = public_subkeys.chain(secret_subkeys).collect();
 
@@ -994,9 +1004,16 @@ fn build_secret_metadata(sk: &SignedSecretKey) -> ExtractedMetadata {
         // A primary stub holds no secret: the key signs and decrypts with its
         // subkeys but cannot certify.
         primary_has_secret: !is_gnu_stub(sk.primary_key.secret_params()),
+        card_serial: card_serial_of(sk.primary_key.secret_params()),
         secret_key_block: armored_secret_key(sk).ok(),
         ..metadata_with_subkeys(&pk, subkeys)
     }
+}
+
+/// The hex serial number of the smart card that holds the secret of a key with
+/// `params`, if one does.
+fn card_serial_of(params: &SecretParams) -> Option<String> {
+    crate::card::stub::card_serial(params).map(|serial| serial.hex())
 }
 
 /// True if `subkey` carries a verified binding signature from `primary`, or
@@ -1037,6 +1054,7 @@ fn subkey_metadata(
         can_renc,
         key_length: extract_key_length(subkey.public_params()).unwrap_or(0),
         is_revoked: is_subkey_revoked(primary, subkey, signatures),
+        card_serial: None,
     }
 }
 
@@ -1075,6 +1093,7 @@ fn metadata_with_subkeys(pk: &SignedPublicKey, subkeys: Vec<ExtractedSubkey>) ->
         expires_at: primary_key_expires_at(pk),
         has_secret: false,
         primary_has_secret: false,
+        card_serial: None,
         is_revoked: primary_revocation_state(&pk.primary_key, &pk.details)
             != RevocationState::NotRevoked,
         subkeys,
