@@ -42,6 +42,7 @@
 #include "shell/present/KeyStatus.h"
 #include "ui/UIModuleManager.h"
 #include "ui/dialog/controller/ModuleControllerDialog.h"
+#include "ui/dialog/controller/SmartCardControllerDialog.h"
 #include "ui/dialog/help/AboutDialog.h"
 #include "ui/dialog/key_generate/KeyGenerateWizard.h"
 #include "ui/dialog/profile/ProfileManagerDialog.h"
@@ -371,8 +372,10 @@ void MainWindow::create_actions() {
   smart_card_controller_open_act_ = create_action(
       "smart_card_controller_open", tr("Open Smart Card Controller"),
       ":/icons/smart-card.png", tr("Open Smart Card Controller Dialog"));
-  connect(smart_card_controller_open_act_, &QAction::triggered, this,
-          [this]() { OpenSmartCards(this); });
+  connect(smart_card_controller_open_act_, &QAction::triggered, this, [this]() {
+    (new SmartCardControllerDialog(GetCurrentGpgContextChannel(), this))
+        ->exec();
+  });
 
   /*
    * About Menu

@@ -17,6 +17,16 @@
    <item>
     <layout class="QHBoxLayout" name="headerLayout">
      <item>
+      <widget class="QLabel" name="keyDatabaseLabel">
+       <property name="text">
+        <string>Key Database</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="keyDatabaseComboBox"/>
+     </item>
+     <item>
       <widget class="QLabel" name="smartCardLabel">
        <property name="text">
         <string>Card</string>
@@ -193,6 +203,9 @@
              <widget class="QLabel" name="cardHolderLabel">
               <property name="text">
                <string/>
+              </property>
+              <property name="textFormat">
+               <enum>Qt::TextFormat::PlainText</enum>
               </property>
               <property name="wordWrap">
                <bool>true</bool>
@@ -605,6 +618,13 @@
    </item>
    <item>
     <layout class="QHBoxLayout" name="actionsLayout">
+     <item>
+      <widget class="QPushButton" name="linkButton">
+       <property name="text">
+        <string>Link Card</string>
+       </property>
+      </widget>
+     </item>
      <item>
       <widget class="QPushButton" name="cardholderButton">
        <property name="text">

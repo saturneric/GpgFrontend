@@ -28,16 +28,11 @@
 
 #pragma once
 
-#include "core/typedef/GFTypedef.h"
-
 namespace GpgFrontend::UI {
 
 /// Whether an engine here can use smart cards, so the interface offers them.
 /// Not in a sandbox, which keeps the card readers away.
 auto GF_UI_EXPORT AreSmartCardsOffered() -> bool;
-
-/// Open the window for smart cards that goes with the engine using them.
-void GF_UI_EXPORT OpenSmartCards(QWidget* parent);
 
 /**
  * @brief Put a new choice of the engine that uses smart cards into effect:
@@ -48,9 +43,6 @@ void GF_UI_EXPORT OpenSmartCards(QWidget* parent);
  * @return whether it is in effect
  */
 auto GF_UI_EXPORT ApplySmartCardEngineChange(QWidget* parent) -> bool;
-
-/// Let @p engine use smart cards, and open its window for them.
-void GF_UI_EXPORT UseSmartCardsWith(QWidget* parent, OpenPGPEngine engine);
 
 /**
  * @brief Show what an operation needs the user to do with a smart card

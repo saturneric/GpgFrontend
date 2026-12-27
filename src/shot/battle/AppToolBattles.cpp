@@ -32,6 +32,7 @@
 #include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -304,6 +305,8 @@ auto ForgetCached(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
+constexpr auto kCardWindow = "GpgFrontend::UI::SmartCardControllerDialog";
+
 /**
  * @brief Advanced > Open Smart Card Controller with no card: it says none
  *        was found.
@@ -311,8 +314,8 @@ auto ForgetCached(BattleContext& ctx) -> bool {
 auto SmartCardEmpty(BattleContext& ctx) -> bool {
   Battle b(ctx);
   Prim::OnWindow(
-      ctx, u"smart-card-controller"_s,
-      u"GpgFrontend::UI::SmartCardControllerDialog"_s, [&ctx](QWidget* dialog) {
+      ctx, u"smart-card-controller"_s, QString::fromLatin1(kCardWindow),
+      [&ctx](QWidget* dialog) {
         auto* title = dialog->findChild<QLabel*>(u"noCardTitleLabel"_s);
         auto* stack =
             dialog->findChild<QStackedWidget*>(u"detailStackedWidget"_s);
@@ -335,47 +338,6 @@ auto SmartCardEmpty(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
-/**
- * @brief Smart cards handed to the rPGP engine from the controller's menu,
- *        and back: each time the other engine's window opens, and finds no
- *        card.
- */
-auto SmartCardSwitchEngine(BattleContext& ctx) -> bool {
-  Battle b(ctx);
-  const auto choose = [&ctx](QWidget* window, const QString& action) {
-    auto* entry = window->findChild<QAction*>(action);
-    if (Prim::Expect(ctx, entry != nullptr, action)) entry->trigger();
-  };
-  Prim::OnWindow(ctx, u"smart-card-controller"_s,
-                 u"GpgFrontend::UI::SmartCardControllerDialog"_s,
-                 [&](QWidget* window) { choose(window, u"useRpgpAction"_s); });
-  QSharedPointer<bool> given_back;
-  const auto handed_over = Prim::OnWindow(
-      ctx, u"smart-card-keys"_s, u"GpgFrontend::UI::SmartCardKeysDialog"_s,
-      [&](QWidget* window) {
-        auto* title = window->findChild<QLabel*>(u"noCardTitleLabel"_s);
-        const auto said = [title]() {
-          return title != nullptr ? title->text() : QString();
-        };
-        Prim::WaitFor(
-            ctx, [&]() { return said() == u"No Smart Card Found"_s; },
-            u"no-card-said"_s, said);
-        given_back = Prim::OnWindow(
-            ctx, u"smart-card-controller-again"_s,
-            u"GpgFrontend::UI::SmartCardControllerDialog"_s,
-            [](QWidget* again) { qobject_cast<QDialog*>(again)->reject(); });
-        choose(window, u"useGnuPGAction"_s);
-      });
-  Prim::Trigger(ctx, b.Action(u"smart_card_controller_open"_s),
-                u"smart-card-controller"_s);
-  Prim::WaitFor(
-      ctx,
-      [&]() { return *handed_over && given_back != nullptr && *given_back; },
-      u"cards-given-back"_s);
-  return b.Ok();
-}
-
-constexpr auto kCardWindow = "GpgFrontend::UI::SmartCardKeysDialog";
 constexpr auto kCardPrompt = "GpgFrontend::UI::SmartCardPromptDialog";
 const auto kCardText = u"Signed with a smart card.\n"_s;
 
@@ -399,7 +361,7 @@ class CardInReader {
   std::shared_ptr<Test::SoftCard> card_ = std::make_shared<Test::SoftCard>();
 };
 
-/// The Smart Cards window with the card in it, handed to @p use, then closed.
+/// The smart card window with the card in it, handed to @p use, then closed.
 void InCardWindow(Battle& b, const QString& label,
                   const std::function<void(QWidget*)>& use) {
   auto& ctx = b.Ctx();
@@ -410,9 +372,12 @@ void InCardWindow(Battle& b, const QString& label,
         Prim::WaitFor(
             ctx,
             [&]() {
-              return pages->currentWidget()->objectName() == u"cardPage"_s;
+              return pages->currentWidget()->objectName() == u"detailPage"_s;
             },
-            label + u"-read"_s);
+            label + u"-read"_s,
+            [&]() {
+              return window->findChild<QLabel*>(u"noCardTitleLabel"_s)->text();
+            });
         use(window);
         qobject_cast<QDialog*>(window)->reject();
       });
@@ -480,6 +445,32 @@ auto SmartCardWrongPin(BattleContext& ctx) -> bool {
   b.Do(Op::kSIGN);
   b.Expect(card->pins_shown == 2, u"shown-twice"_s,
            QString::number(card->pins_shown.load()));
+  return b.Ok();
+}
+
+/// The PIN changed in the card window is the one that signs from then on.
+auto SmartCardChangePin(BattleContext& ctx) -> bool {
+  const CardInReader card;
+  Battle b(ctx, kCardText);
+  LinkCardKey(b);
+
+  const auto new_pin = u"246810"_s;
+  InCardWindow(b, u"change-pin"_s, [&](QWidget* window) {
+    b.Answer(u"old-and-new-pin"_s,
+             {QString::fromLatin1(Test::SoftCard::kPin), new_pin});
+    ExpectMessageBox(ctx, u"pin-changed"_s, u"PIN operation completed"_s,
+                     QMessageBox::Ok);
+    auto* codes = window->findChild<QPushButton*>(u"accessCodesButton"_s);
+    codes->menu()->actions().first()->trigger();
+    // The card is read again before the next change.
+    Prim::WaitFor(ctx, [&]() { return codes->isEnabled(); }, u"read-again"_s);
+  });
+
+  const int shown = card->pins_shown;
+  b.Answer(u"new-pin"_s, {new_pin});
+  b.Do(Op::kSIGN);
+  b.Expect(card->pins_shown == shown + 1 && card->tries == 3,
+           u"new-pin-signs"_s, QString::number(card->tries.load()));
   return b.Ok();
 }
 
@@ -565,14 +556,9 @@ void RegisterAppToolBattles(QList<BattleScenario>& scenarios) {
                     ForgetCached});
   scenarios.append({u"smartcard-controller-empty"_s,
                     {u"full"_s},
-                    {BattleEngine::kGNUPG},
+                    {BattleEngine::kGNUPG, BattleEngine::kRPGP},
                     windows,
                     SmartCardEmpty});
-  scenarios.append({u"smartcard-switch-engine"_s,
-                    {u"full"_s},
-                    {BattleEngine::kRPGP},
-                    windows,
-                    SmartCardSwitchEngine});
   scenarios.append({u"smartcard-link-and-use"_s,
                     {u"smoke"_s},
                     {BattleEngine::kRPGP},
@@ -583,6 +569,11 @@ void RegisterAppToolBattles(QList<BattleScenario>& scenarios) {
                     {BattleEngine::kRPGP},
                     windows,
                     SmartCardWrongPin});
+  scenarios.append({u"smartcard-change-pin"_s,
+                    {u"full"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    SmartCardChangePin});
   scenarios.append({u"smartcard-asked-for"_s,
                     {u"full"_s},
                     {BattleEngine::kRPGP},

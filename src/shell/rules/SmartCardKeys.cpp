@@ -31,7 +31,6 @@
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgSubKey.h"
-#include "core/utils/GpgUtils.h"
 #include "shell/present/KeyPresentation.h"
 
 namespace GpgFrontend::Shell {
@@ -83,18 +82,6 @@ void ForEachKeyOn(const GpgOpenPGPCard& card, const QList<int>& channels,
 }
 
 }  // namespace
-
-auto SmartCardChannels() -> QList<int> {
-  QList<int> channels;
-  for (const auto& info : GetGpgKeyDatabaseInfos()) {
-    const auto lease = TryAcquireEngineLease(info.channel);
-    if (lease && OpenPGPContext::GetInstance(info.channel).Engine() ==
-                     OpenPGPEngine::kRPGP) {
-      channels.append(info.channel);
-    }
-  }
-  return channels;
-}
 
 auto DescribeCardKeys(const GpgOpenPGPCard& card, const QList<int>& channels)
     -> QList<CardKeyRow> {

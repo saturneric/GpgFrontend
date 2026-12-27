@@ -32,8 +32,7 @@
 #include "core/function/openpgp/SmartCardOperation.h"
 #include "core/model/GpgOpenPGPCard.h"
 
-// Which of the user's keys a smart card holds, across every key database of
-// the rPGP engine.
+// Which of the user's keys a smart card holds.
 
 namespace GpgFrontend::Shell {
 
@@ -59,9 +58,6 @@ struct GF_SHELL_EXPORT CardKeyRow {
   QString key_name;     ///< as the key is shown to the user
   QString primary_fpr;  ///< of the key this is a part of
 };
-
-/// The open key databases that use smart cards through the rPGP engine.
-auto GF_SHELL_EXPORT SmartCardChannels() -> QList<int>;
 
 /**
  * @brief The keys on @p card, in the order of its slots.

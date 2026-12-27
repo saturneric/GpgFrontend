@@ -28,67 +28,52 @@
 
 #pragma once
 
-#include "core/model/GpgOpenPGPCard.h"
-#include "core/typedef/GFError.h"
+#include "shell/rules/SmartCardKeys.h"
 #include "ui/dialog/GeneralDialog.h"
 
 class Ui_SmartCardControllerDialog;
 
 namespace GpgFrontend::UI {
-class SmartCardControllerDialog : public GeneralDialog {
+
+/**
+ * @brief The smart cards of one key database: what is on them, and what its
+ * engine can do with them.
+ *
+ * rPGP databases reach the card readers themselves, GnuPG ones through
+ * GnuPG's card daemon. SmartCardOperation tells them apart, not this window.
+ */
+class GF_UI_EXPORT SmartCardControllerDialog : public GeneralDialog {
   Q_OBJECT
  public:
-  /**
-   * @brief Construct a new Smart Card Controller Dialog object
-   *
-   * @param parent
-   */
-  explicit SmartCardControllerDialog(QWidget* parent = nullptr);
+  /// @param channel the key database to start with
+  explicit SmartCardControllerDialog(int channel, QWidget* parent = nullptr);
 
- private slots:
+  /// Show @p card, and what the key database makes of the keys on it.
+  void ShowCard(const GpgOpenPGPCard& card,
+                const QList<Shell::CardKeyRow>& keys);
 
-  /**
-   * @brief
-   *
-   */
-  void slot_refresh();
+  /// Show that there is no card, or with @p err why it could not be read.
+  void ShowNoCard(const GFError& err = {});
 
-  /**
-   * @brief
-   *
-   */
-  void slot_listen_smart_card_changes();
-
-  /**
-   * @brief
-   *
-   * @param disable
-   */
-  void slot_disable_controllers(bool disable);
-
-  /**
-   * @brief
-   *
-   */
-  void slot_fetch_smart_card_keys();
-
-  /**
-   * @brief Move a secret (sub)key from the selected key ring onto the current
-   * card.
-   */
-  void slot_move_key_to_card();
+ protected:
+  void showEvent(QShowEvent* event) override;
 
  private:
-  QSharedPointer<Ui_SmartCardControllerDialog> ui_;  ///<
+  QSharedPointer<Ui_SmartCardControllerDialog> ui_;
   int channel_;
+  bool can_link_ = false;  ///< the engine uses a card once it is linked
+  bool can_fill_ = false;  ///< the engine puts keys on cards
   bool has_card_ = false;
   GpgOpenPGPCard card_info_;
-  QString cached_status_hash_;
-  bool polling_ = false;  ///< a poll's card list is still to come
-  bool busy_ = false;     ///< one of this dialog's card commands is running
-  quint64 load_generation_ = 0;  ///< the newest load_card()
+  QList<Shell::CardKeyRow> card_keys_;
+  /// The cards in the list; none while they are to be read again.
+  std::optional<QStringList> serial_numbers_;
+  bool reading_ = false;    ///< what a poll or load_card() reads is to come
+  quint64 generation_ = 0;  ///< the newest poll or load_card()
+  bool busy_ = false;       ///< one of this dialog's card commands is running
   QTimer* timer_ = nullptr;
-  bool scd_version_supported_ = false;
+  QAction* unlink_action_ = nullptr;
+  QList<QAction*> fill_actions_;
 
   /**
    * @brief Apply every translatable string.
@@ -97,40 +82,27 @@ class SmartCardControllerDialog : public GeneralDialog {
    */
   void init_texts();
 
-  /**
-   * @brief Build the drop-down menus of the action bar.
-   */
+  /// Build the drop-down menus of the action bar.
   void init_actions();
 
-  /**
-   * @brief Wire up every signal of the dialog.
-   */
   void init_connections();
 
-  /**
-   * @brief Get the smart card serial number object
-   *
-   */
-  void select_smart_card_by_serial_number(const QString& serial_number);
+  /// Offer the open key databases, with the one in use chosen.
+  void fill_key_databases();
 
-  /**
-   * @brief
-   *
-   */
-  void fetch_smart_card_info(const QString& serial_number);
+  /// Work on the key database @p channel. The next poll() is for its cards.
+  void set_channel(int channel);
 
-  /**
-   * @brief Show the cards a poll found, and select the first one when the
-   * list changed.
-   */
-  void apply_serial_numbers(const QStringList& serial_numbers);
+  /// Look which cards are there, and read one when that changed.
+  void poll();
 
-  /**
-   * @brief Read the card @p serial_number off the GUI thread and show it.
-   *
-   * @param select whether to make it the card gpg-agent talks to first
-   */
-  void load_card(const QString& serial_number, bool select);
+  /// Show the cards a poll found, and read the chosen one when the list
+  /// changed.
+  void apply_serial_numbers(const GFError& err,
+                            const QStringList& serial_numbers);
+
+  /// Read the chosen card off the GUI thread and show it.
+  void load_card();
 
   /**
    * @brief Run @p work on the GPG runner behind a waiting dialog, with the
@@ -138,57 +110,51 @@ class SmartCardControllerDialog : public GeneralDialog {
    *
    * @param title the waiting dialog's title
    * @param work the card command, given the channel to run it on
-   * @param err set to the run's own error: a refused channel, say
+   * @param err set to what the command returned, or why it did not run
    * @return false when this dialog was closed during the wait; nothing of it
    * may be touched then
    */
   auto run_card_command(const QString& title,
-                        const std::function<void(int channel)>& work,
+                        const std::function<GFError(int channel)>& work,
                         GFError* err) -> bool;
 
-  /**
-   * @brief Fill the detail pane from card_info_.
-   */
-  void render_card_info();
+  /// Enable what can be done with the card shown.
+  void update_actions();
 
-  /**
-   * @brief Fill the identity form and the header chips.
-   */
+  void show_notice(const QString& title, const QStringList& paragraphs);
+
+  /// Fill the identity form and the header chips.
   void render_identity();
 
-  /**
-   * @brief Fill the retry counters, UIF and status form.
-   */
+  /// Fill the retry counters, UIF and status form.
   void render_status();
 
-  /**
-   * @brief Fill the on-card key table.
-   */
+  /// Fill the on-card key table.
   void render_card_keys();
 
-  /**
-   * @brief Fill the extended capability and additional info forms.
-   */
+  /// Fill the extended capability and additional info forms.
   void render_capabilities();
 
-  /**
-   * @brief
-   *
-   */
-  void reset_status();
-
-  /**
-   * @brief
-   *
-   * @param attr
-   */
   void modify_key_attribute(const QString& attr);
 
-  /**
-   * @brief
-   *
-   * @param attr
-   */
-  void modify_key_pin(const QString& pinref);
+  void modify_key_pin(CardCode code);
+
+  /// Change the card shown with @p change, say how it went, and read it again.
+  void change_card(
+      const QString& title, const QString& done,
+      const std::function<std::tuple<GFError, QString>(
+          SmartCardOperation& cards, const QString& serial)>& change);
+
+  /// Link the card shown to its keys, or undo that.
+  void link_card(bool link);
+
+#if GF_ENGINE_GNUPG
+  void restart_gpg_agents();
+
+  void fetch_card_keys();
+
+  /// Move a secret (sub)key of the key database onto the current card.
+  void move_key_to_card();
+#endif
 };
 }  // namespace GpgFrontend::UI

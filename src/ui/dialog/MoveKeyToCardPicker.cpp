@@ -29,13 +29,9 @@
 #include "MoveKeyToCardPicker.h"
 
 #include "core/function/gpg/GpgSmartCardManager.h"
-#include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/GpgKeyRepository.h"
-#include "core/function/openpgp/OpenPGPContext.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgSubKey.h"
-#include "core/utils/GpgUtils.h"
-#include "ui/function/KeyDatabaseDisplayNames.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/UIStyle.h"
 #include "ui/widgets/KeyTreeView.h"
@@ -61,35 +57,11 @@ auto KeyHasMovablePart(const GpgKey& key) -> bool {
   return false;
 }
 
-/// prefer the default database, otherwise the first supported one
-auto PickInitialChannel(const QList<KeyDatabaseInfo>& dbs) -> int {
-  const auto default_handle = UsableDefaultChannelHandle();
-  if (dbs.isEmpty()) return default_handle;
-  for (const auto& db : dbs) {
-    if (db.channel == default_handle) return db.channel;
-  }
-  return dbs.front().channel;
-}
-
 }  // namespace
 
-auto MoveKeyToCardPicker::SupportedDatabases() -> QList<KeyDatabaseInfo> {
-  QList<KeyDatabaseInfo> ret;
-  for (const auto& db : GetGpgKeyDatabaseInfos()) {
-    // smart card operations are GnuPG-only; the database info does not carry a
-    // reliable backend tag, so ask the context for its actual engine
-    if (OpenPGPContext::GetInstance(db.channel).Engine() !=
-        OpenPGPEngine::kGNUPG) {
-      continue;
-    }
-    ret.append(db);
-  }
-  return ret;
-}
-
-MoveKeyToCardPicker::MoveKeyToCardPicker(QWidget* parent)
+MoveKeyToCardPicker::MoveKeyToCardPicker(int channel, QWidget* parent)
     : GeneralDialog(typeid(MoveKeyToCardPicker).name(), parent),
-      channel_(PickInitialChannel(SupportedDatabases())),
+      channel_(channel),
       tree_view_(new KeyTreeView(
           channel_,
           [](GpgAbstractKey* k) -> bool {
@@ -144,42 +116,6 @@ MoveKeyToCardPicker::MoveKeyToCardPicker(QWidget* parent)
   // palette.
   SetLabelTextColor(desc_label, MutedTextColor(palette()));
 
-  // let the user choose which key database to move a key from; only GnuPG
-  // databases are listed because smart cards are unsupported by rpgp
-  const auto databases = SupportedDatabases();
-  auto* db_label = new QLabel(tr("Database") + ": ");
-  db_combo_ = new QComboBox(this);
-  // Each entry carries the database's id, not its channel: a reload of the
-  // key databases while this is open gives every database a new channel.
-  for (const auto& db : databases) {
-    db_combo_->addItem(
-        KeyDatabaseChoiceLabel(db.id, db.name, {},
-                               db.channel == DefaultChannelHandle()),
-        db.id);
-  }
-  const auto current_db =
-      db_combo_->findData(LookupChannelHandle(channel_).database_id);
-  if (current_db >= 0) db_combo_->setCurrentIndex(current_db);
-
-  connect(db_combo_, &QComboBox::currentIndexChanged, this, [this](int index) {
-    if (index < 0) return;
-    const auto channel =
-        ResolveDatabaseHandle(db_combo_->itemData(index).toString());
-    if (channel < 0) return;  // gone since the list was filled
-    channel_ = channel;
-    tree_view_->SetChannel(channel_);
-    update_confirm_button_state();
-  });
-
-  auto* db_row = new QHBoxLayout();
-  db_row->addWidget(db_label);
-  db_row->addWidget(db_combo_, 1);
-
-  // a single database needs no selector, so keep the dialog uncluttered
-  const bool show_db_selector = databases.size() > 1;
-  db_label->setVisible(show_db_selector);
-  db_combo_->setVisible(show_db_selector);
-
   auto* button_box = new QDialogButtonBox(
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 
@@ -210,7 +146,6 @@ MoveKeyToCardPicker::MoveKeyToCardPicker(QWidget* parent)
 
   layout->addWidget(title_label);
   layout->addWidget(desc_label);
-  layout->addLayout(db_row);
   layout->addWidget(tree_view_, 1);
   layout->addWidget(button_box);
 
@@ -222,8 +157,6 @@ MoveKeyToCardPicker::MoveKeyToCardPicker(QWidget* parent)
 auto MoveKeyToCardPicker::GetSelectedKey() const -> GpgKeyPtr {
   return selected_key_;
 }
-
-auto MoveKeyToCardPicker::GetSelectedChannel() const -> int { return channel_; }
 
 auto MoveKeyToCardPicker::GetSelectedSubKeyIndex() const -> int {
   return selected_subkey_index_;

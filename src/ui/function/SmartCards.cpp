@@ -37,11 +37,7 @@
 #include "core/utils/AsyncUtils.h"
 #include "core/utils/CommonUtils.h"
 #include "ui/dialog/SmartCardPromptDialog.h"
-#include "ui/dialog/controller/SmartCardKeysDialog.h"
 #include "ui/function/GpgOperaHelper.h"
-#if GF_ENGINE_GNUPG
-#include "ui/dialog/controller/SmartCardControllerDialog.h"
-#endif
 
 namespace GpgFrontend::UI {
 
@@ -105,23 +101,6 @@ auto AreSmartCardsOffered() -> bool {
           GetGSS().IsEngineSupported(OpenPGPEngine::kRPGP));
 }
 
-void OpenSmartCards(QWidget* parent) {
-#if GF_ENGINE_GNUPG
-  if (SmartCardEngine() == OpenPGPEngine::kGNUPG) {
-    (new SmartCardControllerDialog(parent))->exec();
-    return;
-  }
-#endif
-  auto* dialog = new SmartCardKeysDialog(parent);
-  const QPointer<QWidget> owner(parent);
-  QObject::connect(dialog, &SmartCardKeysDialog::SignalUseGnuPG, dialog,
-                   [dialog, owner]() {
-                     dialog->close();
-                     UseSmartCardsWith(owner, OpenPGPEngine::kGNUPG);
-                   });
-  dialog->exec();
-}
-
 auto ApplySmartCardEngineChange(QWidget* parent) -> bool {
   auto applied = std::make_shared<bool>(false);
   const QPointer<QWidget> owner(parent);
@@ -149,16 +128,6 @@ auto ApplySmartCardEngineChange(QWidget* parent) -> bool {
             "itself until you restart GpgFrontend."));
   }
   return *applied;
-}
-
-void UseSmartCardsWith(QWidget* parent, OpenPGPEngine engine) {
-  const QPointer<QWidget> owner(parent);
-  // Once the window that asked for it is closed.
-  QTimer::singleShot(0, qApp, [owner, engine]() {
-    SetSmartCardEngine(engine);
-    ApplySmartCardEngineChange(owner);
-    OpenSmartCards(owner);
-  });
 }
 
 void InstallSmartCardPromptHandler() {

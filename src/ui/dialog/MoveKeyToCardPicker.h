@@ -28,7 +28,6 @@
 
 #pragma once
 
-#include "core/model/KeyDatabaseInfo.h"
 #include "core/typedef/GpgTypedef.h"
 #include "ui/dialog/GeneralDialog.h"
 
@@ -39,25 +38,16 @@ class KeyTreeView;
 /**
  * @brief Let the user pick a single secret (sub)key to move onto a smart card.
  *
- * Reuses the key-tree picker infrastructure: the user chooses the key database
- * and then checks the (sub)key to move. Only the parts that can actually be
+ * Reuses the key-tree picker infrastructure: the user checks the (sub)key to
+ * move. Only the parts that can actually be
  * moved onto a card are checkable, and exactly one of them may be chosen.
  */
 class MoveKeyToCardPicker : public GeneralDialog {
   Q_OBJECT
 
  public:
-  explicit MoveKeyToCardPicker(QWidget* parent = nullptr);
-
-  /**
-   * @brief Key databases that support moving a key to a smart card.
-   *
-   * Smart card operations are GnuPG-only, so rpgp-backed databases are
-   * excluded.
-   *
-   * @return the list of supported (GnuPG) key databases
-   */
-  [[nodiscard]] static auto SupportedDatabases() -> QList<KeyDatabaseInfo>;
+  /// @param channel the key database to choose from
+  explicit MoveKeyToCardPicker(int channel, QWidget* parent = nullptr);
 
   /**
    * @brief The primary key that owns the chosen (sub)key.
@@ -65,13 +55,6 @@ class MoveKeyToCardPicker : public GeneralDialog {
    * @return the selected key, or nullptr if nothing was confirmed
    */
   [[nodiscard]] auto GetSelectedKey() const -> GpgKeyPtr;
-
-  /**
-   * @brief The key database (channel) the chosen key was picked from.
-   *
-   * @return the selected channel
-   */
-  [[nodiscard]] auto GetSelectedChannel() const -> int;
 
   /**
    * @brief Index of the chosen part within GetSelectedKey()->SubKeys().
@@ -91,7 +74,6 @@ class MoveKeyToCardPicker : public GeneralDialog {
  private:
   int channel_;
   KeyTreeView* tree_view_;
-  QComboBox* db_combo_ = nullptr;
   QPushButton* confirm_btn_ = nullptr;
   GpgKeyPtr selected_key_;
   int selected_subkey_index_ = -1;
