@@ -150,6 +150,24 @@ TEST_F(GFCoreTest, OpenPGPCardParsesUifFlags) {
   EXPECT_FALSE(card.uif.auth);
 }
 
+TEST_F(GFCoreTest, OpenPGPCardUifFlagsAreKeptBySlot) {
+  GpgOpenPGPCard::UIFStatus uif;
+  // Only the three key slots have one.
+  for (const int slot : {-1, 0, 4}) {
+    uif.Set(slot, true);
+    EXPECT_FALSE(uif.Of(slot));
+  }
+  EXPECT_FALSE(uif.sign || uif.encrypt || uif.auth);
+
+  uif.Set(2, true);
+  EXPECT_TRUE(uif.encrypt && uif.Of(2));
+  EXPECT_FALSE(uif.Of(1) || uif.Of(3));
+  uif.Set(3, true);
+  uif.Set(2, false);
+  EXPECT_TRUE(uif.auth && uif.Of(3));
+  EXPECT_FALSE(uif.Of(1) || uif.Of(2));
+}
+
 TEST_F(GFCoreTest, OpenPGPCardKeepsUnknownFieldsAsAdditionalInfo) {
   const GpgOpenPGPCard card(SampleCardStatus());
 

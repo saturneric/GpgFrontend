@@ -149,21 +149,37 @@ void GpgOpenPGPCard::parse_kdf_status(const QString& value) {
 }
 
 void GpgOpenPGPCard::parse_uif(const QString& name, const QString& value) {
-  auto index = name.back().digitValue() - 1;
-  if (index < 0 || index > 2) return;
-
   auto decoded = QByteArray::fromPercentEncoding(value.toUtf8());
   bool enabled = !decoded.isEmpty() && static_cast<quint8>(decoded[0]) != 0xFF;
 
-  switch (index) {
-    case 0:
-      uif.sign = enabled;
-      break;
+  uif.Set(name.back().digitValue(), enabled);
+}
+
+auto GpgOpenPGPCard::UIFStatus::Of(int slot) const -> bool {
+  switch (slot) {
     case 1:
-      uif.encrypt = enabled;
+      return sign;
+    case 2:
+      return encrypt;
+    case 3:
+      return auth;
+    default:
+      return false;
+  }
+}
+
+void GpgOpenPGPCard::UIFStatus::Set(int slot, bool enabled) {
+  switch (slot) {
+    case 1:
+      sign = enabled;
       break;
     case 2:
-      uif.auth = enabled;
+      encrypt = enabled;
+      break;
+    case 3:
+      auth = enabled;
+      break;
+    default:
       break;
   }
 }

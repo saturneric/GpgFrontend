@@ -66,10 +66,16 @@ struct GF_CORE_EXPORT GpgOpenPGPCard {
   QMap<int, GpgCardKeyInfo> card_keys_info;
 
   int kdf_do_enabled = 0;
-  struct UIFStatus {
+  struct GF_CORE_EXPORT UIFStatus {
     bool sign = false;
     bool encrypt = false;
     bool auth = false;
+
+    /// Whether the key in @p slot (1 to sign, 2 to encrypt, 3 to
+    /// authenticate) wants a touch; false for any other slot.
+    [[nodiscard]] auto Of(int slot) const -> bool;
+    /// Set it for @p slot; any other slot is ignored.
+    void Set(int slot, bool enabled);
   } uif;
 
   int chv1_cached = -1;
