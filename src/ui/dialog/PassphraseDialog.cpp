@@ -39,7 +39,8 @@ namespace GpgFrontend::UI {
 PassphraseDialog::PassphraseDialog(
     const QSharedPointer<GpgPassphraseContext>& ctx, QWidget* parent)
     : QDialog(parent), ctx_(ctx) {
-  setWindowTitle(tr("Passphrase Required"));
+  const bool card_pin = ctx_->IsCardPin();
+  setWindowTitle(card_pin ? tr("PIN Required") : tr("Passphrase Required"));
   setModal(true);
   setMinimumWidth(480);
   resize(520, ctx_->ShouldConfirm() ? 360 : 310);
@@ -48,25 +49,34 @@ PassphraseDialog::PassphraseDialog(
   main_layout->setContentsMargins(22, 22, 22, 18);
   main_layout->setSpacing(14);
 
-  auto* title_label = new QLabel(tr("Enter Passphrase"), this);
+  auto* title_label = new QLabel(
+      card_pin ? tr("Enter Smart Card PIN") : tr("Enter Passphrase"), this);
   QFont title_font = title_label->font();
   title_font.setPointSize(title_font.pointSize() + 2);
   title_font.setBold(true);
   title_label->setFont(title_font);
 
   auto* info_label = new QLabel(
-      tr("Please enter the passphrase required for the current operation."),
+      card_pin
+          ? tr("Please enter the PIN of the smart card that holds the key.")
+          : tr("Please enter the passphrase required for the current "
+               "operation."),
       this);
   info_label->setWordWrap(true);
 
   // A retry means the previous attempt was rejected. Say so plainly: otherwise
   // the dialog simply reappears unchanged and reads as if it had been ignored,
   // leaving the user to retype the same wrong passphrase.
+  // A card says how many wrong PINs it still takes instead.
   QLabel* retry_label = nullptr;
-  if (ctx_->IsPreWasBad()) {
-    setWindowTitle(tr("Incorrect Passphrase"));
+  auto retry_text = card_pin ? Shell::CardPinTriesLine(ctx_->GetCardTriesLeft())
+                    : ctx_->IsPreWasBad() ? Shell::PassphraseRetryLine()
+                                          : QString();
+  if (!retry_text.isEmpty()) {
+    if (!card_pin) setWindowTitle(tr("Incorrect Passphrase"));
 
-    retry_label = new QLabel(Shell::PassphraseRetryLine(), this);
+    retry_label = new QLabel(retry_text, this);
+    retry_label->setObjectName(u"retryLabel"_s);
     retry_label->setWordWrap(true);
 
     SetLabelTextColor(retry_label, DangerColor(palette()));
@@ -90,8 +100,10 @@ PassphraseDialog::PassphraseDialog(
   auto key = ctx_->GetKey();
   QStringList details;
   const auto purpose = Shell::DescribePassphrasePurpose(
-      ctx_->IsAskForNew(), key != nullptr, ctx_->GetPassphraseInfo());
+      ctx_->IsAskForNew(), key != nullptr || card_pin,
+      ctx_->GetPassphraseInfo());
   if (!purpose.isEmpty()) details << purpose;
+  if (card_pin) details << tr("Smart Card: %1").arg(ctx_->GetCardSerial());
   if (key != nullptr) {
     if (const auto nickname = Shell::KeyNickname(ctx_->GetChannel(), key.get());
         !nickname.isEmpty()) {
@@ -116,8 +128,10 @@ PassphraseDialog::PassphraseDialog(
   form_layout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
   password_edit_ = new QLineEdit(this);
+  password_edit_->setObjectName(u"passwordEdit"_s);
   password_edit_->setEchoMode(QLineEdit::Password);
-  password_edit_->setPlaceholderText(tr("Enter your passphrase here"));
+  password_edit_->setPlaceholderText(
+      card_pin ? tr("Enter your PIN here") : tr("Enter your passphrase here"));
 #ifndef Q_OS_MACOS
   password_edit_->setMinimumHeight(30);
 #endif
@@ -154,7 +168,7 @@ PassphraseDialog::PassphraseDialog(
   password_row_layout->addWidget(password_edit_, 1);
   password_row_layout->addWidget(show_password_checkbox_);
 
-  form_layout->addRow(tr("Passphrase:"), password_row);
+  form_layout->addRow(card_pin ? tr("PIN:") : tr("Passphrase:"), password_row);
 
   auto* strength_widget = new QWidget(this);
   auto* strength_layout = new QHBoxLayout(strength_widget);
@@ -196,9 +210,18 @@ PassphraseDialog::PassphraseDialog(
 
   auto* cancel_button = new QPushButton(tr("Cancel"), this);
   auto* ok_button = new QPushButton(tr("OK"), this);
+  ok_button->setObjectName(u"okButton"_s);
 
   ok_button->setDefault(true);
   ok_button->setAutoDefault(true);
+  if (card_pin) {
+    // Too short for any card: nothing to send yet.
+    ok_button->setEnabled(false);
+    connect(password_edit_, &QLineEdit::textChanged, ok_button,
+            [ok_button](const QString& text) {
+              ok_button->setEnabled(text.size() >= Shell::kCardPinMinLength);
+            });
+  }
 
   connect(ok_button, &QPushButton::clicked, this, [this]() {
     if (!validate_passphrase_input()) return;

@@ -108,6 +108,20 @@ auto PassphraseRetryLine() -> QString {
                                      "That passphrase was wrong. Try again.");
 }
 
+auto CardPinTriesLine(int tries_left) -> QString {
+  // A card gives three to start with.
+  if (tries_left < 0 || tries_left > 2) return {};
+  if (tries_left <= 1) {
+    return QCoreApplication::translate(
+        "GpgFrontend::Shell::PassphraseEntryRules",
+        "This is the last try. Another wrong PIN blocks the smart card.");
+  }
+  return QCoreApplication::translate(
+             "GpgFrontend::Shell::PassphraseEntryRules",
+             "The last PIN was wrong. The smart card takes %1 more tries.")
+      .arg(tries_left);
+}
+
 auto DescribePassphrasePurpose(bool ask_for_new, bool for_key,
                                const QString& info) -> QString {
   if (!ask_for_new) {

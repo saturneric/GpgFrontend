@@ -28,7 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include "GpgFrontendTest.h"
 #include "core/model/GpgPassphraseContext.h"
+#include "shell/rules/PassphraseEntryRules.h"
+#include "ui/dialog/PassphraseDialog.h"
 #include "ui/function/PassphrasePrompt.h"
 
 namespace GpgFrontend::Test {
@@ -113,6 +116,56 @@ TEST(SerialPromptQueueTest, ARequestToAnIdleQueueIsShownAtOnce) {
   // Dropping what is not waiting changes nothing.
   queue.Drop(a);
   EXPECT_EQ(queue.Waiting(), 0);
+}
+
+// The prompt for a smart card's PIN names the card, sends nothing that is too
+// short to be one, and says when wrong ones were used up. A wrong passphrase
+// costs nothing, so its prompt says less.
+TEST(PassphraseDialogTest, APinPromptNamesTheCardAndTheTriesLeft) {
+  RunOnMainThread([] {
+    const auto request = MakeRequest();
+    request->SetCardPin(u"0006 12345678"_s, 1);
+    const UI::PassphraseDialog dialog(request);
+
+    const auto labels = dialog.findChildren<QLabel*>();
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](auto* label) {
+      return label->text().contains(u"0006 12345678"_s);
+    }));
+    // Not the passphrase of a message, which is the other thing asked for
+    // without a key.
+    EXPECT_FALSE(std::any_of(labels.begin(), labels.end(), [](auto* label) {
+      return label->text().contains(
+          Shell::DescribePassphrasePurpose(false, false, {}));
+    }));
+    const auto* tries = dialog.findChild<QLabel*>(u"retryLabel"_s);
+    ASSERT_NE(tries, nullptr);
+    EXPECT_FALSE(tries->text().isEmpty());
+
+    auto* edit = dialog.findChild<QLineEdit*>(u"passwordEdit"_s);
+    const auto* ok = dialog.findChild<QPushButton*>(u"okButton"_s);
+    ASSERT_NE(edit, nullptr);
+    ASSERT_NE(ok, nullptr);
+    EXPECT_FALSE(ok->isEnabled());
+    edit->setText(u"12345"_s);
+    EXPECT_FALSE(ok->isEnabled());
+    edit->setText(u"123456"_s);
+    EXPECT_TRUE(ok->isEnabled());
+  });
+}
+
+TEST(PassphraseDialogTest, APinPromptIsQuietUntilATryWasUsed) {
+  RunOnMainThread([] {
+    const auto request = MakeRequest();
+    request->SetCardPin(u"0006 12345678"_s, 3);
+    const UI::PassphraseDialog dialog(request);
+    EXPECT_EQ(dialog.findChild<QLabel*>(u"retryLabel"_s), nullptr);
+
+    // An ordinary prompt sends an empty passphrase if the user wants to.
+    const UI::PassphraseDialog plain(MakeRequest());
+    const auto* ok = plain.findChild<QPushButton*>(u"okButton"_s);
+    ASSERT_NE(ok, nullptr);
+    EXPECT_TRUE(ok->isEnabled());
+  });
 }
 
 }  // namespace GpgFrontend::Test

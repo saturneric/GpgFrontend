@@ -78,6 +78,18 @@ auto GF_SHELL_EXPORT DescribePassphraseEntryProblem(
  */
 auto GF_SHELL_EXPORT PassphraseRetryLine() -> QString;
 
+/// The shortest PIN a smart card takes. A shorter one is not worth a try.
+constexpr int kCardPinMinLength = 6;
+
+/**
+ * @brief What a prompt for a smart card's PIN says about wrong ones: how many
+ * the card still takes, once it has had some.
+ *
+ * @param tries_left the wrong PINs it still takes, or -1 when not known
+ * @return the line, or empty while the card has had none
+ */
+auto GF_SHELL_EXPORT CardPinTriesLine(int tries_left) -> QString;
+
 /**
  * @brief Why a prompt asks for a passphrase, as far as the prompt itself
  * tells, in a line: a new passphrase for a key, the passphrase of a new key or

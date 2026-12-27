@@ -66,6 +66,17 @@ TEST(ShellPassphraseEntryRulesTest, AKeyWithoutPassphraseIsWarnedOf) {
   EXPECT_TRUE(Shell::NoPassphraseKeyWarning().contains(u"passphrase"_s));
 }
 
+// A smart card blocks its PIN after three wrong ones: said once there was one,
+// and not in a prompt that has nothing to warn of.
+TEST(ShellPassphraseEntryRulesTest, APinPromptSaysHowManyTriesAreLeft) {
+  using Shell::CardPinTriesLine;
+  EXPECT_TRUE(CardPinTriesLine(3).isEmpty());
+  EXPECT_TRUE(CardPinTriesLine(-1).isEmpty()) << "not known";
+  EXPECT_TRUE(CardPinTriesLine(2).contains(u"2"_s));
+  EXPECT_FALSE(CardPinTriesLine(1).isEmpty());
+  EXPECT_NE(CardPinTriesLine(1), CardPinTriesLine(2));
+}
+
 // What a prompt asks for, said in words rather than the engine's own name
 // for it, which the desktop showed as it was ("Passphrase info: ...").
 TEST(ShellPassphraseEntryRulesTest, APromptSaysWhatThePassphraseIsFor) {
