@@ -30,6 +30,7 @@
 
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyNoteRepository.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/function/openpgp/helper/OpSupport.h"
 #include "core/function/openpgp/support/KeyGenerationOpSupport.h"
 #include "core/function/openpgp/support/KeyImportExportOpSupport.h"
@@ -506,6 +507,15 @@ auto DescribeNoteDeletion(bool on_group, bool several) -> QString {
 }
 
 auto FailureKindOf(const GFError& err) -> QString {
+  if (err.origin == GFErrorOrigin::kGNUPG) {
+    // Any file or lock in use, to GnuPG.
+    if (err.code == GFErrorCode::kCARD_BUSY) return {};
+    // Its card daemon is not installed, unless cards are not its to use.
+    if (err.code == GFErrorCode::kCARD_DISABLED &&
+        SmartCardEngine() == OpenPGPEngine::kGNUPG) {
+      return {};
+    }
+  }
   switch (err.code) {
     case GFErrorCode::kNO_SECRET_KEY:
     case GFErrorCode::kUNUSABLE_SECRET_KEY:
@@ -535,6 +545,22 @@ auto FailureKindOf(const GFError& err) -> QString {
       return u"key_revoked"_s;
     case GFErrorCode::kUNSUPPORTED_ALGORITHM:
       return u"unsupported_algorithm"_s;
+    case GFErrorCode::kNO_CARD:
+      return u"no_card"_s;
+    case GFErrorCode::kCARD_REMOVED:
+      return u"card_removed"_s;
+    case GFErrorCode::kWRONG_CARD:
+      return u"wrong_card"_s;
+    case GFErrorCode::kCARD_BUSY:
+      return u"card_busy"_s;
+    case GFErrorCode::kCARD_WRONG_PIN:
+      return u"card_wrong_pin"_s;
+    case GFErrorCode::kCARD_PIN_BLOCKED:
+      return u"card_pin_blocked"_s;
+    case GFErrorCode::kCARD_FAILED:
+      return u"card_failed"_s;
+    case GFErrorCode::kCARD_DISABLED:
+      return u"card_disabled"_s;
     default:
       return {};
   }
@@ -592,6 +618,47 @@ auto FailureExplanation(const QString& kind) -> QString {
   if (kind == u"unsupported_algorithm"_s) {
     return QCoreApplication::translate(
         "Wording", "This uses an algorithm this app does not support.");
+  }
+  if (kind == u"no_card"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This needs a smart card, and none was found.");
+  }
+  if (kind == u"card_removed"_s) {
+    return QCoreApplication::translate(
+        "Wording",
+        "The smart card was removed before it had finished. Try again and "
+        "leave it in place.");
+  }
+  if (kind == u"wrong_card"_s) {
+    return QCoreApplication::translate(
+        "Wording", "This smart card does not hold the key this needs.");
+  }
+  if (kind == u"card_busy"_s) {
+    return QCoreApplication::translate(
+        "Wording",
+        "Another program is using the smart card. Close it, or remove the "
+        "card and insert it again.");
+  }
+  if (kind == u"card_wrong_pin"_s) {
+    return QCoreApplication::translate(
+        "Wording",
+        "The PIN was wrong. A smart card blocks its PIN after a few wrong "
+        "tries.");
+  }
+  if (kind == u"card_pin_blocked"_s) {
+    return QCoreApplication::translate(
+        "Wording",
+        "The PIN of the smart card is blocked after too many wrong tries.");
+  }
+  if (kind == u"card_failed"_s) {
+    return QCoreApplication::translate(
+        "Wording", "The smart card reported an error. Insert it again.");
+  }
+  if (kind == u"card_disabled"_s) {
+    return QCoreApplication::translate(
+        "Wording",
+        "Smart cards are set to be used by the other engine. You can change "
+        "this in the settings.");
   }
   return {};
 }

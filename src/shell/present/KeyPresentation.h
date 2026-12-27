@@ -365,8 +365,10 @@ auto GF_SHELL_EXPORT DescribeKeyDeletion(const QList<KeyDeletionFacts>& entries)
  * "no_public_key", "no_key", "bad_passphrase" (the passphrase was wrong: ask
  * again), "no_passphrase" (none was given), "not_openpgp", "damaged",
  * "decrypt_failed", "bad_signature", "key_expired", "key_revoked",
- * "unsupported_algorithm"; empty where no kind says more than the engine's
- * own text.
+ * "unsupported_algorithm", or, for a smart card, "no_card", "card_removed",
+ * "wrong_card", "card_busy", "card_wrong_pin", "card_pin_blocked",
+ * "card_failed", "card_disabled"; empty where no kind says more than the
+ * engine's own text.
  *
  * A passphrase that could not be accepted (kINVALID_PASSPHRASE: the two
  * entries differ, or the engine refuses it) is not a wrong one: asked again

@@ -79,6 +79,15 @@ static_assert(GnuPGCodeOf(GFErrorCode::kNOT_OPERATIONAL) ==
 static_assert(GnuPGCodeOf(GFErrorCode::kTIMEOUT) == GPG_ERR_TIMEOUT);
 static_assert(GnuPGCodeOf(GFErrorCode::kIO) == GPG_ERR_EIO);
 static_assert(GnuPGCodeOf(GFErrorCode::kINTERNAL) == GPG_ERR_INTERNAL);
+static_assert(GnuPGCodeOf(GFErrorCode::kNO_CARD) == GPG_ERR_CARD_NOT_PRESENT);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_REMOVED) == GPG_ERR_CARD_REMOVED);
+static_assert(GnuPGCodeOf(GFErrorCode::kWRONG_CARD) == GPG_ERR_WRONG_CARD);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_BUSY) == GPG_ERR_EBUSY);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_WRONG_PIN) == GPG_ERR_BAD_PIN);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_PIN_BLOCKED) ==
+              GPG_ERR_PIN_BLOCKED);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_FAILED) == GPG_ERR_CARD);
+static_assert(GnuPGCodeOf(GFErrorCode::kCARD_DISABLED) == GPG_ERR_NO_SCDAEMON);
 static_assert(GnuPGCodeOf(GFErrorCode::kBUG) == GPG_ERR_BUG);
 static_assert(kGnuPGTimeConflict == GPG_ERR_TIME_CONFLICT);
 

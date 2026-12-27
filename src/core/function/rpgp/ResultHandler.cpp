@@ -124,6 +124,22 @@ auto FromRpgpStatus(Rust::GfrStatus err) -> GFError {
       return failed(GFErrorCode::kINTERNAL);
     case Rust::GfrStatus::ErrorPanic:
       return failed(GFErrorCode::kBUG);
+    case Rust::GfrStatus::ErrorNoCard:
+      return failed(GFErrorCode::kNO_CARD);
+    case Rust::GfrStatus::ErrorCardRemoved:
+      return failed(GFErrorCode::kCARD_REMOVED);
+    case Rust::GfrStatus::ErrorWrongCard:
+      return failed(GFErrorCode::kWRONG_CARD);
+    case Rust::GfrStatus::ErrorCardBusy:
+      return failed(GFErrorCode::kCARD_BUSY);
+    case Rust::GfrStatus::ErrorCardWrongPin:
+      return failed(GFErrorCode::kCARD_WRONG_PIN);
+    case Rust::GfrStatus::ErrorCardPinBlocked:
+      return failed(GFErrorCode::kCARD_PIN_BLOCKED);
+    case Rust::GfrStatus::ErrorCardFailed:
+      return failed(GFErrorCode::kCARD_FAILED);
+    case Rust::GfrStatus::ErrorCardDisabled:
+      return failed(GFErrorCode::kCARD_DISABLED);
     // Its reason is in the engine's detail.
     case Rust::GfrStatus::ErrorKeygenFailed:
       return failed(GFErrorCode::kGENERAL);

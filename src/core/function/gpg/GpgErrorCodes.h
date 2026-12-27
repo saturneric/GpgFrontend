@@ -55,7 +55,7 @@ constexpr std::uint32_t kGnuPGCodeMask = 0xFFFF;
 constexpr std::uint32_t kGnuPGTimeConflict = 39;
 
 /// Each of our codes beside the GnuPG code number it corresponds to.
-constexpr std::array<std::pair<GFErrorCode, std::uint32_t>, 32> kGnuPGCodes{{
+constexpr std::array<std::pair<GFErrorCode, std::uint32_t>, 40> kGnuPGCodes{{
     {GFErrorCode::kCANCELED, 99},  // GPG_ERR_CANCELED
     // GnuPG never reports it; GpgFrontend has used it to mark its own stop.
     {GFErrorCode::kABORTED, 1024},      // GPG_ERR_USER_1
@@ -89,6 +89,14 @@ constexpr std::array<std::pair<GFErrorCode, std::uint32_t>, 32> kGnuPGCodes{{
     {GFErrorCode::kTIMEOUT, 62},                // GPG_ERR_TIMEOUT
     {GFErrorCode::kIO, 32817},                  // GPG_ERR_EIO
     {GFErrorCode::kINTERNAL, 63},               // GPG_ERR_INTERNAL
+    {GFErrorCode::kNO_CARD, 112},               // GPG_ERR_CARD_NOT_PRESENT
+    {GFErrorCode::kCARD_REMOVED, 110},          // GPG_ERR_CARD_REMOVED
+    {GFErrorCode::kWRONG_CARD, 91},             // GPG_ERR_WRONG_CARD
+    {GFErrorCode::kCARD_BUSY, 32787},           // GPG_ERR_EBUSY
+    {GFErrorCode::kCARD_WRONG_PIN, 87},         // GPG_ERR_BAD_PIN
+    {GFErrorCode::kCARD_PIN_BLOCKED, 130},      // GPG_ERR_PIN_BLOCKED
+    {GFErrorCode::kCARD_FAILED, 108},           // GPG_ERR_CARD
+    {GFErrorCode::kCARD_DISABLED, 119},         // GPG_ERR_NO_SCDAEMON
     {GFErrorCode::kBUG, 59},                    // GPG_ERR_BUG
 }};
 

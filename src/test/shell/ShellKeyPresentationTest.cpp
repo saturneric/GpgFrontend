@@ -31,9 +31,11 @@
 
 #include <gtest/gtest.h>
 
+#include "SmartCardEngineScope.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGroup.h"
 #include "core/model/GpgSubKey.h"
+#include "core/utils/GpgUtils.h"
 #include "shell/models/GpgKeyTreeModel.h"
 #include "shell/models/KeyDatabaseSettingsModel.h"
 #include "shell/present/KeyPresentation.h"
@@ -334,15 +336,43 @@ TEST(ShellKeyPresentationTest, FailuresAreClassedOnce) {
             u"failed"_s);
 }
 
+// GnuPG has numbers for both that mean something else to it: a file in use,
+// and a card daemon that is not installed.
+TEST(ShellKeyPresentationTest, GnuPGsOwnErrorsAreNotBlamedOnACard) {
+  const auto kind = [](GFErrorCode code) {
+    return Shell::FailureKindOf({code, GFErrorOrigin::kGNUPG, 0});
+  };
+  EXPECT_TRUE(kind(GFErrorCode::kCARD_BUSY).isEmpty());
+  EXPECT_EQ(kind(GFErrorCode::kNO_CARD), u"no_card"_s);
+  if (!CanChooseSmartCardEngine()) GTEST_SKIP() << "only one engine here";
+  {
+    const SmartCardEngineScope engine(OpenPGPEngine::kGNUPG);
+    EXPECT_TRUE(kind(GFErrorCode::kCARD_DISABLED).isEmpty());
+  }
+  // Refused by us, as the user gave the cards to the other engine.
+  const SmartCardEngineScope engine(OpenPGPEngine::kRPGP);
+  EXPECT_EQ(kind(GFErrorCode::kCARD_DISABLED), u"card_disabled"_s);
+  EXPECT_EQ(
+      DescribeGFError({GFErrorCode::kCARD_DISABLED, GFErrorOrigin::kGNUPG, 0}),
+      GpgErrorDesc(
+          u"GpgFrontend"_s,
+          DescribeGFError(GFError::Application(GFErrorCode::kCARD_DISABLED))
+              .second));
+}
+
 // Every kind FailureKindOf() names has a sentence; nothing else has one.
 TEST(ShellKeyPresentationTest, EveryFailureKindIsExplained) {
   for (const auto code :
-       {GFErrorCode::kNO_SECRET_KEY, GFErrorCode::kNO_PUBLIC_KEY,
-        GFErrorCode::kNO_KEY, GFErrorCode::kBAD_PASSPHRASE,
-        GFErrorCode::kNO_PASSPHRASE, GFErrorCode::kBAD_ARMOR,
-        GFErrorCode::kBAD_DATA, GFErrorCode::kDECRYPT_FAILED,
-        GFErrorCode::kBAD_SIGNATURE, GFErrorCode::kKEY_EXPIRED,
-        GFErrorCode::kKEY_REVOKED, GFErrorCode::kUNSUPPORTED_ALGORITHM}) {
+       {GFErrorCode::kNO_SECRET_KEY,  GFErrorCode::kNO_PUBLIC_KEY,
+        GFErrorCode::kNO_KEY,         GFErrorCode::kBAD_PASSPHRASE,
+        GFErrorCode::kNO_PASSPHRASE,  GFErrorCode::kBAD_ARMOR,
+        GFErrorCode::kBAD_DATA,       GFErrorCode::kDECRYPT_FAILED,
+        GFErrorCode::kBAD_SIGNATURE,  GFErrorCode::kKEY_EXPIRED,
+        GFErrorCode::kKEY_REVOKED,    GFErrorCode::kUNSUPPORTED_ALGORITHM,
+        GFErrorCode::kNO_CARD,        GFErrorCode::kCARD_REMOVED,
+        GFErrorCode::kWRONG_CARD,     GFErrorCode::kCARD_BUSY,
+        GFErrorCode::kCARD_WRONG_PIN, GFErrorCode::kCARD_PIN_BLOCKED,
+        GFErrorCode::kCARD_FAILED,    GFErrorCode::kCARD_DISABLED}) {
     const auto kind = Shell::FailureKindOf(GFError::Application(code));
     ASSERT_FALSE(kind.isEmpty()) << static_cast<int>(code);
     EXPECT_FALSE(Shell::FailureExplanation(kind).isEmpty())

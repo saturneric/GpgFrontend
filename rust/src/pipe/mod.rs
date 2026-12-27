@@ -159,6 +159,14 @@ pub(crate) fn status_words(status: crate::types::GfrStatus) -> &'static str {
         ErrorUnusableKey => "Unusable key",
         ErrorUnsupportedFeature => "Not supported",
         ErrorNoData => "No data",
+        ErrorNoCard => "No smart card",
+        ErrorCardRemoved => "Smart card removed",
+        ErrorWrongCard => "Wrong smart card",
+        ErrorCardBusy => "Smart card in use",
+        ErrorCardPinBlocked => "Smart card PIN blocked",
+        ErrorCardFailed => "Smart card error",
+        ErrorCardDisabled => "Smart cards not used",
+        ErrorCardWrongPin => "Wrong smart card PIN",
     }
 }
 

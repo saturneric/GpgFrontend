@@ -41,6 +41,7 @@
 #include "core/function/openpgp/AbstractKeyRepository.h"
 #include "core/function/openpgp/ChannelHandle.h"
 #include "core/function/openpgp/KeyDatabaseRuntime.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/model/GpgKey.h"
 #include "core/model/GpgKeyGenerateInfo.h"
 #include "core/model/GpgKeyGroup.h"
@@ -69,8 +70,45 @@ auto GnuPGErrorValueOf(const GFError& err) -> std::uint32_t {
 #endif
 }
 
+namespace {
+
+/// What a smart card error of ours means. In every build: GnuPG's texts for
+/// the same numbers speak of its own daemon.
+auto DescribeCardErrorCode(GFErrorCode code) -> QString {
+  switch (code) {
+    case GFErrorCode::kNO_CARD:
+      return QCoreApplication::tr("No smart card found");
+    case GFErrorCode::kCARD_REMOVED:
+      return QCoreApplication::tr("The smart card was removed");
+    case GFErrorCode::kWRONG_CARD:
+      return QCoreApplication::tr("This smart card does not hold the key");
+    case GFErrorCode::kCARD_BUSY:
+      return QCoreApplication::tr("The smart card is used by another program");
+    case GFErrorCode::kCARD_WRONG_PIN:
+      return QCoreApplication::tr("Wrong smart card PIN");
+    case GFErrorCode::kCARD_PIN_BLOCKED:
+      return QCoreApplication::tr("The PIN of the smart card is blocked");
+    case GFErrorCode::kCARD_DISABLED:
+      return QCoreApplication::tr("Smart cards are used by the other engine");
+    default:
+      return QCoreApplication::tr("The smart card reported an error");
+  }
+}
+
+}  // namespace
+
 #if GF_ENGINE_GNUPG
 auto DescribeGFError(const GFError& err) -> GpgErrorDesc {
+  // GnuPG says so itself of its own card daemon; only a refusal of ours, as
+  // the user gave the cards to the other engine, is in our words.
+  if (err.origin == GFErrorOrigin::kGNUPG &&
+      err.code == GFErrorCode::kCARD_DISABLED &&
+      SmartCardEngine() != OpenPGPEngine::kGNUPG) {
+    return {QStringLiteral("GpgFrontend"), DescribeCardErrorCode(err.code)};
+  }
+  if (IsCardError(err.code) && err.origin != GFErrorOrigin::kGNUPG) {
+    return {QStringLiteral("rPGP"), DescribeCardErrorCode(err.code)};
+  }
   return DescribeGpgErrCode(ToGpgError(err));
 }
 #else
@@ -144,6 +182,15 @@ auto DescribeGFErrorCode(GFErrorCode code) -> QString {
       return QCoreApplication::tr("Input or output error");
     case GFErrorCode::kINTERNAL:
       return QCoreApplication::tr("Internal error");
+    case GFErrorCode::kNO_CARD:
+    case GFErrorCode::kCARD_REMOVED:
+    case GFErrorCode::kWRONG_CARD:
+    case GFErrorCode::kCARD_BUSY:
+    case GFErrorCode::kCARD_WRONG_PIN:
+    case GFErrorCode::kCARD_PIN_BLOCKED:
+    case GFErrorCode::kCARD_FAILED:
+    case GFErrorCode::kCARD_DISABLED:
+      return DescribeCardErrorCode(code);
     case GFErrorCode::kBUG:
       return QCoreApplication::tr("Unexpected engine failure");
   }

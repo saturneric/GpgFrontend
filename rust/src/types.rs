@@ -105,6 +105,24 @@ pub enum GfrStatus {
     ErrorBadArmor = -24,
     /// The passphrase supplied for decryption is wrong.
     ErrorBadPassphrase = -25,
+
+    // --- Smart Card Errors ---
+    /// No card is present, or there is no reader to look for one.
+    ErrorNoCard = -26,
+    /// The card was removed, or lost contact, while it was in use.
+    ErrorCardRemoved = -27,
+    /// The card present is another one, or no longer holds the key.
+    ErrorWrongCard = -28,
+    /// Another program is using the card.
+    ErrorCardBusy = -29,
+    /// The card's PIN is blocked after too many wrong ones.
+    ErrorCardPinBlocked = -30,
+    /// The card refused the operation or answered something unexpected.
+    ErrorCardFailed = -31,
+    /// Smart cards are not used through this engine.
+    ErrorCardDisabled = -32,
+    /// The card's PIN was wrong, which cost one of its few tries.
+    ErrorCardWrongPin = -33,
 }
 
 impl fmt::Display for GfrStatus {

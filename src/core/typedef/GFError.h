@@ -72,8 +72,21 @@ enum class GFErrorCode : std::uint16_t {
   kTIMEOUT,
   kIO,
   kINTERNAL,
-  kBUG,  ///< the engine failed in a way it should never fail
+  kNO_CARD,           ///< no smart card present, or no reader to look in
+  kCARD_REMOVED,      ///< the card went while it was in use
+  kWRONG_CARD,        ///< another card, or one that lost the key
+  kCARD_BUSY,         ///< another program is using the card
+  kCARD_WRONG_PIN,    ///< it cost one of the card's few tries
+  kCARD_PIN_BLOCKED,  ///< too many wrong PINs
+  kCARD_FAILED,       ///< the card refused, or answered nonsense
+  kCARD_DISABLED,     ///< smart cards are not used through this engine
+  kBUG,               ///< the engine failed in a way it should never fail
 };
+
+/// Whether @p code is about the smart card rather than the data or the key.
+constexpr auto IsCardError(GFErrorCode code) -> bool {
+  return code >= GFErrorCode::kNO_CARD && code <= GFErrorCode::kCARD_DISABLED;
+}
 
 /// Who reported the error.
 enum class GFErrorOrigin : std::uint8_t {
