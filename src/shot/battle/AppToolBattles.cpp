@@ -41,12 +41,14 @@
 
 #include "core/function/GlobalSettingStation.h"
 #include "core/function/SettingCatalog.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "shot/battle/BattleScenario.h"
 #include "shot/battle/BattleSteps.h"
 #include "shot/battle/prim/Adapt.h"
 #include "shot/battle/prim/App.h"
 #include "shot/battle/prim/Battle.h"
 #include "shot/battle/prim/Ui.h"
+#include "test/SoftSmartCard.h"
 #include "ui/main_window/MainWindow.h"
 
 /**
@@ -333,6 +335,196 @@ auto SmartCardEmpty(BattleContext& ctx) -> bool {
   return b.Ok();
 }
 
+/**
+ * @brief Smart cards handed to the rPGP engine from the controller's menu,
+ *        and back: each time the other engine's window opens, and finds no
+ *        card.
+ */
+auto SmartCardSwitchEngine(BattleContext& ctx) -> bool {
+  Battle b(ctx);
+  const auto choose = [&ctx](QWidget* window, const QString& action) {
+    auto* entry = window->findChild<QAction*>(action);
+    if (Prim::Expect(ctx, entry != nullptr, action)) entry->trigger();
+  };
+  Prim::OnWindow(ctx, u"smart-card-controller"_s,
+                 u"GpgFrontend::UI::SmartCardControllerDialog"_s,
+                 [&](QWidget* window) { choose(window, u"useRpgpAction"_s); });
+  QSharedPointer<bool> given_back;
+  const auto handed_over = Prim::OnWindow(
+      ctx, u"smart-card-keys"_s, u"GpgFrontend::UI::SmartCardKeysDialog"_s,
+      [&](QWidget* window) {
+        auto* title = window->findChild<QLabel*>(u"noCardTitleLabel"_s);
+        const auto said = [title]() {
+          return title != nullptr ? title->text() : QString();
+        };
+        Prim::WaitFor(
+            ctx, [&]() { return said() == u"No Smart Card Found"_s; },
+            u"no-card-said"_s, said);
+        given_back = Prim::OnWindow(
+            ctx, u"smart-card-controller-again"_s,
+            u"GpgFrontend::UI::SmartCardControllerDialog"_s,
+            [](QWidget* again) { qobject_cast<QDialog*>(again)->reject(); });
+        choose(window, u"useGnuPGAction"_s);
+      });
+  Prim::Trigger(ctx, b.Action(u"smart_card_controller_open"_s),
+                u"smart-card-controller"_s);
+  Prim::WaitFor(
+      ctx,
+      [&]() { return *handed_over && given_back != nullptr && *given_back; },
+      u"cards-given-back"_s);
+  return b.Ok();
+}
+
+constexpr auto kCardWindow = "GpgFrontend::UI::SmartCardKeysDialog";
+constexpr auto kCardPrompt = "GpgFrontend::UI::SmartCardPromptDialog";
+const auto kCardText = u"Signed with a smart card.\n"_s;
+
+/// A reader with a card that signs and decrypts, for the rPGP engine.
+class CardInReader {
+ public:
+  CardInReader() {
+    card_->HoldSecrets();
+    SetSmartCardEngine(OpenPGPEngine::kRPGP);
+    RegisterCardTransport(std::make_unique<Test::SoftTransport>(card_));
+  }
+  ~CardInReader() { RegisterCardTransport(nullptr); }
+  CardInReader(const CardInReader&) = delete;
+  auto operator=(const CardInReader&) -> CardInReader& = delete;
+  CardInReader(CardInReader&&) = delete;
+  auto operator=(CardInReader&&) -> CardInReader& = delete;
+
+  auto operator->() const -> Test::SoftCard* { return card_.get(); }
+
+ private:
+  std::shared_ptr<Test::SoftCard> card_ = std::make_shared<Test::SoftCard>();
+};
+
+/// The Smart Cards window with the card in it, handed to @p use, then closed.
+void InCardWindow(Battle& b, const QString& label,
+                  const std::function<void(QWidget*)>& use) {
+  auto& ctx = b.Ctx();
+  const auto came = Prim::OnWindow(
+      ctx, label, QString::fromLatin1(kCardWindow), [&](QWidget* window) {
+        const auto* pages =
+            window->findChild<QStackedWidget*>(u"detailStackedWidget"_s);
+        Prim::WaitFor(
+            ctx,
+            [&]() {
+              return pages->currentWidget()->objectName() == u"cardPage"_s;
+            },
+            label + u"-read"_s);
+        use(window);
+        qobject_cast<QDialog*>(window)->reject();
+      });
+  Prim::Trigger(ctx, b.Action(u"smart_card_controller_open"_s), label);
+  Prim::WaitFor(ctx, [&]() { return *came; }, label + u"-closed"_s);
+}
+
+/// Import the card's public key and link the card, as a person does it.
+auto LinkCardKey(Battle& b) -> bool {
+  const auto email = QString::fromLatin1(Test::SoftCard::kEmail);
+  b.Import(QByteArray(Test::SoftCard::kPublicKey), email);
+  b.Expect(b.TypeOf(email) == u"pub"_s, u"public-before"_s, b.TypeOf(email));
+  InCardWindow(b, u"link-card"_s, [&b](QWidget* window) {
+    auto* unlink = window->findChild<QAction*>(u"unlinkAction"_s);
+    b.Expect(!unlink->isEnabled(), u"not-linked-yet"_s);
+    Prim::Click(b.Ctx(), window, By::Name(u"linkButton"_s), u"link"_s);
+    Prim::WaitFor(b.Ctx(), [&]() { return unlink->isEnabled(); }, u"linked"_s);
+  });
+  Prim::WaitFor(
+      b.Ctx(), [&]() { return b.TypeOf(email) != u"pub"_s; }, u"secret-after"_s,
+      [&]() { return b.TypeOf(email); });
+  return b.Tick({email});
+}
+
+/**
+ * @brief A card is linked, signs and decrypts with one PIN, and is unlinked:
+ *        then its key is a public one again.
+ */
+auto SmartCardLinkAndUse(BattleContext& ctx) -> bool {
+  const CardInReader card;
+  Battle b(ctx, kCardText);
+  LinkCardKey(b);
+  b.Answer(u"card-pin"_s, {QString::fromLatin1(Test::SoftCard::kPin)});
+  b.Do(Op::kSIGN);
+  b.Do(Op::kVERIFY);
+  b.SetText(kCardText);
+  b.Do(Op::kENCRYPT);
+  b.Do(Op::kDECRYPT);
+  b.Expect(
+      card->resets == card->connections, u"card-let-go"_s,
+      u"%1 of %2"_s.arg(card->resets.load()).arg(card->connections.load()));
+
+  const auto email = QString::fromLatin1(Test::SoftCard::kEmail);
+  InCardWindow(b, u"unlink-card"_s, [&b](QWidget* window) {
+    window->findChild<QAction*>(u"unlinkAction"_s)->trigger();
+    auto* link = window->findChild<QPushButton*>(u"linkButton"_s);
+    Prim::WaitFor(b.Ctx(), [&]() { return link->isEnabled(); }, u"unlinked"_s);
+  });
+  Prim::WaitFor(
+      ctx, [&]() { return b.TypeOf(email) == u"pub"_s; }, u"public-again"_s,
+      [&]() { return b.TypeOf(email); });
+  return b.Ok();
+}
+
+/// A wrong PIN costs one try and is not kept; the right one then works.
+auto SmartCardWrongPin(BattleContext& ctx) -> bool {
+  const CardInReader card;
+  Battle b(ctx, kCardText);
+  LinkCardKey(b);
+  b.Answer(u"wrong-pin"_s, {u"654321"_s});
+  b.Do(Op::kSIGN, Want::kNOT_OK);
+  b.Expect(card->tries == 2, u"one-try-used"_s,
+           QString::number(card->tries.load()));
+  b.Answer(u"right-pin"_s, {QString::fromLatin1(Test::SoftCard::kPin)});
+  b.Do(Op::kSIGN);
+  b.Expect(card->pins_shown == 2, u"shown-twice"_s,
+           QString::number(card->pins_shown.load()));
+  return b.Ok();
+}
+
+/**
+ * @brief The card is not in the reader: the operation asks for it and goes on
+ *        once it is there. Refused, it ends, and a job of three files does so
+ *        after one prompt.
+ */
+auto SmartCardAskedFor(BattleContext& ctx) -> bool {
+  const CardInReader card;
+  Battle b(ctx, kCardText);
+  LinkCardKey(b);
+
+  card->present = false;
+  b.Answer(u"card-pin"_s, {QString::fromLatin1(Test::SoftCard::kPin)});
+  Prim::OnWindow(ctx, u"insert-card"_s, QString::fromLatin1(kCardPrompt),
+                 [&card](QWidget*) { card->present = true; });
+  b.Do(Op::kSIGN);
+  b.Expect(Prim::NoneShown(kCardPrompt), u"prompt-gone"_s);
+
+  card->present = false;
+  int refused = 0;
+  const auto refuse = [&](const QString& label) {
+    Prim::OnWindow(ctx, label, QString::fromLatin1(kCardPrompt),
+                   [&refused](QWidget* prompt) {
+                     ++refused;
+                     qobject_cast<QDialog*>(prompt)->reject();
+                   });
+  };
+  refuse(u"refuse-card"_s);
+  b.SetText(kCardText);
+  b.Do(Op::kSIGN, Want::kNOT_OK);
+
+  QStringList plain;
+  QStringList signatures;
+  for (const auto& name : {u"one.txt"_s, u"two.txt"_s, u"three.txt"_s}) {
+    plain.append(b.WriteFile(name, name.toUtf8()));
+    signatures.append(plain.last() + u".asc"_s);
+  }
+  refuse(u"refuse-card-for-files"_s);
+  b.DoFiles(Op::kSIGN, plain, signatures, true, Want::kNOT_OK);
+  b.Expect(refused == 2, u"asked-once-per-job"_s, QString::number(refused));
+  return b.Ok();
+}
+
 }  // namespace
 
 void RegisterAppToolBattles(QList<BattleScenario>& scenarios) {
@@ -376,6 +568,26 @@ void RegisterAppToolBattles(QList<BattleScenario>& scenarios) {
                     {BattleEngine::kGNUPG},
                     windows,
                     SmartCardEmpty});
+  scenarios.append({u"smartcard-switch-engine"_s,
+                    {u"full"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    SmartCardSwitchEngine});
+  scenarios.append({u"smartcard-link-and-use"_s,
+                    {u"smoke"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    SmartCardLinkAndUse});
+  scenarios.append({u"smartcard-wrong-pin"_s,
+                    {u"full"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    SmartCardWrongPin});
+  scenarios.append({u"smartcard-asked-for"_s,
+                    {u"full"_s},
+                    {BattleEngine::kRPGP},
+                    windows,
+                    SmartCardAskedFor});
 }
 
 }  // namespace GpgFrontend::Screenshot
