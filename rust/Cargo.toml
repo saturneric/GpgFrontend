@@ -32,7 +32,7 @@ env_logger = { version = "0.11.10", default-features = false, features = [
   "humantime",
 ] }
 log = "0.4.29"
-pgp = { version = "0.23.0", features = ["pqc"] }
+pgp = { version = "0.23.1", features = ["pqc"] }
 rand = "0.10"
 rsa = "0.10"
 serde = { version = "1.0", features = ["derive"] }
@@ -79,12 +79,12 @@ debug = "line-tables-only"
 opt-level = 3
 debug = "line-tables-only"
 
-# The pgp crate from our own fork, pinned by commit: release 0.23.0 plus two
-# small fixes (branch v6-private-s2k-0.23.0). One lets a v6 secret key carry a
+# The pgp crate from our own fork, pinned by commit: release 0.23.1 plus two
+# small fixes (branch v6-private-s2k-0.23.1). One lets a v6 secret key carry a
 # private S2K, the stub GpgFrontend stores for a primary whose secret it does
 # not hold. The other checks an unprotected key's checksum over the octets as
 # read, so a GnuPG key whose MPI keeps a leading zero loads (rpgp issue 901).
 # Carry both along when moving to a newer upstream, and switch back to plain
 # crates.io once a release includes them.
 [patch.crates-io]
-pgp = { git = "https://github.com/saturneric/rpgp", rev = "37138ac679ae6815c3d8e83d4e2d3353c0800c41" }
+pgp = { git = "https://github.com/saturneric/rpgp", rev = "f8b2f0e5e47ce2e7d5bcaa869601aae3f93490aa" }

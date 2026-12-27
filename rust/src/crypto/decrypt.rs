@@ -386,10 +386,12 @@ fn skesk_session_key(
 /// Every distinct secret key the host holds for any recipient is tried, in
 /// recipient order: a key that is locked with an unavailable passphrase, or
 /// whose packet does not open, must not hide another key that works. A
-/// cancelled prompt aborts at once.
+/// cancelled prompt aborts at once. `payload` is the payload's cipher where
+/// the message names it (see [`seipd_v2_cipher`]).
 fn pkesk_session_key(
     channel: i32,
     esks: &[Esk],
+    payload: Option<SymmetricKeyAlgorithm>,
     recipients: &[RecipientResultInternal],
     fetch_seckey_cb: Option<GfrSecretKeyFetchCb>,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
@@ -427,7 +429,14 @@ fn pkesk_session_key(
                 // A failure that sets no detail of its own must not take an
                 // earlier key's.
                 crate::err::clear_last_error();
-                match pkesk_session_key_with(channel, esks, &skey, &rec.key_id, fetch_pwd_cb) {
+                match pkesk_session_key_with(
+                    channel,
+                    esks,
+                    payload,
+                    &skey,
+                    &rec.key_id,
+                    fetch_pwd_cb,
+                ) {
                     Ok(session_key) => {
                         let accepted = crate::crypto::encrypt::accepted_ciphers(
                             &pgp::composed::SignedPublicKey::from(skey.clone()),
@@ -479,6 +488,7 @@ fn more_telling_failure(kept: GfrStatus, next: GfrStatus) -> bool {
 fn pkesk_session_key_with(
     channel: i32,
     esks: &[Esk],
+    payload: Option<SymmetricKeyAlgorithm>,
     skey: &SignedSecretKey,
     matched_recipient_id: &str,
     fetch_pwd_cb: Option<GfrPasswordFetchCb>,
@@ -592,7 +602,7 @@ fn pkesk_session_key_with(
         }
         for key in candidates {
             match key.decrypt(&pwd, values, typ) {
-                Ok(Ok(session_key)) => match v3_session_key_problem(pkesk, &session_key) {
+                Ok(Ok(session_key)) => match session_key_problem(pkesk, &session_key, payload) {
                     None => return Ok(session_key),
                     Some(problem) => refused = Some(problem),
                 },
@@ -634,7 +644,11 @@ fn pkesk_session_key_with(
     }
 }
 
-/// Why the session key a v3 PKESK yielded must not be used, if it must not.
+/// Why the session key a PKESK yielded must not be used, if it must not.
+///
+/// A v6 PKESK names no cipher: its session key must fit `payload`, the cipher
+/// the v2 SEIPD names. RSA decryption with a key the packet is not for yields
+/// random data instead of an error, which a hidden recipient's packet can meet.
 ///
 /// The cipher octet of a v3 PKESK is outside the key wrap for X25519, X448
 /// and ML-KEM, so it is the sender's (or an attacker's) unauthenticated
@@ -643,13 +657,27 @@ fn pkesk_session_key_with(
 /// check if the length of the unwrapped symmetric key matches the symmetric
 /// algorithm ID and abort if this is not the case" (RFC 9980 §4.3.1), which
 /// holds for every v3 PKESK: ciphers such as Blowfish accept other lengths.
-fn v3_session_key_problem(
+fn session_key_problem(
     pkesk: &pgp::packet::PublicKeyEncryptedSessionKey,
     session_key: &PlainSessionKey,
+    payload: Option<SymmetricKeyAlgorithm>,
 ) -> Option<String> {
     use pgp::crypto::public_key::PublicKeyAlgorithm;
-    let PlainSessionKey::V3_4 { sym_alg, key } = session_key else {
-        return None;
+    let wrong_length = |key: &[u8], sym_alg: SymmetricKeyAlgorithm| {
+        (key.len() != sym_alg.key_size()).then(|| {
+            format!(
+                "the session key is {} bytes, but {sym_alg:?} takes {}",
+                key.len(),
+                sym_alg.key_size()
+            )
+        })
+    };
+    let (sym_alg, key) = match session_key {
+        PlainSessionKey::V3_4 { sym_alg, key } => (sym_alg, key),
+        PlainSessionKey::V6 { key } => {
+            return payload.and_then(|sym_alg| wrong_length(key.as_ref(), sym_alg));
+        }
+        _ => return None,
     };
     let aes_only = matches!(
         pkesk.algorithm(),
@@ -669,14 +697,7 @@ fn v3_session_key_problem(
             "the session-key packet names {sym_alg:?}, but for this key type it must name AES"
         ));
     }
-    if key.len() != sym_alg.key_size() {
-        return Some(format!(
-            "the session key is {} bytes, but {sym_alg:?} takes {}",
-            key.len(),
-            sym_alg.key_size()
-        ));
-    }
-    None
+    wrong_length(key.as_ref(), *sym_alg)
 }
 
 /// The ciphers and ciphersuites a key accepts (see `accepted_ciphers`).
@@ -684,6 +705,28 @@ type AcceptedCiphers = (
     Vec<SymmetricKeyAlgorithm>,
     Vec<(SymmetricKeyAlgorithm, pgp::crypto::aead::AeadAlgorithm)>,
 );
+
+/// The cipher and AEAD mode a v2 SEIPD names for its payload. A v1 SEIPD
+/// names its cipher only in the session key.
+fn seipd_v2_cipher(
+    parsed: &Message,
+) -> Option<(SymmetricKeyAlgorithm, pgp::crypto::aead::AeadAlgorithm)> {
+    use pgp::composed::Edata;
+    use pgp::packet::{ProtectedDataConfig, SymEncryptedProtectedDataConfig};
+    let Message::Encrypted {
+        edata: Edata::SymEncryptedProtectedData { reader },
+        ..
+    } = parsed
+    else {
+        return None;
+    };
+    match reader.config() {
+        ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V2 {
+            sym_alg, aead, ..
+        }) => Some((*sym_alg, *aead)),
+        _ => None,
+    }
+}
 
 /// The cipher protecting `parsed`'s payload and, for a v2 SEIPD, its AEAD
 /// mode. A v1 SEIPD names its cipher only in the session key.
@@ -696,6 +739,9 @@ fn payload_cipher(
 )> {
     use pgp::composed::Edata;
     use pgp::packet::{ProtectedDataConfig, SymEncryptedProtectedDataConfig};
+    if let Some((sym_alg, aead)) = seipd_v2_cipher(parsed) {
+        return Some((sym_alg, Some(aead)));
+    }
     let Message::Encrypted {
         edata: Edata::SymEncryptedProtectedData { reader },
         ..
@@ -704,12 +750,6 @@ fn payload_cipher(
         return None;
     };
     match (reader.config(), session_key) {
-        (
-            ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V2 {
-                sym_alg, aead, ..
-            }),
-            _,
-        ) => Some((*sym_alg, Some(*aead))),
         (
             ProtectedDataConfig::Seipd(SymEncryptedProtectedDataConfig::V1),
             PlainSessionKey::V3_4 { sym_alg, .. },
@@ -1013,6 +1053,8 @@ where
         _ => &[],
     };
 
+    let payload = seipd_v2_cipher(&parsed_message).map(|(sym_alg, _)| sym_alg);
+
     let mut session_key = None;
     let mut accepted_ciphers = None;
     let mut key_failure = None;
@@ -1021,6 +1063,7 @@ where
         match pkesk_session_key(
             channel,
             esks,
+            payload,
             &recipients,
             fetch_seckey_cb,
             fetch_pwd_cb,
@@ -3322,6 +3365,70 @@ mod decrypt_tests {
         msg.extend(Packet::from(seipd).to_bytes().unwrap());
         assert_eq!(
             decrypt_with_key(&msg, &key.secret_armored, None).err(),
+            Some(GfrStatus::ErrorInvalidData)
+        );
+        assert!(
+            crate::err::last_error().contains("takes 16"),
+            "{}",
+            crate::err::last_error()
+        );
+    }
+
+    #[test]
+    fn a_v6_session_key_that_does_not_fit_the_payload_is_skipped() {
+        // A hidden recipient's packet is tried with every key, and RSA
+        // decryption with the wrong one yields random data that can pass the
+        // checksum. A session key of another length than the v2 SEIPD's
+        // cipher takes must not hide the packet that does open the message.
+        use pgp::composed::{Deserializable, RawSessionKey, SignedPublicKey};
+        use pgp::crypto::aead::{AeadAlgorithm, ChunkSize};
+        use pgp::packet::{Packet, PublicKeyEncryptedSessionKey, SymEncryptedProtectedData};
+        use pgp::ser::Serialize;
+        use pgp::types::KeyDetails;
+        let key = &keys::V6_SIGN;
+        let cert = SignedPublicKey::from_string(&key.public_armored).unwrap().0;
+        let subkey = cert
+            .public_subkeys
+            .iter()
+            .find(|s| s.key.algorithm() == pgp::crypto::public_key::PublicKeyAlgorithm::X25519)
+            .expect("precondition: an X25519 subkey");
+        let alg = SymmetricKeyAlgorithm::AES128;
+        let session_key = alg.new_session_key(&mut rand::rng());
+        let stray = RawSessionKey::from(vec![7u8; 24]);
+        let seipd = SymEncryptedProtectedData::encrypt_seipdv2(
+            &mut rand::rng(),
+            alg,
+            AeadAlgorithm::Ocb,
+            ChunkSize::default(),
+            session_key.as_ref(),
+            &packets::literal(b'b', b"", 0, b"for the hidden"),
+        )
+        .unwrap();
+        let seipd = Packet::from(seipd).to_bytes().unwrap();
+        let sealed = |session_keys: &[&RawSessionKey]| {
+            let mut msg = Vec::new();
+            for session_key in session_keys {
+                let pkesk = PublicKeyEncryptedSessionKey::from_session_key_v6(
+                    &mut rand::rng(),
+                    session_key,
+                    subkey,
+                    true,
+                )
+                .expect("rPGP builds it");
+                msg.extend(Packet::from(pkesk).to_bytes().unwrap());
+            }
+            msg.extend_from_slice(&seipd);
+            msg
+        };
+
+        assert_eq!(
+            decrypt_with_key(&sealed(&[&stray, &session_key]), &key.secret_armored, None)
+                .expect("the second packet opens the message")
+                .data,
+            b"for the hidden"
+        );
+        assert_eq!(
+            decrypt_with_key(&sealed(&[&stray]), &key.secret_armored, None).err(),
             Some(GfrStatus::ErrorInvalidData)
         );
         assert!(
