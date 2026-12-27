@@ -46,6 +46,7 @@
 #include "ui/dialog/settings/SettingsRpgp.h"
 #include "ui/function/KeyDatabaseRefresh.h"
 #include "ui/function/ProfileController.h"
+#include "ui/function/SmartCards.h"
 #include "ui/lua/LuaMounts.h"
 #include "ui/main_window/MainWindow.h"
 
@@ -657,6 +658,13 @@ void SettingsDialog::SlotAccept() {
   }
 
   emit SignalAppearanceChanged();
+
+  // Before the key databases are opened again, which starts agents too. A
+  // restart does it by itself.
+  if (key_dbs_tab_->ApplySmartCardChoice() &&
+      restart_mode_ < kDeepRestartCode) {
+    ApplySmartCardEngineChange(isVisible() ? this : parentWidget());
+  }
 
   // After every page has written, so the Runtime is built from all of it. A
   // deep restart pending anyway rebuilds everything, so it is not done twice

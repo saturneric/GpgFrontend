@@ -33,6 +33,7 @@
 #include "core/function/SettingCatalog.h"
 #include "core/function/gpg/GnuPGHome.h"
 #include "core/function/openpgp/ChannelHandle.h"
+#include "core/function/openpgp/SmartCardEngine.h"
 #include "core/model/SettingsObject.h"
 #include "core/struct/settings_object/KeyDatabaseListSO.h"
 #include "core/thread/Task.h"
@@ -45,6 +46,7 @@
 #include "ui/dialog/WaitingDialog.h"
 #include "ui/function/KeyDatabaseDisplayNames.h"
 #include "ui/function/KeyDatabaseRefresh.h"
+#include "ui/function/SmartCards.h"
 #include "ui/function/UIStyle.h"
 
 //
@@ -356,6 +358,22 @@ KeyDatabasesTab::KeyDatabasesTab(QWidget* parent)
     button->setAccessibleName(tr("Use the selected key database as default"));
   }
 
+  // A card answers one program at a time, so it is one engine or the other.
+  ui_->smartCardEngineLabel->setText(tr("Smart cards are used by:"));
+  ui_->smartCardEngineLabel->setBuddy(ui_->smartCardEngineComboBox);
+  ui_->smartCardEngineComboBox->addItem(
+      tr("GnuPG"), static_cast<int>(OpenPGPEngine::kGNUPG));
+  ui_->smartCardEngineComboBox->addItem(tr("rPGP engine"),
+                                        static_cast<int>(OpenPGPEngine::kRPGP));
+  const auto card_help =
+      tr("One engine at a time can use smart cards. While it is the rPGP "
+         "engine, GpgFrontend's GnuPG agents cannot use them, not even for "
+         "SSH.");
+  ui_->smartCardEngineComboBox->setToolTip(card_help);
+  ui_->smartCardEngineComboBox->setAccessibleDescription(card_help);
+  ui_->smartCardEngineRow->setVisible(CanChooseSmartCardEngine() &&
+                                      AreSmartCardsOffered());
+
   ui_->smartCardNoticeLabel->setText(
       tr("Smart cards stay with the previous default database until "
          "GpgFrontend restarts. To move them sooner, apply this change, then "
@@ -405,6 +423,11 @@ KeyDatabasesTab::KeyDatabasesTab(QWidget* parent)
             // Takes effect when the key databases are opened again, which
             // applying does without a restart.
             emit SignalRuntimeApplyNeeded();
+          });
+
+  connect(ui_->smartCardEngineComboBox, &QComboBox::currentIndexChanged, this,
+          [this]() {
+            if (!loading_) refresh_role_controls();
           });
 
   connect(ui_->builtInCopyPathButton, &QToolButton::clicked, this, [this]() {
@@ -488,10 +511,27 @@ void KeyDatabasesTab::SetSettings() {
   ui_->builtInEngineComboBox->setCurrentIndex(std::max(0, engine_index));
   model_.engine = ui_->builtInEngineComboBox->currentData().toString();
   loaded_engine_ = model_.engine;
+  ui_->smartCardEngineComboBox->setCurrentIndex(
+      std::max(0, ui_->smartCardEngineComboBox->findData(
+                      static_cast<int>(SmartCardEngine()))));
   refresh_default_key_database_ui();
   loading_ = false;
 
   slot_refresh_key_database_table();
+}
+
+auto KeyDatabasesTab::selected_smart_card_engine() const -> OpenPGPEngine {
+  return static_cast<OpenPGPEngine>(
+      ui_->smartCardEngineComboBox->currentData().toInt());
+}
+
+auto KeyDatabasesTab::ApplySmartCardChoice() -> bool {
+  if (!CanChooseSmartCardEngine() ||
+      selected_smart_card_engine() == SmartCardEngine()) {
+    return false;
+  }
+  SetSmartCardEngine(selected_smart_card_engine());
+  return true;
 }
 
 auto KeyDatabasesTab::ApplySettings() -> bool {
@@ -909,7 +949,8 @@ void KeyDatabasesTab::refresh_role_controls() {
   const bool notice = GetGSS().IsEngineSupported(OpenPGPEngine::kGNUPG) &&
                       !running.database_id.isEmpty() &&
                       running.database_id != effective &&
-                      is_gnupg(running.backend_type) && new_default_gnupg;
+                      is_gnupg(running.backend_type) && new_default_gnupg &&
+                      selected_smart_card_engine() == OpenPGPEngine::kGNUPG;
   ui_->smartCardNoticeLabel->setVisible(notice);
 }
 

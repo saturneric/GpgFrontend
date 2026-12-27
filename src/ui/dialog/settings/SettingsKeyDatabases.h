@@ -85,6 +85,14 @@ class KeyDatabasesTab : public QWidget {
   auto ApplySettings() -> bool;
 
   /**
+   * @brief Save which engine uses smart cards.
+   *
+   * @return whether it is another one now, so it has to be put into effect
+   * (ApplySmartCardEngineChange())
+   */
+  auto ApplySmartCardChoice() -> bool;
+
+  /**
    * @brief The managed database folders a rename has to move, handed over to
    * be carried out when the change is applied.
    */
@@ -127,6 +135,9 @@ class KeyDatabasesTab : public QWidget {
   auto eventFilter(QObject* watched, QEvent* event) -> bool override;
 
  private:
+  /// The engine picked for smart cards, saved or not.
+  [[nodiscard]] auto selected_smart_card_engine() const -> OpenPGPEngine;
+
   QSharedPointer<Ui_KeyDatabasesSettings> ui_;  ///<
   QMenu* popup_menu_{};
   QMenu* recycle_bin_menu_{};  ///< the Recycle Bin's own, for its folders
