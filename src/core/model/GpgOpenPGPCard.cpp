@@ -32,6 +32,23 @@
 
 namespace GpgFrontend {
 
+namespace {
+
+/// The bytes of a status line's value: scdaemon writes a space as `+`, and
+/// what else would end or split the line as `%XX`.
+auto Unescaped(const QString& value) -> QByteArray {
+  return QByteArray::fromPercentEncoding(value.toUtf8().replace('+', ' '));
+}
+
+/// The same as text to show: a card holds whatever was written to it.
+auto Text(const QString& value) -> QString {
+  auto text = QString::fromUtf8(Unescaped(value));
+  text.removeIf([](QChar c) { return c.category() == QChar::Other_Control; });
+  return text;
+}
+
+}  // namespace
+
 void GpgFrontend::GpgOpenPGPCard::parse_card_info(const QString& name,
                                                   const QString& value) {
   if (name == "APPVERSION") {
@@ -41,17 +58,15 @@ void GpgFrontend::GpgOpenPGPCard::parse_card_info(const QString& name,
   } else if (name == "CARDVERSION") {
     card_version = ParseHexEncodedVersionTuple(value);
   } else if (name == "DISP-NAME") {
-    auto list = value.split(u"<<"_s, Qt::SkipEmptyParts);
+    auto list = Text(value).split(u"<<"_s, Qt::SkipEmptyParts);
     std::reverse(list.begin(), list.end());
     card_holder =
         list.join(QLatin1Char(' ')).replace(QLatin1Char('<'), QLatin1Char(' '));
   } else if (name == "KEYPAIRINFO" || name == "KEY-FPR" || name == "KEY-TIME") {
     parse_card_key_info(name, value);
   } else if (name == "MANUFACTURER") {
-    const auto values = value.split(QLatin1Char(' '));
-    if (values.size() < 2) return;
-    manufacturer_id = values.front().toInt();
-    manufacturer = values.back();
+    manufacturer_id = value.section(QLatin1Char(' '), 0, 0).toInt();
+    manufacturer = Text(value.section(QLatin1Char(' '), 1));
   } else if (name == "DISP-SEX") {
     holder_sex = value == "1"   ? GpgCardHolderSex::kMale
                  : value == "2" ? GpgCardHolderSex::kFemale
@@ -67,10 +82,10 @@ void GpgFrontend::GpgOpenPGPCard::parse_card_info(const QString& name,
   } else if (name.startsWith("UIF-")) {
     parse_uif(name, value);
   } else {
-    additional_card_infos.insert(name, value);
+    additional_card_infos.insert(name, Text(value));
   }
 
-  reader = QString(additional_card_infos.value("READER")).replace("+", " ");
+  reader = additional_card_infos.value("READER");
   serial_number = additional_card_infos.value("SERIALNO");
   app_type = additional_card_infos.value("APPTYPE");
   display_language = additional_card_infos.value("DISP-LANG");
@@ -132,7 +147,7 @@ void GpgOpenPGPCard::parse_ext_capability(const QString& value) {
 }
 
 void GpgOpenPGPCard::parse_kdf_status(const QString& value) {
-  auto decoded = QByteArray::fromPercentEncoding(value.toUtf8());
+  const auto decoded = Unescaped(value);
 
   if (decoded.size() < 23) {
     kdf_do_enabled = 0;
@@ -149,10 +164,11 @@ void GpgOpenPGPCard::parse_kdf_status(const QString& value) {
 }
 
 void GpgOpenPGPCard::parse_uif(const QString& name, const QString& value) {
-  auto decoded = QByteArray::fromPercentEncoding(value.toUtf8());
-  bool enabled = !decoded.isEmpty() && static_cast<quint8>(decoded[0]) != 0xFF;
-
-  uif.Set(name.back().digitValue(), enabled);
+  // The first byte is the card's policy, 0 for off. scdaemon says 0xFF for a
+  // card without one.
+  const auto decoded = Unescaped(value);
+  const auto policy = decoded.isEmpty() ? 0 : static_cast<quint8>(decoded[0]);
+  uif.Set(name.back().digitValue(), policy != 0x00 && policy != 0xFF);
 }
 
 auto GpgOpenPGPCard::UIFStatus::Of(int slot) const -> bool {
@@ -210,7 +226,8 @@ void GpgOpenPGPCard::parse_card_key_info(const QString& name,
 
     int no = key_type_tokens[1].toInt();
     card_keys_info[no].key_type = key_type_tokens[0];
-    card_keys_info[no].grip = tokens[0].toUpper();
+    // `X` is one that is not known.
+    if (tokens[0] != "X") card_keys_info[no].grip = tokens[0].toUpper();
 
     if (tokens.size() >= 3) {
       card_keys_info[no].usage = tokens[2].toUpper();

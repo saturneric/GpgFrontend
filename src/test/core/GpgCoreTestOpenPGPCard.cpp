@@ -140,14 +140,35 @@ TEST_F(GFCoreTest, OpenPGPCardParsesCardKeyInfo) {
 
 TEST_F(GFCoreTest, OpenPGPCardParsesUifFlags) {
   auto status = SampleCardStatus();
-  // 0xFF means "not supported / off", anything else enables the flag
-  status << "UIF-1 %01%20" << "UIF-2 %FF%20" << "UIF-3 %FF%20";
+  // 0x00 is off, and 0xFF one the card does not have
+  status << "UIF-1 %01%20" << "UIF-2 %FF%20" << "UIF-3 %00%20";
 
   const GpgOpenPGPCard card(status);
 
   EXPECT_TRUE(card.uif.sign);
   EXPECT_FALSE(card.uif.encrypt);
   EXPECT_FALSE(card.uif.auth);
+}
+
+// Text arrives escaped, as anybody can write to a card what they like.
+TEST_F(GFCoreTest, OpenPGPCardUndoesTheEscapingOfText) {
+  const GpgOpenPGPCard card(QStringList{
+      u"SERIALNO D276"_s, u"DISP-NAME van+der+Berg<<Zo%C3%AB"_s,
+      u"MANUFACTURER 65534 test card"_s,
+      u"PUBKEY-URL https://example.test/a%2Bb%25?x=1+2"_s,
+      u"LOGIN-DATA one%0Atwo%07"_s, u"KEYPAIRINFO X OPENPGP.1 sc - rsa2048"_s});
+
+  EXPECT_EQ(card.card_holder, u"Zo\u00EB van der Berg"_s);
+  EXPECT_EQ(card.manufacturer_id, 65534);
+  EXPECT_EQ(card.manufacturer, u"test card"_s);
+  EXPECT_EQ(card.additional_card_infos.value(u"PUBKEY-URL"_s),
+            u"https://example.test/a+b%?x=1 2"_s);
+  const auto login = card.additional_card_infos.value(u"LOGIN-DATA"_s);
+  EXPECT_TRUE(std::none_of(login.begin(), login.end(), [](QChar c) {
+    return c.category() == QChar::Other_Control;
+  }));
+  // Not a keygrip, but the word for a missing one.
+  EXPECT_TRUE(card.card_keys_info.value(1).grip.isEmpty());
 }
 
 TEST_F(GFCoreTest, OpenPGPCardUifFlagsAreKeptBySlot) {
