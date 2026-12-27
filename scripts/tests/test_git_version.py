@@ -11,10 +11,8 @@ Run: python3 -m unittest discover -s scripts/tests
 """
 
 import json
-import os
 import shutil
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,40 +21,18 @@ SCRIPT = ROOT / "cmake" / "GitVersion.cmake"
 
 import _paths  # noqa: E402,F401
 from gfrelease.domain import semver  # noqa: E402
+from trustutil import RepoCase, git_env  # noqa: E402
 
 CMAKE = shutil.which("cmake")
 GIT = shutil.which("git")
 
 
-def clean_env(**extra):
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith("GITHUB_") and k != "CI"}
-    env.update({
-        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
-        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org",
-        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-    })
-    env.update(extra)
-    return env
-
-
 @unittest.skipUnless(CMAKE and GIT, "needs cmake and git")
-class GitVersionTest(unittest.TestCase):
+class GitVersionTest(RepoCase):
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfver-"))
-        self.repo = self.tmp / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
+        super().setUp()
         self.n = 0
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def git(self, *args):
-        return subprocess.run([GIT, *args], cwd=self.repo, env=clean_env(),
-                              check=True, capture_output=True,
-                              text=True).stdout.strip()
 
     def commit(self, count=1):
         for _ in range(count):
@@ -68,7 +44,7 @@ class GitVersionTest(unittest.TestCase):
     def derive(self, src=None, env=None, defines=()):
         cmd = [CMAKE, f"-DGF_SOURCE_DIR={src or self.repo}", *defines,
                "-P", str(SCRIPT)]
-        out = subprocess.run(cmd, env=clean_env(**(env or {})),
+        out = subprocess.run(cmd, env=git_env(**(env or {})),
                              capture_output=True, text=True)
         if out.returncode != 0:
             raise AssertionError(out.stderr)
@@ -278,7 +254,7 @@ class GitVersionTest(unittest.TestCase):
         self.commit()
         out = subprocess.run(
             [CMAKE, f"-DGF_SOURCE_DIR={self.repo}", "-P", str(SCRIPT)],
-            env=clean_env(CI="true"), capture_output=True, text=True)
+            env=git_env(CI="true"), capture_output=True, text=True)
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("fetch-depth", out.stderr)
 
@@ -297,7 +273,7 @@ class GitVersionTest(unittest.TestCase):
         export = self.tmp / "export"
         export.mkdir()
         archive = subprocess.run([GIT, "archive", "HEAD"], cwd=self.repo,
-                                 env=clean_env(), check=True,
+                                 env=git_env(), check=True,
                                  capture_output=True).stdout
         subprocess.run(["tar", "x", "-C", str(export)], input=archive,
                        check=True)
@@ -322,7 +298,7 @@ class GitVersionTest(unittest.TestCase):
         self.commit(3)  # the mirror has moved on; the commit asked about has not
         bare = self.tmp / "mirror.git"
         subprocess.run([GIT, "clone", "-q", "--mirror", str(self.repo), str(bare)],
-                       env=clean_env(), check=True)
+                       env=git_env(), check=True)
         v = self.derive(src=bare, defines=[f"-DGPGFRONTEND_VERSION_REV={old}",
                                           "-DGPGFRONTEND_VERSION_REF=main"])
         self.assertEqual(v["version"], f"2.3.0-alpha.2+g{old[:12]}")
@@ -353,7 +329,7 @@ class GitVersionTest(unittest.TestCase):
         out = subprocess.run(
             [CMAKE, f"-DGF_SOURCE_DIR={src or self.repo}", *defines,
              "-P", str(script)],
-            env=clean_env(), capture_output=True, text=True)
+            env=git_env(), capture_output=True, text=True)
         if out.returncode != 0:
             raise AssertionError(out.stderr)
         return [Path(line).resolve() for line in out.stdout.splitlines()]

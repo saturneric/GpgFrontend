@@ -110,30 +110,33 @@ class NotesNotUploaded(ReleaseError):
     and do not verify, which refuse the release."""
 
 
-def _verified_notes(builds: Store, ring: openpgp.Keyring, notes_path: str,
-                    digest: str, work: Path) -> None:
-    """The notes at @p notes_path are exactly @p digest and carry a pinned
+def verified_notes(store: Store, ring: openpgp.Keyring, notes_path: str,
+                   digest: str, work: Path) -> tuple[Path, Path]:
+    """The notes at @p notes_path of @p store and their signature, fetched
+    into @p work, once they are exactly @p digest and carry a pinned
     maintainer's signature."""
-    if not builds.exists(notes_path) or not builds.exists(notes_path + SIG):
+    if not store.exists(notes_path) or not store.exists(notes_path + SIG):
         raise NotesNotUploaded(f"{notes_path}: not signed and uploaded")
     work.mkdir(parents=True, exist_ok=True)
-    notes, sig = work / "notes.md", work / "notes.md.sig"
-    notes.write_bytes(builds.read(notes_path))
-    sig.write_bytes(builds.read(notes_path + SIG))
-    if sha256_bytes(notes.read_bytes()) != digest:
+    notes, sig = work / "notes.md", work / ("notes.md" + SIG)
+    notes.write_bytes(store.read(notes_path))
+    sig.write_bytes(store.read(notes_path + SIG))
+    if sha256_file(notes) != digest:
         raise ReleaseError(f"{notes_path}: not the reviewed notes")
     ring.verify(notes, sig)
+    return notes, sig
 
 
 def admit_nightly(product: Product, builds: Store, path: str, raw: bytes,
                   tmp: Path, *, git_dir: Path | None, cosign: str) -> dict:
     """A promoted build (main's, a nightly; a release branch's, a beta; a
-    release candidate tag's, a prerelease) is listed only if its descriptor is this product's, says what it is
-    consistently, and what promotion checked holds again: the Sigstore
-    bundle under build/ names this product's workflow at the descriptor's
-    ref and commit, that manifest states exactly the descriptor's hashes,
-    and git calls that commit this version. The builds store is a bucket:
-    nothing in it is the host's word until it is checked."""
+    release candidate tag's, a prerelease) is listed only if its descriptor
+    is this product's, says what it is consistently, and what promotion
+    checked holds again: the Sigstore bundle under build/ names this
+    product's workflow at the descriptor's ref and commit, that manifest
+    states exactly the descriptor's hashes, and git calls that commit this
+    version. The builds store is a bucket: nothing in it is the host's word
+    until it is checked."""
     d = load_json(raw, path)
     descriptor.check_shape(d, path)
     prefix = path.rsplit("/", 1)[0]
@@ -252,17 +255,82 @@ def _check_signature_times(signatures: dict, stale: dict | None,
     none older than the one admitted before for that file (the build a
     hotfix replaced, offered again, is a replay). A newer one is a hotfix,
     and is admitted."""
+    iso_of = index_model.iso_of
     before = (stale or {}).get("signatures") or {}
     for name, sig in signatures.items():
-        if sig["created"] < tagged_at:
-            raise ReleaseError(
-                f"{name}: signed at {index_model.iso_of(sig['created'])}, before its tag "
-                f"{tag} ({index_model.iso_of(tagged_at)})")
-        if name in before and sig["created"] < before[name]["created"]:
-            raise ReleaseError(
-                f"{name}: signed at {index_model.iso_of(sig['created'])}, older than the "
-                f"signature admitted before ({index_model.iso_of(before[name]['created'])}"
-                "): a replay is never admitted")
+        created = sig["created"]
+        if created < tagged_at:
+            raise ReleaseError(f"{name}: signed at {iso_of(created)}, before "
+                               f"its tag {tag} ({iso_of(tagged_at)})")
+        if name in before and created < before[name]["created"]:
+            admitted = iso_of(before[name]["created"])
+            raise ReleaseError(f"{name}: signed at {iso_of(created)}, older "
+                               "than the signature admitted before "
+                               f"({admitted}): a replay is never admitted")
+
+
+def _choose_notes(product: Product, builds: Store, version: str, *,
+                  git_dir: Path, work: Path, record: dict | None,
+                  stale: dict | None, required: bool
+                  ) -> tuple[dict | None, str | None]:
+    """The notes to list a release with (index_model.notes_fields, or None),
+    and, when it keeps the ones admitted before because main's were
+    refused, why.
+
+    Main's notes (or the tag's) are listed once their maintainer signature
+    verifies. Until then the ones admitted before stay: those of @p record,
+    or those of @p stale, admitted under other trust, if they verify again.
+    With neither, notes that do not verify refuse the release, and so does
+    having none when they are @p required.
+
+    A store that cannot be read says nothing about the notes: the release
+    keeps its entry for this round (build), and is checked again on the
+    next."""
+    tag = refs.release_tag(version)
+
+    def check(notes: dict, retired: bool = False) -> None:
+        with openpgp.Keyring.of(product, retired) as ring:
+            verified_notes(builds, ring, notes["notes"],
+                           notes["notes_sha256"], work)
+
+    admitted = (record or {}).get("notes")
+    if record is None and stale is not None and stale.get("notes"):
+        try:
+            check(stale["notes"], retired=True)
+            admitted = stale["notes"]
+        except StoreUnavailable:
+            raise
+        except ReleaseError:
+            pass
+
+    chosen, kept = admitted, None
+    source = release_notes(git_dir, version)
+    wanted = admitted if source is None else \
+        index_model.notes_fields(version, source)
+    if wanted != admitted:
+        try:
+            check(wanted)
+            chosen = wanted
+        except StoreUnavailable:
+            raise
+        except NotesNotUploaded as e:
+            missing = ("not signed and uploaded yet (gfrelease stable "
+                       f"{version} --notes-only)")
+            if required and admitted is None:
+                raise ReleaseError(f"{tag}: the notes main has for it are "
+                                   f"{missing}: {e}") from e
+            listed = "with its admitted" if admitted else "without"
+            report.warn(f"{version}: listed {listed} notes; main's are "
+                        f"{missing}")
+        except ReleaseError as e:
+            if admitted is None:
+                raise
+            # A keyring edited on main, or notes swapped in the bucket:
+            # never a reason to take an admitted release off the channel.
+            kept = f"{tag}: listed with its admitted notes; main's: {e}"
+    if required and chosen is None:
+        raise ReleaseError(f"{tag}: no release notes to publish with it")
+    return chosen, kept
 
 
 def _append_history(path: Path, line: dict) -> None:
@@ -286,14 +354,10 @@ def _admit_release(product: Product, builds: Store, path: str, raw: bytes,
     vouch for this descriptor under the same trust inputs. Retired
     maintainer keys and certificates count only when a release admitted
     before is checked again (it has a record, or the published index
-    @p listed it), never for a new one. A release keeps
-    the kind it was first admitted as. The notes are main's (or the tag's):
-    new ones are listed once their maintainer signature verifies; until they
-    are uploaded the ones admitted before stay (after a trust change, once
-    they verify again). Notes that are uploaded but do not verify refuse a
-    release that has no admitted notes yet; one that has keeps them, and is
-    listed with them (KeptListed). A release without admitted notes is
-    refused when @p notes_required.
+    @p listed it), never for a new one. A release keeps the kind it was
+    first admitted as. Which notes it is listed with, _choose_notes says;
+    one that keeps its admitted notes though main's were refused is listed
+    and named all the same (KeptListed).
 
     Then its commit marker is written (the application asks it whether a
     build is official), and the record last. Every change of its signatures
@@ -324,72 +388,27 @@ def _admit_release(product: Product, builds: Store, path: str, raw: bytes,
     else:
         signatures = record["signatures"]
 
-    previous_notes = record.get("notes") if record else None
-    if record is None and stale is not None and stale.get("notes"):
-        # Admitted under other trust: kept only once they verify again.
-        try:
-            with openpgp.Keyring.of(product, retired=True) as ring:
-                _verified_notes(builds, ring, stale["notes"]["notes"],
-                                stale["notes"]["notes_sha256"],
-                                tmp / version / "stale-notes")
-            previous_notes = stale["notes"]
-        except StoreUnavailable:
-            # Not an answer about the notes: the release keeps its entry
-            # for this round (build), and is checked again on the next.
-            raise
-        except ReleaseError:
-            previous_notes = None
-    notes = release_notes(git_dir, version)
-    wanted = index_model.notes_fields(version, notes) if notes is not None else None
-    chosen = previous_notes
-    kept = None
-    if wanted is not None and wanted != previous_notes:
-        try:
-            with openpgp.Keyring.of(product) as ring:
-                _verified_notes(builds, ring, wanted["notes"],
-                                wanted["notes_sha256"], tmp / version / "notes")
-            chosen = wanted
-        except StoreUnavailable:
-            raise
-        except NotesNotUploaded as e:
-            if notes_required and previous_notes is None:
-                raise ReleaseError(
-                    f"{tag}: the notes main has for it are not signed and "
-                    f"uploaded yet (gfrelease stable {version} --notes-only): "
-                    f"{e}") from e
-            report.warn(f"{version}: listed "
-                    f"{'with its admitted notes' if previous_notes else 'without notes'}"
-                    f"; main's are not signed and uploaded yet (gfrelease "
-                    f"stable {version} --notes-only)")
-        except ReleaseError as e:
-            if previous_notes is None:
-                raise
-            # A keyring edited on main, or notes swapped in the bucket:
-            # never a reason to take an admitted release off the channel.
-            kept = f"{tag}: listed with its admitted notes; main's: {e}"
-    if notes_required and chosen is None:
-        raise ReleaseError(f"{tag}: no release notes to publish with it")
-
+    chosen, kept = _choose_notes(
+        product, builds, version, git_dir=git_dir,
+        work=tmp / version / "notes", record=record, stale=stale,
+        required=notes_required)
     entry = index_model.release_entry(path, base["sha256"], chosen,
                                       signatures)
     new_record = dict(base, schema=RECORD_SCHEMA, kind=kind, notes=chosen,
                       signatures=signatures)
-    if dry or new_record == record:
-        if kept:
-            raise KeptListed(kept, d, entry)
-        return d, entry
-    marker = layout.commit_marker(d["commit"])
-    if not builds.exists(marker):
-        builds.put_bytes(b"", marker)
-    previous = (stale or {}).get("signatures")
-    if signatures != previous:
-        # Before the record: a crash in between repeats a line, never
-        # loses one.
-        _append_history(state_dir / layout.admitted_history(version),
-                        {"at": iso(utcnow()), "descriptor": path,
-                         "descriptor_sha256": base["sha256"],
-                         "signatures": signatures, "previous": previous})
-    atomic_write(record_path, json.dumps(new_record, sort_keys=True))
+    if not dry and new_record != record:
+        marker = layout.commit_marker(d["commit"])
+        if not builds.exists(marker):
+            builds.put_bytes(b"", marker)
+        previous = (stale or {}).get("signatures")
+        if signatures != previous:
+            # Before the record: a crash in between repeats a line, never
+            # loses one.
+            _append_history(state_dir / layout.admitted_history(version),
+                            {"at": iso(utcnow()), "descriptor": path,
+                             "descriptor_sha256": base["sha256"],
+                             "signatures": signatures, "previous": previous})
+        atomic_write(record_path, json.dumps(new_record, sort_keys=True))
     if kept:
         raise KeptListed(kept, d, entry)
     return d, entry
@@ -829,8 +848,9 @@ def _sign_and_publish(product: Product, content: dict, update: Store, *,
     now = utcnow()
     trust = trust_files(product)
     if previous is not None and not force:
-        same = {k: v for k, v in previous.items() if k not in index_model.VOLATILE} == content
-        if same:
+        lasting = {k: v for k, v in previous.items()
+                   if k not in index_model.VOLATILE}
+        if lasting == content:
             return None
 
     state_dir.mkdir(parents=True, exist_ok=True)

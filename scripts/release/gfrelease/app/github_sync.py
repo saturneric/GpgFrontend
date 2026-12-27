@@ -24,7 +24,6 @@ published file with other bytes) does not hold up the others.
 
 from __future__ import annotations
 
-import contextlib
 import tempfile
 from pathlib import Path
 
@@ -57,16 +56,7 @@ def sync(product: Product, update, builds, github: GitHub, *,
             problems.note(version, ReleaseError("not a release the index "
                                                 "lists"))
     with tempfile.TemporaryDirectory(prefix="gfr-github-") as tmp, \
-            contextlib.ExitStack() as stack:
-        ring = None
-
-        def keyring():
-            nonlocal ring
-            if ring is None:
-                ring = stack.enter_context(
-                    openpgp.Keyring.of(product, retired=True))
-            return ring
-
+            openpgp.Keyring.of(product, retired=True) as ring:
         def fetch(rel: str, name: str) -> Path:
             return builds.fetch_to(check_relpath(rel),
                                    Path(tmp) / Path(name).name)
@@ -83,7 +73,9 @@ def sync(product: Product, update, builds, github: GitHub, *,
                 continue
             one = {"version": version, "steps": [], "state": None}
             try:
-                _one(product, index, version, github, builds, fetch, keyring, latest_tag, dry_run, one)
+                _sync_release(product, index, builds, github, one,
+                              fetch=fetch, ring=ring, latest_tag=latest_tag,
+                              dry_run=dry_run)
             except ReleaseError as e:
                 one["state"] = "refused"
                 problems.note(version, e)
@@ -95,14 +87,21 @@ def sync(product: Product, update, builds, github: GitHub, *,
     return report
 
 
-def _one(product, index, version, github, builds, fetch, keyring, latest_tag, dry_run, one) -> None:
+def _sync_release(product: Product, index: dict, builds, github: GitHub,
+                  one: dict, *, fetch, ring: openpgp.Keyring, latest_tag,
+                  dry_run: bool) -> None:
+    """The release @p one of the report names, made on GitHub what the
+    index says (with @p dry_run only planned). What was planned and what
+    became of it is written into @p one as it goes, so that a release
+    refused halfway still shows its steps."""
+    version = one["version"]
     entry = index["releases"][version]
     d = verify.check_release(product, builds, version, entry)
     if not gh.mirrored(d):
         one["state"] = "skipped"
         one["detail"] = f"{d['kind']}, not mirrored"
         return
-    notes = verify.checked_notes(entry, fetch, keyring)
+    notes = verify.checked_notes(entry, fetch, ring)
     if notes is None:
         raise ReleaseError("listed without release notes")
     small = {}
@@ -131,7 +130,7 @@ def _one(product, index, version, github, builds, fetch, keyring, latest_tag, dr
     if dry_run:
         one["state"] = "planned"
         return
-    _carry_out(want, have, steps, github, d, entry, fetch, keyring)
+    _carry_out(want, have, steps, github, d, entry, fetch, ring)
     one["state"] = "synced"
     one["url"] = github.page(want.tag)
 
@@ -143,7 +142,7 @@ def _said(step: gh.Step) -> str:
 
 def _carry_out(want: gh.Release, release: dict | None, steps: list,
                github: GitHub, d: dict, entry: dict, fetch,
-               keyring) -> None:
+               ring: openpgp.Keyring) -> None:
     latest = "true" if want.latest else "false"
     for step in steps:
         if step.kind == "create":
@@ -162,8 +161,7 @@ def _carry_out(want: gh.Release, release: dict | None, steps: list,
     for step in files:
         name = step.asset.name
         if name not in checked:
-            checked.update(_checked(name, by_name, d, entry, fetch,
-                                    keyring))
+            checked.update(_checked(name, by_name, d, entry, fetch, ring))
         if step.kind == "replace":
             github.delete_asset(present[name])
         github.upload(release, name, checked[name])
@@ -184,12 +182,11 @@ def _carry_out(want: gh.Release, release: dict | None, steps: list,
 
 
 def _checked(name: str, by_name: dict, d: dict, entry: dict, fetch,
-             keyring) -> dict[str, Path]:
+             ring: openpgp.Keyring) -> dict[str, Path]:
     """File @p name of the release and what goes with it, fetched and
     checked: an installer and its signature (verify.checked_artifact)."""
     base = name[:-len(SIG)] if name.endswith(SIG) else name
     if base in by_name:
-        local = verify.checked_artifact(d, by_name[base], entry, fetch,
-                                        keyring)
+        local = verify.checked_artifact(d, by_name[base], entry, fetch, ring)
         return {base: local, base + SIG: local.with_name(base + SIG)}
     raise ReleaseError(f"{name}: not a file of the release")

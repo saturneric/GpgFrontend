@@ -195,16 +195,22 @@ class Stage:
                                f"{layout.notes_source(self.version)}")
         return data, sha256_bytes(data)
 
-    def _sign_notes(self, data: bytes, digest: str, directory: str = "notes",
-                    key: str | None = None) -> Path:
-        """Notes written content-addressed under <work>/<directory>/ and
-        signed; returns the file."""
-        local = self.dir / directory / f"{digest}.md"
+    def _sign_notes(self, data: bytes, local: Path, key: str) -> None:
+        """The notes written to @p local (named after their hash), and
+        signed with @p key."""
         atomic_write(local, data)
-        openpgp.sign(local, key or self.key, self.gnupghome)
-        return local
+        openpgp.sign(local, key, self.gnupghome)
 
-    def publish_notes(self, ref: str = "refs/heads/main") -> str:
+    def _hand_over_notes(self, local: Path) -> None:
+        """The notes at @p local and their signature, which goes first:
+        notes are taken by their .md, so a host round in between never
+        finds them unsigned."""
+        remote = layout.notes_path(self.version, local.stem)
+        for suffix in (SIG, ""):
+            self.outbox.put_file(local.with_name(local.name + suffix),
+                                 remote + suffix)
+
+    def publish_notes(self, ref: str = refs.MAIN) -> str:
         """Signs and hands over the notes @p ref has for this release;
         returns their hash. Content-addressed, so the old notes stay where
         they are and nothing published is ever replaced."""
@@ -224,12 +230,11 @@ class Stage:
         self._check_signing_key(key)
         # Its own directory: the stage's notes/ holds what an interrupted
         # upload still has to send, and is never signed over.
-        local = self._sign_notes(data, digest, "notes-only", key)
+        local = self.dir / "notes-only" / f"{digest}.md"
+        self._sign_notes(data, local, key)
         with openpgp.Keyring.of(self.product) as ring:
             ring.verify_beside(local.parent, [local.name])
-        for suffix in (SIG, ""):  # the signature first, as _upload
-            self.outbox.put_file(local.with_name(local.name + suffix),
-                                 remote + suffix)
+        self._hand_over_notes(local)
         return digest
 
     @property
@@ -241,6 +246,10 @@ class Stage:
         return self.dir / "final"
 
     @property
+    def notes_dir(self) -> Path:
+        return self.dir / "notes"
+
+    @property
     def prefix(self) -> str:
         return layout.release_dir(self.version)
 
@@ -248,6 +257,12 @@ class Stage:
         missing = [n for n in names if not getattr(self, n)]
         if missing:
             raise ReleaseError(f"this step needs {', '.join(missing)}")
+
+    def _need_signer(self, name: str) -> None:
+        if self.signer is None:
+            raise ReleaseError(f"{name} needs an Authenticode signer "
+                               "(--authenticode-cert/-key, or "
+                               "--authenticode-thumbprint)")
 
     # --- steps --------------------------------------------------------------
 
@@ -308,10 +323,8 @@ class Stage:
             del files[name]
         packages = {name: info for name, info in sorted(files.items())
                     if any(authenticode.plan(info))}
-        if packages and self.signer is None:
-            raise ReleaseError(f"{next(iter(packages))} needs an "
-                               "Authenticode signer (--authenticode-cert/"
-                               "-key, or --authenticode-thumbprint)")
+        for name in packages:
+            self._need_signer(name)
         for name, info in sorted(files.items()):
             if name not in packages:
                 shutil.copy2(build / name, self.final_dir / name)
@@ -363,10 +376,7 @@ class Stage:
                 self.product.classify(target, self.version)
             except ReleaseError:
                 continue  # an MSI of a flavour that has no MSIX
-            if self.signer is None:
-                raise ReleaseError(f"{target} needs an Authenticode signer "
-                                   "(--authenticode-cert/-key, or "
-                                   "--authenticode-thumbprint)")
+            self._need_signer(target)
             msix.build(self.final_dir / name, self.final_dir / target,
                        version=self.version,
                        subject=self.product.authenticode_subject)
@@ -401,18 +411,6 @@ class Stage:
 
         self.signer.sign_files(list(what), on_done)
 
-    def _sign_files(self, names: list[str]) -> None:
-        """A detached signature for each of @p names in final/, and the
-        manifest of everything there written and signed again."""
-        files = self.state["build"]["files"]
-        for name in [*names, SUMS]:
-            (self.final_dir / (name + SIG)).unlink(missing_ok=True)
-        for name in names:
-            openpgp.sign(self.final_dir / name, self.key, self.gnupghome)
-        atomic_write(self.final_dir / SUMS, render_manifest(
-            {n: files[n]["sha256"] for n in files}))
-        openpgp.sign(self.final_dir / SUMS, self.key, self.gnupghome)
-
     def _pgp(self) -> None:
         self._need("key", "git_dir")
         self._check_signing_key()
@@ -420,21 +418,26 @@ class Stage:
         files = self.state["build"]["files"]
         for stale in self.final_dir.glob(f"*{SIG}"):
             stale.unlink()
-        self._sign_files(sorted(files))
+        # A detached signature for every file, and for the manifest of them.
+        atomic_write(self.final_dir / SUMS, render_manifest(
+            {n: files[n]["sha256"] for n in files}))
+        signed = [*sorted(files), SUMS]
+        for name in signed:
+            openpgp.sign(self.final_dir / name, self.key, self.gnupghome)
 
         # The notes the tag carries, reviewed before it was made.
-        notes_dir = self.dir / "notes"
-        if notes_dir.exists():
-            shutil.rmtree(notes_dir)
+        if self.notes_dir.exists():
+            shutil.rmtree(self.notes_dir)
         data, digest = self._notes(refs.release_tag_ref(self.version))
-        self._sign_notes(data, digest)
+        notes = self.notes_dir / f"{digest}.md"
+        self._sign_notes(data, notes, self.key)
         self.state["notes_sha256"] = digest
 
         # Everything signed is checked against the pinned keys before it
         # leaves this machine.
         with openpgp.Keyring.of(self.product) as ring:
-            ring.verify_beside(self.final_dir, [*sorted(files), SUMS])
-            ring.verify_beside(notes_dir, [f"{digest}.md"])
+            ring.verify_beside(self.final_dir, signed)
+            ring.verify_beside(self.notes_dir, [notes.name])
 
     def _upload(self) -> None:
         self._need("staging")
@@ -470,13 +473,8 @@ class Stage:
             report.info(f"  {left_out / 1e6:.1f} MB not uploaded: the host takes "
                     f"the files signing left as they were from {staged}/")
 
-        digest = self.state["notes_sha256"]
-        # The signature first: notes are taken by their .md, so a host round
-        # in between never finds them unsigned.
-        for suffix in (SIG, ""):
-            self.outbox.put_file(self.dir / "notes" / f"{digest}.md{suffix}",
-                                 layout.notes_path(self.version, digest)
-                                 + suffix)
+        self._hand_over_notes(self.notes_dir /
+                              f"{self.state['notes_sha256']}.md")
 
         descriptor = self._descriptor()
         # Last: a descriptor only ever names objects that are already there.

@@ -21,8 +21,8 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 
 import _paths  # noqa: E402,F401
-from trustutil import (GFRELEASE, WINDOWS, gfrelease_env,  # noqa: E402
-                       git_env, keypair, tools, write_root)
+from trustutil import (GFRELEASE, WINDOWS, RepoCase,  # noqa: E402
+                       gfrelease_env, keypair, tools, write_root)
 from gfrelease.adapters import files as files_mod  # noqa: E402
 from gfrelease.domain import formats  # noqa: E402
 from gfrelease import errors  # noqa: E402
@@ -355,24 +355,15 @@ class TrustTest(unittest.TestCase):
 
 
 @unittest.skipUnless(tools("minisign", "git"), "needs minisign and git")
-class TrustUpdateTest(unittest.TestCase):
+class TrustUpdateTest(RepoCase):
     """The signing host's `gfrelease trust update`: main's trust files,
     from a mirror, into its state."""
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-trust-update-"))
-        self.repo = self.tmp / "repo"
+        super().setUp()
         self.state = self.tmp / "state"
-        (self.repo / "release").mkdir(parents=True)
-        self.git("init", "-q", "-b", "main")
+        (self.repo / "release").mkdir()
         self.anchor = files_mod.sha256_file(FIXTURE / "root" / "1.root.json")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.repo, env=git_env(),
-                       check=True, capture_output=True)
 
     def main_has(self, roots=(1, 2, 3), lists=(1, 2), extra=None):
         """main's release/root/ and release/index-keys/: these of the

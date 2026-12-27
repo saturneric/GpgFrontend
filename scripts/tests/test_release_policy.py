@@ -27,6 +27,7 @@ from gfrelease.adapters import git as gitversion  # noqa: E402
 from gfrelease.domain import policy  # noqa: E402
 from gfrelease.domain import refs  # noqa: E402
 from gfrelease.domain import semver  # noqa: E402
+from trustutil import RepoCase, git_env  # noqa: E402
 
 GIT = shutil.which("git")
 CMAKE = shutil.which("cmake")
@@ -495,22 +496,12 @@ class CheckOrderTest(unittest.TestCase):
                                                "2.3"), [], ref)
 
 
-def clean_env():
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith("GITHUB_") and k != "CI"}
-    env.update({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
-                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org",
-                "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
-    return env
-
-
 @unittest.skipUnless(GIT and CMAKE, "needs git and cmake")
 @unittest.skipIf(os.name == "nt", "cut.sh is run by bash")
-class CutTest(unittest.TestCase):
+class CutTest(RepoCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfcut-"))
-        self.repo = self.tmp / "repo"
-        (self.repo / "release").mkdir(parents=True)
+        super().setUp()
+        (self.repo / "release").mkdir()
         shutil.copy(ROOT / "release" / "product.json", self.repo / "release")
         shutil.copytree(TRUST_FIXTURE, self.repo / "release" / "root")
         self.write_policy(POLICY)
@@ -518,20 +509,11 @@ class CutTest(unittest.TestCase):
             "# Security\n<!-- policy:versions:begin -->\n"
             "<!-- policy:versions:end -->\n<!-- policy:keys:begin -->\n"
             "<!-- policy:keys:end -->\n")
-        self.git("init", "-q", "-b", "main")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "init")
         self.git("tag", "v2.2.4")
         self.git("commit", "-q", "--allow-empty", "-m", "work")
         self.git("tag", "v2.3.0")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=clean_env(),
-                              check=True, capture_output=True,
-                              text=True).stdout.strip()
 
     def write_policy(self, p):
         lines = ["schema = 1", "", "[signing]",
@@ -550,7 +532,7 @@ class CutTest(unittest.TestCase):
 
     def cut(self, *args):
         return subprocess.run(["bash", str(RELEASE / "cut.sh"), *args],
-                              cwd=self.repo, env=clean_env(),
+                              cwd=self.repo, env=git_env(),
                               capture_output=True, text=True)
 
     def flipped(self):

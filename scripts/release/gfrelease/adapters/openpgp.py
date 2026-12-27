@@ -64,7 +64,8 @@ def _signatures(status: str) -> list[dict]:
 
 
 class Keyring:
-    """The maintainers' public keys, imported fresh into a throwaway home."""
+    """The maintainers' public keys, imported fresh into a throwaway home
+    by the first check: a run that checks nothing needs no gpg."""
 
     @classmethod
     def of(cls, product, retired: bool = False) -> "Keyring":
@@ -75,29 +76,40 @@ class Keyring:
                    if retired else product.maintainers)
 
     def __init__(self, keys: Path, pinned: list[str]):
-        if not Path(keys).is_file():
-            raise ReleaseError(f"{keys}: no maintainer keys to verify against")
-        if not pinned:
-            raise ReleaseError("no maintainer fingerprint is pinned")
         self.keys = Path(keys)
         self.pinned = {f.upper() for f in pinned}
+        self._tmp = None
 
     def __enter__(self) -> "Keyring":
-        self._tmp = tempfile.TemporaryDirectory(prefix="gfr-gpg-")
-        self.home = self._tmp.name
-        os.chmod(self.home, 0o700)
-        try:
-            run(["gpg", "--homedir", self.home, "--batch", "--quiet",
-                 "--import", self.keys])
-        except BaseException:
-            # __exit__ never runs for a failed __enter__.
-            self.__exit__(None, None, None)
-            raise
         return self
 
     def __exit__(self, *exc) -> None:
-        run(["gpgconf", "--homedir", self.home, "--kill", "all"], check=False)
+        if self._tmp is None:
+            return
+        run(["gpgconf", "--homedir", self._tmp.name, "--kill", "all"],
+            check=False)
         self._tmp.cleanup()
+        self._tmp = None
+
+    @property
+    def home(self) -> str:
+        """The throwaway home, made and filled when first asked for."""
+        if self._tmp is None:
+            if not self.keys.is_file():
+                raise ReleaseError(f"{self.keys}: no maintainer keys to "
+                                   "verify against")
+            if not self.pinned:
+                raise ReleaseError("no maintainer fingerprint is pinned")
+            self._tmp = tempfile.TemporaryDirectory(prefix="gfr-gpg-")
+            os.chmod(self._tmp.name, 0o700)
+            try:
+                run(["gpg", "--homedir", self._tmp.name, "--batch", "--quiet",
+                     "--import", self.keys])
+            except BaseException:
+                # Never taken for a filled one by the next check.
+                self.__exit__()
+                raise
+        return self._tmp.name
 
     def _key_state(self, fingerprint: str) -> tuple[int | None, bool]:
         """When the (sub)key @p fingerprint expires (None for never), and

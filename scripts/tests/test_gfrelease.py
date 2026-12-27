@@ -44,6 +44,7 @@ from gfrelease.domain import refs  # noqa: E402
 from gfrelease import errors  # noqa: E402
 from gfrelease import paths  # noqa: E402
 from gfrelease.cli import host as host_mod  # noqa: E402
+from gfrelease.cli import ui  # noqa: E402
 from gfrelease.app import index as index_mod  # noqa: E402
 from gfrelease.domain import index_model  # noqa: E402
 from gfrelease.domain import layout  # noqa: E402
@@ -56,8 +57,8 @@ from gfrelease.app import verify as verify_mod  # noqa: E402
 from gfrelease.adapters.store import Store, StoreUnavailable  # noqa: E402
 from test_authenticode import build_msi, build_zip, pe_bytes  # noqa: E402
 from test_release_candidate import FAKE_COSIGN  # noqa: E402
-from trustutil import (WINDOWS, SigningCertificate, git_env,  # noqa: E402
-                       keypair, local_rclone, msix_resources, packs_msix,
+from trustutil import (WINDOWS, RepoCase, SigningCertificate,  # noqa: E402
+                       git_env, keypair, local_rclone, msix_resources, packs_msix,
                        signing_tools, stand_in, tools, write_root)
 
 # rclone over the test's directories, in process (test_store holds it to the
@@ -66,6 +67,7 @@ _LOCAL_RCLONE = local_rclone()
 
 
 def setUpModule():
+    ui.configure()  # warnings on stderr, whichever test runs first
     _LOCAL_RCLONE.start()
 
 
@@ -265,10 +267,10 @@ def assert_only_release_errors(test, admit, d: dict, values=BAD_VALUES):
 
 
 @unittest.skipUnless(TOOLS, "needs minisign, rclone, git and cmake")
-class ChainTest(unittest.TestCase):
+class ChainTest(RepoCase):
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-test-"))
+        super().setUp()
         keys = self.tmp / "keys"
         keys.mkdir()
         self.idx_key, self.idx_pub = keypair(keys, "index")
@@ -279,20 +281,8 @@ class ChainTest(unittest.TestCase):
         self.update = Store(str(self.tmp / "update" / self.slug))
         self.state = self.tmp / "state"
         self.cosign = stand_in(self.tmp, "cosign", FAKE_COSIGN)
-
-        self.repo = self.tmp / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
         self.commit()
         self.git("tag", "v2.2.4")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=git_env(),
-                              check=True, capture_output=True,
-                              text=True).stdout.strip()
 
     def commit(self, n=1):
         for _ in range(n):
@@ -1049,10 +1039,6 @@ class ChainTest(unittest.TestCase):
                          (0, 1, 3))
 
     # --- refusals ------------------------------------------------------
-
-    def assert_refused(self, fn, pattern):
-        with self.assertRaisesRegex(errors.ReleaseError, pattern):
-            fn()
 
     def test_a_version_git_does_not_confirm_is_refused(self):
         self.commit()

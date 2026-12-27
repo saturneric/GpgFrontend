@@ -96,11 +96,11 @@ def by_ref_newest_first(found: list[tuple[str, dict]]
     """The candidates of each ref, newest first. staged.json is anyone's to
     write: the newest one that is genuine is promoted, and a forged one
     claiming a higher version only costs a failed attempt."""
-    refs: dict[str, list[tuple[str, dict]]] = {}
+    by_ref: dict[str, list[tuple[str, dict]]] = {}
     for prefix, staged in found:
-        refs.setdefault(staged["ref"], []).append((prefix, staged))
-    return [sorted(refs[ref], key=lambda c: parse_version(c[1]["version"]),
-                   reverse=True) for ref in sorted(refs)]
+        by_ref.setdefault(staged["ref"], []).append((prefix, staged))
+    return [sorted(by_ref[ref], key=lambda c: parse_version(c[1]["version"]),
+                   reverse=True) for ref in sorted(by_ref)]
 
 
 def final_prefix(staged: dict) -> str:
@@ -351,21 +351,18 @@ def _receive_notes(product: Product, outbox: Store, builds: Store,
     copied there once a pinned maintainer's signature on them verifies;
     False when there was nothing to do."""
     parts = path.split("/")
-    if len(parts) != 3 or path != layout.notes_path(parts[1], parts[2][:-3]):
+    version, digest = parts[1], parts[-1].removesuffix(".md")
+    if path != layout.notes_path(version, digest):
         raise ReleaseError("not where notes are handed over")
-    version, digest = parts[1], parts[2][:-3]
     if builds.exists(path) or not builds.exists(
             layout.descriptor_of(layout.release_dir(version))):
         # Published already, or of a release still to be received (or
         # refused): its notes come with it.
         return False
-    with tempfile.TemporaryDirectory(prefix="gfr-receive-") as tmp:
-        notes = outbox.fetch_to(path, Path(tmp) / "notes.md")
-        sig = outbox.fetch_to(path + SIG, Path(tmp) / ("notes.md" + SIG))
-        if sha256_file(notes) != digest:
-            raise ReleaseError("not the notes its name says")
-        with openpgp.Keyring.of(product) as ring:
-            ring.verify(notes, sig)
+    with tempfile.TemporaryDirectory(prefix="gfr-receive-") as tmp, \
+            openpgp.Keyring.of(product) as ring:
+        notes, sig = index_mod.verified_notes(outbox, ring, path, digest,
+                                              Path(tmp))
         # The signature first: notes that are there count as received.
         builds.put_file(sig, path + SIG)
         builds.put_file(notes, path)

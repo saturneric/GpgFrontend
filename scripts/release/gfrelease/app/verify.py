@@ -27,7 +27,6 @@ test_contract.py and the update check's ContractTest.
 
 from __future__ import annotations
 
-import contextlib
 import http.client
 import shutil
 import ssl
@@ -371,10 +370,11 @@ def check_release(product: Product, builds, version: str,
     return d
 
 
-def checked_notes(entry: dict, fetch, keyring=None) -> Path | None:
+def checked_notes(entry: dict, fetch,
+                  ring: openpgp.Keyring | None = None) -> Path | None:
     """A release's notes, fetched (@p fetch, as verify()'s): their hash is
-    the one the index pins, and with @p keyring (verify()'s) their
-    maintainer signature verifies. None when the release has none."""
+    the one the index pins, and with @p ring their maintainer signature
+    verifies. None when the release has none."""
     if "notes" not in entry:
         return None
     version = entry.get("version", "a release")
@@ -383,13 +383,13 @@ def checked_notes(entry: dict, fetch, keyring=None) -> Path | None:
     notes = fetch(entry["notes"], "notes.md")
     if sha256_file(notes) != entry["notes_sha256"]:
         raise ReleaseError(f"{entry['notes']}: not the index's notes")
-    if keyring is not None:
-        keyring().verify(notes, fetch(entry["notes_sig"], "notes.md" + SIG))
+    if ring is not None:
+        ring.verify(notes, fetch(entry["notes_sig"], "notes.md" + SIG))
     return notes
 
 
 def checked_artifact(d: dict, artifact: dict, entry: dict, fetch,
-                     keyring) -> Path:
+                     ring: openpgp.Keyring) -> Path:
     """One of @p d's files, fetched: its sha256 is the descriptor's and,
     for a release, its maintainer signature is the one the index records
     (@p entry). The caller removes it."""
@@ -398,8 +398,8 @@ def checked_artifact(d: dict, artifact: dict, entry: dict, fetch,
     if sha256_file(local) != artifact["sha256"]:
         raise ReleaseError(f"{name}: the download does not match its sha256")
     if d["kind"] != layout.KIND_NIGHTLY:
-        signed = keyring().verify_signature(local,
-                                            fetch(artifact["sig"], name + SIG))
+        signed = ring.verify_signature(local,
+                                       fetch(artifact["sig"], name + SIG))
         recorded = entry["signatures"][name]
         if signed["primary"] != recorded["signer"] or \
                 signed["created"] != int(parse_iso(
@@ -410,18 +410,18 @@ def checked_artifact(d: dict, artifact: dict, entry: dict, fetch,
 
 
 def _check_entry(product: Product, builds, entry: dict,
-                 listed_as: str | None, ref: str | None, fetch, keyring,
-                 deep: bool) -> dict:
+                 listed_as: str | None, ref: str | None, fetch,
+                 ring: openpgp.Keyring, deep: bool) -> dict:
     """One entry of the index: a build (@p ref, the branch it must have
     been built from) or a release (@p listed_as, its version). @p fetch
-    and @p keyring are verify()'s. Returns what was checked of it."""
+    and @p ring are verify()'s. Returns what was checked of it."""
     if ref is None:
         d = check_release(product, builds, listed_as, entry)
         # The maintainer's own signature on the manifest: what a person
         # checks by hand. An imported release has none.
         if deep and d.get("sums_sig"):
             local = fetch(d["sums"], SUMS)
-            keyring().verify(local, fetch(d["sums_sig"], SUMS + SIG))
+            ring.verify(local, fetch(d["sums_sig"], SUMS + SIG))
     else:
         d = _descriptor(product, builds, entry, entry["version"], ref)
         where, kind = entry["descriptor"], d["kind"]
@@ -436,10 +436,10 @@ def _check_entry(product: Product, builds, entry: dict,
     # A release's notes: the index pins their hash; the maintainer's
     # signature is checked with --deep.
     checked_notes(entry | {"version": d["version"]}, fetch,
-                  keyring if deep else None)
+                  ring if deep else None)
     if deep:
         for artifact in d["artifacts"]:
-            checked_artifact(d, artifact, entry, fetch, keyring).unlink()
+            checked_artifact(d, artifact, entry, fetch, ring).unlink()
     return {"version": d["version"], "kind": d["kind"],
             "artifacts": len(d["artifacts"])}
 
@@ -464,26 +464,17 @@ def verify(product: Product, update, builds, *, deep: bool = False) -> dict:
     maintainer signatures are checked as well with @p deep, against the
     keys beside release/product.json (maintainers.asc) whose fingerprints
     the trust root pins, retired ones included."""
-    with tempfile.TemporaryDirectory(prefix="gfr-verify-") as tmp_name, \
-            contextlib.ExitStack() as stack:
-        tmp = Path(tmp_name)
-        index = read_index(product, update)
+    index = read_index(product, update)
+    with tempfile.TemporaryDirectory(prefix="gfr-verify-") as tmp, \
+            openpgp.Keyring.of(product, retired=True) as ring:
         report = {"product": product.slug, "serial": index["serial"],
                   "expires": index["expires"],
                   "channels": index_model.summary(index),
                   "checked": []}
 
-        ring = None
-
-        def keyring():
-            nonlocal ring
-            if ring is None:
-                ring = stack.enter_context(openpgp.Keyring.of(product,
-                                                              retired=True))
-            return ring
-
         def fetch(rel: str, name: str) -> Path:
-            return builds.fetch_to(check_relpath(rel), tmp / _file_name(name))
+            return builds.fetch_to(check_relpath(rel),
+                                   Path(tmp) / _file_name(name))
 
         # A nightly is main's build, a beta its series' release branch's:
         # the same chain of trust, the descriptor's ref says which it is.
@@ -493,6 +484,5 @@ def verify(product: Product, update, builds, *, deep: bool = False) -> dict:
         entries += [(v, e, None) for v, e in index["releases"].items()]
         for listed_as, entry, ref in entries:
             report["checked"].append(_check_entry(
-                product, builds, entry, listed_as, ref, fetch, keyring,
-                deep))
+                product, builds, entry, listed_as, ref, fetch, ring, deep))
         return report

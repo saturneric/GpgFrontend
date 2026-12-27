@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -18,6 +21,7 @@ import _paths  # noqa: E402,F401
 from gfrelease.domain import layout  # noqa: E402
 from gfrelease.adapters import minisig  # noqa: E402
 from gfrelease.app import trust  # noqa: E402
+from gfrelease.errors import ReleaseError  # noqa: E402
 
 
 def tools(*names: str) -> bool:
@@ -37,9 +41,10 @@ def tools(*names: str) -> bool:
     return not missing
 
 
-def git_env() -> dict:
+def git_env(**extra: str) -> dict:
     """The environment for git in a test: no CI variables, no global or
-    system configuration (commit signing, hooks), a fixed identity."""
+    system configuration (commit signing, hooks), a fixed identity, and
+    @p extra."""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("GITHUB_") and k != "CI"}
     env.update({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
@@ -52,7 +57,31 @@ def git_env() -> dict:
         env.update({"GIT_CONFIG_COUNT": "1",
                     "GIT_CONFIG_KEY_0": "gpg.program",
                     "GIT_CONFIG_VALUE_0": shutil.which("gpg") or "gpg"})
+    env.update(extra)
     return env
+
+
+class RepoCase(unittest.TestCase):
+    """A test with a directory of its own (tmp) and an empty repository in
+    it (repo), both gone after it."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="gfr-test-"))
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def git(self, *args, **env) -> str:
+        return subprocess.run(["git", *args], cwd=self.repo,
+                              env=git_env(**env), check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def assert_refused(self, fn, pattern):
+        with self.assertRaisesRegex(ReleaseError, pattern):
+            fn()
 
 
 def gfrelease_env(**extra: str) -> dict:
@@ -170,7 +199,6 @@ def _local_rclone_run(args: tuple, text: bool):
     that is not there."""
     import hashlib
     import json
-    import subprocess
 
     verb, rest = args[0], list(args[1:])
     opts, paths = {}, []
@@ -377,7 +405,6 @@ class SigningCertificate:
             self.subject = x509.shown(
                 x509.certificate_subject(self.ca.read_bytes()))
         else:
-            import subprocess
             self.ca = directory / f"{name}.pem"
             self.key = directory / f"{name}.key"
             self.subject = f"/CN={name}/O=Rehearsal/C=DE"
