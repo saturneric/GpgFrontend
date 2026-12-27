@@ -35,7 +35,8 @@ use pgp::composed::{Deserializable, SignedPublicKey, SignedSecretKey};
 use pgp::types::{KeyDetails, KeyVersion, SecretParams};
 
 use super::link::LinkedKey;
-use super::soft::SoftCard;
+use super::read::CardReport;
+use super::soft::{SoftCard, SoftReader};
 use super::stub::{card_secret_params, card_serial};
 use super::*;
 use crate::key::{
@@ -479,6 +480,95 @@ fn gnupg_reads_the_link_as_its_own() {
         .map(|serial| serial.replace(' ', "").to_uppercase())
         .collect();
     assert_eq!(serials, [card.serial.hex(), card.serial.hex()], "{listed}");
+}
+
+// ------------------------------------------------------------------- reading
+
+#[test]
+fn cards_report_what_is_on_them() {
+    let (mut card, _) = ED25519.on_card();
+    card.tries = 2;
+    card.pin_each_signature = true;
+    card.touch = Some(true);
+    let serial = card.serial;
+    let mut foreign = SoftCard::new();
+    foreign.foreign = true;
+    let _reader = SoftReader::with([foreign, card, SoftCard::new()]);
+    let reports = read_cards(0, false).expect("read");
+    assert_eq!(reports.len(), 2);
+
+    let report = &reports[0];
+    assert_eq!(CardSerial::from_hex(&report.serial), Some(serial));
+    assert_eq!(report.version, 0x0304);
+    assert_eq!(report.manufacturer, "Yubico AB");
+    assert_eq!(report.holder, "Card Fixture");
+    assert_eq!(report.languages, "de en");
+    assert_eq!(report.url, "https://example.test/key.asc");
+    assert_eq!(report.tries, [2, 0, 3]);
+    assert!(report.pin_each_signature);
+    let keys: Vec<(u8, &str, bool)> = report
+        .keys
+        .iter()
+        .map(|key| (key.slot, key.fingerprint.as_str(), key.touch))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            (1, ED25519.sign.as_str(), true),
+            (2, ED25519.encrypt.as_str(), true)
+        ]
+    );
+    assert_ne!(report.keys[0].created, 0);
+    // As the keys' own lists say it, not as the card library does.
+    assert_eq!(report.keys[0].algorithm, "ED25519");
+    assert_eq!(report.keys[1].algorithm, "CV25519");
+    assert!(reports[1].keys.is_empty());
+}
+
+#[test]
+fn every_kind_of_key_on_a_card_is_named_as_the_application_does() {
+    for (fixture, name) in [(&*P256, "NIST P-256"), (&*RSA, "RSA 2048")] {
+        let (card, _) = fixture.on_card();
+        let _reader = SoftReader::with([card]);
+        let reports = read_cards(0, false).expect("read");
+        assert_eq!(reports[0].keys[0].algorithm, name);
+        assert_eq!(reports[0].keys[1].algorithm, name);
+    }
+}
+
+#[test]
+fn reading_says_why_there_is_no_card() {
+    let reader = SoftReader::with([]);
+    assert_eq!(read_cards(0, false), Ok(Vec::new()));
+
+    reader.lock().cards.push(SoftCard::new());
+    reader.lock().busy = true;
+    let status = |result: Result<Vec<CardReport>, CardFailure>| result.map_err(|e| e.status);
+    assert_eq!(status(read_cards(0, false)), Err(GfrStatus::ErrorCardBusy));
+
+    reader.lock().refusal = Some(GfrStatus::ErrorCardDisabled);
+    assert_eq!(
+        status(read_cards(0, false)),
+        Err(GfrStatus::ErrorCardDisabled)
+    );
+}
+
+#[test]
+fn reading_can_wait_for_a_card() {
+    let reader = SoftReader::with([]);
+    reader.then(|cards| {
+        cards.push(SoftCard::new());
+        GfrStatus::Success
+    });
+    assert_eq!(read_cards(0, true).expect("read").len(), 1);
+    assert_eq!(
+        reader.prompts(),
+        [
+            GfrCardPrompt::Insert,
+            GfrCardPrompt::Working,
+            GfrCardPrompt::Hide
+        ]
+    );
 }
 
 // --------------------------------------------------------------------- stubs

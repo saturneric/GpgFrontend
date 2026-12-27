@@ -31,7 +31,7 @@
 use std::ffi::{CStr, CString, c_char};
 use std::panic::catch_unwind;
 
-use crate::card::{CardSerial, link_key, set_host, unlink_key};
+use crate::card::{CardSerial, link_key, read_cards, set_host, unlink_key};
 use crate::err::{clear_last_error, set_last_error};
 use crate::ffi::key::c_str_array;
 use crate::types::{GfrBuffer, GfrCardHost, GfrStatus};
@@ -50,6 +50,55 @@ use crate::types::{GfrBuffer, GfrCardHost, GfrStatus};
 pub unsafe extern "C" fn gfr_card_set_host(host: *const GfrCardHost) {
     // SAFETY: by the contract above.
     set_host(unsafe { host.as_ref() }.copied());
+}
+
+/// Read every OpenPGP card present. With `wait`, the user is asked for a card
+/// and it is waited for if there is none.
+///
+/// On success `*out_json` is a heap-allocated UTF-8 JSON array with an object
+/// per card (see `CardReport` in `card/read.rs`), empty if no card is present.
+/// Free it with `gfr_crypto_free_string`.
+///
+/// # Safety
+/// `out_json` must be non-null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gfr_card_read(
+    channel: i32,
+    wait: bool,
+    out_json: *mut *mut c_char,
+) -> GfrStatus {
+    clear_last_error();
+    if out_json.is_null() {
+        return GfrStatus::ErrorInvalidInput;
+    }
+    // SAFETY: checked for null above.
+    unsafe { *out_json = std::ptr::null_mut() };
+    let read = hand_over(out_json, || {
+        let cards = read_cards(channel, wait).map_err(|e| e.report())?;
+        serde_json::to_string(&cards).map_err(|_| GfrStatus::ErrorInternal)
+    });
+    read.map_or_else(|status| status, |_| GfrStatus::Success)
+}
+
+/// The short number of the card with the hex serial number `serial`, as it is
+/// printed on most cards: manufacturer and number. Null if `serial` is not an
+/// OpenPGP card's. Free it with `gfr_crypto_free_string`.
+///
+/// # Safety
+/// `serial` must be null or a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gfr_card_ident(serial: *const c_char) -> *mut c_char {
+    clear_last_error();
+    if serial.is_null() {
+        return std::ptr::null_mut();
+    }
+    let mut out = std::ptr::null_mut();
+    // Null is the answer for a failure too.
+    let _ = hand_over(&mut out, || {
+        // SAFETY: checked for null above, and by the contract.
+        unsafe { card_serial(serial) }.map(|serial| serial.ident())
+    });
+    out
 }
 
 /// Link the key `key_block`, public or secret, to the card with the hex serial
@@ -180,12 +229,76 @@ fn hand_over<T: AsRef<str>>(
 #[cfg(test)]
 mod ffi_card_tests {
     use super::*;
+    use crate::card::soft::{SoftCard, SoftReader};
+    use crate::ffi::mem::gfr_crypto_free_string;
+    use crate::testutil::keys;
 
     fn buffer(text: &str) -> GfrBuffer {
         GfrBuffer {
             data: text.as_ptr(),
             len: text.len(),
         }
+    }
+
+    fn take(text: *mut c_char) -> String {
+        assert!(!text.is_null());
+        let owned = unsafe { CStr::from_ptr(text) }
+            .to_str()
+            .expect("UTF-8")
+            .to_string();
+        gfr_crypto_free_string(text);
+        owned
+    }
+
+    #[test]
+    fn a_key_is_read_linked_and_unlinked_through_the_boundary() {
+        let key = &keys::V4_SIGN_GNUPG24;
+        let card = SoftCard::new().hold(0, &key.secret, key.sign_subkey_fpr());
+        let reader = SoftReader::with([card]);
+
+        let mut json = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { gfr_card_read(0, false, &mut json) },
+            GfrStatus::Success
+        );
+        let cards: serde_json::Value = serde_json::from_str(&take(json)).expect("JSON");
+        let serial = cards[0]["serial"].as_str().expect("serial").to_string();
+        assert_eq!(cards[0]["keys"][0]["slot"], 1);
+        assert_eq!(cards[0]["keys"][0]["fingerprint"], key.sign_subkey_fpr());
+
+        let c_serial = CString::new(serial.as_str()).expect("serial");
+        let ident = take(unsafe { gfr_card_ident(c_serial.as_ptr()) });
+        assert_eq!(ident, format!("{} {}", &serial[16..20], &serial[20..28]));
+        let c_fpr = CString::new(key.sign_subkey_fpr()).expect("fingerprint");
+        let fprs = [c_fpr.as_ptr()];
+        let (mut block, mut changed, mut kept) = (std::ptr::null_mut(), 0, 0);
+        let status = unsafe {
+            gfr_card_link_key(
+                buffer(&key.public_armored),
+                c_serial.as_ptr(),
+                fprs.as_ptr(),
+                fprs.len(),
+                &mut block,
+                &mut changed,
+                &mut kept,
+            )
+        };
+        assert_eq!((status, changed, kept), (GfrStatus::Success, 1, 0));
+        let linked = take(block);
+        assert!(linked.contains("PRIVATE KEY BLOCK"));
+
+        let (mut block, mut is_secret) = (std::ptr::null_mut(), true);
+        let status = unsafe {
+            gfr_card_unlink_key(
+                buffer(&linked),
+                c_serial.as_ptr(),
+                &mut block,
+                &mut is_secret,
+            )
+        };
+        assert_eq!((status, is_secret), (GfrStatus::Success, false));
+        assert!(take(block).contains("PUBLIC KEY BLOCK"));
+        drop(reader);
     }
 
     #[test]
@@ -195,6 +308,10 @@ mod ffi_card_tests {
         let mut out = std::ptr::null_mut();
         let (mut changed, mut kept, mut is_secret) = (7, 7, true);
         unsafe {
+            assert_eq!(
+                gfr_card_read(0, false, std::ptr::null_mut()),
+                GfrStatus::ErrorInvalidInput
+            );
             for serial in [std::ptr::null(), text.as_ptr()] {
                 assert_eq!(
                     gfr_card_link_key(
@@ -219,6 +336,9 @@ mod ffi_card_tests {
                     GfrStatus::ErrorInvalidInput
                 );
             }
+        }
+        for serial in [std::ptr::null(), text.as_ptr()] {
+            assert!(unsafe { gfr_card_ident(serial) }.is_null());
         }
         assert!(out.is_null() && !is_secret);
         assert_eq!((changed, kept), (0, 0));

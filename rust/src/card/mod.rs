@@ -39,6 +39,7 @@
 
 mod key;
 mod link;
+mod read;
 #[cfg(test)]
 pub(crate) mod soft;
 pub(crate) mod stub;
@@ -60,6 +61,7 @@ use zeroize::Zeroizing;
 
 pub(crate) use key::{CardKey, unsupported_reason};
 pub(crate) use link::{link_key, unlink_key};
+pub(crate) use read::read_cards;
 pub(crate) use stub::CardSerial;
 
 use crate::cancel::is_cancelled;
