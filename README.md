@@ -35,7 +35,8 @@ These follow the main line of development. See [Editions and Builds][builds].
   between them, or pack one up to take along.
 - Portable: On Windows and Linux, run it from a USB drive and take your keys
   with you.
-- Smart cards: Use a YubiKey, Nitrokey or other OpenPGP card with GnuPG.
+- Smart cards: Use a YubiKey, Nitrokey or other OpenPGP card, with GnuPG or
+  the rPGP engine.
 
 > If you like GpgFrontend, give it a ⭐ on GitHub. A star helps more people
 > find the project.
