@@ -294,7 +294,7 @@ auto GpgContext::RestartGpgAgent() -> bool {
   // the restart then started nothing at all.
   agent_ = SecureCreateSharedObject<GpgAgentProcess>(
       GetChannel(), gpg_agent_path_, EngineHomePath());
-  if (init_args_.is_default) agent_->SetSmartCards(*init_args_.is_default);
+  if (init_args_.smart_cards) agent_->SetSmartCards(*init_args_.smart_cards);
 
   // ensure all gpg-agent are killed.
   kill_gpg_agent();
@@ -436,7 +436,7 @@ auto GpgContext::init(const OpenPGPContextInitArgs& args) -> bool {
       "core", "gnupg.components.gpg-agent.path", QString{});
   agent_ = SecureCreateSharedObject<GpgAgentProcess>(
       GetChannel(), gpg_agent_path_, EngineHomePath());
-  if (args.is_default) agent_->SetSmartCards(*args.is_default);
+  if (args.smart_cards) agent_->SetSmartCards(*args.smart_cards);
 
   assert(!gpgconf_path_.isEmpty());
 

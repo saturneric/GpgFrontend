@@ -67,9 +67,10 @@ struct OpenPGPContextInitArgs {
   // in that Runtime's list. Recorded with the channel handle.
   int generation = 1;
   int order = 0;
-  // Whether this is its Runtime's default database. Unset means "the one the
+  // Whether its gpg-agent may use smart cards; only one of a Runtime may
+  // (ChooseSmartCardKeyDatabaseIndex()). Unset means "if it is the database the
   // registry names as default", which is only right for the Runtime in use.
-  std::optional<bool> is_default;
+  std::optional<bool> smart_cards;
   // Filesystem path to the key database directory
   QString db_path;
   // If true, run in test mode (relaxed constraints)

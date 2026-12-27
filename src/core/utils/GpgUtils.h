@@ -1209,6 +1209,19 @@ auto GF_CORE_EXPORT ChooseDefaultKeyDatabaseIndex(
     -> int;
 
 /**
+ * @brief Which GnuPG database's agent may use smart cards: the default one if
+ * GnuPG opens it, else the first that GnuPG opens. Only one may, as two card
+ * daemons take the card from each other.
+ *
+ * @param default_index the database opened as the default
+ * @return the index of the database, or -1 when GnuPG opens none
+ */
+auto GF_CORE_EXPORT ChooseSmartCardKeyDatabaseIndex(
+    const QList<KeyDatabaseInfo>& key_dbs, int default_index,
+    const QString& default_engine, bool gnupg_supported, bool rpgp_supported)
+    -> int;
+
+/**
  * @brief Convert a GpgComponentType enum value to its string name.
  *
  * @param type component type enum value

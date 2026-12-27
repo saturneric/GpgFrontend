@@ -143,6 +143,17 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
    */
   auto KillGpgAgent() -> bool;
 
+  /// Whether an agent started for this home may use smart cards.
+  [[nodiscard]] auto MayUseSmartCards() const -> bool {
+    return init_args_.smart_cards.value_or(true);
+  }
+
+  /**
+   * @brief Make this home's card daemon let go of the smart card. gpg-agent
+   * runs on, and starts another one once it needs a card.
+   */
+  auto ReleaseSmartCard() -> bool { return kill_gpg_agent("scdaemon"); }
+
   /**
    * @brief Asynchronously cancel the GPG operations currently running on every
    * thread's contexts, if any.
@@ -291,7 +302,7 @@ class GF_CORE_EXPORT GpgContext : public OpenPGPContext {
 
   void get_gpg_conf_dirs();
 
-  /// Stop @p component of this home, or every one of them.
+  /// Stop GnuPG's @p component of this home (`gpgconf --kill`).
   auto kill_gpg_agent(const QString &component = "all") -> bool;
 
   /**

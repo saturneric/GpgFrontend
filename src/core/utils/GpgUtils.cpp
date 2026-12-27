@@ -1538,6 +1538,28 @@ auto ChooseDefaultKeyDatabaseIndex(const QList<KeyDatabaseInfo>& key_dbs,
   return 0;
 }
 
+auto ChooseSmartCardKeyDatabaseIndex(const QList<KeyDatabaseInfo>& key_dbs,
+                                     int default_index,
+                                     const QString& default_engine,
+                                     bool gnupg_supported, bool rpgp_supported)
+    -> int {
+  int first = -1;
+  for (int i = 0; i < key_dbs.size(); i++) {
+    const auto& key_db = key_dbs[i];
+    const auto choice =
+        i == default_index
+            ? ChooseChannelZeroEngine(key_db.name, key_db.backend_type,
+                                      default_engine, gnupg_supported,
+                                      rpgp_supported)
+            : ChooseKeyDatabaseEngine(key_db.backend_type, default_engine,
+                                      gnupg_supported, rpgp_supported);
+    if (!choice.ok || choice.engine != OpenPGPEngine::kGNUPG) continue;
+    if (i == default_index) return i;
+    if (first < 0) first = i;
+  }
+  return first;
+}
+
 auto ClassifyKeyDatabase(const QString& name, const QString& stored_path,
                          const QString& profile_root) -> KeyDatabaseKind {
   // The name settles it on its own. The DEFAULT database is an identity rather

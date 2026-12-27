@@ -926,6 +926,29 @@ TEST_F(GFCoreTest, AChosenDefaultThisBuildCannotOpenStandsAsideForThisRun) {
       0);
 }
 
+// One GnuPG database has the smart cards, also when rPGP opens the default one.
+TEST_F(GFCoreTest, OneGnuPGDatabaseGetsTheSmartCards) {
+  const auto db = [](const QString& name, const QString& backend) {
+    KeyDatabaseInfo info;
+    info.name = name;
+    info.backend_type = backend;
+    return info;
+  };
+  const QList<KeyDatabaseInfo> key_dbs = {
+      db("notes", "rpgp"), db("work", "gnupg"), db("home", "gnupg")};
+  const auto chosen = [&](int default_index, bool gnupg = true) {
+    return ChooseSmartCardKeyDatabaseIndex(key_dbs, default_index, "GNUPG",
+                                           gnupg, true);
+  };
+
+  EXPECT_EQ(chosen(2), 2);
+  EXPECT_EQ(chosen(0), 1);
+  EXPECT_EQ(chosen(2, false), -1);
+  EXPECT_EQ(ChooseSmartCardKeyDatabaseIndex(key_dbs.mid(0, 1), 0, "GNUPG", true,
+                                            true),
+            -1);
+}
+
 TEST_F(GFCoreTest, TheDefaultEngineAnswersForEverySpellingOfTheReservedName) {
   // The rest of the program decides "is this the default one" by trimming and
   // ignoring case. An entry spelled otherwise would have been handed its own

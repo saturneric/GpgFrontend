@@ -742,6 +742,12 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
                                    gnupg_supported, rpgp_supported);
   };
 
+  // The database whose agent gets the smart cards, with @p index the default.
+  const auto smart_cards_index = [=](int index) {
+    return ChooseSmartCardKeyDatabaseIndex(key_dbs, index, default_engine,
+                                           gnupg_supported, rpgp_supported);
+  };
+
   // Build the default context on @p index; false when it did not open.
   const auto open_as_default = [&](int index, OpenPGPEngine engine) -> bool {
     const auto& key_db = key_dbs[index];
@@ -754,6 +760,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
     ctx_args.db_name = key_db.name;
     ctx_args.db_path = key_db.path;
     ctx_args.engine = engine;
+    ctx_args.smart_cards = smart_cards_index(index) == index;
 
     ctx_args.offline_mode = forbid_all_gnupg_connection;
     ctx_args.auto_import_missing_key = auto_import_missing_key;
@@ -927,6 +934,7 @@ auto InitGpgFrontendCore(CoreInitArgs args) -> int {
             args.db_name = key_db.name;
             args.db_path = key_db.path;
             args.engine = key_db_engine;
+            args.smart_cards = smart_cards_index(default_index) == i;
             args.offline_mode = forbid_all_gnupg_connection;
             args.auto_import_missing_key = auto_import_missing_key;
 
@@ -1295,7 +1303,8 @@ auto BuildCandidateRuntime(KeyDatabaseApplyResult& result)
 /// @return the handle, or -1 when it did not open; the handle is then
 /// registered as unavailable, so the databases after it keep their places
 auto OpenKeyDatabaseOnFreshHandle(const KeyDatabaseInfo& key_db, int order,
-                                  bool is_default, int generation,
+                                  bool is_default, bool smart_cards,
+                                  int generation,
                                   const KeyDatabaseRuntimeOptions& options)
     -> int {
   const auto handle = AllocateChannelHandle();
@@ -1315,7 +1324,7 @@ auto OpenKeyDatabaseOnFreshHandle(const KeyDatabaseInfo& key_db, int order,
     args.engine = choice.engine;
     args.generation = generation;
     args.order = order;
-    args.is_default = is_default;
+    args.smart_cards = smart_cards;
     args.offline_mode = options.offline_mode;
     args.auto_import_missing_key = options.auto_import_missing_key;
 
@@ -1348,6 +1357,13 @@ void ReopenKeyDatabasesInUse(const QSet<QString>& ids,
       LookupChannelHandle(DefaultChannelHandle()).database_id;
   const auto key_dbs = GetKeyDatabaseInfoBySettings();
 
+  const auto default_at =
+      std::find_if(key_dbs.begin(), key_dbs.end(),
+                   [&](const auto& key_db) { return key_db.id == default_id; });
+  const auto smart_cards_index = ChooseSmartCardKeyDatabaseIndex(
+      key_dbs, static_cast<int>(default_at - key_dbs.begin()),
+      options.default_engine, options.gnupg_supported, options.rpgp_supported);
+
   int default_handle = -1;
   bool reopened = false;
   for (int i = 0; i < key_dbs.size(); i++) {
@@ -1355,8 +1371,8 @@ void ReopenKeyDatabasesInUse(const QSet<QString>& ids,
     if (!ids.contains(key_db.id)) continue;
 
     const auto is_default = key_db.id == default_id;
-    const auto handle = OpenKeyDatabaseOnFreshHandle(key_db, i, is_default,
-                                                     generation, options);
+    const auto handle = OpenKeyDatabaseOnFreshHandle(
+        key_db, i, is_default, i == smart_cards_index, generation, options);
     if (handle < 0) {
       result.unavailable.append(KeyDatabaseDisplayName(key_db.id, key_db.name));
       continue;
@@ -1386,13 +1402,17 @@ auto PrepareKeyDatabaseRuntime(const QList<KeyDatabaseInfo>& key_dbs,
     -> KeyDatabaseRuntimeCandidate {
   KeyDatabaseRuntimeCandidate candidate;
   candidate.generation = AllocateRuntimeGeneration();
+  const auto smart_cards_index = ChooseSmartCardKeyDatabaseIndex(
+      key_dbs, default_index, options.default_engine, options.gnupg_supported,
+      options.rpgp_supported);
 
   for (int i = 0; i < key_dbs.size(); i++) {
     const auto& key_db = key_dbs[i];
     const auto is_default = i == default_index;
 
     const auto handle = OpenKeyDatabaseOnFreshHandle(
-        key_db, i, is_default, candidate.generation, options);
+        key_db, i, is_default, i == smart_cards_index, candidate.generation,
+        options);
     if (handle >= 0) {
       if (is_default) candidate.default_handle = handle;
       continue;
